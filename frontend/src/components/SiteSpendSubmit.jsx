@@ -59,6 +59,7 @@ export default function SiteSpendSubmit({ address, lockScriptHex, plan }) {
         const signedPlan = signingPlan({ spend: plan, outpoint: coin });
         assertSiteFee(signedPlan);
         let signature = '';
+        let accountAddress;
         if (needsSignature) {
           setStatus('Approve the signature in your wallet.');
           const payer = await connectIfNeeded();
@@ -70,9 +71,10 @@ export default function SiteSpendSubmit({ address, lockScriptHex, plan }) {
           const signed = await wallet.signTransactionInputs(siteWalletTxJson(signedPlan), [0]);
           signature = signatureFromWallet(signed, xonly);
           assertSiteSignature(signedPlan, signature, xonly);
+          accountAddress = payer;
         }
         setStatus('Submitting the transaction.');
-        const txid = await broadcastTransaction(siteRestTransaction(signedPlan, signature));
+        const txid = await broadcastTransaction(siteRestTransaction(signedPlan, signature), { accountAddress });
         setStatus(`Kaspa accepted the transaction ${txid}. That is not a confirmation.`);
       } catch (error) {
         setStatus(error?.message || 'The transaction was not submitted.');

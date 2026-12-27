@@ -15,7 +15,7 @@ import './designDesk.css';
 import DesignPreview from './DesignPreview.jsx';
 import { duplicateSection, canMoveAction, insertable, combineText, splitText, insertLayer } from '../lib/designEditing.js';
 import { DesignLayers, Divider } from './DesignLayers.jsx';
-import { PanelLeft, PanelRight, Redo2, Undo2, Maximize, Minimize } from 'lucide-react';
+import { PanelLeft, PanelRight, Redo2, Undo2, Maximize, Minimize } from '../lib/routeIcons.js';
 
 const TABS = [['content', 'Content'], ['style', 'Style'], ['actions', 'Actions'], ['sections', 'Sections'], ['json', 'JSON']];
 const ADDABLE = insertable;

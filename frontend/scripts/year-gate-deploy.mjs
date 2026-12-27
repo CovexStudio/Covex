@@ -4,6 +4,7 @@
  * CSV refund age is 315360000 blocks (~1 year at 10 blocks/s).
  * Signs locally with the agent wallet. Does not SSH to the box.
  */
+import { homePath } from './operator-paths.mjs';
 import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { blake2b } from '@noble/hashes/blake2b';
@@ -17,7 +18,7 @@ import { computeMassForShape, minStandardFeeSompi, P2PK_SIGSCRIPT_BYTES } from '
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const WALLET_PATH = '/home/kasparov/.kaspa-wallets/agent-mainnet.json';
+const WALLET_PATH = homePath('.kaspa-wallets/agent-mainnet.json');
 const SPARE = 5n * 100_000_000n;
 const STAKE_KAS = 5;
 const STAKE_SOMPI = BigInt(STAKE_KAS) * 100_000_000n;
@@ -394,11 +395,11 @@ async function main() {
   const redeemHex = bytesToHex(redeem);
 
   writeFileSync(
-    '/home/kasparov/.kaspa-wallets/year-gate.secret',
+    homePath('.kaspa-wallets/year-gate.secret'),
     `${bytesToHex(secretA)}\n${bytesToHex(secretB)}\n`,
     { mode: 0o600 },
   );
-  chmodSync('/home/kasparov/.kaspa-wallets/year-gate.secret', 0o600);
+  chmodSync(homePath('.kaspa-wallets/year-gate.secret'), 0o600);
 
   const spec = {
     kind: 'binary_oracle_select',
@@ -443,7 +444,7 @@ async function main() {
     calendar_hint: '2027-10-15T00:00:00Z',
   };
   writeFileSync(
-    '/home/kasparov/.kaspa-wallets/year-gate.meta.json',
+    homePath('.kaspa-wallets/year-gate.meta.json'),
     `${JSON.stringify(meta, null, 2)}\n`,
     { mode: 0o600 },
   );

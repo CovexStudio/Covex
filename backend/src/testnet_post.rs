@@ -9,7 +9,13 @@ pub struct PostDecision {
 }
 
 #[allow(dead_code)]
-pub fn decide_testnet_post(enabled: bool, _network: &str, script_hex: &str, signature: &str, named_script: &str) -> PostDecision {
+pub fn decide_testnet_post(
+    enabled: bool,
+    _network: &str,
+    script_hex: &str,
+    signature: &str,
+    named_script: &str,
+) -> PostDecision {
     if !enabled {
         return PostDecision {
             ok: false,

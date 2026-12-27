@@ -10,7 +10,7 @@
 //! Generic layer item 5: a bound covenant moves, so its deploy coin is spent while the covenant
 //! lives on at a successor coin. A row whose deploy coin is spent still counts while the node shows an
 //! unspent coin of the SAME covenant id (app.covenant_current_coin, proven through
-//! POST /covenant-coin/:id/observe), read on the node on every request, never from a cache. A node that
+//! POST /covenant-coin/:id/observe), checked against the shared node reader for each request. A node that
 //! cannot be read drops the row (fail closed). The previous query stays as the fallback.
 
 use axum::http::{header, StatusCode};
@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::chess_tables::{ChessChain, NodeChain};
+use crate::chain_reads::{ChainRead, NodeChain};
 use crate::db::Db;
 use crate::genesis_record::{coin_json, live_coins, read_current, CurrentCoin};
 
@@ -64,41 +64,71 @@ pub const HOUSE_COVENANT_IDS: &[&str] = &[
     "343fd0dc12fadc4ab896a7a29dea83e1291b5e1a00c427cbdd5aea27509fe963",
 ];
 
-pub const HOUSE_KINDS: &[&str] = &["chess_clock", "tictactoe_grid", "raffle_lucky", "raffle_ten"];
+pub const HOUSE_KINDS: &[&str] = &[
+    "chess_clock",
+    "tictactoe_grid",
+    "raffle_lucky",
+    "raffle_ten",
+];
 
-const SQL_SELECT: &str = "SELECT DISTINCT ON (c.tx_id) c.tx_id, c.covenant_type, coalesce(p.redeem_kind,''), c.creator_addr,
-       coalesce(p.amount_sompi, 0), g.slug, g.revision, c.block_daa_score,
-       coalesce(c.genesis_covenant_id,''), (g.ui_html <> ''), (p.spent_tx_id IS NULL)
-  FROM app.covenants c
-  JOIN app.generated_uis g ON (g.covenant_id = c.tx_id OR g.covenant_id = split_part(c.tx_id, ':', 1))
-  JOIN app.p2sh_covenants p ON p.tx_id = split_part(c.tx_id, ':', 1)
+// The generated page and the custody record must describe the same output.
+// Support older deploys published with the bare transaction ID only for :0.
+// An existing exact terminal document, including a withdrawn one, takes
+// precedence over the old alias. Apply this same join to page suppression.
+macro_rules! published_deployment {
+    () => {
+        concat!(
+            " FROM app.covenants c
+  JOIN app.p2sh_covenants p ON ", crate::db::p2sh_match!("c"),
+            "
+  JOIN app.generated_uis g ON (
+       g.covenant_id = c.tx_id OR (
+           p.outpoint_index = 0 AND c.tx_id = p.tx_id || ':0'
+           AND p.tx_id ~ '^[0-9a-f]{64}$' AND g.covenant_id = p.tx_id
+           AND NOT EXISTS (SELECT 1 FROM app.generated_uis exact_page
+                           WHERE exact_page.covenant_id = c.tx_id AND exact_page.tier = 'TERMINAL')))
  WHERE c.classification_source = 'deploy-record'
    AND g.tier = 'TERMINAL' AND g.is_published = 1
-   AND g.owner_address = c.creator_addr AND c.creator_addr <> ''
+   AND g.owner_address = c.creator_addr AND c.creator_addr <> ''"
+        )
+    };
+}
+pub(crate) use published_deployment;
+
+const SQL_SELECT: &str = concat!(
+    "SELECT DISTINCT ON (c.tx_id) c.tx_id, c.covenant_type, coalesce(p.redeem_kind,''), c.creator_addr,
+       coalesce(p.amount_sompi, 0), g.slug, g.revision, c.block_daa_score,
+       coalesce(c.genesis_covenant_id,''), (g.ui_html <> ''), (p.spent_tx_id IS NULL), p.outpoint_index",
+    published_deployment!(),
+    "
    AND (p.spent_tx_id IS NULL OR (c.genesis_covenant_id <> '' AND EXISTS (
           SELECT 1 FROM app.covenant_current_coin cc WHERE cc.covenant_id = c.genesis_covenant_id)))
    AND (g.ui_html <> '' OR (CASE WHEN g.ui_config ~ '^\\s*\\{' THEN
           coalesce(jsonb_array_length(CASE WHEN jsonb_typeof(g.ui_config::jsonb #> '{puck_data,content}') = 'array'
                                            THEN g.ui_config::jsonb #> '{puck_data,content}' END), 0) ELSE 0 END) > 0)
- ORDER BY c.tx_id, g.revision DESC";
+ ORDER BY c.tx_id, g.revision DESC, g.ui_generated_at DESC, g.id DESC"
+);
 
-const SQL_LEGACY: &str = "SELECT DISTINCT ON (c.tx_id) c.tx_id, c.covenant_type, coalesce(p.redeem_kind,''), c.creator_addr,
+const SQL_LEGACY: &str = concat!(
+    "SELECT DISTINCT ON (c.tx_id) c.tx_id, c.covenant_type, coalesce(p.redeem_kind,''), c.creator_addr,
        coalesce(p.amount_sompi, 0), g.slug, g.revision, c.block_daa_score,
-       coalesce(c.genesis_covenant_id,''), (g.ui_html <> '')
-  FROM app.covenants c
-  JOIN app.generated_uis g ON (g.covenant_id = c.tx_id OR g.covenant_id = split_part(c.tx_id, ':', 1))
-  JOIN app.p2sh_covenants p ON p.tx_id = split_part(c.tx_id, ':', 1)
- WHERE c.classification_source = 'deploy-record'
-   AND g.tier = 'TERMINAL' AND g.is_published = 1
-   AND g.owner_address = c.creator_addr AND c.creator_addr <> ''
+       coalesce(c.genesis_covenant_id,''), (g.ui_html <> ''), p.outpoint_index",
+    published_deployment!(),
+    "
    AND p.spent_tx_id IS NULL
    AND (g.ui_html <> '' OR (CASE WHEN g.ui_config ~ '^\\s*\\{' THEN
           coalesce(jsonb_array_length(CASE WHEN jsonb_typeof(g.ui_config::jsonb #> '{puck_data,content}') = 'array'
                                            THEN g.ui_config::jsonb #> '{puck_data,content}' END), 0) ELSE 0 END) > 0)
- ORDER BY c.tx_id, g.revision DESC";
+ ORDER BY c.tx_id, g.revision DESC, g.ui_generated_at DESC, g.id DESC"
+);
 
 pub fn is_house(tx_id: &str, creator: &str, kind: &str, covenant_type: &str) -> bool {
-    let bare = tx_id.split(':').next().unwrap_or("").trim().to_ascii_lowercase();
+    let bare = tx_id
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let kind = kind.split(':').next().unwrap_or("").to_ascii_lowercase();
     let ctype = covenant_type.to_ascii_lowercase();
     HOUSE_COVENANT_IDS.contains(&bare.as_str())
@@ -114,13 +144,42 @@ pub fn routes() -> Router {
     Router::new().route("/explore/events", get(handler))
 }
 
-type ExploreRow = (String, String, String, String, i64, String, i64, i64, String, bool, bool);
-type LegacyRow = (String, String, String, String, i64, String, i64, i64, String, bool);
+type ExploreRow = (
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    i64,
+    i64,
+    String,
+    bool,
+    bool,
+    i64,
+);
+type LegacyRow = (
+    String,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    i64,
+    i64,
+    String,
+    bool,
+    i64,
+);
 
 /// A row counts while its deploy coin is unspent (the rule before item 5), or while the node shows
 /// an unspent coin of its covenant id (item 5). `live` holds only coins the node showed unspent
 /// during this very request.
-pub fn row_counts(deploy_unspent: bool, genesis_id: &str, live: &HashMap<String, CurrentCoin>) -> bool {
+pub fn row_counts(
+    deploy_unspent: bool,
+    genesis_id: &str,
+    live: &HashMap<String, CurrentCoin>,
+) -> bool {
     deploy_unspent || (!genesis_id.is_empty() && live.contains_key(genesis_id))
 }
 
@@ -131,7 +190,7 @@ pub fn build_events(rows: Vec<ExploreRow>, live: &HashMap<String, CurrentCoin>) 
         .map(|r| {
             let followed = if r.10 { None } else { live.get(&r.8) };
             json!({
-                "tx_id": r.0, "covenant_type": r.1, "redeem_kind": r.2, "creator_addr": r.3,
+                "tx_id": r.0, "outpoint_index": r.11, "covenant_type": r.1, "redeem_kind": r.2, "creator_addr": r.3,
                 "amount_sompi": r.4, "slug": r.5, "revision": r.6, "block_daa_score": r.7,
                 "genesis_covenant_id": if r.8.is_empty() { Value::Null } else { json!(r.8) },
                 "page": if r.9 { "html" } else { "puck" },
@@ -141,7 +200,11 @@ pub fn build_events(rows: Vec<ExploreRow>, live: &HashMap<String, CurrentCoin>) 
         .collect()
 }
 
-async fn live_for(db: &Db, chain: &dyn ChessChain, rows: &[ExploreRow]) -> HashMap<String, CurrentCoin> {
+async fn live_for(
+    db: &Db,
+    chain: &dyn ChainRead,
+    rows: &[ExploreRow],
+) -> HashMap<String, CurrentCoin> {
     let mut coins = Vec::new();
     for r in rows.iter().filter(|r| !r.10 && !r.8.is_empty()) {
         if let Ok(Some(c)) = read_current(db, &r.8).await {
@@ -151,29 +214,58 @@ async fn live_for(db: &Db, chain: &dyn ChessChain, rows: &[ExploreRow]) -> HashM
     live_coins(chain, coins).await
 }
 
-async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> impl IntoResponse {
+async fn handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+) -> impl IntoResponse {
     let no_store = [(header::CACHE_CONTROL, "no-store")];
     let rule = "deploy-record + TERMINAL page published by the deployer + an unspent coin of the covenant, no house rooms";
     let followed = match crate::genesis_record::ensure_store(&db).await {
-        Ok(()) => sqlx::query_as::<_, ExploreRow>(SQL_SELECT).fetch_all(&db).await.map_err(|e| e.to_string()),
+        Ok(()) => sqlx::query_as::<_, ExploreRow>(SQL_SELECT)
+            .fetch_all(&db)
+            .await
+            .map_err(|e| e.to_string()),
         Err(e) => Err(e),
     };
     match followed {
         Ok(rows) => {
             let live = live_for(&db, &NodeChain(client), &rows).await;
             let events = build_events(rows, &live);
-            return (StatusCode::OK, no_store, Json(json!({ "success": true, "rule": rule, "coin_rule": "covenant-id", "events": events })));
+            return (
+                StatusCode::OK,
+                no_store,
+                Json(
+                    json!({ "success": true, "rule": rule, "coin_rule": "covenant-id", "events": events }),
+                ),
+            );
         }
-        Err(e) => tracing::warn!("explore allowlist: current coin query failed, using the deploy coin rule: {e}"),
+        Err(e) => tracing::warn!(
+            "explore allowlist: current coin query failed, using the deploy coin rule: {e}"
+        ),
     }
-    let rows = sqlx::query_as::<_, LegacyRow>(SQL_LEGACY).fetch_all(&db).await;
+    let rows = sqlx::query_as::<_, LegacyRow>(SQL_LEGACY)
+        .fetch_all(&db)
+        .await;
     match rows {
         Ok(rows) => {
-            let rows = rows.into_iter().map(|r| (r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9, true)).collect();
+            let rows = rows
+                .into_iter()
+                .map(|r| (r.0, r.1, r.2, r.3, r.4, r.5, r.6, r.7, r.8, r.9, true, r.10))
+                .collect();
             let events = build_events(rows, &HashMap::new());
-            (StatusCode::OK, no_store, Json(json!({ "success": true, "rule": rule, "coin_rule": "deploy-coin", "events": events })))
+            (
+                StatusCode::OK,
+                no_store,
+                Json(
+                    json!({ "success": true, "rule": rule, "coin_rule": "deploy-coin", "events": events }),
+                ),
+            )
         }
-        Err(e) => (StatusCode::SERVICE_UNAVAILABLE, no_store, Json(json!({ "success": false, "error": format!("storage unavailable: {e}") }))),
+        Err(e) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            no_store,
+            Json(json!({ "success": false, "error": format!("storage unavailable: {e}") })),
+        ),
     }
 }
 
@@ -184,23 +276,68 @@ mod tests {
     #[test]
     fn house_rows_are_dropped_and_the_test_wallet_stays() {
         let tw = "kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm";
-        assert!(!is_house("2b20f536627a7554be076f6bc81705fdfa8e61a4d0e5c708577be6a3e4b5ed22:0", tw, "singlesig", "p2sh-singlesig"));
-        assert!(!is_house("725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e", tw, "hashlock", "p2sh-hashlock"));
-        assert!(is_house("25e200bd041340aaa2b7c2f05ac74e749b2670635135e9c68a1355ead0c13991:0", tw, "silverscript", "x"));
-        assert!(is_house("aa:0", HOUSE_CREATOR_ADDRESSES[0], "singlesig", "x"));
+        assert!(!is_house(
+            "2b20f536627a7554be076f6bc81705fdfa8e61a4d0e5c708577be6a3e4b5ed22:0",
+            tw,
+            "singlesig",
+            "p2sh-singlesig"
+        ));
+        assert!(!is_house(
+            "725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e",
+            tw,
+            "hashlock",
+            "p2sh-hashlock"
+        ));
+        assert!(is_house(
+            "25e200bd041340aaa2b7c2f05ac74e749b2670635135e9c68a1355ead0c13991:0",
+            tw,
+            "silverscript",
+            "x"
+        ));
+        assert!(is_house(
+            "aa:0",
+            HOUSE_CREATOR_ADDRESSES[0],
+            "singlesig",
+            "x"
+        ));
         assert!(is_house("aa:0", tw, "chess_clock", "x"));
         assert!(is_house("aa:0", tw, "raffle_ten:5", "x"));
         assert!(is_house("aa:0", tw, "singlesig", "p2sh-tictactoe_grid"));
-        assert!(is_house("343FD0DC12fadc4ab896a7a29dea83e1291b5e1a00c427cbdd5aea27509fe963:0", "kaspa:qpt", "singlesig", "x"));
+        assert!(is_house(
+            "343FD0DC12fadc4ab896a7a29dea83e1291b5e1a00c427cbdd5aea27509fe963:0",
+            "kaspa:qpt",
+            "singlesig",
+            "x"
+        ));
     }
 
     fn row(tx: &str, gid: &str, deploy_unspent: bool) -> ExploreRow {
         let tw = "kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm".to_string();
-        (tx.to_string(), "p2sh-bound_genesis".into(), "bound_genesis".into(), tw, 100, "s".into(), 1, 5, gid.to_string(), false, deploy_unspent)
+        (
+            tx.to_string(),
+            "p2sh-bound_genesis".into(),
+            "bound_genesis".into(),
+            tw,
+            100,
+            "s".into(),
+            1,
+            5,
+            gid.to_string(),
+            false,
+            deploy_unspent,
+            0,
+        )
     }
 
     fn coin(gid: &str) -> CurrentCoin {
-        CurrentCoin { covenant_id: gid.into(), tx_id: "bb".repeat(32), index: 0, redeem_hex: "51".into(), address: "kaspa:x".into(), value_sompi: 7 }
+        CurrentCoin {
+            covenant_id: gid.into(),
+            tx_id: "bb".repeat(32),
+            index: 0,
+            redeem_hex: "51".into(),
+            address: "kaspa:x".into(),
+            value_sompi: 7,
+        }
     }
 
     #[test]
@@ -231,14 +368,105 @@ mod tests {
         let gid = "cd".repeat(32);
         let mut live = HashMap::new();
         live.insert(gid.clone(), coin(&gid));
-        let mut r = row("25e200bd041340aaa2b7c2f05ac74e749b2670635135e9c68a1355ead0c13991:0", &gid, false);
+        let mut r = row(
+            "25e200bd041340aaa2b7c2f05ac74e749b2670635135e9c68a1355ead0c13991:0",
+            &gid,
+            false,
+        );
         r.3 = "kaspa:qrmft2yka0q9h2ajvf3u9q4mhrtjds89gx86wu5c6uyhwv29uh9wkx3aekhwm".into();
         assert!(build_events(vec![r], &live).is_empty());
     }
 
+    #[sqlx::test(migrations = false)]
+    async fn published_pages_bind_the_stored_output_and_network_in_both_queries(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = pool_opts
+            .max_connections(1)
+            .connect_with(conn_opts.options([("search_path", "app,public")]))
+            .await
+            .unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+            .execute(&pool)
+            .await
+            .unwrap();
+        crate::db::apply_test_migrations(&pool).await;
+        sqlx::query(crate::genesis_record::DDL)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // One nonzero deployment, a sibling, and an unrelated high-revision
+        // bare page. Only the exact published page can speak for output 7.
+        sqlx::query(
+            "INSERT INTO app.covenants(tx_id, address, creator_addr, network, classification_source)
+             SELECT repeat('a',64) || suffix, 'test', 'creator', 'mainnet-1', 'deploy-record'
+               FROM (VALUES (':0'), (':7'), (':07')) AS outputs(suffix)",
+        ).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO app.p2sh_covenants(tx_id, network, p2sh_address, redeem_script_hex, redeem_kind,
+                    amount_sompi, outpoint_index, owner_addr, created_at)
+             VALUES (repeat('a',64), 'mainnet', 'test', '51', 'kind', 1, 7, 'creator', 1)",
+        ).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO app.generated_uis(covenant_id,owner_address,tier,ui_html,slug,revision)
+             VALUES (repeat('a',64), 'creator','TERMINAL','old','legacy',99),
+                    (repeat('a',64)||':7', 'creator','TERMINAL','exact','matched',1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let followed = || sqlx::query_as::<_, ExploreRow>(SQL_SELECT).fetch_all(&pool);
+        let legacy = || sqlx::query_as::<_, LegacyRow>(SQL_LEGACY).fetch_all(&pool);
+        let rows = followed().await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, format!("{}:7", "a".repeat(64)));
+        assert_eq!(rows[0].5, "matched");
+        assert_eq!(build_events(rows, &HashMap::new())[0]["outpoint_index"], 7);
+        let old = legacy().await.unwrap();
+        assert_eq!(old.len(), 1);
+        assert_eq!(old[0].5, "matched");
+        assert_eq!(old[0].10, 7);
+
+        sqlx::query("UPDATE app.generated_uis SET is_published=0 WHERE slug='matched'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(followed().await.unwrap().is_empty());
+        assert!(legacy().await.unwrap().is_empty());
+        // Output zero can still use a genuinely historical bare page.
+        sqlx::query("UPDATE app.p2sh_covenants SET outpoint_index=0")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(followed().await.unwrap()[0].5, "legacy");
+        assert_eq!(legacy().await.unwrap()[0].10, 0);
+        for (network, index) in [
+            ("testnet-12", 0i64),
+            ("mainnet", -1),
+            ("mainnet", 4294967296),
+        ] {
+            sqlx::query("UPDATE app.p2sh_covenants SET network=$1, outpoint_index=$2")
+                .bind(network)
+                .bind(index)
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert!(followed().await.unwrap().is_empty());
+            assert!(legacy().await.unwrap().is_empty());
+        }
+    }
+
     #[test]
     fn the_followed_query_keeps_the_legacy_filters() {
-        for needle in ["classification_source = 'deploy-record'", "g.tier = 'TERMINAL' AND g.is_published = 1", "g.owner_address = c.creator_addr", "app.covenant_current_coin", "(p.spent_tx_id IS NULL)"] {
+        for needle in [
+            "classification_source = 'deploy-record'",
+            "g.tier = 'TERMINAL' AND g.is_published = 1",
+            "g.owner_address = c.creator_addr",
+            "app.covenant_current_coin",
+            "(p.spent_tx_id IS NULL)",
+        ] {
             assert!(SQL_SELECT.contains(needle), "{needle}");
         }
         assert!(SQL_LEGACY.contains("AND p.spent_tx_id IS NULL"));

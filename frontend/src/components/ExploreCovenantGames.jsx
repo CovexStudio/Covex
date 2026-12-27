@@ -375,9 +375,9 @@ function GameSheet({ game, tab, setTab, onClose, daa, row }) {
         <div className="cg-sheet-body" role="tabpanel">
           {tab === 'games' ? (
             <>
-              {row && game.key === 'tic_match' ? <TicPlayPanel row={row} daa={daa} /> : null}
+              {row && game.key === 'tic_match' ? <TicPlayPanel entryClosed row={row} daa={daa} /> : null}
               {row && NG_KINDS.has(game.key) ? <CovexGamePlay game={game} row={row} /> : null}
-              {row && (game.key === 'price_event' || game.key === 'pool_event' || game.key === 'guess_cent') ? <EventDepositPanel kind={game.key} title={game.title} row={row} daa={daa} /> : null}
+              {row && (game.key === 'price_event' || game.key === 'pool_event' || game.key === 'guess_cent') ? <EventDepositPanel entryClosed kind={game.key} title={game.title} row={row} daa={daa} /> : null}
               {NG_KINDS.has(game.key) ? <FeeVaultClaim /> : null}
               <p className="cg-fee-line">{feeSentence(game.fee)}</p>
               <GameRows title="Waiting for a player" rows={game.waiting} empty="No open games yet. Create one and it shows here once its coin is on chain." />

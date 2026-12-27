@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Check, ChevronDown, Copy, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Plus, Search, X } from '../../lib/routeIcons.js';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useStudioProjects } from '../../components/studioProjectContext.js';
@@ -11,11 +11,12 @@ import { readWorkspaceCoin } from './ideChain.js';
 import { readDraft } from './ideApi.js';
 import { pruneOldStudioDrafts, clearOldLocalDrafts } from '../../lib/storageQuota.js';
 import { readArchive, changeArchive, selectProjects } from './projectGallery.js';
+import LocalGallery from './LocalGallery.jsx';
+import VprogPicker from './VprogPicker.jsx';
 import ProjectPreview from './ProjectPreview.jsx';
 
 
-/* P5 (2026-12-24): a dimmed, still picture of the Studio workspace (files, code, live preview,
-   terminal) beside the signed out prompt, so the gate shows what Studio is. Decorative only. */
+// Decorative workspace sketch. Never loads a user's project files.
 function WorkspacePreview() {
   const line = (w, c = '#2a3b44') => <span className="studio-ghost-line" style={{ width: w, background: c }} />;
   return <div className="studio-ghost" aria-hidden="true" data-testid="studio-workspace-preview">
@@ -100,7 +101,7 @@ function Covenant({row,owner,single,archived,archive}) {
         <Link to="/studio/my-covenants">Inspect saved covenants</Link>
         {row.event && <Link to="/studio/manage">Manage events</Link>}
         <button type="button" onClick={()=>archive(row.id,!archived)}>{archived?'Restore project':'Archive in this browser'}</button>
-        <small>Archived projects appear last. This keeps the design and any published event in place.</small>
+        <small>Archiving hides this card from the main list. The design, published event and receipts stay available.</small>
       </div>}
       <div className="project-actions">
         <Link className="open-work" to={row.to || '/studio/w/'+row.id}>
@@ -167,11 +168,16 @@ function Collection({owner,network,rows,status,retry}) {
     return {...row,draft,edited,at:Math.max(row.at||0,edited)};
   }),[rows,owner,draftEdits]);
   const [notice,announce] = useState('');
+  const title=useRef(null);
+  const archives=useRef(null);
   useEffect(() => {
-    pruneOldStudioDrafts(globalThis.localStorage);
+    try { pruneOldStudioDrafts(globalThis.localStorage); } catch { /* Storage may be disabled. */ }
   }, []);
   function clearOldDrafts() {
-    const { removedCount, freedChars } = clearOldLocalDrafts(globalThis.localStorage);
+    let result;
+    try { result = clearOldLocalDrafts(globalThis.localStorage); }
+    catch { announce('Browser storage is unavailable.'); return; }
+    const { removedCount, freedChars } = result;
     if (removedCount > 0) {
       setDraftEdits(new Map());
       const kb = Math.max(1, Math.round(freedChars / 1024));
@@ -184,7 +190,14 @@ function Collection({owner,network,rows,status,retry}) {
     const next = changeArchive(owner,network,id,value);
     if (!next) return announce('Browser storage is unavailable. The project list is unchanged.');
     setArchived(next);
+    if(!value){filter('');search('');go(0);}
     announce(value?'Archived in this browser.':'Restored to the list.');
+    // The control that initiated this change just left the list.
+    requestAnimationFrame(()=>{
+      const target=value?archives.current:title.current;
+      target?.focus({preventScroll:true});
+      title.current?.scrollIntoView({block:'center',behavior:'instant'});
+    });
   }
   const [term,search]=useState('');
   const [kind,filter]=useState('');
@@ -192,17 +205,27 @@ function Collection({owner,network,rows,status,retry}) {
   const [page,go]=useState(0);
   const kinds=[...new Set(rows.flatMap(r=>[r.kind,r.funding,archived.has(r.id)?'Archived':'']).filter(Boolean))];
   const activeKind=kinds.includes(kind)?kind:'';
+  const hasArchive=kinds.includes('Archived');
   const matches=useMemo(()=>selectProjects(localRows,term,activeKind,sort,archived),[localRows,term,activeKind,sort,archived]);
   const last=Math.max(0,Math.ceil(matches.length/size)-1);
   const index=Math.min(page,last);
   const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
   return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>
+    <div className="library-title"><h1 ref={title} id="ide-picker-title" tabIndex={-1}>
       <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3"/>
         <path d="M3 9h18M10 9v12m4-8h3m-3 4h3"/>
       </svg>
       Studio</h1><ProjectAccess/></div>
+    <VprogPicker>
+      <Link className="inline-flex min-h-11 items-center text-kaspa-green" to="/roadmap#treasury">See the local vProg example</Link>
+    </VprogPicker>
+    {hasArchive && <div className="library-tools">
+      <button ref={archives} type="button" className="ide-btn" onClick={()=>{search('');go(0);filter(activeKind==='Archived'?'':'Archived');}}>
+        {activeKind==='Archived'?'Show current projects':'Show archived projects'}
+      </button>
+      <Link to="/activity">View receipts and recovery</Link>
+    </div>}
     {rows.length>1 && <div className="library-tools">
       <label><Search size={17} aria-hidden/><input type="search" value={term} onChange={e=>{search(e.target.value);go(0);}} aria-label="Find a workspace" placeholder="Search projects"/></label>
       {kinds.length>1 && <select value={activeKind} aria-label="Project status" onChange={e=>{filter(e.target.value);go(0);}}>
@@ -215,16 +238,11 @@ function Collection({owner,network,rows,status,retry}) {
       {notice && <p>{notice}</p>}
       {status==='checking' && !rows.length && <p>Checking your projects</p>}
       {status==='error' && <p>Some projects could not be refreshed. <button onClick={retry}>Retry</button></p>}
-      {!!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
+      {hasArchive && !matches.length && !term && !activeKind
+        ? <p>Your projects are in the archive.</p>
+        : !!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
     </div>
-    {!rows.length && status!=='checking' && <div className={owner?'library-empty':'library-empty library-gate'} data-studio-gate={owner?undefined:'signed-out'}>
-      <div className="library-empty-copy">
-        <h2>{owner?'Start with a covenant':'Connect your wallet to open your projects'}</h2>
-        <p>Compile in Build. After funding, design and publish here.</p>
-        <Link to="/build" className="open-work">Open Build</Link>
-      </div>
-      {owner ? null : <WorkspacePreview />}
-    </div>}
+    <LocalGallery empty={!rows.length && status!=='checking'}><WorkspacePreview /></LocalGallery>
     {!!matches.length && <ul aria-label="Your projects" className={rows.length===1?'project-list single':'project-list'}>
       {matches.slice(index*size,index*size+size).map(r=><Covenant owner={owner} single={rows.length===1} row={r} key={r.id} archived={archived.has(r.id)} archive={archive}/>)}
     </ul>}

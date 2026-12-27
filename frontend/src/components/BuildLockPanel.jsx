@@ -1,29 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { lockStory, opcodeStudioMap, encodeBuildShare, daaToApproxDuration } from '../lib/buildStory.js';
-import { sendFeeSompi } from '../wallet/core/feeMass.js';
+import { lockStory, opcodeStudioMap, daaToApproxDuration } from '../lib/buildStory.js';
+import { sourceShareLink } from '../lib/sharedSource.js';
 
-function approxFeeKas(bytecodeLen) {
-  const bytes = Number(bytecodeLen) || 0;
-  const kinds = bytes > 120 ? ['kip22'] : ['p2pk'];
-  try {
-    const sompi = sendFeeSompi(1, 2, kinds);
-    return (Number(sompi) / 1e8).toFixed(4);
-  } catch {
-    return null;
-  }
-}
-
-export default function BuildLockPanel({ source, compiled }) {
+export default function BuildLockPanel({ source, compiled, authored = source, language = 'silverscript', network = 'mainnet' }) {
   const story = lockStory(source);
   const map = opcodeStudioMap(source);
-  const [copied, setCopied] = useState(false);
+  const [message, setMessage] = useState('');
   const result = compiled?.result && compiled.result.success && !compiled.stale ? compiled.result : null;
-  const share = encodeBuildShare(source);
+  const share = sourceShareLink(authored,language,network);
   const shareUrl = share && typeof window !== 'undefined'
-    ? `${window.location.origin}/sandbox?s=${share}`
+    ? `${window.location.origin}${share}`
     : '';
-  const fee = result ? approxFeeKas(result.bytecode_len) : null;
   const ageRule = story.rules.find((fn) => fn.id === 'age' || fn.id === 'aged-path');
 
   if (!String(source || '').trim()) return null;
@@ -66,31 +54,32 @@ export default function BuildLockPanel({ source, compiled }) {
           <p className="mt-1 font-mono text-[12px] tabular-nums text-[#f7f8fa]">
             {result.bytecode_len} bytes
             {result.contract_name ? `, ${result.contract_name}` : ''}
-            {fee ? `, deploy fee about ${fee} KAS` : ''}
           </p>
+          <p className="mt-2 text-[13px] text-[#c5cad3]">The fee depends on the selected coins and change. Review the exact amount in Fund before signing.</p>
           {result.script_hex ? (
             <p className="mt-2 break-all font-mono text-[11px] leading-relaxed text-[#9aa0a8]">{String(result.script_hex).slice(0, 160)}{String(result.script_hex).length > 160 ? '…' : ''}</p>
           ) : null}
         </div>
       ) : (
-        <p className="text-[13px] text-[#9aa0a8]">Compile the script to see bytes and a fee reading.</p>
+        <p className="text-[13px] text-[#9aa0a8]">Compile the script to inspect its bytes.</p>
       )}
 
-      {shareUrl ? (
-        <button
+      {shareUrl ? <div>
+        <p id="build-share-notice" className="mb-2 text-[13px] text-[#c5cad3]">Anyone with the link can read the entire source, including comments. Remove private details first.</p>
+        <button aria-describedby="build-share-notice"
           type="button"
           className="inline-flex h-11 items-center rounded-full border border-white/15 px-4 text-[13px] font-semibold text-white"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(shareUrl);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            } catch { /* clipboard may be blocked */ }
+              setMessage('Copied build link');
+            } catch { setMessage('Copy unavailable. Export the source file to share it.'); }
           }}
         >
-          {copied ? 'Copied build link' : 'Copy build link'}
+          Copy build link
         </button>
-      ) : null}
+        <p role="status" className="mt-2 text-[13px] text-[#c5cad3]">{message}</p>
+      </div> : <p role="note">Check for private details, invalid text or a file over 100 KB before sharing.</p>}
     </section>
   );
 }

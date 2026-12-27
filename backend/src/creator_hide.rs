@@ -20,17 +20,21 @@
 //! - any other address with a positive net in a transaction that adds KAS (players, joiners,
 //!   entrants, ticket buyers, bettors, a second wallet of the same person) is "somebody else", and
 //!   the KAS counted for them is min(added, their net), shared in proportion.
-//! Strict on purpose: money that somebody else put in and later got back still counts, and the hide
-//! is refused while the history is still being read, while a coin Covex follows has a transaction
-//! the history has not read, or while any unspent coin at one of the event's addresses came from a
-//! transaction the history does not hold (a direct transfer, or a deposit not read yet).
-//! If somebody else pays in after the hide (through the event's own page), the event is back on
-//! Explore by itself (platform::creator_hidden_now).
+//!   Strict on purpose: money that somebody else put in and later got back still counts, and the hide
+//!   is refused while the history is still being read, while a coin Covex follows has a transaction
+//!   the history has not read, or while any unspent coin at one of the event's addresses came from a
+//!   transaction the history does not hold (a direct transfer, or a deposit not read yet).
+//!   If somebody else pays in after the hide (through the event's own page), the event is back on
+//!   Explore by itself (platform::creator_hidden_now).
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 fn sompi(v: &Value) -> i128 {
-    v.as_str().and_then(|s| s.parse::<i128>().ok()).or_else(|| v.as_i64().map(|x| x as i128)).or_else(|| v.as_u64().map(|x| x as i128)).unwrap_or(0)
+    v.as_str()
+        .and_then(|s| s.parse::<i128>().ok())
+        .or_else(|| v.as_i64().map(|x| x as i128))
+        .or_else(|| v.as_u64().map(|x| x as i128))
+        .unwrap_or(0)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,7 +49,9 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
     let owner = owner_address.trim();
     let mut out = vec![];
     for e in items {
-        if crate::site_history::incomplete_amounts(e) { continue; }
+        if crate::site_history::incomplete_amounts(e) {
+            continue;
+        }
         let txid = e["txid"].as_str().unwrap_or("").to_string();
         let mut ev_in: i128 = 0;
         let mut ev_out: i128 = 0;
@@ -57,7 +63,8 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
                 ev_in += v;
             } else {
                 // An input whose address the index could not name is somebody else, never the creator.
-                *put.entry(i["address"].as_str().unwrap_or("").to_string()).or_default() += v;
+                *put.entry(i["address"].as_str().unwrap_or("").to_string())
+                    .or_default() += v;
             }
         }
         for o in e["outputs"].as_array().into_iter().flatten() {
@@ -65,7 +72,8 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
             if o["event"].as_bool() == Some(true) {
                 ev_out += v;
             } else {
-                *got.entry(o["address"].as_str().unwrap_or("").to_string()).or_default() += v;
+                *got.entry(o["address"].as_str().unwrap_or("").to_string())
+                    .or_default() += v;
             }
         }
         let added = ev_out - ev_in;
@@ -89,7 +97,11 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
         let counted = others.min(added);
         for (a, net) in rows {
             let share = (counted * net / others).max(1) as u128;
-            out.push(Outside { txid: txid.clone(), address: a, sompi: share });
+            out.push(Outside {
+                txid: txid.clone(),
+                address: a,
+                sompi: share,
+            });
         }
     }
     out
@@ -98,22 +110,38 @@ pub fn outside_money(owner_address: &str, items: &[Value]) -> Vec<Outside> {
 /// Whether the history holds every transaction Covex knows for the event's followed coins.
 pub fn coverage(items: &[Value], coin_rows: &[Value], indexing: bool) -> Result<(), String> {
     if indexing {
-        return Err("Covex is still reading this event's history on Kaspa. Try again in a minute.".into());
+        return Err(
+            "Covex is still reading this event's history on Kaspa. Try again in a minute.".into(),
+        );
     }
     if items.iter().any(crate::site_history::incomplete_amounts) {
-        return Err("Some transaction amounts are unavailable. Covex cannot verify who funded this event.".into());
+        return Err(
+            "Some transaction amounts are unavailable. Covex cannot verify who funded this event."
+                .into(),
+        );
     }
     if !items.iter().any(|e| e["kind"].as_str() == Some("start")) {
         return Err("The transaction that first funded this event is not in its history yet. Try again in a minute.".into());
     }
-    let seen: HashSet<String> = items.iter().filter_map(|e| e["txid"].as_str().map(|s| s.to_ascii_lowercase())).collect();
+    let seen: HashSet<String> = items
+        .iter()
+        .filter_map(|e| e["txid"].as_str().map(|s| s.to_ascii_lowercase()))
+        .collect();
     for c in coin_rows {
-        let mut txs: Vec<String> = c["history"].as_array().into_iter().flatten().filter_map(|h| h["txid"].as_str().map(|s| s.to_ascii_lowercase())).collect();
+        let mut txs: Vec<String> = c["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|h| h["txid"].as_str().map(|s| s.to_ascii_lowercase()))
+            .collect();
         if let Some(t) = c["txid"].as_str() {
             txs.push(t.to_ascii_lowercase());
         }
         if txs.iter().any(|t| t.len() == 64 && !seen.contains(t)) {
-            return Err("A transaction of this event is not in its history yet. Try again in a minute.".into());
+            return Err(
+                "A transaction of this event is not in its history yet. Try again in a minute."
+                    .into(),
+            );
         }
     }
     Ok(())
@@ -121,7 +149,10 @@ pub fn coverage(items: &[Value], coin_rows: &[Value], indexing: bool) -> Result<
 
 /// Every address that holds or held a coin of the event (followed coins and child coins).
 pub fn event_addresses(items: &[Value], coin_rows: &[Value]) -> BTreeSet<String> {
-    let mut a: BTreeSet<String> = coin_rows.iter().filter_map(|c| c["address"].as_str().map(String::from)).collect();
+    let mut a: BTreeSet<String> = coin_rows
+        .iter()
+        .filter_map(|c| c["address"].as_str().map(String::from))
+        .collect();
     for e in items {
         for o in e["outputs"].as_array().into_iter().flatten() {
             if o["event"].as_bool() == Some(true) {
@@ -161,34 +192,63 @@ pub async fn check(chain: &dyn crate::platform::PlatformChain, p: &Value) -> Val
         })
     };
     if !outside.is_empty() {
-        return base(false, "Other people have put KAS into this event, so it stays on Explore.", true);
+        return base(
+            false,
+            "Other people have put KAS into this event, so it stays on Explore.",
+            true,
+        );
     }
     if let Err(m) = coverage(&items, &rows, indexing) {
         return base(false, &m, false);
     }
-    let seen: HashSet<String> = items.iter().filter_map(|e| e["txid"].as_str().map(|s| s.to_ascii_lowercase())).collect();
+    let seen: HashSet<String> = items
+        .iter()
+        .filter_map(|e| e["txid"].as_str().map(|s| s.to_ascii_lowercase()))
+        .collect();
     let addrs = event_addresses(&items, &rows);
     if addrs.len() > MAX_ADDRS {
-        return base(false, "This event has too many coin addresses to check at once.", false);
+        return base(
+            false,
+            "This event has too many coin addresses to check at once.",
+            false,
+        );
     }
     for a in &addrs {
         match chain.utxos(a).await {
             Ok(us) => {
-                if us.iter().any(|u| !seen.contains(&u.tx_id.to_ascii_lowercase())) {
+                if us
+                    .iter()
+                    .any(|u| !seen.contains(&u.tx_id.to_ascii_lowercase()))
+                {
                     return base(false, "One of this event's addresses holds KAS from a transaction Covex has not read yet. Try again in a minute.", false);
                 }
             }
-            Err(_) => return base(false, "The Kaspa node did not answer. Try again in a minute.", false),
+            Err(_) => {
+                return base(
+                    false,
+                    "The Kaspa node did not answer. Try again in a minute.",
+                    false,
+                )
+            }
         }
     }
-    base(true, "Only the wallet that published this event has put KAS into it.", true)
+    base(
+        true,
+        "Only the wallet that published this event has put KAS into it.",
+        true,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn entry(txid: &str, kind: &str, ins: Vec<(&str, u64, bool)>, outs: Vec<(&str, u64, bool)>) -> Value {
+    fn entry(
+        txid: &str,
+        kind: &str,
+        ins: Vec<(&str, u64, bool)>,
+        outs: Vec<(&str, u64, bool)>,
+    ) -> Value {
         json!({
             "txid": txid, "kind": kind,
             "inputs": ins.iter().map(|(a, v, e)| json!({"address": a, "sompi": v.to_string(), "event": e})).collect::<Vec<_>>(),
@@ -198,16 +258,38 @@ mod tests {
 
     #[test]
     fn missing_amount_evidence_cannot_authorize_hiding() {
-        let history = vec![json!({"kind":"start", "txid":"a".repeat(64), "amounts_complete":false})];
-        assert!(coverage(&history, &[], false).unwrap_err().contains("amounts"));
+        let history =
+            vec![json!({"kind":"start", "txid":"a".repeat(64), "amounts_complete":false})];
+        assert!(coverage(&history, &[], false)
+            .unwrap_err()
+            .contains("amounts"));
     }
 
     #[test]
     fn creator_only_funding_is_nobody_else() {
         let items = vec![
-            entry("a1", "start", vec![("kaspa:qowner", 1_007_000_000, false)], vec![("kaspa:pcoin", 305_000_000, true), ("kaspa:qowner", 700_312_000, false)]),
+            entry(
+                "a1",
+                "start",
+                vec![("kaspa:qowner", 1_007_000_000, false)],
+                vec![
+                    ("kaspa:pcoin", 305_000_000, true),
+                    ("kaspa:qowner", 700_312_000, false),
+                ],
+            ),
             // The creator tops the coin up again later: still only the creator.
-            entry("a2", "move", vec![("kaspa:pcoin", 305_000_000, true), ("kaspa:qowner", 500_000_000, false)], vec![("kaspa:pcoin2", 705_000_000, true), ("kaspa:qowner", 99_000_000, false)]),
+            entry(
+                "a2",
+                "move",
+                vec![
+                    ("kaspa:pcoin", 305_000_000, true),
+                    ("kaspa:qowner", 500_000_000, false),
+                ],
+                vec![
+                    ("kaspa:pcoin2", 705_000_000, true),
+                    ("kaspa:qowner", 99_000_000, false),
+                ],
+            ),
         ];
         assert!(outside_money("kaspa:qowner", &items).is_empty());
     }
@@ -215,35 +297,102 @@ mod tests {
     #[test]
     fn a_joiner_or_ticket_buyer_is_somebody_else() {
         let items = vec![
-            entry("s", "start", vec![("kaspa:qowner", 525_000, false)], vec![("kaspa:pgame", 250_000, true), ("kaspa:qowner", 267_520, false)]),
+            entry(
+                "s",
+                "start",
+                vec![("kaspa:qowner", 525_000, false)],
+                vec![
+                    ("kaspa:pgame", 250_000, true),
+                    ("kaspa:qowner", 267_520, false),
+                ],
+            ),
             // A player joins: puts 0.30563 KAS, the coin grows by 0.25 KAS (the rest is fee).
-            entry("j", "move", vec![("kaspa:pgame", 250_000, true), ("kaspa:qplayer", 305_630, false)], vec![("kaspa:pgame2", 500_000, true)]),
+            entry(
+                "j",
+                "move",
+                vec![
+                    ("kaspa:pgame", 250_000, true),
+                    ("kaspa:qplayer", 305_630, false),
+                ],
+                vec![("kaspa:pgame2", 500_000, true)],
+            ),
         ];
         let o = outside_money("kaspa:qowner", &items);
-        assert_eq!(o, vec![Outside { txid: "j".into(), address: "kaspa:qplayer".into(), sompi: 250_000 }]);
+        assert_eq!(
+            o,
+            vec![Outside {
+                txid: "j".into(),
+                address: "kaspa:qplayer".into(),
+                sompi: 250_000
+            }]
+        );
         // A ticket stub (a child coin) is an event output too.
-        let raffle = vec![entry("t", "move", vec![("kaspa:praffle", 50, true), ("kaspa:qbuyer", 300, false)], vec![("kaspa:praffle2", 150, true), ("kaspa:pstub", 50, true), ("kaspa:qbuyer", 90, false)])];
+        let raffle = vec![entry(
+            "t",
+            "move",
+            vec![("kaspa:praffle", 50, true), ("kaspa:qbuyer", 300, false)],
+            vec![
+                ("kaspa:praffle2", 150, true),
+                ("kaspa:pstub", 50, true),
+                ("kaspa:qbuyer", 90, false),
+            ],
+        )];
         assert_eq!(outside_money("kaspa:qowner", &raffle)[0].sompi, 150);
     }
 
     #[test]
     fn a_move_that_adds_nothing_and_a_pass_through_input_do_not_count() {
         // A player pays only the fee for a move: the event's KAS does not grow.
-        let mv = vec![entry("m", "move", vec![("kaspa:pa", 1_150_000_000, true), ("kaspa:qplayer", 106_900_000, false)], vec![("kaspa:pb", 1_150_000_000, true), ("kaspa:qplayer", 97_200_000, false)])];
+        let mv = vec![entry(
+            "m",
+            "move",
+            vec![
+                ("kaspa:pa", 1_150_000_000, true),
+                ("kaspa:qplayer", 106_900_000, false),
+            ],
+            vec![
+                ("kaspa:pb", 1_150_000_000, true),
+                ("kaspa:qplayer", 97_200_000, false),
+            ],
+        )];
         assert!(outside_money("kaspa:qowner", &mv).is_empty());
         // An address that gets back exactly what it put in (a pass-through input) put nothing in.
-        let pass = vec![entry("p", "start", vec![("kaspa:qowner", 688_122_000, false), ("kaspa:pother", 20_000_000, false)], vec![("kaspa:pcoin", 200_000_000, true), ("kaspa:pother", 20_000_000, false), ("kaspa:qowner", 485_622_000, false)])];
+        let pass = vec![entry(
+            "p",
+            "start",
+            vec![
+                ("kaspa:qowner", 688_122_000, false),
+                ("kaspa:pother", 20_000_000, false),
+            ],
+            vec![
+                ("kaspa:pcoin", 200_000_000, true),
+                ("kaspa:pother", 20_000_000, false),
+                ("kaspa:qowner", 485_622_000, false),
+            ],
+        )];
         assert!(outside_money("kaspa:qowner", &pass).is_empty());
     }
 
     #[test]
     fn money_paid_back_later_still_counts_and_unknown_inputs_are_somebody_else() {
         let items = vec![
-            entry("in", "move", vec![("kaspa:pa", 100, true), ("kaspa:qp", 500, false)], vec![("kaspa:pb", 500, true)]),
-            entry("out", "end", vec![("kaspa:pb", 500, true)], vec![("kaspa:qp", 495, false)]),
+            entry(
+                "in",
+                "move",
+                vec![("kaspa:pa", 100, true), ("kaspa:qp", 500, false)],
+                vec![("kaspa:pb", 500, true)],
+            ),
+            entry(
+                "out",
+                "end",
+                vec![("kaspa:pb", 500, true)],
+                vec![("kaspa:qp", 495, false)],
+            ),
         ];
         assert_eq!(outside_money("kaspa:qowner", &items).len(), 1);
-        let unknown = vec![json!({"txid": "u", "kind": "move", "inputs": [{"sompi": "300", "event": false}], "outputs": [{"address": "kaspa:pc", "sompi": "200", "event": true}]})];
+        let unknown = vec![
+            json!({"txid": "u", "kind": "move", "inputs": [{"sompi": "300", "event": false}], "outputs": [{"address": "kaspa:pc", "sompi": "200", "event": true}]}),
+        ];
         assert_eq!(outside_money("kaspa:qowner", &unknown)[0].sompi, 200);
     }
 
@@ -253,8 +402,13 @@ mod tests {
         let rows = vec![json!({"txid": "aa".repeat(32), "history": [{"txid": "aa".repeat(32)}]})];
         assert!(coverage(&items, &rows, false).is_ok());
         assert!(coverage(&items, &rows, true).is_err());
-        let later = vec![json!({"txid": "bb".repeat(32), "history": [{"txid": "aa".repeat(32)}, {"txid": "bb".repeat(32)}]})];
+        let later = vec![
+            json!({"txid": "bb".repeat(32), "history": [{"txid": "aa".repeat(32)}, {"txid": "bb".repeat(32)}]}),
+        ];
         assert!(coverage(&items, &later, false).is_err());
-        assert!(coverage(&[], &[], false).is_err(), "no start, nothing proven");
+        assert!(
+            coverage(&[], &[], false).is_err(),
+            "no start, nothing proven"
+        );
     }
 }

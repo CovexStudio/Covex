@@ -120,7 +120,12 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await page.locator('.ide-top .workspace-switch').count(),0);
       assert.equal(await page.getByTestId('build-live-bytes').innerText(),'0 bytes');
       assert(await page.locator('nav.site-header').isVisible());
-      assert.equal(await page.locator('nav.site-header a[href="/studio"]').count(),0);
+      // C1. The local designer is reachable before a wallet is connected.
+      const studioEntry = page.locator('nav.site-header a[href="/studio"]');
+      assert.equal(await studioEntry.count(),1);
+      assert.equal(await studioEntry.innerText(),'Studio');
+      assert.match(await studioEntry.getAttribute('title'),/local project/);
+      assert.equal(await page.locator('nav.site-header a[href^="/studio/w/"]').count(),0);
       await checkLayout('initial');
       const margin=page.locator('.terminal-source:visible .cx-source-lines');
       assert.equal(await margin.evaluate(el=>getComputedStyle(el).borderRightWidth),'0px');
@@ -245,8 +250,13 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       assert.equal(await utility.getAttribute('href'),'/tools/daa/');
       assert.equal(await page.locator('#daa-current').count(),0);
       const reference=button('Language reference');
+      assert.equal(await reference.getAttribute('aria-expanded'), 'false');
       await reference.click();
+      // A click can resolve before React commits the disclosure in Firefox.
+      // Observe the actual expanded state and keep the exact example count.
+      await page.locator('.sil-reference button[aria-expanded=true]').waitFor();
       const lessons=page.locator('.sil-example');
+      await lessons.first().waitFor({state:'visible'});
       assert.equal(await lessons.count(),7);
       const previousSource=await input.inputValue();
       await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
@@ -300,7 +310,12 @@ for (const name of requested.length ? requested : Object.keys(engines)) {
       await page.reload();
       await input.waitFor();
       assert.equal(page.url(),origin+'/build?step=fund#fixture');
-      assert.equal(await page.locator('.site-header a[href="/studio"]').count(),0);
+      // C1. The local designer is reachable before a wallet is connected.
+      const studioEntry = page.locator('.site-header a[href="/studio"]');
+      assert.equal(await studioEntry.count(),1);
+      assert.equal(await studioEntry.innerText(),'Studio');
+      assert.match(await studioEntry.getAttribute('title'),/local project/);
+      assert.equal(await page.locator('nav.site-header a[href^="/studio/w/"]').count(),0);
       assert.equal(await page.locator('.ide-build h1').textContent(),'Build a covenant');
       assert.equal(await page.locator('.ide-build h1').evaluate(el=>getComputedStyle(el).fontStyle),'normal');
       await page.locator('.site-header').getByRole('link',{name:'Covex home'}).click();

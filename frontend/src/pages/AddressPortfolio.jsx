@@ -4,7 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from '../lib/routeIcons.js';
 import CopyButton from '../components/CopyButton';
 import { useWallet } from '../components/WalletContext';
-import { checkedAmount, portfolioRows, portfolioHistory, matchPortfolio } from '../lib/portfolio.js';
+import { checkedAmount, portfolioRows, portfolioSubtotal, portfolioHistory, matchPortfolio } from '../lib/portfolio.js';
 import './portfolio.css';
 import { deadlineMillis, mainnetAddress, onMainnet, walletOnMainnet, timestamp, usePersonalDisplay } from '../lib/personalDisplay.js';
 import PersonalDisplay, { Stamp } from './PersonalDisplay.jsx';
@@ -115,6 +115,30 @@ function AddressHistory({ events, failed, display }) {
   );
 }
 
+export function PortfolioReading({ rows, display, at, failed, refreshing, onRefresh }) {
+  const {sompi,addresses} = portfolioSubtotal(rows);
+  return <div className="pd-estimate">
+    <p role={failed ? 'alert' : 'status'}>
+      {failed ? 'Stale balances. Refresh failed. ' : refreshing ? 'Stale balances. Refreshing. ' : ''}
+      Covex index read <Stamp display={display} at={at}/>.
+    </p>
+    <p>Estimated subtotal on this page{' '}
+      {sompi === null ? 'unavailable' : <>
+        <strong><bdi lang={display.lang}>{display.kas(sompi)}</bdi> KAS</strong>
+        {' '}across {display.count(addresses)} {addresses === 1 ? 'address' : 'addresses'}
+      </>}.
+      {' '}A balance does not establish a right to claim funds.
+    </p>
+    {sompi !== null && <details>
+      <summary>How this estimate is calculated</summary>
+      <p>Indexed balances total <bdi dir="ltr">{String(sompi)} sompi</bdi>. Each script address counts once, including rows hidden by filters. Checks can occur at different times.</p>
+    </details>}
+    <button type="button" className="cv-text-action" disabled={refreshing} onClick={onRefresh}>
+      {failed ? 'Retry' : 'Refresh portfolio'}
+    </button>
+  </div>;
+}
+
 /** Public page for any Kaspa address: the covenants it created, and their activity. */
 export default function AddressPortfolio() {
   const { addr } = useParams();
@@ -166,8 +190,8 @@ function AddressView({ network, addr, own }) {
     fetch(apiUrl(`/address/${encodeURIComponent(addr)}?network=${encodeURIComponent(network)}&offset=${offset}`), { signal: controller.signal })
       .then(r => { if (!r.ok) throw new Error('Address unavailable'); return r.json(); })
       .then(body => portfolioRows(body, addr, offset, network))
-      .then(body => { if (live) setData(body); })
-      .catch(() => { if (live) { setData(null); setLoadFailed(true); } })
+      .then(body => { if (live) setData({...body,received:Date.now()}); })
+      .catch(() => { if (live) setLoadFailed(true); })
       .finally(() => { clearTimeout(timeout); if (live) setLoading(false); });
     return () => { live = false; clearTimeout(timeout); controller.abort(); };
   }, [addr, network, offset, attempt]);
@@ -260,7 +284,8 @@ function AddressView({ network, addr, own }) {
             <option value="">All balances</option><option value="funded">Funded</option><option value="empty">Empty</option><option value="unverified">Not verified</option>
           </select>
         </div>}
-        {!!rows.length && !loading && <p className="pd-estimate">≈ Indexed balances are estimates. A balance does not establish a right to claim funds.</p>}
+        {!!rows.length && <PortfolioReading rows={rows} display={display} at={data.received}
+          failed={loadFailed} refreshing={loading} onRefresh={retryReads}/>}
         {!!rows.length && !loading && (search||state) && <div className="cv-account-pager">
           <span role="status">{display.count(matches.length)} of {display.count(rows.length)} on this page</span>
           {matches.length>0&&<button type="button" className="cv-text-action" onClick={reset}>Clear filters</button>}
@@ -279,7 +304,7 @@ function AddressView({ network, addr, own }) {
             </div>
           ))}
         </div>
-      ) : loadFailed ? (
+      ) : loadFailed && !rows.length ? (
         <div className="cv-empty" data-testid="address-load-failed" role="alert">
           <h3 data-title-plain>Couldn’t load this portfolio</h3><p>Check your connection and try again.</p>
           <button type="button" className="cv-text-action" onClick={retryReads}>Retry</button>
@@ -309,7 +334,7 @@ function AddressView({ network, addr, own }) {
                 <div className="cv-account-value">
                   {amount === null ? <span>Balance not verified</span> : <>
                     <strong><bdi dir="ltr">{fundingState(c)==='funded'?'≈ ':''}<bdi lang={display.lang}>{amount}</bdi> KAS</bdi></strong>
-                    <span>{fundingState(c) === 'empty' ? 'Empty' : 'Funded'}</span>
+                    <span>{loadFailed && 'Last check · '}{fundingState(c) === 'empty' ? 'Empty' : 'Funded'}</span>
                   </>}
                   <Stamp display={display} at={timestamp(c.balance_checked_at)}/>
                 </div>
@@ -322,7 +347,7 @@ function AddressView({ network, addr, own }) {
         <nav className="cv-account-pager" aria-label="Portfolio pages">
           <button disabled={page === 0 || loading} onClick={() => changePage(page-1)}>Previous</button>
           <span>Page {display.count(page + 1)}</span>
-          <button disabled={loading || !(offset + rows.length < data?.total_covenants) || rows.length < 100} onClick={() => changePage(page+1)}>Next</button>
+          <button disabled={loading || !(offset + 100 < data?.total_covenants)} onClick={() => changePage(page+1)}>Next</button>
         </nav>}
       </section>
       <AddressHistory display={display} events={history} failed={historyFailed} />

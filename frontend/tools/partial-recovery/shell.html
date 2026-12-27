@@ -17,8 +17,10 @@
     <label>Independent coin records<input id="evidence" type="file" accept=".json,application/json"></label>
   </div>
   <details><summary>Which records do I need?</summary>
-    <p>Confirm the spend ID with the participants using a separate channel. Get each previous output from your own node or a trusted record. Include fee coins. Use decimal sompi strings, lowercase hex, the raw locking script without its version, and a covenant ID or null. For a public payload include the independently verified lowercase hex in the top-level payloadHex field.</p>
-    <code>{"network":"mainnet","spendId":"…","coins":[{"txid":"…","index":0,"amountSompi":"…","version":0,"scriptHex":"…","isCoinbase":false,"covenantId":null}]}</code>
+    <p>Confirm the spend ID directly with the participants. Obtain a fresh snapshot from a synchronized mainnet node. Confirm every contract and fee coin is still unspent. Use the same tip hash and DAA score for all rows, with the time of the check in UTC milliseconds.</p>
+    <p>The check expires in 15 minutes. Keep your Co-sign copy and get a new snapshot when needed. Never update a timestamp or a spent flag by hand to bypass a warning.</p>
+    <p>Use decimal sompi strings, lowercase hex, the raw locking script without its version, and a covenant ID or null. For a public payload include the independently verified lowercase hex in the top-level payloadHex field.</p>
+    <code>{"network":"mainnet","spendId":"…","observation":{"schema":"covex.unspent.v1","observedAtMs":0,"synced":true,"tipHash":"…","tipDaaScore":"…"},"coins":[{"txid":"…","index":0,"amountSompi":"…","unspent":true,"blockDaaScore":"…","version":0,"scriptHex":"…","isCoinbase":false,"covenantId":null}]}</code>
   </details>
   <div class="row"><button id="check" class="primary">Review spend</button><button id="reset">Clear all</button></div>
 </section>
@@ -26,6 +28,7 @@
 <section id="review" hidden>
   <h2 tabindex="-1" id="heading">Spend details</h2>
   <p>Compare every output, public key and signature requirement against the original agreement. Matching records cannot establish that coins remain unspent or that a contract will execute.</p>
+  <p id="freshness" role="status"></p>
   <div id="summary"></div>
   <h2>Inputs &amp; participants</h2><div id="inputs"></div>
   <h2>Recipients</h2><div id="outputs"></div>

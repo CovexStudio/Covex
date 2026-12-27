@@ -1,3 +1,4 @@
+import { homePath } from './operator-paths.mjs';
 import { readFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes } from '/tmp/covex-sync/frontend/src/lib/redeemer/covenantRedeemer.js';
@@ -37,7 +38,7 @@ async function api(path, opts = {}) {
   return { ok: res.ok, status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-const wallet = JSON.parse(readFileSync('/home/kasparov/.kaspa-wallets/agent-mainnet.json', 'utf8'));
+const wallet = JSON.parse(readFileSync(homePath('.kaspa-wallets/agent-mainnet.json'), 'utf8'));
 const address = wallet.addresses.mainnet;
 const priv = hexToBytes(wallet.keys.private_key_hex);
 const got = await api(`/terminal-config/${TX}`);

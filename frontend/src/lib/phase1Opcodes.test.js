@@ -6,8 +6,8 @@ import { fragmentHex, resolveKaspaScript, walkOpcodes } from './opcodeScript.js'
 it('admits complete custom instructions, rejects unsupported bytes and skips pushed data', () => {
   for (const row of ATLAS.opcodes.table) {
     const hex = fragmentHex(row);
-    expect(resolveKaspaScript(hex).ok, row.name).toBe(row.engine_executable);
-    expect(kaspaScriptArtifact(hex).ok, row.name).toBe(row.engine_executable);
+    expect(resolveKaspaScript(hex).ok, row.name).toBe(row.engine_executable && row.byte !== 0xa6);
+    expect(kaspaScriptArtifact(hex).ok, row.name).toBe(row.engine_executable && row.byte !== 0xa6);
     expect(kaspaScriptArtifact('01' + row.hex).ok).toBe(true);
   }
   expect(resolveKaspaScript('51ff').error).toMatch(/unsupported.*0xff/i);

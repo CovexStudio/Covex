@@ -1,7 +1,0 @@
-{
-  "product": "covex",
-  "network": "mainnet",
-  "frontend_git": "faef064d049ea2f490bf0a27fb06f3acf5a8801b",
-  "generated_at": "2026-12-24T12:30:58.504Z",
-  "note": "Written at frontend build. Overlay apply refreshes frontend_bundle after rsync."
-}

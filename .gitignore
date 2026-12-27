@@ -1,5 +1,6 @@
 # Build artifacts
 backend/target/
+backend/toccata-engine/target/
 frontend/dist/
 frontend/node_modules/
 
@@ -75,3 +76,7 @@ frontend/_*.txt
 frontend/test-derive*.mjs
 frontend/test-derivation*.cjs
 .claude/worktrees/
+
+# Local browser evidence
+/frontend/test-results/
+/frontend/e2e-report/

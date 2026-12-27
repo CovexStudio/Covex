@@ -256,7 +256,7 @@ export default function CosignPage() {
       else {
         commit('Submitting to Kaspa. Keep this page open.');
       }
-      const out = await submitCovenantSpend(body, { signal });
+      const out = await submitCovenantSpend(body, { signal, accountAddress:account });
       reportCosignHint(r, body, out, { checkOnly });
       return checkOnly ? { message: 'The engine accepted this spend. Nothing was sent.' }
         : { txid: out.txid, message: 'Kaspa accepted the transaction. Confirmation is pending.' };

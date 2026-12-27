@@ -142,7 +142,7 @@ export function typeScale(ratio, base = 16, steps = [-1, 0, 1, 2, 3, 4, 5]) {
 }
 
 export const SPRING = 'linear(0, 0.0175, 0.0698 2.4%, 0.2826 5.8%, 0.5838 10%, 0.8457 14.6%, 1.0077 19.2%, 1.0897 23.6%, 1.1078 27.5%, 1.0928 31.8%, 1.0303 41.6%, 0.9946 51%, 0.9881 59.7%, 1.0011 79.5%, 1)';
-export const EASES = { out: 'cubic-bezier(0.16, 1, 0.3, 1)', inout: 'cubic-bezier(0.65, 0, 0.35, 1)', spring: SPRING, snap: 'cubic-bezier(0.2, 0.9, 0.1, 1.2)' };
+export const EASES = { out: 'cubic-bezier(0.16, 1, 0.3, 1)', inout: 'cubic-bezier(0.65, 0, 0.35, 1)', spring: SPRING, snap: 'cubic-bezier(0.2, 0.9, 0.1, 1)' };
 
 function textureCss(t, a) {
   if (t === 'grain') return "body::before{content:'';position:fixed;inset:-50%;pointer-events:none;z-index:0;opacity:.07;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\");animation:art-grain 1.2s steps(6) infinite}\n@keyframes art-grain{to{transform:translate(4%,-3%)}}\n@media (prefers-reduced-motion:reduce){body::before{animation:none}}";

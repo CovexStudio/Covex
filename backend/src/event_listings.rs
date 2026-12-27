@@ -28,7 +28,10 @@ const NET_FEE: u64 = 2_000_000;
 
 type Reply = (StatusCode, Json<Value>);
 fn fail(msg: impl Into<String>) -> Reply {
-    (StatusCode::BAD_REQUEST, Json(json!({"success": false, "error": msg.into()})))
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({"success": false, "error": msg.into()})),
+    )
 }
 
 // ── Third party listings (cache of app.event_listings) ─────────────────────────
@@ -37,7 +40,8 @@ fn fail(msg: impl Into<String>) -> Reply {
 // out of order. Neither the compiler nor a node read holds this mutex.
 static WRITES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CATALOG: RwLock<Catalog> = RwLock::new(Catalog {
-    rows: Vec::new(), sources: std::collections::BTreeMap::new(),
+    rows: Vec::new(),
+    sources: std::collections::BTreeMap::new(),
 });
 
 struct Catalog {
@@ -47,7 +51,11 @@ struct Catalog {
 
 impl Catalog {
     fn committed(&mut self, kind: &str, lid: &str, listing: &Value, sha: String) {
-        if let Some(row) = self.rows.iter_mut().find(|(_, v)| v["listing_id_hex"] == lid) {
+        if let Some(row) = self
+            .rows
+            .iter_mut()
+            .find(|(_, v)| v["listing_id_hex"] == lid)
+        {
             *row = (kind.into(), listing.clone());
         } else {
             self.rows.push((kind.into(), listing.clone()));
@@ -60,7 +68,9 @@ impl Catalog {
         // when a lookup targets another creator's listing or vault.
         for (k, row) in &self.rows {
             if k == kind && (row["house"] == true || matches(row)) {
-                if let Some(listing) = listing_from(row) { out.push(listing); }
+                if let Some(listing) = listing_from(row) {
+                    out.push(listing);
+                }
             }
         }
     }
@@ -68,7 +78,11 @@ impl Catalog {
 
 /// Third party listings as (kind, listing json in the registry fee.listing shape).
 pub fn third_party() -> Vec<(String, Value)> {
-    CATALOG.read().unwrap_or_else(|e| e.into_inner()).rows.clone()
+    CATALOG
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .rows
+        .clone()
 }
 
 const DDL: &str = "CREATE TABLE IF NOT EXISTS app.event_listings (
@@ -99,20 +113,42 @@ CREATE TABLE IF NOT EXISTS app.event_listing_sources (
 );";
 static READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 async fn ensure(db: &Db) -> Result<(), String> {
-    READY.get_or_try_init(|| async { sqlx::raw_sql(DDL).execute(db).await.map(|_| ()).map_err(|e| e.to_string()) }).await.map(|_| ())
+    READY
+        .get_or_try_init(|| async {
+            sqlx::raw_sql(DDL)
+                .execute(db)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
+        .await
+        .map(|_| ())
 }
 
 /// Restore all third-party listings at startup. Commits update just their own row.
 pub async fn load(db: &Db) -> Result<usize, String> {
     ensure(db).await?;
     let _writer = WRITES.lock().await;
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT kind, listing_json FROM app.event_listings ORDER BY created_at, listing_id")
-        .fetch_all(db).await.map_err(|e| e.to_string())?;
-    let v: Vec<(String, Value)> = rows.into_iter().filter_map(|(k, j)| serde_json::from_str(&j).ok().map(|x| (k, x))).collect();
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, listing_json FROM app.event_listings ORDER BY created_at, listing_id",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    let v: Vec<(String, Value)> = rows
+        .into_iter()
+        .filter_map(|(k, j)| serde_json::from_str(&j).ok().map(|x| (k, x)))
+        .collect();
     let n = v.len();
-    let src: Vec<(String, String)> = sqlx::query_as("SELECT listing_id, source_sha256 FROM app.event_listing_sources")
-        .fetch_all(db).await.map_err(|e| e.to_string())?;
-    *CATALOG.write().unwrap_or_else(|e| e.into_inner()) = Catalog { rows: v, sources: src.into_iter().collect() };
+    let src: Vec<(String, String)> =
+        sqlx::query_as("SELECT listing_id, source_sha256 FROM app.event_listing_sources")
+            .fetch_all(db)
+            .await
+            .map_err(|e| e.to_string())?;
+    *CATALOG.write().unwrap_or_else(|e| e.into_inner()) = Catalog {
+        rows: v,
+        sources: src.into_iter().collect(),
+    };
     Ok(n)
 }
 
@@ -123,17 +159,36 @@ pub const MAX_SOURCE: usize = 64 * 1024;
 
 /// sha256 of the verified source of a listing, when one is stored.
 pub fn source_sha_of(lid: &str) -> Option<String> {
-    CATALOG.read().unwrap_or_else(|e| e.into_inner()).sources.get(lid).cloned()
+    CATALOG
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .sources
+        .get(lid)
+        .cloned()
 }
 
 /// Compile the submitted source with the open listing constructor values on the pinned silverc.
-pub fn compile_submitted(source: &str, owner: &str, lid: &str, fee: i64) -> Result<Vec<u8>, String> {
-    if source.trim().is_empty() { return Err("Send the SilverScript source of your event listing coin (field source). It is compiled and must give the script your listing coin is locked to.".into()); }
-    if source.len() > MAX_SOURCE { return Err("The source is larger than 64 KB.".into()); }
+pub fn compile_submitted(
+    source: &str,
+    owner: &str,
+    lid: &str,
+    fee: i64,
+) -> Result<Vec<u8>, String> {
+    if source.trim().is_empty() {
+        return Err("Send the SilverScript source of your event listing coin (field source). It is compiled and must give the script your listing coin is locked to.".into());
+    }
+    if source.len() > MAX_SOURCE {
+        return Err("The source is larger than 64 KB.".into());
+    }
     if crate::compiler::silverc_binary_sha256().as_deref() != Some(crate::event_templates::PIN) {
         return Err("The server compiler is not the pinned silverc, so no source can be verified right now.".into());
     }
-    let ctor = Value::Array(vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), int_arg(0)]);
+    let ctor = Value::Array(vec![
+        bytes_arg(owner),
+        bytes_arg(lid),
+        int_arg(fee),
+        int_arg(0),
+    ]);
     let out = crate::compiler::compile_silverscript(source, Some(&ctor)).map_err(|e| {
         let m = e.to_string();
         format!("The source does not compile on the pinned silverc with this listing's values (owner key, listing id, fee, open): {}", m.split("COMPILE_FAILED_DIAG:").last().unwrap_or("compile error").chars().take(300).collect::<String>())
@@ -144,7 +199,12 @@ pub fn compile_submitted(source: &str, owner: &str, lid: &str, fee: i64) -> Resu
 // Only the explicit verified-source endpoint may update an existing
 // source. Retrying registration must not overwrite its original proof.
 async fn store_source(
-    conn: &mut sqlx::PgConnection, lid: &str, source: &str, spk: &[u8], proof: &str, replace: bool,
+    conn: &mut sqlx::PgConnection,
+    lid: &str,
+    source: &str,
+    spk: &[u8],
+    proof: &str,
+    replace: bool,
 ) -> Result<Option<String>, sqlx::Error> {
     let sha = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(source.as_bytes()));
     let script = hex::encode(spk);
@@ -159,18 +219,29 @@ async fn store_source(
         let matches: bool = sqlx::query_scalar(
             "SELECT source_sha256=$2 AND script_public_key_hex=$3 FROM app.event_listing_sources WHERE listing_id=$1")
             .bind(lid).bind(&sha).bind(script).fetch_one(conn).await?;
-        if !matches { return Ok(None); }
+        if !matches {
+            return Ok(None);
+        }
     }
     Ok(Some(sha))
 }
 
 async fn commit_listing(
-    db: &Db, req: &RegisterIn, value: &Value, submitted: &str, spk: &[u8], proof: &str,
+    db: &Db,
+    req: &RegisterIn,
+    value: &Value,
+    submitted: &str,
+    spk: &[u8],
+    proof: &str,
 ) -> Result<bool, sqlx::Error> {
     let (Some(lid), Some(cid), Some(owner), Some(genesis)) = (
-        value["listing_id_hex"].as_str(), value["listing_cid_hex"].as_str(),
-        value["owner_pk_hex"].as_str(), value["listing_genesis"]["transaction_id"].as_str(),
-    ) else { return Ok(false); };
+        value["listing_id_hex"].as_str(),
+        value["listing_cid_hex"].as_str(),
+        value["owner_pk_hex"].as_str(),
+        value["listing_genesis"]["transaction_id"].as_str(),
+    ) else {
+        return Ok(false);
+    };
     let _writer = WRITES.lock().await;
     let mut tx = db.begin().await?;
     let result = sqlx::query(
@@ -186,7 +257,12 @@ async fn commit_listing(
              AND fee_bps=$4 AND listing_cid=$5 AND genesis_tx_id=$6 FOR UPDATE")
             .bind(lid).bind(&req.kind).bind(owner).bind(req.fee_bps as i32).bind(cid).bind(genesis)
             .fetch_optional(&mut *tx).await?;
-        if prior.as_deref().and_then(|v| serde_json::from_str::<Value>(v).ok()).as_ref() != Some(value) {
+        if prior
+            .as_deref()
+            .and_then(|v| serde_json::from_str::<Value>(v).ok())
+            .as_ref()
+            != Some(value)
+        {
             tx.rollback().await?;
             return Ok(false);
         }
@@ -196,14 +272,20 @@ async fn commit_listing(
         return Ok(false);
     };
     tx.commit().await?;
-    CATALOG.write().unwrap_or_else(|e| e.into_inner()).committed(&req.kind, lid, value, sha);
+    CATALOG
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .committed(&req.kind, lid, value, sha);
     Ok(true)
 }
 
 // ── Compile ────────────────────────────────────────────────────────────────────
 
 fn registry() -> Option<(Value, std::path::PathBuf)> {
-    let path = std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| crate::event_templates::DEFAULT_REGISTRY.to_string());
+    let path = std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| crate::event_templates::DEFAULT_REGISTRY.to_string());
     let v: Value = serde_json::from_slice(&std::fs::read(path.trim()).ok()?).ok()?;
     let base = std::path::Path::new(path.trim()).parent()?.to_path_buf();
     Some((v, base))
@@ -211,49 +293,107 @@ fn registry() -> Option<(Value, std::path::PathBuf)> {
 
 fn source(block: &str) -> Result<(std::path::PathBuf, String), String> {
     let (v, base) = registry().ok_or("The event registry is not installed.")?;
-    let b = v.get(block).ok_or(format!("The event registry has no {block} block (v8)."))?;
-    let f = b.get("source_file").and_then(Value::as_str).ok_or("source_file")?;
-    let sha = b.get("source_sha256").and_then(Value::as_str).ok_or("source_sha256")?;
+    let b = v
+        .get(block)
+        .ok_or(format!("The event registry has no {block} block (v8)."))?;
+    let f = b
+        .get("source_file")
+        .and_then(Value::as_str)
+        .ok_or("source_file")?;
+    let sha = b
+        .get("source_sha256")
+        .and_then(Value::as_str)
+        .ok_or("source_sha256")?;
     Ok((base.join(f), sha.to_string()))
 }
 
 fn bytes_arg(h: &str) -> Value {
-    let d: Vec<Value> = hex::decode(h).unwrap_or_default().into_iter().map(|b| json!(b)).collect();
+    let d: Vec<Value> = hex::decode(h)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|b| json!(b))
+        .collect();
     json!({"kind": "bytes", "value": d.clone(), "data": d})
 }
-fn int_arg(i: i64) -> Value { json!({"kind": "int", "value": i, "data": i}) }
+fn int_arg(i: i64) -> Value {
+    json!({"kind": "int", "value": i, "data": i})
+}
 
 /// Compile a pinned v8 source; returns (redeem, entries json).
 fn compile(block: &str, ctor: Vec<Value>) -> Result<(Vec<u8>, Value), String> {
     let (path, sha) = source(block)?;
     let src = std::fs::read(&path).map_err(|_| format!("{block} source is not installed."))?;
     if hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&src)) != sha {
-        return Err(format!("The installed {block} source does not match the registry."));
+        return Err(format!(
+            "The installed {block} source does not match the registry."
+        ));
     }
     if crate::compiler::silverc_binary_sha256().as_deref() != Some(crate::event_templates::PIN) {
         return Err("The server compiler is not the pinned silverc.".into());
     }
-    let out = crate::compiler::compile_silverscript(std::str::from_utf8(&src).map_err(|_| "source")?, Some(&Value::Array(ctor))).map_err(|e| e.to_string())?;
-    let entries = out.abi_json.get("contracts").and_then(Value::as_object).and_then(|m| m.values().next()).and_then(|c| c.get("entries")).cloned().unwrap_or(Value::Null);
-    Ok((hex::decode(out.script_hex).map_err(|_| "compiler output")?, entries))
+    let out = crate::compiler::compile_silverscript(
+        std::str::from_utf8(&src).map_err(|_| "source")?,
+        Some(&Value::Array(ctor)),
+    )
+    .map_err(|e| e.to_string())?;
+    let entries = out
+        .abi_json
+        .get("contracts")
+        .and_then(Value::as_object)
+        .and_then(|m| m.values().next())
+        .and_then(|c| c.get("entries"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok((
+        hex::decode(out.script_hex).map_err(|_| "compiler output")?,
+        entries,
+    ))
 }
 
 /// EventListing redeems (open, closed) and entries.
-pub fn compile_listing(owner: &str, lid: &str, fee: i64) -> Result<(Vec<u8>, Vec<u8>, Value), String> {
-    let (l0, e) = compile("event_listing", vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), int_arg(0)])?;
-    let (l1, _) = compile("event_listing", vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), int_arg(1)])?;
+pub fn compile_listing(
+    owner: &str,
+    lid: &str,
+    fee: i64,
+) -> Result<(Vec<u8>, Vec<u8>, Value), String> {
+    let (l0, e) = compile(
+        "event_listing",
+        vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), int_arg(0)],
+    )?;
+    let (l1, _) = compile(
+        "event_listing",
+        vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), int_arg(1)],
+    )?;
     Ok((l0, l1, e))
 }
 
 /// ListingFeeVault v8 redeem and entries.
-pub fn compile_vault(owner: &str, lid: &str, fee: i64, cid: &str, closed_hash: &str) -> Result<(Vec<u8>, Value), String> {
-    compile("listing_vault", vec![bytes_arg(owner), bytes_arg(lid), int_arg(fee), bytes_arg(cid), bytes_arg(closed_hash)])
+pub fn compile_vault(
+    owner: &str,
+    lid: &str,
+    fee: i64,
+    cid: &str,
+    closed_hash: &str,
+) -> Result<(Vec<u8>, Value), String> {
+    compile(
+        "listing_vault",
+        vec![
+            bytes_arg(owner),
+            bytes_arg(lid),
+            int_arg(fee),
+            bytes_arg(cid),
+            bytes_arg(closed_hash),
+        ],
+    )
 }
 
 /// KIP-20 genesis covenant id: blake2b-256 keyed "CovenantID" over the authorizing outpoint and
 /// each authorized output (index, value, script version, script).
 pub fn covenant_genesis_id(txid: &str, index: u32, outs: &[(u32, u64, Vec<u8>)]) -> String {
-    let mut st = blake2b_simd::Params::new().hash_length(32).key(b"CovenantID").to_state();
+    let mut st = blake2b_simd::Params::new()
+        .hash_length(32)
+        .key(b"CovenantID")
+        .to_state();
     st.update(&hex::decode(txid).unwrap_or_default());
     st.update(&index.to_le_bytes());
     st.update(&(outs.len() as u64).to_le_bytes());
@@ -275,24 +415,51 @@ pub fn p2sh_spk(redeem: &[u8]) -> Vec<u8> {
 }
 
 fn tag_of(entries: &Value, e: &str) -> Result<Vec<u8>, String> {
-    let t = hex::decode(entries.pointer(&format!("/{e}/dispatch_tag")).and_then(Value::as_str).ok_or(format!("The listing entry {e} is missing."))?).map_err(|_| "tag")?;
-    if t.len() != 4 { return Err("The listing dispatch tag is not 4 bytes.".into()); }
+    let t = hex::decode(
+        entries
+            .pointer(&format!("/{e}/dispatch_tag"))
+            .and_then(Value::as_str)
+            .ok_or(format!("The listing entry {e} is missing."))?,
+    )
+    .map_err(|_| "tag")?;
+    if t.len() != 4 {
+        return Err("The listing dispatch tag is not 4 bytes.".into());
+    }
     Ok(t)
 }
 
 // ── The listing coin on chain ──────────────────────────────────────────────────
 
 /// The listing coin (open or closed) with the listing's covenant id, if unspent now.
-pub async fn listing_coin(chain: &dyn ChessChain, l: &Listing, closed: bool) -> Result<Option<(String, u32, u64)>, String> {
-    let (cid, redeem) = match (&l.listing_cid, if closed { &l.listing_closed_redeem_hex } else { &l.listing_open_redeem_hex }) {
+pub async fn listing_coin(
+    chain: &dyn ChessChain,
+    l: &Listing,
+    closed: bool,
+) -> Result<Option<(String, u32, u64)>, String> {
+    let (cid, redeem) = match (
+        &l.listing_cid,
+        if closed {
+            &l.listing_closed_redeem_hex
+        } else {
+            &l.listing_open_redeem_hex
+        },
+    ) {
         (Some(c), Some(r)) => (c.clone(), hex::decode(r).map_err(|_| "listing redeem")?),
         _ => return Ok(None),
     };
     let addr = ct::p2sh_address(&redeem);
     let utxos = chain.utxos(&addr).await?;
-    if utxos.is_empty() { return Ok(None); }
-    let ids = chain.covenant_ids(&addr).await.ok_or("The covenant ids at the listing address cannot be read right now.")?;
-    Ok(utxos.iter().find(|u| ids.get(&(u.tx_id.clone(), u.index)) == Some(&cid)).map(|u| (u.tx_id.clone(), u.index, u.amount)))
+    if utxos.is_empty() {
+        return Ok(None);
+    }
+    let ids = chain
+        .covenant_ids(&addr)
+        .await
+        .ok_or("The covenant ids at the listing address cannot be read right now.")?;
+    Ok(utxos
+        .iter()
+        .find(|u| ids.get(&(u.tx_id.clone(), u.index)) == Some(&cid))
+        .map(|u| (u.tx_id.clone(), u.index, u.amount)))
 }
 
 async fn seen(db: &Db, tx: &str, idx: u32, cid: &str) {
@@ -304,7 +471,9 @@ async fn seen(db: &Db, tx: &str, idx: u32, cid: &str) {
 
 /// The spawn input and listing successor a game create adds (input 1 and output 1 of the genesis).
 pub async fn spawn_for(db: &Db, chain: &dyn ChessChain, l: &Listing) -> Result<Value, String> {
-    let (Some(cid), Some(l0h)) = (&l.listing_cid, &l.listing_open_redeem_hex) else { return Ok(Value::Null) };
+    let (Some(cid), Some(l0h)) = (&l.listing_cid, &l.listing_open_redeem_hex) else {
+        return Ok(Value::Null);
+    };
     let Some((tx, idx, value)) = listing_coin(chain, l, false).await? else {
         return Err("This event takes no new games: its listing coin is closed on Kaspa (or not visible on the node yet).".into());
     };
@@ -332,54 +501,105 @@ pub async fn spawn_for(db: &Db, chain: &dyn ChessChain, l: &Listing) -> Result<V
 // the game code as arguments; v9_finish adds them to the spawn input once the game redeem is known.
 
 fn registry_listing_json(lid: &str) -> Option<Value> {
-    let path = std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| crate::event_templates::DEFAULT_REGISTRY.to_string());
-    let found = std::fs::read(path.trim()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| {
-        v.get("kinds")?.as_array()?.iter().filter_map(|k| k.pointer("/fee/listing")).find(|l| l.get("listing_id_hex").and_then(Value::as_str) == Some(lid)).cloned()
-    });
+    let path = std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| crate::event_templates::DEFAULT_REGISTRY.to_string());
+    let found = std::fs::read(path.trim())
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| {
+            v.get("kinds")?
+                .as_array()?
+                .iter()
+                .filter_map(|k| k.pointer("/fee/listing"))
+                .find(|l| l.get("listing_id_hex").and_then(Value::as_str) == Some(lid))
+                .cloned()
+        });
     // chess listings live in the chess table registry (tables[].fee.listing).
     found.or_else(|| {
-        let v: Value = serde_json::from_slice(&std::fs::read(crate::chess_tables::registry_path()).ok()?).ok()?;
+        let v: Value =
+            serde_json::from_slice(&std::fs::read(crate::chess_tables::registry_path()).ok()?)
+                .ok()?;
         chess_listing_json(&v, lid)
     })
 }
 
 /// The fee listing json of a chess table registry with this listing id.
 fn chess_listing_json(v: &Value, lid: &str) -> Option<Value> {
-    v.get("tables")?.as_array()?.iter().filter_map(|t| t.pointer("/fee/listing")).find(|l| l.get("listing_id_hex").and_then(Value::as_str) == Some(lid)).cloned()
+    v.get("tables")?
+        .as_array()?
+        .iter()
+        .filter_map(|t| t.pointer("/fee/listing"))
+        .find(|l| l.get("listing_id_hex").and_then(Value::as_str) == Some(lid))
+        .cloned()
 }
 
 /// The registry json of a v9 listing (None for v8 and older, or a legacy entry).
 pub fn v9_of(l: &Listing) -> Option<Value> {
-    if l.legacy { return None; }
-    registry_listing_json(&l.listing_id_hex).filter(|j| j.get("v").and_then(Value::as_i64) == Some(9) && j.get("listing_cid_hex").and_then(Value::as_str).map(str::to_ascii_lowercase) == l.listing_cid)
+    if l.legacy {
+        return None;
+    }
+    registry_listing_json(&l.listing_id_hex).filter(|j| {
+        j.get("v").and_then(Value::as_i64) == Some(9)
+            && j.get("listing_cid_hex")
+                .and_then(Value::as_str)
+                .map(str::to_ascii_lowercase)
+                == l.listing_cid
+    })
 }
 
 /// Script number push (minimal), as the SilverScript ABI encodes an int argument.
 pub fn push_int(out: &mut Vec<u8>, n: i64) {
-    if n == 0 { out.push(0x00); return; }
-    if n == -1 { out.push(0x4f); return; }
-    if (1..=16).contains(&n) { out.push(0x50 + n as u8); return; }
+    if n == 0 {
+        out.push(0x00);
+        return;
+    }
+    if n == -1 {
+        out.push(0x4f);
+        return;
+    }
+    if (1..=16).contains(&n) {
+        out.push(0x50 + n as u8);
+        return;
+    }
     let neg = n < 0;
     let mut m = n.unsigned_abs();
     let mut b = vec![];
-    while m > 0 { b.push((m & 0xff) as u8); m >>= 8; }
-    if b.last().map(|x| x & 0x80 != 0).unwrap_or(false) { b.push(if neg { 0x80 } else { 0x00 }); } else if neg { let l = b.len() - 1; b[l] |= 0x80; }
+    while m > 0 {
+        b.push((m & 0xff) as u8);
+        m >>= 8;
+    }
+    if b.last().map(|x| x & 0x80 != 0).unwrap_or(false) {
+        b.push(if neg { 0x80 } else { 0x00 });
+    } else if neg {
+        let l = b.len() - 1;
+        b[l] |= 0x80;
+    }
     ct::push(out, &b);
 }
 
 /// The v9 spawn arguments for a game redeem: game_out 0, every state field except the skipped fee
 /// fields (ints as script numbers, bytes as data), then the game code after the state.
 pub fn v9_spawn_args(redeem: &[u8], nfields: usize, skip: &[usize]) -> Result<Vec<u8>, String> {
-    if redeem.first() != Some(&0x6b) { return Err("The game script has no state prefix.".into()); }
+    if redeem.first() != Some(&0x6b) {
+        return Err("The game script has no state prefix.".into());
+    }
     let mut pos = 1usize;
     let mut args = vec![];
     push_int(&mut args, 0);
     for i in 0..nfields {
         let len = *redeem.get(pos).ok_or("game state is short")? as usize;
-        if len == 0 || len > 75 { return Err("The game state is not plain pushes.".into()); }
-        let data = redeem.get(pos + 1..pos + 1 + len).ok_or("game state is short")?;
+        if len == 0 || len > 75 {
+            return Err("The game state is not plain pushes.".into());
+        }
+        let data = redeem
+            .get(pos + 1..pos + 1 + len)
+            .ok_or("game state is short")?;
         pos += 1 + len;
-        if skip.contains(&i) { continue; }
+        if skip.contains(&i) {
+            continue;
+        }
         if len == 8 {
             // State ints are 8 byte sign and magnitude (script numbers), not two's complement: -1 is 01 00 .. 00 80.
             let u = u64::from_le_bytes(data.try_into().unwrap());
@@ -395,12 +615,28 @@ pub fn v9_spawn_args(redeem: &[u8], nfields: usize, skip: &[usize]) -> Result<Ve
 
 /// Fill the v9 spawn input of a create (no change for v8 listings).
 pub fn v9_finish(spawn: &mut Value, l: &Listing, redeem: &[u8]) -> Result<(), String> {
-    if spawn.is_null() { return Ok(()); }
+    if spawn.is_null() {
+        return Ok(());
+    }
     let Some(j) = v9_of(l) else { return Ok(()) };
-    let nf = j.pointer("/spawn/fields").and_then(Value::as_u64).ok_or("v9 listing has no spawn layout")? as usize;
-    let skip: Vec<usize> = j.pointer("/spawn/skip").and_then(Value::as_array).ok_or("v9 listing has no spawn layout")?.iter().filter_map(Value::as_u64).map(|x| x as usize).collect();
-    let budget = j.pointer("/spawn/compute_budget").and_then(Value::as_u64).unwrap_or(20);
-    let l0 = hex::decode(l.listing_open_redeem_hex.as_deref().unwrap_or("")).map_err(|_| "listing redeem")?;
+    let nf = j
+        .pointer("/spawn/fields")
+        .and_then(Value::as_u64)
+        .ok_or("v9 listing has no spawn layout")? as usize;
+    let skip: Vec<usize> = j
+        .pointer("/spawn/skip")
+        .and_then(Value::as_array)
+        .ok_or("v9 listing has no spawn layout")?
+        .iter()
+        .filter_map(Value::as_u64)
+        .map(|x| x as usize)
+        .collect();
+    let budget = j
+        .pointer("/spawn/compute_budget")
+        .and_then(Value::as_u64)
+        .unwrap_or(20);
+    let l0 = hex::decode(l.listing_open_redeem_hex.as_deref().unwrap_or(""))
+        .map_err(|_| "listing redeem")?;
     let mut w = v9_spawn_args(redeem, nf, &skip)?;
     w.push(0x04);
     w.extend_from_slice(&tag_of(&l.listing_entries, "spawn")?);
@@ -417,21 +653,42 @@ pub fn v9_finish(spawn: &mut Value, l: &Listing, redeem: &[u8]) -> Result<(), St
 /// A game genesis spent the open listing: (genesis_tx, 1) is the listing coin now, or the backend
 /// saw it as the listing coin before it moved on.
 pub async fn spawn_proven(db: &Db, chain: &dyn ChessChain, l: &Listing, genesis_tx: &str) -> bool {
-    let Some(cid) = &l.listing_cid else { return true };
+    let Some(cid) = &l.listing_cid else {
+        return true;
+    };
     if let Ok(Some((tx, idx, _))) = listing_coin(chain, l, false).await {
-        if tx == genesis_tx && idx == 1 { seen(db, &tx, idx, cid).await; return true; }
+        if tx == genesis_tx && idx == 1 {
+            seen(db, &tx, idx, cid).await;
+            return true;
+        }
     }
-    if ensure(db).await.is_err() { return false; }
-    sqlx::query_as::<_, (i32,)>("SELECT idx FROM app.event_listing_seen WHERE tx_id=$1 AND idx=1 AND listing_cid=$2")
-        .bind(genesis_tx).bind(cid).fetch_optional(db).await.ok().flatten().is_some()
+    if ensure(db).await.is_err() {
+        return false;
+    }
+    sqlx::query_as::<_, (i32,)>(
+        "SELECT idx FROM app.event_listing_seen WHERE tx_id=$1 AND idx=1 AND listing_cid=$2",
+    )
+    .bind(genesis_tx)
+    .bind(cid)
+    .fetch_optional(db)
+    .await
+    .ok()
+    .flatten()
+    .is_some()
 }
 
 // Resolve a targeted lookup without decoding every unrelated vault or
 // loading two different owner snapshots for the same decision.
 fn candidates(kind: &str, matches: impl Fn(&Value) -> bool) -> Vec<Listing> {
-    let mut rows: Vec<_> = crate::covex_games::registry_listings().into_iter()
-        .filter(|(k, _)| k == kind).map(|(_, l)| l).collect();
-    CATALOG.read().unwrap_or_else(|e| e.into_inner()).extend_matches(&mut rows, kind, matches);
+    let mut rows: Vec<_> = crate::covex_games::registry_listings()
+        .into_iter()
+        .filter(|(k, _)| k == kind)
+        .map(|(_, l)| l)
+        .collect();
+    CATALOG
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .extend_matches(&mut rows, kind, matches);
     rows
 }
 
@@ -440,12 +697,8 @@ pub fn listing_by_vault(kind_key: &str, vault_hash: &str) -> Option<Listing> {
     let h = vault_hash.to_ascii_lowercase();
     let rows = candidates(kind_key, |v| v["vault_hash_hex"] == h);
     let owners = owner_keys(&rows);
-    rows.into_iter().find(|l| hex::encode(l.vault.hash) == h && original_ok(&owners, l, true))
-}
-
-/// A kind with a house listing pays fees only to its original creator's vault.
-pub fn has_house(kind_key: &str) -> bool {
-    candidates(kind_key, |_| false).iter().any(|l| l.house)
+    rows.into_iter()
+        .find(|l| hex::encode(l.vault.hash) == h && original_ok(&owners, l, true))
 }
 
 /// A new kind with no house listing has no reserved owner.
@@ -454,33 +707,57 @@ pub fn original_owners(kind_key: &str) -> Vec<String> {
 }
 
 fn owner_keys(rows: &[Listing]) -> Vec<String> {
-    let mut keys: Vec<String> = rows.iter().filter(|l| l.house).map(|l| l.owner_pk_hex.to_ascii_lowercase()).collect();
-    if !keys.is_empty() { keys.extend(crate::covex_games::HOUSE_FEE_OWNERS.iter().map(|k| k.to_string())); }
+    let mut keys: Vec<String> = rows
+        .iter()
+        .filter(|l| l.house)
+        .map(|l| l.owner_pk_hex.to_ascii_lowercase())
+        .collect();
+    if !keys.is_empty() {
+        keys.extend(
+            crate::covex_games::HOUSE_FEE_OWNERS
+                .iter()
+                .map(|k| k.to_string()),
+        );
+    }
     keys
 }
 /// A listing may carry games of a kind when the kind has no original creator yet, or the listing
 /// belongs to that original creator (house listing, a legacy vault, or an original creator key).
 pub fn original_ok(orig: &[String], l: &Listing, allow_legacy: bool) -> bool {
-    orig.is_empty() || l.house || (allow_legacy && l.legacy) || orig.contains(&l.owner_pk_hex.to_ascii_lowercase())
+    orig.is_empty()
+        || l.house
+        || (allow_legacy && l.legacy)
+        || orig.contains(&l.owner_pk_hex.to_ascii_lowercase())
 }
 pub const REPUBLISH_REFUSED: &str = "This event already exists, and every game of it pays its fee to the fee vault of the event's original creator. Only a new covenant written in Studio can be published with its own fee vault.";
 
 /// The listing a create names (house listing of the kind when none is named).
 pub fn listing_for(kind_key: &str, lid: Option<&str>) -> Option<Listing> {
-    match lid.map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
+    match lid
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+    {
         Some(id) => {
             let rows = candidates(kind_key, |v| v["listing_id_hex"] == id);
             let owners = owner_keys(&rows);
-            rows.into_iter().find(|l| l.listing_id_hex == id && !l.legacy && original_ok(&owners, l, false))
+            rows.into_iter()
+                .find(|l| l.listing_id_hex == id && !l.legacy && original_ok(&owners, l, false))
         }
-        None => candidates(kind_key, |_| false).into_iter().find(|l| l.house && !l.legacy),
+        None => candidates(kind_key, |_| false)
+            .into_iter()
+            .find(|l| l.house && !l.legacy),
     }
 }
 
 // ── Routes ─────────────────────────────────────────────────────────────────────
 
 #[derive(Deserialize)]
-pub struct ListQ { #[serde(default)] pub kind: Option<String>, #[serde(default)] pub owner: Option<String> }
+pub struct ListQ {
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub owner: Option<String>,
+}
 
 fn listing_json(k: &str, l: &Listing, status: &str) -> Value {
     let source_sha = source_sha_of(&l.listing_id_hex);
@@ -497,76 +774,127 @@ fn listing_json(k: &str, l: &Listing, status: &str) -> Value {
     })
 }
 
-static STATUS: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+static STATUS: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// open / closed / unknown for a v8 listing (cached 20 s; each lookup asks the node).
 pub async fn status_of(chain: &dyn ChessChain, l: &Listing) -> String {
-    if l.legacy { return "legacy".into(); }
-    if l.listing_cid.is_none() { return "open (no listing coin)".into(); }
+    if l.legacy {
+        return "legacy".into();
+    }
+    if l.listing_cid.is_none() {
+        return "open (no listing coin)".into();
+    }
     let key = l.listing_id_hex.clone() + l.listing_cid.as_deref().unwrap_or("");
     if let Ok(g) = STATUS.lock() {
         if let Some((_, at, st)) = g.iter().find(|(k, _, _)| *k == key) {
-            if at.elapsed().as_secs() < 20 { return st.clone(); }
+            if at.elapsed().as_secs() < 20 {
+                return st.clone();
+            }
         }
     }
-    let st = if matches!(listing_coin(chain, l, false).await, Ok(Some(_))) { "open" }
-        else if matches!(listing_coin(chain, l, true).await, Ok(Some(_))) { "closed" }
-        else { "unknown" };
+    let st = if matches!(listing_coin(chain, l, false).await, Ok(Some(_))) {
+        "open"
+    } else if matches!(listing_coin(chain, l, true).await, Ok(Some(_))) {
+        "closed"
+    } else {
+        "unknown"
+    };
     if let Ok(mut g) = STATUS.lock() {
         g.retain(|(k, _, _)| *k != key);
-        if st != "unknown" { g.push((key, std::time::Instant::now(), st.to_string())); }
+        if st != "unknown" {
+            g.push((key, std::time::Instant::now(), st.to_string()));
+        }
     }
     st.to_string()
 }
 
-async fn list_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Query(q): Query<ListQ>) -> Reply {
-    let picked: Vec<(String, Listing)> = all_listings().into_iter()
-        .filter(|(k, l)| q.kind.as_deref().is_none_or(|x| x == k) && q.owner.as_deref().is_none_or(|o| o.trim().to_ascii_lowercase() == l.owner_pk_hex))
+async fn list_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Query(q): Query<ListQ>,
+) -> Reply {
+    let picked: Vec<(String, Listing)> = all_listings()
+        .into_iter()
+        .filter(|(k, l)| {
+            q.kind.as_deref().is_none_or(|x| x == k)
+                && q.owner
+                    .as_deref()
+                    .is_none_or(|o| o.trim().to_ascii_lowercase() == l.owner_pk_hex)
+        })
         .collect();
-    let handles: Vec<_> = picked.iter().map(|(_, l)| {
-        let (c, l) = (client.clone(), l.clone());
-        tokio::spawn(async move { status_of(&NodeChain(c), &l).await })
-    }).collect();
+    let handles: Vec<_> = picked
+        .iter()
+        .map(|(_, l)| {
+            let (c, l) = (client.clone(), l.clone());
+            tokio::spawn(async move { status_of(&NodeChain(c), &l).await })
+        })
+        .collect();
     let mut out: Vec<Value> = Vec::new();
     for ((k, l), h) in picked.iter().zip(handles) {
         let st: String = h.await.unwrap_or_else(|_| "unknown".into());
         out.push(listing_json(k, l, &st));
     }
-    let templates = crate::event_templates::cached_template_list(&db, &NodeChain(client.clone()), None).await;
+    let templates =
+        crate::event_templates::cached_template_list(&db, &NodeChain(client.clone()), None).await;
     for row in out.iter_mut() {
         stamp_listing_tvl(row, &templates);
     }
-    (StatusCode::OK, Json(json!({"success": true, "publish_fee_range_bps": [PUBLISH_FEE_RANGE.0, PUBLISH_FEE_RANGE.1], "listing_value_sompi": LISTING_VALUE, "listings": out,
-        "rule": "An event is open while its listing coin on Kaspa is open. Every game is created with the open listing coin. The creator closes it once (no reopen, no new games); only then may the fee vault pay out 100 percent. Up to 99.9 percent can be withdrawn at any time."})))
+    (
+        StatusCode::OK,
+        Json(
+            json!({"success": true, "publish_fee_range_bps": [PUBLISH_FEE_RANGE.0, PUBLISH_FEE_RANGE.1], "listing_value_sompi": LISTING_VALUE, "listings": out,
+        "rule": "An event is open while its listing coin on Kaspa is open. Every game is created with the open listing coin. The creator closes it once (no reopen, no new games); only then may the fee vault pay out 100 percent. Up to 99.9 percent can be withdrawn at any time."}),
+        ),
+    )
 }
 
 /// 32-byte init_fee_vault from a template instance row (byte array or hex).
 fn instance_vault_hex(row: &Value) -> Option<String> {
     let v = row.pointer("/ctor_values/init_fee_vault")?;
     if let Some(arr) = v.as_array() {
-        let b: Vec<u8> = arr.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect();
-        if b.len() == 32 { return Some(hex::encode(b)); }
+        let b: Vec<u8> = arr
+            .iter()
+            .filter_map(|x| x.as_u64().map(|n| n as u8))
+            .collect();
+        if b.len() == 32 {
+            return Some(hex::encode(b));
+        }
     }
     if let Some(s) = v.as_str() {
         let s = s.trim().trim_start_matches("0x").to_ascii_lowercase();
-        if s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()) { return Some(s); }
+        if s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(s);
+        }
     }
     None
 }
 
 fn instance_locked_sompi(row: &Value) -> u64 {
     let coin = row.get("current_coin").unwrap_or(row);
-    if coin.get("unspent").and_then(Value::as_bool) == Some(false) { return 0; }
-    coin.get("value_sompi").and_then(Value::as_u64)
-        .or_else(|| coin.get("value_sompi").and_then(Value::as_i64).and_then(|v| u64::try_from(v).ok()))
+    if coin.get("unspent").and_then(Value::as_bool) == Some(false) {
+        return 0;
+    }
+    coin.get("value_sompi")
+        .and_then(Value::as_u64)
+        .or_else(|| {
+            coin.get("value_sompi")
+                .and_then(Value::as_i64)
+                .and_then(|v| u64::try_from(v).ok())
+        })
         .unwrap_or(0)
 }
 
 fn template_matches_listing_kind(t: &Value, listing_kind: &str) -> bool {
     let tk = t.get("kind").and_then(Value::as_str).unwrap_or("");
-    if tk == listing_kind { return true; }
+    if tk == listing_kind {
+        return true;
+    }
     if let Some(hash) = listing_kind.strip_prefix("chess:") {
-        return tk == "chess" && t.get("template_hash").and_then(Value::as_str).is_some_and(|h| h.eq_ignore_ascii_case(hash));
+        return tk == "chess"
+            && t.get("template_hash")
+                .and_then(Value::as_str)
+                .is_some_and(|h| h.eq_ignore_ascii_case(hash));
     }
     false
 }
@@ -576,13 +904,32 @@ fn template_matches_listing_kind(t: &Value, listing_kind: &str) -> bool {
 /// Finished or spent coins do not count. Fee-vault balances are not included.
 fn tvl_sompi_for_listing(listing: &Value, templates: &[Value]) -> u64 {
     let kind = listing.get("kind").and_then(Value::as_str).unwrap_or("");
-    let vault = listing.get("vault_hash_hex").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
-    let listing_legacy = listing.get("legacy").and_then(Value::as_bool).unwrap_or(false);
-    let house = listing.get("house").and_then(Value::as_bool).unwrap_or(false);
+    let vault = listing
+        .get("vault_hash_hex")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let listing_legacy = listing
+        .get("legacy")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let house = listing
+        .get("house")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let mut sum = 0u64;
-    for t in templates.iter().filter(|t| template_matches_listing_kind(t, kind)) {
+    for t in templates
+        .iter()
+        .filter(|t| template_matches_listing_kind(t, kind))
+    {
         for key in ["active", "waiting"] {
-            let Some(arr) = t.get("instances").and_then(|i| i.get(key)).and_then(Value::as_array) else { continue };
+            let Some(arr) = t
+                .get("instances")
+                .and_then(|i| i.get(key))
+                .and_then(Value::as_array)
+            else {
+                continue;
+            };
             for row in arr {
                 if let Some(vh) = instance_vault_hex(row) {
                     if !vault.is_empty() && vh.eq_ignore_ascii_case(&vault) {
@@ -590,7 +937,9 @@ fn tvl_sompi_for_listing(listing: &Value, templates: &[Value]) -> u64 {
                     }
                     continue;
                 }
-                if house && row.get("legacy").and_then(Value::as_bool).unwrap_or(false) == listing_legacy {
+                if house
+                    && row.get("legacy").and_then(Value::as_bool).unwrap_or(false) == listing_legacy
+                {
                     sum = sum.saturating_add(instance_locked_sompi(row));
                 }
             }
@@ -607,7 +956,16 @@ fn stamp_listing_tvl(row: &mut Value, templates: &[Value]) {
 
 /// Kinds a third party may publish (event templates with a fee vault field and the games).
 pub fn publishable(kind: &str) -> bool {
-    matches!(kind, "tic_match" | "price_event" | "pool_event" | "guess_pips" | "connect4" | "checkers" | "dead_switch") || kind.starts_with("chess:")
+    matches!(
+        kind,
+        "tic_match"
+            | "price_event"
+            | "pool_event"
+            | "guess_pips"
+            | "connect4"
+            | "checkers"
+            | "dead_switch"
+    ) || kind.starts_with("chess:")
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -620,34 +978,83 @@ pub struct PublishIn {
     pub funding: Option<FundIn>,
 }
 #[derive(Deserialize, Debug, Clone)]
-pub struct FundIn { pub outpoint_hex: String, pub outpoint_index: u32, pub input_amount: u64 }
+pub struct FundIn {
+    pub outpoint_hex: String,
+    pub outpoint_index: u32,
+    pub input_amount: u64,
+}
 
-fn hex32(s: &str) -> Option<String> { let t = s.trim().to_ascii_lowercase(); (t.len() == 64 && hex::decode(&t).is_ok()).then_some(t) }
+fn hex32(s: &str) -> Option<String> {
+    let t = s.trim().to_ascii_lowercase();
+    (t.len() == 64 && hex::decode(&t).is_ok()).then_some(t)
+}
 
 fn publish_id(kind: &str, owner: &str, tx: &str, idx: u32) -> String {
-    hex::encode(<sha2::Sha256 as sha2::Digest>::digest(format!("covex-event:{kind}:{owner}:{tx}:{idx}").as_bytes()))
+    hex::encode(<sha2::Sha256 as sha2::Digest>::digest(
+        format!("covex-event:{kind}:{owner}:{tx}:{idx}").as_bytes(),
+    ))
+}
+
+#[test]
+fn listing_preview_and_registration_share_the_title_limit() {
+    assert_eq!(listing_title(Some("  A\nB  ")).as_deref(), Some("AB"));
+    assert_eq!(listing_title(Some("\t")), None);
+    assert_eq!(listing_title(None), None);
+    assert_eq!(
+        listing_title(Some(&"Å".repeat(90))).unwrap(),
+        "Å".repeat(80)
+    );
+}
+
+fn listing_title(title: Option<&str>) -> Option<String> {
+    title
+        .map(|t| {
+            t.trim()
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect::<String>()
+        })
+        .filter(|t| !t.is_empty())
 }
 
 /// Unsigned listing genesis for a third party event: input 0 is the creator's coin, output 0 the
 /// open listing coin (covenant genesis), output 1 change. The listing id commits to the funding coin.
 pub fn build_publish(req: &PublishIn) -> Result<Value, String> {
-    { let o = original_owners(&req.kind); if !o.is_empty() && !o.contains(&req.owner_pk_hex.trim().to_ascii_lowercase()) { return Err(REPUBLISH_REFUSED.into()); } }
-    if !publishable(&req.kind) { return Err("This kind cannot be published as an event.".into()); }
-    if !(PUBLISH_FEE_RANGE.0..=PUBLISH_FEE_RANGE.1).contains(&req.fee_bps) {
-        return Err("The event fee is 1% to 2% (100 to 200 basis points), chosen once at publish.".into());
+    {
+        let o = original_owners(&req.kind);
+        if !o.is_empty() && !o.contains(&req.owner_pk_hex.trim().to_ascii_lowercase()) {
+            return Err(REPUBLISH_REFUSED.into());
+        }
     }
-    let owner = hex32(&req.owner_pk_hex).ok_or("owner_pk_hex is the creator's 32 byte x only key.")?;
-    if secp256k1::XOnlyPublicKey::from_slice(&hex::decode(&owner).unwrap()).is_err() { return Err("owner_pk_hex is not an x only key.".into()); }
-    let f = req.funding.as_ref().ok_or("Send funding: the creator coin (outpoint and amount).")?;
+    if !publishable(&req.kind) {
+        return Err("This kind cannot be published as an event.".into());
+    }
+    if !(PUBLISH_FEE_RANGE.0..=PUBLISH_FEE_RANGE.1).contains(&req.fee_bps) {
+        return Err(
+            "The event fee is 1% to 2% (100 to 200 basis points), chosen once at publish.".into(),
+        );
+    }
+    let owner =
+        hex32(&req.owner_pk_hex).ok_or("owner_pk_hex is the creator's 32 byte x only key.")?;
+    if secp256k1::XOnlyPublicKey::from_slice(&hex::decode(&owner).unwrap()).is_err() {
+        return Err("owner_pk_hex is not an x only key.".into());
+    }
+    let f = req
+        .funding
+        .as_ref()
+        .ok_or("Send funding: the creator coin (outpoint and amount).")?;
     let tx = hex32(&f.outpoint_hex).ok_or("The funding outpoint is 32 bytes of hex.")?;
-    if f.input_amount < LISTING_VALUE + NET_FEE + 20_000_000 { return Err("The funding coin needs at least 0.42 KAS: 0.2 KAS for the listing coin, the network fee and change.".into()); }
+    if f.input_amount < LISTING_VALUE + NET_FEE + 20_000_000 {
+        return Err("The funding coin needs at least 0.42 KAS: 0.2 KAS for the listing coin, the network fee and change.".into());
+    }
     let lid = publish_id(&req.kind, &owner, &tx, f.outpoint_index);
     let (l0, l1, _) = compile_listing(&owner, &lid, req.fee_bps)?;
     let spk = p2sh_spk(&l0);
     let cid = covenant_genesis_id(&tx, f.outpoint_index, &[(0, LISTING_VALUE, spk.clone())]);
     let change = f.input_amount - LISTING_VALUE - NET_FEE;
     Ok(json!({
-        "success": true, "signed": false, "submit": false, "kind": req.kind, "listing_id_hex": lid, "listing_cid_hex": cid,
+        "success": true, "signed": false, "submit": false, "kind": req.kind, "title": listing_title(req.title.as_deref()), "listing_id_hex": lid, "listing_cid_hex": cid,
         "owner_pk_hex": owner, "fee_bps": req.fee_bps,
         "listing_open_redeem_hex": hex::encode(&l0), "listing_closed_hash_hex": crate::compiler::blake2b256_hex(&l1),
         "payload_hex": "",
@@ -663,7 +1070,10 @@ pub fn build_publish(req: &PublishIn) -> Result<Value, String> {
 
 async fn publish_prepare(Json(req): Json<PublishIn>) -> Reply {
     let r = req.clone();
-    match tokio::task::spawn_blocking(move || build_publish(&r)).await.unwrap_or_else(|_| Err("compile task failed".into())) {
+    match tokio::task::spawn_blocking(move || build_publish(&r))
+        .await
+        .unwrap_or_else(|_| Err("compile task failed".into()))
+    {
         Ok(v) => (StatusCode::OK, Json(v)),
         Err(e) => fail(e),
     }
@@ -686,99 +1096,225 @@ pub struct RegisterIn {
 
 /// Build the listing json (registry fee.listing shape) for a listing coin that exists on chain.
 fn listing_value(
-    kind: &str, owner: &str, lid: &str, fee: i64, cid: &str, genesis: (&str, u32),
-    house: bool, title: Option<&str>, (l0, l1, le): (Vec<u8>, Vec<u8>, Value),
+    kind: &str,
+    owner: &str,
+    lid: &str,
+    fee: i64,
+    (cid, genesis_tx): (&str, &str),
+    title: Option<&str>,
+    (l0, l1, le): (Vec<u8>, Vec<u8>, Value),
 ) -> Result<Value, String> {
     let closed = crate::compiler::blake2b256_hex(&l1);
     let (v, ve) = compile_vault(owner, lid, fee, cid, &closed)?;
     let vh = crate::compiler::blake2b256_hex(&v);
     Ok(json!({
-        "owner_pk_hex": owner, "listing_id_hex": lid, "fee_bps": fee, "house": house, "title": title,
+        "owner_pk_hex": owner, "listing_id_hex": lid, "fee_bps": fee, "house": false, "title": title,
         "vault_redeem_hex": hex::encode(&v), "vault_hash_hex": vh, "vault_spk_hex": format!("aa20{vh}87"), "vault_entries": ve,
-        "listing_cid_hex": cid, "listing_genesis": {"transaction_id": genesis.0, "index": genesis.1},
+        "listing_cid_hex": cid, "listing_genesis": {"transaction_id": genesis_tx, "index": 0},
         "listing_open_redeem_hex": hex::encode(&l0), "listing_closed_redeem_hex": hex::encode(&l1), "listing_closed_hash_hex": closed,
         "listing_entries": le, "kind": kind, "v": 8,
     }))
 }
 
-async fn publish_register(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Json(req): Json<RegisterIn>) -> Reply {
+async fn publish_register(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Json(req): Json<RegisterIn>,
+) -> Reply {
     register_listing(db, &NodeChain(client), req).await
 }
 
 pub(crate) async fn register_listing(db: Db, chain: &dyn ChessChain, req: RegisterIn) -> Reply {
-    { let o = original_owners(&req.kind); if !o.is_empty() && !o.contains(&req.owner_pk_hex.trim().to_ascii_lowercase()) { return fail(REPUBLISH_REFUSED); } }
-    if !publishable(&req.kind) { return fail("This kind cannot be published as an event."); }
-    if !(PUBLISH_FEE_RANGE.0..=PUBLISH_FEE_RANGE.1).contains(&req.fee_bps) { return fail("The event fee is 1% to 2%."); }
-    let (Some(owner), Some(lid), Some(gtx), Some(ftx)) = (hex32(&req.owner_pk_hex), hex32(&req.listing_id_hex), hex32(&req.genesis_tx_id), hex32(&req.funding_outpoint_hex)) else { return fail("Keys and ids are 32 bytes of hex.") };
-    if publish_id(&req.kind, &owner, &ftx, req.funding_outpoint_index) != lid { return fail("The listing id does not match the kind, the creator key and the funding coin."); }
-    let title = req.title.as_deref().map(|t| t.trim().chars().filter(|c| !c.is_control()).take(80).collect::<String>()).filter(|t| !t.is_empty());
+    {
+        let o = original_owners(&req.kind);
+        if !o.is_empty() && !o.contains(&req.owner_pk_hex.trim().to_ascii_lowercase()) {
+            return fail(REPUBLISH_REFUSED);
+        }
+    }
+    if !publishable(&req.kind) {
+        return fail("This kind cannot be published as an event.");
+    }
+    if !(PUBLISH_FEE_RANGE.0..=PUBLISH_FEE_RANGE.1).contains(&req.fee_bps) {
+        return fail("The event fee is 1% to 2%.");
+    }
+    let (Some(owner), Some(lid), Some(gtx), Some(ftx)) = (
+        hex32(&req.owner_pk_hex),
+        hex32(&req.listing_id_hex),
+        hex32(&req.genesis_tx_id),
+        hex32(&req.funding_outpoint_hex),
+    ) else {
+        return fail("Keys and ids are 32 bytes of hex.");
+    };
+    if publish_id(&req.kind, &owner, &ftx, req.funding_outpoint_index) != lid {
+        return fail(
+            "The listing id does not match the kind, the creator key and the funding coin.",
+        );
+    }
+    let title = listing_title(req.title.as_deref());
     let (o2, l2, f2) = (owner.clone(), lid.clone(), req.fee_bps);
-    let comp = tokio::task::spawn_blocking(move || compile_listing(&o2, &l2, f2)).await.unwrap_or_else(|_| Err("compile task failed".into()));
-    let (l0, l1, entries) = match comp { Ok(x) => x, Err(e) => return fail(e) };
+    let comp = tokio::task::spawn_blocking(move || compile_listing(&o2, &l2, f2))
+        .await
+        .unwrap_or_else(|_| Err("compile task failed".into()));
+    let (l0, l1, entries) = match comp {
+        Ok(x) => x,
+        Err(e) => return fail(e),
+    };
     // source gate: the submitted source must compile to the script the coin is locked to.
     let submitted = req.source.clone().unwrap_or_default();
     let (s2, o3, l3, f3) = (submitted.clone(), owner.clone(), lid.clone(), req.fee_bps);
-    let sub_redeem = match tokio::task::spawn_blocking(move || compile_submitted(&s2, &o3, &l3, f3)).await.unwrap_or_else(|_| Err("compile task failed".into())) { Ok(r) => r, Err(e) => return fail(e) };
+    let sub_redeem = match tokio::task::spawn_blocking(move || compile_submitted(&s2, &o3, &l3, f3))
+        .await
+        .unwrap_or_else(|_| Err("compile task failed".into()))
+    {
+        Ok(r) => r,
+        Err(e) => return fail(e),
+    };
     if p2sh_spk(&sub_redeem) != p2sh_spk(&l0) {
         return fail(format!("Source not verified: it compiles to lock {} but an event listing coin with these values is locked to {}. Nothing was listed.", hex::encode(p2sh_spk(&sub_redeem)), hex::encode(p2sh_spk(&l0))));
     }
-    let expect_cid = covenant_genesis_id(&ftx, req.funding_outpoint_index, &[(0, LISTING_VALUE, p2sh_spk(&l0))]);
+    let expect_cid = covenant_genesis_id(
+        &ftx,
+        req.funding_outpoint_index,
+        &[(0, LISTING_VALUE, p2sh_spk(&l0))],
+    );
     // The coin on Kaspa must be locked to blake2b(compiled submitted source).
-    let (addr, cid) = match ct::check_coin(chain, &sub_redeem, &gtx, 0, LISTING_VALUE).await { Ok(x) => x, Err((_, e)) => return fail(format!("Source not verified on chain: {e}")) };
-    let proof = format!("compiled on silverc {} to lock {} and found unspent at {} in {}:0 with covenant id {}", crate::event_templates::PIN, hex::encode(p2sh_spk(&sub_redeem)), addr, gtx, cid);
-    if cid != expect_cid { return fail("That listing coin carries another covenant id than its genesis would give."); }
-    let (k2, o2, l2, c2, g2, t2) = (req.kind.clone(), owner.clone(), lid.clone(), cid.clone(), gtx.clone(), title.clone());
-    let lv = match tokio::task::spawn_blocking(move || listing_value(&k2, &o2, &l2, req.fee_bps, &c2, (&g2, 0), false, t2.as_deref(), (l0, l1, entries))).await.unwrap_or_else(|_| Err("compile task failed".into())) {
-        Ok(v) => v, Err(e) => return fail(e),
+    let (addr, cid) = match ct::check_coin(chain, &sub_redeem, &gtx, 0, LISTING_VALUE).await {
+        Ok(x) => x,
+        Err((_, e)) => return fail(format!("Source not verified on chain: {e}")),
     };
-    if ensure(&db).await.is_err() { return fail("Listing storage is unavailable."); }
+    let proof = format!(
+        "compiled on silverc {} to lock {} and found unspent at {} in {}:0 with covenant id {}",
+        crate::event_templates::PIN,
+        hex::encode(p2sh_spk(&sub_redeem)),
+        addr,
+        gtx,
+        cid
+    );
+    if cid != expect_cid {
+        return fail("That listing coin carries another covenant id than its genesis would give.");
+    }
+    let (k2, o2, l2, c2, g2, t2) = (
+        req.kind.clone(),
+        owner.clone(),
+        lid.clone(),
+        cid.clone(),
+        gtx.clone(),
+        title.clone(),
+    );
+    let lv = match tokio::task::spawn_blocking(move || {
+        listing_value(
+            &k2,
+            &o2,
+            &l2,
+            req.fee_bps,
+            (&c2, &g2),
+            t2.as_deref(),
+            (l0, l1, entries),
+        )
+    })
+    .await
+    .unwrap_or_else(|_| Err("compile task failed".into()))
+    {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    if ensure(&db).await.is_err() {
+        return fail("Listing storage is unavailable.");
+    }
     match commit_listing(&db, &req, &lv, &submitted, &p2sh_spk(&sub_redeem), &proof).await {
         Ok(true) => {}
-        Ok(false) => return (StatusCode::CONFLICT, Json(json!({
-            "success": false, "error": "A different listing or source is already registered for this coin. Refresh its details."
-        }))),
-        Err(_) => return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({
-            "success": false, "error": "Could not confirm listing storage. Check its ID before retrying."
-        }))),
+        Ok(false) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "success": false, "error": "A different listing or source is already registered for this coin. Refresh its details."
+                })),
+            )
+        }
+        Err(_) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "success": false, "error": "Could not confirm listing storage. Check its ID before retrying."
+                })),
+            )
+        }
     }
     let l = listing_from(&lv);
-    (StatusCode::OK, Json(json!({"success": true, "listing": l.as_ref().map(|l| listing_json(&req.kind, l, "open")), "listing_id_hex": lid, "listing_cid_hex": cid})))
+    (
+        StatusCode::OK,
+        Json(
+            json!({"success": true, "listing": l.as_ref().map(|l| listing_json(&req.kind, l, "open")), "listing_id_hex": lid, "listing_cid_hex": cid}),
+        ),
+    )
 }
 
 #[derive(Deserialize, Debug, Clone)]
-pub struct CloseIn { pub kind: String, pub listing_id_hex: String }
+pub struct CloseIn {
+    pub kind: String,
+    pub listing_id_hex: String,
+}
 
 /// Unsigned EventListing.close: input 0 the open listing, output 0 the closed
 /// listing with the same value. The creator's wallet adds a fee input and change.
-async fn close_prepare(Extension(client): Extension<Arc<KaspaRpcClient>>, Json(req): Json<CloseIn>) -> Reply {
-    let Some(l) = listing_for(&req.kind, Some(&req.listing_id_hex)) else { return fail("No event with that listing id.") };
-    let (Some(cid), Some(l1h), Some(l0h)) = (&l.listing_cid, &l.listing_closed_redeem_hex, &l.listing_open_redeem_hex) else { return fail("This event has no listing coin (legacy event).") };
+async fn close_prepare(
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Json(req): Json<CloseIn>,
+) -> Reply {
+    let Some(l) = listing_for(&req.kind, Some(&req.listing_id_hex)) else {
+        return fail("No event with that listing id.");
+    };
+    let (Some(cid), Some(l1h), Some(l0h)) = (
+        &l.listing_cid,
+        &l.listing_closed_redeem_hex,
+        &l.listing_open_redeem_hex,
+    ) else {
+        return fail("This event has no listing coin (legacy event).");
+    };
     let chain = NodeChain(client);
-    let coin = match listing_coin(&chain, &l, false).await { Ok(Some(c)) => c, Ok(None) => return fail("The listing coin is not open (already closed, or not visible yet)."), Err(e) => return fail(e) };
+    let coin = match listing_coin(&chain, &l, false).await {
+        Ok(Some(c)) => c,
+        Ok(None) => {
+            return fail("The listing coin is not open (already closed, or not visible yet).")
+        }
+        Err(e) => return fail(e),
+    };
     let l0 = hex::decode(l0h).unwrap_or_default();
     let l1 = hex::decode(l1h).unwrap_or_default();
-    let tag = match tag_of(&l.listing_entries, "close") { Ok(t) => t, Err(e) => return fail(e) };
+    let tag = match tag_of(&l.listing_entries, "close") {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
     let mut w = vec![0x41];
     w.extend_from_slice(&[0u8; 65]);
     w.push(0x04);
     w.extend_from_slice(&tag);
     let mut ss = w.clone();
     ct::push(&mut ss, &l0);
-    (StatusCode::OK, Json(json!({
-        "success": true, "signed": false, "submit": false, "kind": "event_listing", "entry": "close", "tx_version": 1, "lock_time": 0, "keyless": false,
-        "signer_pk": l.owner_pk_hex, "listing_id_hex": l.listing_id_hex,
-        "inputs": [{"previous_outpoint": {"transaction_id": coin.0, "index": coin.1}, "value_sompi": coin.2, "redeem_hex": l0h, "witness_hex": hex::encode(&w), "signature_script_hex": hex::encode(&ss),
-            "sequence": 0, "covenant_id": cid, "sig_slots": [{"param": "owner_sig", "kind": "schnorr_sighash_all", "witness_offset": 1, "signer": l.owner_pk_hex}], "compute_budget": CLOSE_BUDGET}],
-        "outputs": [{"value_sompi": coin.2 + if v9_of(&l).is_some() { 1 } else { 0 }, "script_public_key_hex": hex::encode(p2sh_spk(&l1)), "redeem_hex": l1h, "covenant": {"authorizing_input": 0, "covenant_id": cid}}],
-        "funding_input_needed": true, "funding_input_compute_budget": crate::toccata_oracle::P2PK_COMPUTE_BUDGET,
-        "funding_note": if v9_of(&l).is_some() { "The closed listing holds one sompi more (odd marks it closed on Kaspa); the creator's wallet adds one fee coin and takes change." } else { "The listing keeps its value; the creator's wallet adds one fee coin and takes change." },
-        "note": "Closes the event on Kaspa: no game can be created with this listing after this, and it never reopens. Then the fee vault can pay out 100 percent.",
-    })))
+    (
+        StatusCode::OK,
+        Json(json!({
+            "success": true, "signed": false, "submit": false, "kind": "event_listing", "entry": "close", "tx_version": 1, "lock_time": 0, "keyless": false,
+            "signer_pk": l.owner_pk_hex, "listing_id_hex": l.listing_id_hex,
+            "inputs": [{"previous_outpoint": {"transaction_id": coin.0, "index": coin.1}, "value_sompi": coin.2, "redeem_hex": l0h, "witness_hex": hex::encode(&w), "signature_script_hex": hex::encode(&ss),
+                "sequence": 0, "covenant_id": cid, "sig_slots": [{"param": "owner_sig", "kind": "schnorr_sighash_all", "witness_offset": 1, "signer": l.owner_pk_hex}], "compute_budget": CLOSE_BUDGET}],
+            "outputs": [{"value_sompi": coin.2 + if v9_of(&l).is_some() { 1 } else { 0 }, "script_public_key_hex": hex::encode(p2sh_spk(&l1)), "redeem_hex": l1h, "covenant": {"authorizing_input": 0, "covenant_id": cid}}],
+            "funding_input_needed": true, "funding_input_compute_budget": crate::toccata_oracle::P2PK_COMPUTE_BUDGET,
+            "funding_note": if v9_of(&l).is_some() { "The closed listing holds one sompi more (odd marks it closed on Kaspa); the creator's wallet adds one fee coin and takes change." } else { "The listing keeps its value; the creator's wallet adds one fee coin and takes change." },
+            "note": "Closes the event on Kaspa: no game can be created with this listing after this, and it never reopens. Then the fee vault can pay out 100 percent.",
+        })),
+    )
 }
 
 /// The closed listing coin input and successor for a vault 100 percent withdraw (attest, keyless).
-pub async fn attest_for(chain: &dyn ChessChain, l: &Listing, input_index: usize) -> Result<(Value, Value), String> {
-    let (Some(cid), Some(l1h)) = (&l.listing_cid, &l.listing_closed_redeem_hex) else { return Err("legacy".into()) };
+pub async fn attest_for(
+    chain: &dyn ChessChain,
+    l: &Listing,
+    input_index: usize,
+) -> Result<(Value, Value), String> {
+    let (Some(cid), Some(l1h)) = (&l.listing_cid, &l.listing_closed_redeem_hex) else {
+        return Err("legacy".into());
+    };
     let Some((tx, idx, value)) = listing_coin(chain, l, true).await? else {
         return Err("Close the event first: the 100 percent withdraw needs the event's closed listing coin on Kaspa.".into());
     };
@@ -793,10 +1329,25 @@ pub async fn attest_for(chain: &dyn ChessChain, l: &Listing, input_index: usize)
     ))
 }
 
-async fn source_get(Extension(db): Extension<Db>, axum::extract::Path(lid): axum::extract::Path<String>) -> Reply {
-    let Some(lid) = hex32(&lid) else { return fail("The listing id is 32 bytes of hex.") };
-    let Some((kind, l)) = all_listings().into_iter().find(|(_, l)| l.listing_id_hex == lid) else { return (StatusCode::NOT_FOUND, Json(json!({"success": false, "error": "No event with that listing id."}))) };
-    if ensure(&db).await.is_err() { return fail("Source storage is unavailable."); }
+async fn source_get(
+    Extension(db): Extension<Db>,
+    axum::extract::Path(lid): axum::extract::Path<String>,
+) -> Reply {
+    let Some(lid) = hex32(&lid) else {
+        return fail("The listing id is 32 bytes of hex.");
+    };
+    let Some((kind, l)) = all_listings()
+        .into_iter()
+        .find(|(_, l)| l.listing_id_hex == lid)
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({"success": false, "error": "No event with that listing id."})),
+        );
+    };
+    if ensure(&db).await.is_err() {
+        return fail("Source storage is unavailable.");
+    }
     let row: Option<(String, String, String, String, String, String)> = sqlx::query_as("SELECT source, source_sha256, compiler_sha256, script_public_key_hex, proof, verified_at::text FROM app.event_listing_sources WHERE listing_id=$1")
         .bind(&lid).fetch_optional(&db).await.ok().flatten();
     let base = json!({"success": true, "listing_id_hex": lid, "kind": kind, "house": l.house, "owner_pk_hex": l.owner_pk_hex, "fee_bps": l.fee_bps, "title": l.title,
@@ -804,36 +1355,89 @@ async fn source_get(Extension(db): Extension<Db>, axum::extract::Path(lid): axum
     let mut v = base;
     match row {
         Some((src, sha, comp, spk, proof, at)) => {
-            v["verified"] = json!(true); v["source"] = json!(src); v["source_sha256"] = json!(sha); v["compiler_sha256"] = json!(comp);
-            v["script_public_key_hex"] = json!(spk); v["proof"] = json!(proof); v["verified_at"] = json!(at);
+            v["verified"] = json!(true);
+            v["source"] = json!(src);
+            v["source_sha256"] = json!(sha);
+            v["compiler_sha256"] = json!(comp);
+            v["script_public_key_hex"] = json!(spk);
+            v["proof"] = json!(proof);
+            v["verified_at"] = json!(at);
         }
-        None => { v["verified"] = json!(false); v["note"] = json!(if l.house { "This event's code is the pinned source in the event registry." } else { "No source was verified for this event yet." }); }
+        None => {
+            v["verified"] = json!(false);
+            v["note"] = json!(if l.house {
+                "This event's code is the pinned source in the event registry."
+            } else {
+                "No source was verified for this event yet."
+            });
+        }
     }
     (StatusCode::OK, Json(v))
 }
 
 #[derive(Deserialize)]
-pub struct SourceIn { pub source: String }
+pub struct SourceIn {
+    pub source: String,
+}
 
 /// Attach a source to a listing registered before the gate: it must compile to the open listing
 /// script that was proven on Kaspa at registration (its genesis output 0).
-async fn source_post(Extension(db): Extension<Db>, axum::extract::Path(lid): axum::extract::Path<String>, Json(req): Json<SourceIn>) -> Reply {
-    let Some(lid) = hex32(&lid) else { return fail("The listing id is 32 bytes of hex.") };
-    let Some((_, l)) = all_listings().into_iter().find(|(_, l)| l.listing_id_hex == lid && !l.house) else { return fail("No third party event with that listing id.") };
-    let Some(l0h) = l.listing_open_redeem_hex.clone() else { return fail("This event has no listing coin.") };
-    let (src, o, id, f) = (req.source.clone(), l.owner_pk_hex.clone(), lid.clone(), l.fee_bps as i64);
-    let red = match tokio::task::spawn_blocking(move || compile_submitted(&src, &o, &id, f)).await.unwrap_or_else(|_| Err("compile task failed".into())) { Ok(r) => r, Err(e) => return fail(e) };
+async fn source_post(
+    Extension(db): Extension<Db>,
+    axum::extract::Path(lid): axum::extract::Path<String>,
+    Json(req): Json<SourceIn>,
+) -> Reply {
+    let Some(lid) = hex32(&lid) else {
+        return fail("The listing id is 32 bytes of hex.");
+    };
+    let Some((_, l)) = all_listings()
+        .into_iter()
+        .find(|(_, l)| l.listing_id_hex == lid && !l.house)
+    else {
+        return fail("No third party event with that listing id.");
+    };
+    let Some(l0h) = l.listing_open_redeem_hex.clone() else {
+        return fail("This event has no listing coin.");
+    };
+    let (src, o, id, f) = (
+        req.source.clone(),
+        l.owner_pk_hex.clone(),
+        lid.clone(),
+        l.fee_bps,
+    );
+    let red = match tokio::task::spawn_blocking(move || compile_submitted(&src, &o, &id, f))
+        .await
+        .unwrap_or_else(|_| Err("compile task failed".into()))
+    {
+        Ok(r) => r,
+        Err(e) => return fail(e),
+    };
     let want = p2sh_spk(&hex::decode(&l0h).unwrap_or_default());
-    if p2sh_spk(&red) != want { return fail(format!("Source not verified: it compiles to lock {} but this event's listing coin is locked to {}.", hex::encode(p2sh_spk(&red)), hex::encode(&want))); }
+    if p2sh_spk(&red) != want {
+        return fail(format!("Source not verified: it compiles to lock {} but this event's listing coin is locked to {}.", hex::encode(p2sh_spk(&red)), hex::encode(&want)));
+    }
     let gen = l.listing_cid.clone().unwrap_or_default();
     let proof = format!("compiled on silverc {} to lock {}, the lock of this event's listing coin (covenant id {}) proven on Kaspa at registration", crate::event_templates::PIN, hex::encode(&want), gen);
-    if ensure(&db).await.is_err() { return fail("Source storage is unavailable."); }
+    if ensure(&db).await.is_err() {
+        return fail("Source storage is unavailable.");
+    }
     let _writer = WRITES.lock().await;
-    let Ok(mut conn) = db.acquire().await else { return fail("Source storage is unavailable."); };
+    let Ok(mut conn) = db.acquire().await else {
+        return fail("Source storage is unavailable.");
+    };
     match store_source(&mut conn, &lid, &req.source, &want, &proof, true).await {
         Ok(Some(sha)) => {
-            CATALOG.write().unwrap_or_else(|e| e.into_inner()).sources.insert(lid, sha.clone());
-            (StatusCode::OK, Json(json!({"success": true, "verified": true, "source_sha256": sha, "proof": proof})))
+            CATALOG
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .sources
+                .insert(lid, sha.clone());
+            (
+                StatusCode::OK,
+                Json(
+                    json!({"success": true, "verified": true, "source_sha256": sha, "proof": proof}),
+                ),
+            )
         }
         _ => fail("Source storage is unavailable."),
     }
@@ -845,7 +1449,10 @@ pub fn routes() -> Router {
         .route("/events/publish/prepare", post(publish_prepare))
         .route("/events/publish/register", post(publish_register))
         .route("/events/listing/prepare-close", post(close_prepare))
-        .route("/events/listing/:lid/source", get(source_get).post(source_post))
+        .route(
+            "/events/listing/:lid/source",
+            get(source_get).post(source_post),
+        )
 }
 
 #[allow(dead_code)]
@@ -856,12 +1463,22 @@ mod tests {
     use super::*;
     #[test]
     fn targeted_lookup_includes_the_house_and_preserves_owner_restrictions() {
-        let mut catalog = Catalog { rows: vec![], sources: Default::default() };
-        let row = |id: &str, house: bool| json!({
-            "vault_redeem_hex":"51", "vault_hash_hex":crate::compiler::blake2b256_hex(&[0x51]),
-            "fee_bps":150, "owner_pk_hex":id, "house":house, "listing_id_hex":id
-        });
-        for (kind, id, house) in [("game","a",true), ("game","b",false), ("other","c",true), ("game","d",false)] {
+        let mut catalog = Catalog {
+            rows: vec![],
+            sources: Default::default(),
+        };
+        let row = |id: &str, house: bool| {
+            json!({
+                "vault_redeem_hex":"51", "vault_hash_hex":crate::compiler::blake2b256_hex(&[0x51]),
+                "fee_bps":150, "owner_pk_hex":id, "house":house, "listing_id_hex":id
+            })
+        };
+        for (kind, id, house) in [
+            ("game", "a", true),
+            ("game", "b", false),
+            ("other", "c", true),
+            ("game", "d", false),
+        ] {
             catalog.committed(kind, id, &row(id, house), "sha".into());
         }
         catalog.committed("game", "b", &row("b", false), "verified".into());
@@ -877,20 +1494,39 @@ mod tests {
 
     #[sqlx::test(migrations = false)]
     async fn incompatible_source_rolls_back_the_listing(db: sqlx::PgPool) {
-        sqlx::query("CREATE SCHEMA IF NOT EXISTS app").execute(&db).await.unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+            .execute(&db)
+            .await
+            .unwrap();
         sqlx::raw_sql(DDL).execute(&db).await.unwrap();
         sqlx::query("INSERT INTO app.event_listing_sources VALUES ('fixture', 'old', 'prior', 'compiler', '51', 'original', now())")
             .execute(&db).await.unwrap();
         let req = RegisterIn {
-            kind:"synthetic".into(), fee_bps:150, owner_pk_hex:"owner".into(), listing_id_hex:"fixture".into(),
-            genesis_tx_id:"genesis".into(), funding_outpoint_hex:String::new(), funding_outpoint_index:0,
-            title:None, source:None,
+            kind: "synthetic".into(),
+            fee_bps: 150,
+            owner_pk_hex: "owner".into(),
+            listing_id_hex: "fixture".into(),
+            genesis_tx_id: "genesis".into(),
+            funding_outpoint_hex: String::new(),
+            funding_outpoint_index: 0,
+            title: None,
+            source: None,
         };
         let value = json!({"listing_id_hex":"fixture","listing_cid_hex":"cid","owner_pk_hex":"owner",
             "listing_genesis":{"transaction_id":"genesis"}});
-        assert!(!commit_listing(&db, &req, &value, "different", &[0x51], "new proof").await.unwrap());
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM app.event_listings").fetch_one(&db).await.unwrap();
-        let proof: String = sqlx::query_scalar("SELECT proof FROM app.event_listing_sources").fetch_one(&db).await.unwrap();
+        assert!(
+            !commit_listing(&db, &req, &value, "different", &[0x51], "new proof")
+                .await
+                .unwrap()
+        );
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM app.event_listings")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let proof: String = sqlx::query_scalar("SELECT proof FROM app.event_listing_sources")
+            .fetch_one(&db)
+            .await
+            .unwrap();
         assert_eq!(count, 0);
         assert_eq!(proof, "original");
     }
@@ -898,9 +1534,18 @@ mod tests {
     /// The house tic_match listing genesis Kaspa mainnet accepted (tx c0963a92...).
     #[test]
     fn event_listings_genesis_cid_matches_mainnet() {
-        let spk = hex::decode("aa20f9a7544bb5862b6e40c305b2983d5f737818399fabf232530346e0efd2de7bf587").unwrap();
-        let cid = covenant_genesis_id("696bd24e753b5e1912a91df480df248448fdbb048ade185787858fd6dec39182", 1, &[(0, 20_000_000, spk)]);
-        assert_eq!(cid, "488033127723cc5b5d273ec0732440ea095396114706ce1c863dcd778d35b3a9");
+        let spk =
+            hex::decode("aa20f9a7544bb5862b6e40c305b2983d5f737818399fabf232530346e0efd2de7bf587")
+                .unwrap();
+        let cid = covenant_genesis_id(
+            "696bd24e753b5e1912a91df480df248448fdbb048ade185787858fd6dec39182",
+            1,
+            &[(0, 20_000_000, spk)],
+        );
+        assert_eq!(
+            cid,
+            "488033127723cc5b5d273ec0732440ea095396114706ce1c863dcd778d35b3a9"
+        );
     }
     #[test]
     fn event_listings_publish_id_binds_kind_owner_and_coin() {
@@ -911,8 +1556,17 @@ mod tests {
     }
     #[test]
     fn event_listings_publish_fee_range() {
-        let mut r = PublishIn { kind: "tic_match".into(), owner_pk_hex: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798".into(), fee_bps: 99, title: None,
-            funding: Some(FundIn { outpoint_hex: "11".repeat(32), outpoint_index: 0, input_amount: 100_000_000 }) };
+        let mut r = PublishIn {
+            kind: "tic_match".into(),
+            owner_pk_hex: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798".into(),
+            fee_bps: 99,
+            title: None,
+            funding: Some(FundIn {
+                outpoint_hex: "11".repeat(32),
+                outpoint_index: 0,
+                input_amount: 100_000_000,
+            }),
+        };
         assert!(build_publish(&r).is_err());
         r.fee_bps = 201;
         assert!(build_publish(&r).is_err());
@@ -943,7 +1597,10 @@ mod tests {
         let legacy = json!({"kind": "price_event", "vault_hash_hex": hex::encode(&(0u8..32).collect::<Vec<_>>()), "legacy": true, "house": true});
         let third = json!({"kind": "price_event", "vault_hash_hex": "bb".repeat(32), "legacy": false, "house": false});
         assert_eq!(tvl_sompi_for_listing(&open, &templates), 40_000_000);
-        assert_eq!(tvl_sompi_for_listing(&legacy, &templates), 20_000_000 + 10_000_000);
+        assert_eq!(
+            tvl_sompi_for_listing(&legacy, &templates),
+            20_000_000 + 10_000_000
+        );
         assert_eq!(tvl_sompi_for_listing(&third, &templates), 0);
         let mut stamped = open.clone();
         stamp_listing_tvl(&mut stamped, &templates);
@@ -970,15 +1627,18 @@ mod tests {
 
     #[test]
     fn listing_tvl_chess_matches_template_hash() {
-        let templates = vec![json!({
-            "kind": "chess",
-            "template_hash": "b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56",
-            "instances": {"active": [{"current_coin": {"value_sompi": 30_000_000u64, "unspent": true}, "legacy": false}], "waiting": []}
-        }), json!({
-            "kind": "chess",
-            "template_hash": "2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a",
-            "instances": {"active": [{"current_coin": {"value_sompi": 90_000_000u64, "unspent": true}, "legacy": false}], "waiting": []}
-        })];
+        let templates = vec![
+            json!({
+                "kind": "chess",
+                "template_hash": "b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56",
+                "instances": {"active": [{"current_coin": {"value_sompi": 30_000_000u64, "unspent": true}, "legacy": false}], "waiting": []}
+            }),
+            json!({
+                "kind": "chess",
+                "template_hash": "2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a",
+                "instances": {"active": [{"current_coin": {"value_sompi": 90_000_000u64, "unspent": true}, "legacy": false}], "waiting": []}
+            }),
+        ];
         let a = json!({"kind": "chess:b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56", "vault_hash_hex": "00".repeat(32), "legacy": false, "house": true});
         let b = json!({"kind": "chess:2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a", "vault_hash_hex": "00".repeat(32), "legacy": false, "house": true});
         assert_eq!(tvl_sompi_for_listing(&a, &templates), 30_000_000);
@@ -991,33 +1651,57 @@ mod gate_tests {
     use super::*;
     const OWNER: &str = "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f";
     const LID: &str = "43a2dac6e2b1d5bb4bd3b8f5c8c8e8c1c3b1a3f7e6d5c4b3a291817161514131";
-    fn genuine() -> String { let (p, _) = source("event_listing").unwrap(); std::fs::read_to_string(p).unwrap() }
-    fn ready() -> bool { std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY").is_ok() && std::env::var("SILVERC_PATH").is_ok() }
+    fn genuine() -> String {
+        let (p, _) = source("event_listing").unwrap();
+        std::fs::read_to_string(p).unwrap()
+    }
+    fn ready() -> bool {
+        std::env::var("COVEX_EVENT_TEMPLATE_REGISTRY").is_ok()
+            && std::env::var("SILVERC_PATH").is_ok()
+    }
     #[test]
     fn gate_genuine_source_matches_lock() {
-        if !ready() { return; }
+        if !ready() {
+            return;
+        }
         let (l0, _, _) = compile_listing(OWNER, LID, 150).unwrap();
         let sub = compile_submitted(&genuine(), OWNER, LID, 150).unwrap();
         assert_eq!(p2sh_spk(&sub), p2sh_spk(&l0));
     }
     #[test]
     fn gate_forged_source_refused() {
-        if !ready() { return; }
+        if !ready() {
+            return;
+        }
         let (l0, _, _) = compile_listing(OWNER, LID, 150).unwrap();
         // forged: the owner signature check on close is removed; it still compiles but locks elsewhere
-        let forged = genuine().replacen("require(checkSig(owner_sig, pubkey(owner_pk)));", "require(phase == 0);", 1);
+        let forged = genuine().replacen(
+            "require(checkSig(owner_sig, pubkey(owner_pk)));",
+            "require(phase == 0);",
+            1,
+        );
         assert_ne!(forged, genuine());
-        let sub = compile_submitted(&forged, OWNER, LID, 150).expect("forged source still compiles");
-        assert_ne!(p2sh_spk(&sub), p2sh_spk(&l0), "a forged source must not give the listing lock");
+        let sub =
+            compile_submitted(&forged, OWNER, LID, 150).expect("forged source still compiles");
+        assert_ne!(
+            p2sh_spk(&sub),
+            p2sh_spk(&l0),
+            "a forged source must not give the listing lock"
+        );
     }
     #[test]
     fn gate_mismatched_source_refused() {
-        if !ready() { return; }
+        if !ready() {
+            return;
+        }
         let (l0, _, _) = compile_listing(OWNER, LID, 150).unwrap();
         // another contract's source (the fee vault) cannot stand in for the listing source
         let (vp, _) = source("listing_vault").unwrap();
         let other = std::fs::read_to_string(vp).unwrap();
-        match compile_submitted(&other, OWNER, LID, 150) { Err(_) => {}, Ok(r) => assert_ne!(p2sh_spk(&r), p2sh_spk(&l0)) }
+        match compile_submitted(&other, OWNER, LID, 150) {
+            Err(_) => {}
+            Ok(r) => assert_ne!(p2sh_spk(&r), p2sh_spk(&l0)),
+        }
         // the genuine source with another fee than the one listed gives another lock
         let sub = compile_submitted(&genuine(), OWNER, LID, 200).unwrap();
         assert_ne!(p2sh_spk(&sub), p2sh_spk(&l0));
@@ -1030,7 +1714,24 @@ mod gate_tests {
 mod original_creator_tests {
     use super::*;
     fn l(owner: &str, house: bool, legacy: bool) -> Listing {
-        Listing { owner_pk_hex: owner.into(), listing_id_hex: "00".into(), fee_bps: 200, vault: crate::covex_games::Vault { hash: [0u8; 32], owner_pk_hex: owner.into(), redeem_hex: String::new() }, entries: serde_json::Value::Null, house, listing_cid: None, listing_open_redeem_hex: None, listing_closed_redeem_hex: None, listing_entries: serde_json::Value::Null, title: None, legacy }
+        Listing {
+            owner_pk_hex: owner.into(),
+            listing_id_hex: "00".into(),
+            fee_bps: 200,
+            vault: crate::covex_games::Vault {
+                hash: [0u8; 32],
+                owner_pk_hex: owner.into(),
+                redeem_hex: String::new(),
+            },
+            entries: serde_json::Value::Null,
+            house,
+            listing_cid: None,
+            listing_open_redeem_hex: None,
+            listing_closed_redeem_hex: None,
+            listing_entries: serde_json::Value::Null,
+            title: None,
+            legacy,
+        }
     }
     #[test]
     fn republisher_listing_is_refused_for_existing_events() {
@@ -1041,7 +1742,10 @@ mod original_creator_tests {
         assert!(!original_ok(&orig, &l("cc", false, true), false));
         assert!(original_ok(&orig, &l("cc", false, true), true));
         assert!(original_ok(&[], &l("cc", false, false), false));
-        assert!(!REPUBLISH_REFUSED.contains('-') && !REPUBLISH_REFUSED.to_lowercase().contains("template"));
+        assert!(
+            !REPUBLISH_REFUSED.contains('-')
+                && !REPUBLISH_REFUSED.to_lowercase().contains("template")
+        );
     }
 }
 
@@ -1051,13 +1755,20 @@ mod v9_tests {
     #[test]
     fn push_int_matches_silverscript_abi() {
         let mut v = vec![];
-        for n in [0i64, 1, 16, 17, 100, 150, 255, 256, 603_036_000, -1, -5] { push_int(&mut v, n); }
-        assert_eq!(hex::encode(&v), "0051600111016402960002ff00020001046099f1234f0185");
+        for n in [0i64, 1, 16, 17, 100, 150, 255, 256, 603_036_000, -1, -5] {
+            push_int(&mut v, n);
+        }
+        assert_eq!(
+            hex::encode(&v),
+            "0051600111016402960002ff00020001046099f1234f0185"
+        );
     }
     /// Cross check with the SilverScript ABI encoder (covex_sig) on a real tic_match game redeem.
     #[test]
     fn spawn_args_match_silverscript_abi_vector() {
-        let Ok(p) = std::env::var("COVEX_V9_VECTOR") else { return };
+        let Ok(p) = std::env::var("COVEX_V9_VECTOR") else {
+            return;
+        };
         let v: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
         let redeem = hex::decode(v["game_redeem_hex"].as_str().unwrap()).unwrap();
         let mut a = v9_spawn_args(&redeem, 22, &[2, 19]).unwrap();
@@ -1081,20 +1792,31 @@ mod v9_tests {
     #[test]
     fn chess_spawn_args_skip_fee_and_vault() {
         let mut r = vec![0x6b];
-        r.push(0x20); r.extend_from_slice(&[0x01; 32]);
-        r.push(0x20); r.extend_from_slice(&[0x02; 32]);
-        r.push(0x08); r.extend_from_slice(&50_000_000i64.to_le_bytes());
-        r.push(0x08); r.extend_from_slice(&200i64.to_le_bytes());
-        r.push(0x20); r.extend_from_slice(&[0x05; 32]);
-        r.push(0x20); r.extend_from_slice(&[0x00; 32]);
-        r.push(0x20); r.extend_from_slice(&[0x00; 32]);
+        r.push(0x20);
+        r.extend_from_slice(&[0x01; 32]);
+        r.push(0x20);
+        r.extend_from_slice(&[0x02; 32]);
+        r.push(0x08);
+        r.extend_from_slice(&50_000_000i64.to_le_bytes());
+        r.push(0x08);
+        r.extend_from_slice(&200i64.to_le_bytes());
+        r.push(0x20);
+        r.extend_from_slice(&[0x05; 32]);
+        r.push(0x20);
+        r.extend_from_slice(&[0x00; 32]);
+        r.push(0x20);
+        r.extend_from_slice(&[0x00; 32]);
         r.extend_from_slice(&[0x51]);
         let a = v9_spawn_args(&r, 7, &[3, 4]).unwrap();
-        let mut want = vec![0x00, 0x20]; want.extend_from_slice(&[0x01; 32]);
-        want.push(0x20); want.extend_from_slice(&[0x02; 32]);
+        let mut want = vec![0x00, 0x20];
+        want.extend_from_slice(&[0x01; 32]);
+        want.push(0x20);
+        want.extend_from_slice(&[0x02; 32]);
         want.extend_from_slice(&[0x04, 0x80, 0xf0, 0xfa, 0x02]);
-        want.push(0x20); want.extend_from_slice(&[0x00; 32]);
-        want.push(0x20); want.extend_from_slice(&[0x00; 32]);
+        want.push(0x20);
+        want.extend_from_slice(&[0x00; 32]);
+        want.push(0x20);
+        want.extend_from_slice(&[0x00; 32]);
         want.extend_from_slice(&[0x01, 0x51]);
         assert_eq!(hex::encode(&a), hex::encode(&want));
         assert!(!hex::encode(&a).contains(&"05".repeat(32)));
@@ -1104,8 +1826,10 @@ mod v9_tests {
         // state: int 150, bytes32 aa.., int 7; code 0x51 0x52
         let mut r = vec![0x6b, 0x08];
         r.extend_from_slice(&150i64.to_le_bytes());
-        r.push(0x20); r.extend_from_slice(&[0xaa; 32]);
-        r.push(0x08); r.extend_from_slice(&7i64.to_le_bytes());
+        r.push(0x20);
+        r.extend_from_slice(&[0xaa; 32]);
+        r.push(0x08);
+        r.extend_from_slice(&7i64.to_le_bytes());
         r.extend_from_slice(&[0x51, 0x52]);
         let a = v9_spawn_args(&r, 3, &[0, 1]).unwrap();
         assert_eq!(hex::encode(&a), "0057025152");

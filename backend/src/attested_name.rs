@@ -3,9 +3,9 @@
 //! TWO KINDS OF NAME EXIST HERE AND THEY MUST NEVER BE CONFUSED.
 //!
 //! * the SELF-CHOSEN name (phase 1, `display_name`): a person typed it about their own
-//!     address. Nobody vouches for it. It is a label and nothing more.
+//!   address. Nobody vouches for it. It is a label and nothing more.
 //! * the ATTESTED name (this module): a `.kas` domain that the KNS resolver states is owned
-//!     by this address, checked against the resolver every time it is served.
+//!   by this address, checked against the resolver every time it is served.
 //!
 //! The whole value of the second kind is that somebody else vouches for it. The moment a stale
 //! copy of one is served as though the resolver had just confirmed it, that value is gone and

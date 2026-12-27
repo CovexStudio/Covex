@@ -75,14 +75,21 @@ fn state() -> &'static Mutex<State> {
 }
 
 fn now_s() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn file_of(pid: &str) -> Option<String> {
     if pid.len() != 64 || !pid.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    Some(format!("{}/history/{}.jsonl", crate::platform::data_dir(), pid))
+    Some(format!(
+        "{}/history/{}.jsonl",
+        crate::platform::data_dir(),
+        pid
+    ))
 }
 
 fn load_hist(st: &mut State, pid: &str) {
@@ -109,7 +116,14 @@ fn load_hist(st: &mut State, pid: &str) {
 }
 
 fn order(a: &Value, b: &Value) -> std::cmp::Ordering {
-    (a["time"].as_u64().unwrap_or(0), a["txid"].as_str().unwrap_or("")).cmp(&(b["time"].as_u64().unwrap_or(0), b["txid"].as_str().unwrap_or("")))
+    (
+        a["time"].as_u64().unwrap_or(0),
+        a["txid"].as_str().unwrap_or(""),
+    )
+        .cmp(&(
+            b["time"].as_u64().unwrap_or(0),
+            b["txid"].as_str().unwrap_or(""),
+        ))
 }
 
 /// Called by the block walk when a transaction spends a followed coin of event `pid`.
@@ -120,13 +134,23 @@ pub fn note(pid: &str, txid: &str) {
 fn enqueue(pid: &str, txid: &str, delay: i64) {
     let mut st = state().lock().unwrap();
     load_hist(&mut st, pid);
-    if st.hist.get(pid).map(|h| h.seen.contains(txid) || h.capped).unwrap_or(false) {
+    if st
+        .hist
+        .get(pid)
+        .map(|h| h.seen.contains(txid) || h.capped)
+        .unwrap_or(false)
+    {
         return;
     }
     if !st.queued.insert((pid.to_string(), txid.to_string())) {
         return;
     }
-    st.pending.push_back(Job { pid: pid.to_string(), txid: txid.to_string(), tries: 0, not_before: now_s() + delay });
+    st.pending.push_back(Job {
+        pid: pid.to_string(),
+        txid: txid.to_string(),
+        tries: 0,
+        not_before: now_s() + delay,
+    });
     let start = !st.started;
     st.started = true;
     drop(st);
@@ -148,7 +172,11 @@ fn touch(pid: &str) {
         if st.active.len() > 2000 {
             st.active.retain(|_, v| t - *v < ACTIVE_FOR);
         }
-        let due = st.scanned.get(pid).map(|s| t - *s >= SCAN_EVERY).unwrap_or(true);
+        let due = st
+            .scanned
+            .get(pid)
+            .map(|s| t - *s >= SCAN_EVERY)
+            .unwrap_or(true);
         if due {
             st.scanned.insert(pid.to_string(), t);
         }
@@ -179,7 +207,11 @@ async fn worker() {
             last_scan = t;
             let pids: Vec<String> = {
                 let st = state().lock().unwrap();
-                st.active.iter().filter(|(_, v)| t - **v < ACTIVE_FOR).map(|(k, _)| k.clone()).collect()
+                st.active
+                    .iter()
+                    .filter(|(_, v)| t - **v < ACTIVE_FOR)
+                    .map(|(k, _)| k.clone())
+                    .collect()
             };
             for p in pids {
                 scan_heads(&p);
@@ -211,7 +243,11 @@ async fn worker() {
                     st.queued.remove(&(job.pid.clone(), job.txid.clone()));
                 } else {
                     let wait = (5i64 << job.tries.min(6)).min(300);
-                    st.pending.push_back(Job { tries: job.tries + 1, not_before: now_s() + wait, ..job });
+                    st.pending.push_back(Job {
+                        tries: job.tries + 1,
+                        not_before: now_s() + wait,
+                        ..job
+                    });
                 }
             }
         }
@@ -219,7 +255,13 @@ async fn worker() {
 }
 
 async fn get_json(client: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let r = tokio::time::timeout(REQ_TIMEOUT, client.get(url).header("accept", "application/json").send()).await.map_err(|_| "timeout".to_string())?.map_err(|e| e.to_string())?;
+    let r = tokio::time::timeout(
+        REQ_TIMEOUT,
+        client.get(url).header("accept", "application/json").send(),
+    )
+    .await
+    .map_err(|_| "timeout".to_string())?
+    .map_err(|e| e.to_string())?;
     let status = r.status();
     if status == StatusCode::NOT_FOUND {
         return Err("not_found".into());
@@ -241,8 +283,16 @@ async fn daa_of(client: &reqwest::Client, base: &str, block: &str) -> Option<Str
     if let Some((d, _)) = state().lock().unwrap().block_daa.get(block) {
         return Some(d.clone());
     }
-    let v = get_json(client, &format!("{base}/blocks/{block}?includeTransactions=false")).await.ok()?;
-    let d = v["header"]["daaScore"].as_str().map(String::from).or_else(|| v["header"]["daaScore"].as_u64().map(|n| n.to_string()))?;
+    let v = get_json(
+        client,
+        &format!("{base}/blocks/{block}?includeTransactions=false"),
+    )
+    .await
+    .ok()?;
+    let d = v["header"]["daaScore"]
+        .as_str()
+        .map(String::from)
+        .or_else(|| v["header"]["daaScore"].as_u64().map(|n| n.to_string()))?;
     let mut st = state().lock().unwrap();
     if st.block_daa.len() > 4000 {
         st.block_daa.clear();
@@ -253,19 +303,37 @@ async fn daa_of(client: &reqwest::Client, base: &str, block: &str) -> Option<Str
 
 async fn resolve(client: &reqwest::Client, job: &Job) -> Result<(), String> {
     let base = crate::payer_resolver::base_url();
-    let Some(p) = crate::platform::project_json(&job.pid) else { return Err("final: no such event".into()) };
-    let doc = get_json(client, &format!("{base}/transactions/{}?inputs=true&outputs=true&resolve_previous_outpoints=light", job.txid)).await?;
-    if doc["transaction_id"].as_str().map(|s| !s.eq_ignore_ascii_case(&job.txid)).unwrap_or(true) {
+    let Some(p) = crate::platform::project_json(&job.pid) else {
+        return Err("final: no such event".into());
+    };
+    let doc = get_json(
+        client,
+        &format!(
+            "{base}/transactions/{}?inputs=true&outputs=true&resolve_previous_outpoints=light",
+            job.txid
+        ),
+    )
+    .await?;
+    if doc["transaction_id"]
+        .as_str()
+        .map(|s| !s.eq_ignore_ascii_case(&job.txid))
+        .unwrap_or(true)
+    {
         return Err("final: the index answered for another transaction".into());
     }
     if doc["is_accepted"].as_bool() != Some(true) {
         return Err("not accepted yet".into());
     }
-    let block = doc["accepting_block_hash"].as_str().unwrap_or("").to_string();
+    let block = doc["accepting_block_hash"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
     let daa = daa_of(client, &base, &block).await;
     let cids = event_cids(&job.pid);
     let (entry, back) = build_entry(&p, &doc, daa, &cids);
-    let Some(entry) = entry else { return Err("unreadable transaction".into()) };
+    let Some(entry) = entry else {
+        return Err("unreadable transaction".into());
+    };
     if incomplete_amounts(&entry) && job.tries < 2 {
         return Err("waiting for resolved outpoints".into());
     }
@@ -280,7 +348,11 @@ async fn resolve(client: &reqwest::Client, job: &Job) -> Result<(), String> {
         if let Some(f) = file_of(&job.pid) {
             let _ = std::fs::create_dir_all(std::path::Path::new(&f).parent().unwrap());
             use std::io::Write;
-            if let Ok(mut fh) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+            if let Ok(mut fh) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&f)
+            {
                 let _ = writeln!(fh, "{}", entry);
             }
         }
@@ -295,7 +367,10 @@ async fn resolve(client: &reqwest::Client, job: &Job) -> Result<(), String> {
 }
 
 fn event_cids(pid: &str) -> HashSet<String> {
-    crate::platform::event_coin_rows(pid).iter().filter_map(|c| c["covenant_id"].as_str().map(|s| s.to_ascii_lowercase())).collect()
+    crate::platform::event_coin_rows(pid)
+        .iter()
+        .filter_map(|c| c["covenant_id"].as_str().map(|s| s.to_ascii_lowercase()))
+        .collect()
 }
 
 fn exact_amount(v: &Value) -> Option<u64> {
@@ -323,10 +398,17 @@ fn resolved_amount(input: &Value) -> Option<u64> {
 // input positions, but retained output indices. Never fill gaps with zero.
 fn exact_fee(inputs: &[Value], outputs: &[Value]) -> Option<u64> {
     let sum = |rows: &[Value]| {
-        rows.iter().try_fold(0u64, |total, row| total.checked_add(exact_amount(&row["sompi"])?))
+        rows.iter().try_fold(0u64, |total, row| {
+            total.checked_add(exact_amount(&row["sompi"])?)
+        })
     };
-    if inputs.is_empty() || outputs.is_empty() || outputs.iter().enumerate()
-        .any(|(i, row)| row["index"].as_u64() != Some(i as u64)) {
+    if inputs.is_empty()
+        || outputs.is_empty()
+        || outputs
+            .iter()
+            .enumerate()
+            .any(|(i, row)| row["index"].as_u64() != Some(i as u64))
+    {
         return None;
     }
     sum(inputs)?.checked_sub(sum(outputs)?)
@@ -347,9 +429,13 @@ fn restore_amounts(row: &mut Value) {
             }
         }
     }
-    let fee = row["inputs"].as_array().zip(row["outputs"].as_array())
-        .and_then(|(inputs,outputs)| exact_fee(inputs, outputs))
-        .filter(|n| (old || row["amounts_complete"] == true) && Some(*n) == exact_amount(&row["fee"]));
+    let fee = row["inputs"]
+        .as_array()
+        .zip(row["outputs"].as_array())
+        .and_then(|(inputs, outputs)| exact_fee(inputs, outputs))
+        .filter(|n| {
+            (old || row["amounts_complete"] == true) && Some(*n) == exact_amount(&row["fee"])
+        });
     row["amounts_complete"] = json!(fee.is_some());
     row["fee"] = json!(fee.map(|n| n.to_string()));
 }
@@ -360,26 +446,44 @@ pub fn incomplete_amounts(entry: &Value) -> bool {
 
 /// One REST transaction document to an entry, and the earlier transactions to read next.
 /// `cids` are the covenant ids the event is known by.
-pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<String>) -> (Option<Value>, Vec<String>) {
-    let txid = doc["transaction_id"].as_str().unwrap_or("").to_ascii_lowercase();
+pub fn build_entry(
+    p: &Value,
+    doc: &Value,
+    daa: Option<String>,
+    cids: &HashSet<String>,
+) -> (Option<Value>, Vec<String>) {
+    let txid = doc["transaction_id"]
+        .as_str()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if txid.len() != 64 || !txid.bytes().all(|b| b.is_ascii_hexdigit()) {
         return (None, vec![]);
     }
-    let time = doc["accepting_block_time"].as_u64().or_else(|| doc["block_time"].as_u64()).unwrap_or(0);
+    let time = doc["accepting_block_time"]
+        .as_u64()
+        .or_else(|| doc["block_time"].as_u64())
+        .unwrap_or(0);
     let ins = doc["inputs"].as_array().cloned().unwrap_or_default();
     let outs = doc["outputs"].as_array().cloned().unwrap_or_default();
-    let is_event_cid = |c: &Value| c.as_str().map(|s| cids.contains(&s.to_ascii_lowercase())).unwrap_or(false);
+    let is_event_cid = |c: &Value| {
+        c.as_str()
+            .map(|s| cids.contains(&s.to_ascii_lowercase()))
+            .unwrap_or(false)
+    };
     let mut back = vec![];
     let mut event_in = false;
     let mut inputs = vec![];
     let indexed = ins.iter().any(|i| i.get("index").is_some());
     let mut indexed_inputs_ok = true;
     let mut prevouts = HashSet::new();
-    for (pos,i) in ins.iter().enumerate() {
+    for (pos, i) in ins.iter().enumerate() {
         if indexed && exact_amount(&i["index"]) != Some(pos as u64) {
             indexed_inputs_ok = false;
         }
-        if let (Some(hash), Some(index)) = (i["previous_outpoint_hash"].as_str(), exact_amount(&i["previous_outpoint_index"])) {
+        if let (Some(hash), Some(index)) = (
+            i["previous_outpoint_hash"].as_str(),
+            exact_amount(&i["previous_outpoint_index"]),
+        ) {
             if !prevouts.insert((hash.to_ascii_lowercase(), index)) {
                 indexed_inputs_ok = false;
             }
@@ -401,24 +505,40 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
         }));
     }
     // Contract and state of the event coins this transaction made, when it can be read.
-    let populated: Option<Vec<_>> = outs.iter().enumerate().map(|(index,o)| {
-        if exact_amount(&o["index"])? != index as u64 { return None; }
-        Some((exact_amount(&o["amount"])?, hex::decode(o["script_public_key"].as_str()?).ok()?))
-    }).collect();
-    let lineage: HashMap<u32, (String, Vec<u8>)> = populated.map(|outputs| {
-        let view = crate::chain_discovery::TxView {
-            tx_id: txid.clone(),
-            inputs: vec![],
-            outputs,
-            payload: hex::decode(doc["payload"].as_str().unwrap_or("")).unwrap_or_default(),
-        };
-        crate::platform::lineage_outputs(p, &view).into_iter().map(|(i,c,st,_rd,_v)| (i,(c,st))).collect()
-    }).unwrap_or_default();
+    let populated: Option<Vec<_>> = outs
+        .iter()
+        .enumerate()
+        .map(|(index, o)| {
+            if exact_amount(&o["index"])? != index as u64 {
+                return None;
+            }
+            Some((
+                exact_amount(&o["amount"])?,
+                hex::decode(o["script_public_key"].as_str()?).ok()?,
+            ))
+        })
+        .collect();
+    let lineage: HashMap<u32, (String, Vec<u8>)> = populated
+        .map(|outputs| {
+            let view = crate::chain_discovery::TxView {
+                tx_id: txid.clone(),
+                inputs: vec![],
+                outputs,
+                payload: hex::decode(doc["payload"].as_str().unwrap_or("")).unwrap_or_default(),
+            };
+            crate::platform::lineage_outputs(p, &view)
+                .into_iter()
+                .map(|(i, c, st, _rd, _v)| (i, (c, st)))
+                .collect()
+        })
+        .unwrap_or_default();
     let mut outputs = vec![];
     let mut event_out = false;
     for o in &outs {
         let idx = exact_amount(&o["index"]).and_then(|n| u32::try_from(n).ok());
-        let cid_ok = is_event_cid(&o["covenant_id"]) || (event_in && o["covenant_id"].is_string()) || idx.is_some_and(|n| lineage.contains_key(&n));
+        let cid_ok = is_event_cid(&o["covenant_id"])
+            || (event_in && o["covenant_id"].is_string())
+            || idx.is_some_and(|n| lineage.contains_key(&n));
         if cid_ok {
             event_out = true;
         }
@@ -429,8 +549,18 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
         }
         outputs.push(row);
     }
-    let kind = if !event_in { "start" } else if !event_out { "end" } else { "move" };
-    let fee = if indexed_inputs_ok { exact_fee(&inputs, &outputs) } else { None };
+    let kind = if !event_in {
+        "start"
+    } else if !event_out {
+        "end"
+    } else {
+        "move"
+    };
+    let fee = if indexed_inputs_ok {
+        exact_fee(&inputs, &outputs)
+    } else {
+        None
+    };
     let payload_len = doc["payload"].as_str().map(|s| s.len() / 2).unwrap_or(0);
     let entry = json!({
         "txid": txid, "time": time, "daa": daa, "kind": kind,
@@ -444,13 +574,18 @@ pub fn build_entry(p: &Value, doc: &Value, daa: Option<String>, cids: &HashSet<S
 
 /// Per address facts of one entry: (address, net received, deposit share, was actor).
 pub fn flows(e: &Value) -> Vec<(String, i128, u128, bool)> {
-    if incomplete_amounts(e) { return vec![]; }
+    if incomplete_amounts(e) {
+        return vec![];
+    }
     let mut put: BTreeMap<String, i128> = BTreeMap::new();
     let mut got: BTreeMap<String, i128> = BTreeMap::new();
     let mut ev_in: i128 = 0;
     let mut ev_out: i128 = 0;
     for i in e["inputs"].as_array().into_iter().flatten() {
-        let v = i["sompi"].as_str().and_then(|s| s.parse::<i128>().ok()).unwrap_or(0);
+        let v = i["sompi"]
+            .as_str()
+            .and_then(|s| s.parse::<i128>().ok())
+            .unwrap_or(0);
         if i["event"].as_bool() == Some(true) {
             ev_in += v;
         } else if let Some(a) = i["address"].as_str() {
@@ -458,7 +593,10 @@ pub fn flows(e: &Value) -> Vec<(String, i128, u128, bool)> {
         }
     }
     for o in e["outputs"].as_array().into_iter().flatten() {
-        let v = o["sompi"].as_str().and_then(|s| s.parse::<i128>().ok()).unwrap_or(0);
+        let v = o["sompi"]
+            .as_str()
+            .and_then(|s| s.parse::<i128>().ok())
+            .unwrap_or(0);
         if o["event"].as_bool() == Some(true) {
             ev_out += v;
         } else if let Some(a) = o["address"].as_str() {
@@ -474,7 +612,11 @@ pub fn flows(e: &Value) -> Vec<(String, i128, u128, bool)> {
         .map(|a| {
             let p = put.get(&a).copied().unwrap_or(0);
             let g = got.get(&a).copied().unwrap_or(0);
-            let share = if put_total > 0 && p > 0 { added * (p as u128) / (put_total as u128) } else { 0 };
+            let share = if put_total > 0 && p > 0 {
+                added * (p as u128) / (put_total as u128)
+            } else {
+                0
+            };
             (a, g - p, share, p > 0)
         })
         .collect()
@@ -593,7 +735,11 @@ fn allow(key: &str, per_min: usize) -> bool {
     }
     let q = m.entry(key.to_string()).or_default();
     let now = Instant::now();
-    while q.front().map(|t| now.duration_since(*t) > Duration::from_secs(60)).unwrap_or(false) {
+    while q
+        .front()
+        .map(|t| now.duration_since(*t) > Duration::from_secs(60))
+        .unwrap_or(false)
+    {
         q.pop_front();
     }
     if q.len() >= per_min {
@@ -613,14 +759,20 @@ fn err(status: StatusCode, msg: &str) -> Response {
     reply(status, json!({ "error": msg }), 0)
 }
 
-fn prepare(id: &str, headers: &HeaderMap) -> Result<String, Response> {
-    let ip = headers.get("x-real-ip").and_then(|v| v.to_str().ok()).unwrap_or("local");
+fn prepare(id: &str, headers: &HeaderMap) -> Result<String, Box<Response>> {
+    let ip = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("local");
     if !allow(&format!("hist:{ip}"), READ_PER_IP_PER_MIN) {
-        return Err(err(StatusCode::TOO_MANY_REQUESTS, "Too many history reads. Try again in a minute."));
+        return Err(Box::new(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many history reads. Try again in a minute.",
+        )));
     }
     let id = id.to_ascii_lowercase();
     if file_of(&id).is_none() || !crate::platform::project_exists(&id) {
-        return Err(err(StatusCode::NOT_FOUND, "No such event."));
+        return Err(Box::new(err(StatusCode::NOT_FOUND, "No such event.")));
     }
     touch(&id);
     Ok(id)
@@ -630,7 +782,9 @@ fn status_of(id: &str) -> Value {
     let st = state().lock().unwrap();
     let h = st.hist.get(id);
     let waiting = st.queued.iter().filter(|(p, _)| p == id).count();
-    let excluded = h.map(|h| h.items.iter().filter(|e| incomplete_amounts(e)).count()).unwrap_or(0);
+    let excluded = h
+        .map(|h| h.items.iter().filter(|e| incomplete_amounts(e)).count())
+        .unwrap_or(0);
     json!({ "excluded_amounts": excluded, "indexed": h.map(|h| h.items.len()).unwrap_or(0), "indexing": waiting > 0, "waiting": waiting, "capped": h.map(|h| h.capped).unwrap_or(false), "source": "api.kaspa.org and the Covex block walk" })
 }
 
@@ -663,24 +817,47 @@ struct ListQ {
 }
 
 fn mentions(e: &Value, a: &str) -> bool {
-    e["inputs"].as_array().into_iter().flatten().chain(e["outputs"].as_array().into_iter().flatten()).any(|x| x["address"].as_str() == Some(a))
+    e["inputs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(e["outputs"].as_array().into_iter().flatten())
+        .any(|x| x["address"].as_str() == Some(a))
 }
 
-async fn list_handler(Path(id): Path<String>, Query(q): Query<ListQ>, headers: HeaderMap) -> Response {
+async fn list_handler(
+    Path(id): Path<String>,
+    Query(q): Query<ListQ>,
+    headers: HeaderMap,
+) -> Response {
     let id = match prepare(&id, &headers) {
         Ok(i) => i,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let items = snapshot(&id);
     let limit = q.limit.unwrap_or(50).clamp(1, MAX_LIMIT);
-    let before: Option<(u64, String)> = q.before.as_deref().and_then(|b| b.split_once('-')).map(|(t, x)| (t.parse().unwrap_or(u64::MAX), x.to_string()));
-    let addr = q.address.as_deref().map(str::trim).filter(|s| !s.is_empty() && s.len() < 100);
-    let kind = q.kind.as_deref().filter(|k| matches!(*k, "start" | "move" | "end"));
+    let before: Option<(u64, String)> = q
+        .before
+        .as_deref()
+        .and_then(|b| b.split_once('-'))
+        .map(|(t, x)| (t.parse().unwrap_or(u64::MAX), x.to_string()));
+    let addr = q
+        .address
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() < 100);
+    let kind = q
+        .kind
+        .as_deref()
+        .filter(|k| matches!(*k, "start" | "move" | "end"));
     let mut out: Vec<Value> = vec![];
     let mut next = None;
     for e in items.iter().rev() {
         if let Some((t, x)) = &before {
-            let k = (e["time"].as_u64().unwrap_or(0), e["txid"].as_str().unwrap_or("").to_string());
+            let k = (
+                e["time"].as_u64().unwrap_or(0),
+                e["txid"].as_str().unwrap_or("").to_string(),
+            );
             if k >= (*t, x.clone()) {
                 continue;
             }
@@ -697,21 +874,33 @@ async fn list_handler(Path(id): Path<String>, Query(q): Query<ListQ>, headers: H
         }
         if out.len() == limit {
             let l: &Value = out.last().unwrap();
-            next = Some(format!("{}-{}", l["time"], l["txid"].as_str().unwrap_or("")));
+            next = Some(format!(
+                "{}-{}",
+                l["time"],
+                l["txid"].as_str().unwrap_or("")
+            ));
             break;
         }
         out.push(e.clone());
     }
-    reply(StatusCode::OK, json!({ "event": id, "note": NOTE, "state": status_of(&id), "total": items.len(), "items": out, "next": next }), 5)
+    reply(
+        StatusCode::OK,
+        json!({ "event": id, "note": NOTE, "state": status_of(&id), "total": items.len(), "items": out, "next": next }),
+        5,
+    )
 }
 
 async fn stats_handler(Path(id): Path<String>, headers: HeaderMap) -> Response {
     let id = match prepare(&id, &headers) {
         Ok(i) => i,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let items = snapshot(&id);
-    reply(StatusCode::OK, json!({ "event": id, "note": NOTE, "state": status_of(&id), "stats": stats(&items) }), 10)
+    reply(
+        StatusCode::OK,
+        json!({ "event": id, "note": NOTE, "state": status_of(&id), "stats": stats(&items) }),
+        10,
+    )
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -722,18 +911,37 @@ struct BoardQ {
     until: Option<u64>,
 }
 
-async fn board_handler(Path(id): Path<String>, Query(q): Query<BoardQ>, headers: HeaderMap) -> Response {
+async fn board_handler(
+    Path(id): Path<String>,
+    Query(q): Query<BoardQ>,
+    headers: HeaderMap,
+) -> Response {
     let id = match prepare(&id, &headers) {
         Ok(i) => i,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let by = match q.by.as_deref().unwrap_or("received") {
         b @ ("received" | "deposited" | "moves" | "spent") => b.to_string(),
-        _ => return err(StatusCode::BAD_REQUEST, "by is received, deposited, moves or spent."),
+        _ => {
+            return err(
+                StatusCode::BAD_REQUEST,
+                "by is received, deposited, moves or spent.",
+            )
+        }
     };
     let items = snapshot(&id);
-    let rows = leaderboard(&items, &by, q.since.unwrap_or(0), q.until.unwrap_or(u64::MAX), q.limit.unwrap_or(10).clamp(1, MAX_BOARD));
-    reply(StatusCode::OK, json!({ "event": id, "note": NOTE, "by": by, "state": status_of(&id), "rows": rows }), 10)
+    let rows = leaderboard(
+        &items,
+        &by,
+        q.since.unwrap_or(0),
+        q.until.unwrap_or(u64::MAX),
+        q.limit.unwrap_or(10).clamp(1, MAX_BOARD),
+    );
+    reply(
+        StatusCode::OK,
+        json!({ "event": id, "note": NOTE, "by": by, "state": status_of(&id), "rows": rows }),
+        10,
+    )
 }
 
 pub fn routes() -> Router {
@@ -747,7 +955,12 @@ pub fn routes() -> Router {
 mod tests {
     use super::*;
 
-    fn entry(txid: &str, time: u64, ins: Vec<(&str, u64, bool)>, outs: Vec<(&str, u64, bool)>) -> Value {
+    fn entry(
+        txid: &str,
+        time: u64,
+        ins: Vec<(&str, u64, bool)>,
+        outs: Vec<(&str, u64, bool)>,
+    ) -> Value {
         json!({
             "txid": txid, "time": time, "daa": "1", "kind": "move",
             "inputs": ins.iter().map(|(a, v, e)| json!({"address": a, "sompi": v.to_string(), "event": e})).collect::<Vec<_>>(),
@@ -758,18 +971,33 @@ mod tests {
     #[test]
     fn a_winner_who_also_paid_the_fee_is_counted_by_net() {
         // alice funds 100 of fee money, the coin of 1000 pays out to alice 1000 plus change 90
-        let e = entry("t1", 10, vec![("alice", 100, false), ("coin", 1000, true)], vec![("alice", 1090, false)]);
+        let e = entry(
+            "t1",
+            10,
+            vec![("alice", 100, false), ("coin", 1000, true)],
+            vec![("alice", 1090, false)],
+        );
         let f = flows(&e);
         assert_eq!(f, vec![("alice".to_string(), 990, 0, true)]);
         // a plain mover who only gets change back has a negative net
-        let e = entry("t2", 11, vec![("bob", 100, false), ("coin", 1000, true)], vec![("coin", 1000, true), ("bob", 90, false)]);
+        let e = entry(
+            "t2",
+            11,
+            vec![("bob", 100, false), ("coin", 1000, true)],
+            vec![("coin", 1000, true), ("bob", 90, false)],
+        );
         let f = flows(&e);
         assert_eq!(f, vec![("bob".to_string(), -10, 0, true)]);
     }
 
     #[test]
     fn deposits_are_shared_by_what_each_address_put_in() {
-        let e = entry("t3", 12, vec![("a", 300, false), ("b", 100, false), ("coin", 1000, true)], vec![("coin", 1400, true)]);
+        let e = entry(
+            "t3",
+            12,
+            vec![("a", 300, false), ("b", 100, false), ("coin", 1000, true)],
+            vec![("coin", 1400, true)],
+        );
         let f = flows(&e);
         let a = f.iter().find(|x| x.0 == "a").unwrap();
         let b = f.iter().find(|x| x.0 == "b").unwrap();
@@ -779,9 +1007,24 @@ mod tests {
     #[test]
     fn the_leaderboard_ranks_and_honours_the_time_window() {
         let items = vec![
-            entry("t1", 10, vec![("a", 10, false), ("coin", 100, true)], vec![("a", 108, false)]),
-            entry("t2", 20, vec![("b", 10, false), ("coin", 100, true)], vec![("b", 160, false)]),
-            entry("t3", 30, vec![("a", 10, false), ("coin", 100, true)], vec![("a", 20, false)]),
+            entry(
+                "t1",
+                10,
+                vec![("a", 10, false), ("coin", 100, true)],
+                vec![("a", 108, false)],
+            ),
+            entry(
+                "t2",
+                20,
+                vec![("b", 10, false), ("coin", 100, true)],
+                vec![("b", 160, false)],
+            ),
+            entry(
+                "t3",
+                30,
+                vec![("a", 10, false), ("coin", 100, true)],
+                vec![("a", 20, false)],
+            ),
         ];
         let r = leaderboard(&items, "received", 0, u64::MAX, 10);
         assert_eq!(r[0]["address"], "b");
@@ -798,8 +1041,18 @@ mod tests {
     #[test]
     fn stats_count_transactions_players_and_days() {
         let items = vec![
-            entry("t1", 86_400_000 * 20_000, vec![("a", 10, false)], vec![("coin", 100, true)]),
-            entry("t2", 86_400_000 * 20_001, vec![("b", 10, false), ("coin", 100, true)], vec![("b", 100, false)]),
+            entry(
+                "t1",
+                86_400_000 * 20_000,
+                vec![("a", 10, false)],
+                vec![("coin", 100, true)],
+            ),
+            entry(
+                "t2",
+                86_400_000 * 20_001,
+                vec![("b", 10, false), ("coin", 100, true)],
+                vec![("b", 100, false)],
+            ),
         ];
         let s = stats(&items);
         assert_eq!(s["txs"], 2);
@@ -850,7 +1103,9 @@ mod tests {
     }
 
     fn from_observation(doc: &Value) -> Value {
-        build_entry(&json!({}), doc, None, &HashSet::new()).0.unwrap()
+        build_entry(&json!({}), doc, None, &HashSet::new())
+            .0
+            .unwrap()
     }
 
     #[test]
@@ -872,9 +1127,19 @@ mod tests {
 
     #[test]
     fn unavailable_or_inconsistent_amounts_cannot_invent_a_fee_deposit_or_payout() {
-        let mut invalid = vec![Value::Null, json!(-5), json!(4.5), json!(0), json!("+5"),
-            json!("18446744073709551616"), json!(""), json!("nine")]
-            .into_iter().map(observed).collect::<Vec<_>>();
+        let mut invalid = vec![
+            Value::Null,
+            json!(-5),
+            json!(4.5),
+            json!(0),
+            json!("+5"),
+            json!("18446744073709551616"),
+            json!(""),
+            json!("nine"),
+        ]
+        .into_iter()
+        .map(observed)
+        .collect::<Vec<_>>();
         let mut conflict = observed(json!(9007199254740997u64));
         conflict["inputs"][0]["previous_outpoint"] = json!({"amount":"9007199254740998"});
         invalid.push(conflict);
@@ -911,14 +1176,16 @@ mod tests {
 
     #[test]
     fn historical_ambiguous_zero_and_mismatched_fees_are_unavailable() {
-        let mut row = json!({"inputs":[{"sompi":"0"}],"outputs":[{"index":0,"sompi":"50"}],"fee":"0"});
+        let mut row =
+            json!({"inputs":[{"sompi":"0"}],"outputs":[{"index":0,"sompi":"50"}],"fee":"0"});
         restore_amounts(&mut row);
         assert!(row["inputs"][0]["sompi"].is_null());
         assert!(row["fee"].is_null() && incomplete_amounts(&row));
-        for (fee, complete) in [("0",false),("1",true)] {
-            let mut row = json!({"inputs":[{"sompi":"51"}],"outputs":[{"index":0,"sompi":"50"}],"fee":fee});
+        for (fee, complete) in [("0", false), ("1", true)] {
+            let mut row =
+                json!({"inputs":[{"sompi":"51"}],"outputs":[{"index":0,"sompi":"50"}],"fee":fee});
             restore_amounts(&mut row);
-            assert_eq!(incomplete_amounts(&row),!complete);
+            assert_eq!(incomplete_amounts(&row), !complete);
         }
     }
 

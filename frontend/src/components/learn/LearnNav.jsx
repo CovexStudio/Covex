@@ -10,6 +10,7 @@ export const LEARN_PAGES = Object.freeze([
   ['/whitepaper', 'Whitepaper'],
   ['/opcodes', 'Opcodes'],
   ['/developers', 'Developer API'],
+  ['/roadmap', 'Roadmap'],
   ['/treasury', 'Placement payments'],
   ['/recover', 'Recover funds'],
 ]);

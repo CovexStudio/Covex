@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, ViewPlugin, Decoration, hoverTooltip, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
+import { reopenEditor } from './editorState.js';
 import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } from '@codemirror/commands';
 import { foldGutter, foldKeymap, indentOnInput, bracketMatching, syntaxHighlighting, HighlightStyle } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
@@ -123,31 +124,25 @@ export default function IdeEditor({ path, value, onChange, completions, states, 
       if (!word || (word.from === word.to && !ctx.explicit)) return null;
       return { from: word.from, options: compRef.current || [], validFor: /^[\w.$]*$/ };
     };
-    let state = states.current.get(path);
-    if (!state || state.doc.toString() !== (value ?? '')) {
-      state = EditorState.create({
-        doc: value ?? '',
-        extensions: [
-          lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), dropCursor(),
-          rectangularSelection(), crosshairCursor(), history(), foldGutter(), indentOnInput(), bracketMatching(), closeBrackets(),
-          highlightSelectionMatches(), search({ top: true }), theme, syntaxHighlighting(highlight), langFor(path),
-          EditorState.tabSize.of(2),
-          errorMarks(path, (list) => onProblemsRef.current?.(path, list)),
-          fontComp.current.of(EditorView.theme({ '&': { fontSize: `${(fontSize || 13.5) / 16}rem` } })),
-          autocompletion({ override: String(path).match(/\.(m?js|html)$/) || (path === 'paths.json' && completions?.length) ? [source] : undefined, icons: false }),
-          keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...searchKeymap, indentWithTab]),
-          EditorView.updateListener.of((u) => {
-            if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
-            if (u.selectionSet || u.docChanged) {
-              const head = u.state.selection.main.head;
-              const line = u.state.doc.lineAt(head);
-              onCursorRef.current?.({ line: line.number, col: head - line.from + 1, lines: u.state.doc.lines });
-            }
-          }),
-          EditorView.contentAttributes.of({ 'aria-label': `Code of ${path}` }),
-        ],
-      });
-    }
+    const state = reopenEditor(states.current.get(path), value ?? '', [
+      lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), drawSelection(), dropCursor(),
+      rectangularSelection(), crosshairCursor(), history(), foldGutter(), indentOnInput(), bracketMatching(), closeBrackets(),
+      highlightSelectionMatches(), search({ top: true }), theme, syntaxHighlighting(highlight), langFor(path),
+      EditorState.tabSize.of(2),
+      errorMarks(path, (list) => onProblemsRef.current?.(path, list)),
+      fontComp.current.of(EditorView.theme({ '&': { fontSize: `${(fontSize || 13.5) / 16}rem` } })),
+      autocompletion({ override: String(path).match(/\.(m?js|html)$/) || (path === 'paths.json' && completions?.length) ? [source] : undefined, icons: false }),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, ...searchKeymap, indentWithTab]),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
+        if (u.selectionSet || u.docChanged) {
+          const head = u.state.selection.main.head;
+          const line = u.state.doc.lineAt(head);
+          onCursorRef.current?.({ line: line.number, col: head - line.from + 1, lines: u.state.doc.lines });
+        }
+      }),
+      EditorView.contentAttributes.of({ 'aria-label': `Code of ${path}` }),
+    ]);
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
     // Format keeps the cursor on the same line and is one undo step.

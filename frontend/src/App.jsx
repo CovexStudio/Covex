@@ -1,4 +1,3 @@
-import { useStudioProjects } from './components/studioProjectContext.js';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
@@ -66,6 +65,7 @@ import LegalGateHost from './components/LegalGateHost';
 import BuildStepsRail from './components/BuildStepsRail';
 import ExploreReturn, { isEventRoute } from './components/ExploreReturn';
 import { navSection } from './lib/navActive.js';
+import { syncHeaderScroll } from './lib/scrollToHash.js';
 
 import HouseCovenantGate from './components/HouseCovenantGate.jsx';
 
@@ -83,6 +83,7 @@ const SECTION_LOADERS = {
   '/whitepaper': () => import('./pages/Whitepaper'),
   '/treasury': () => import('./pages/Treasury'),
   '/developers': () => import('./pages/Developers'),
+  '/roadmap': () => import('./pages/Roadmap'),
   '/readme': () => import('./pages/Readme'),
   '/about': () => import('./pages/About'),
   '/recover': () => import('./pages/Recover'),
@@ -95,6 +96,7 @@ const Risk = lazy(SECTION_LOADERS['/risk']);
 const Whitepaper = lazy(SECTION_LOADERS['/whitepaper']);
 const Treasury = lazy(SECTION_LOADERS['/treasury']);
 const Developers = lazy(SECTION_LOADERS['/developers']);
+const Roadmap = lazy(SECTION_LOADERS['/roadmap']);
 const Readme = lazy(SECTION_LOADERS['/readme']);
 const About = lazy(SECTION_LOADERS['/about']);
 const Recover = lazy(SECTION_LOADERS['/recover']);
@@ -317,6 +319,7 @@ const LEARN_LINKS = [
   ['/kaspa', 'What is Kaspa'],
   ['/treasury', 'Placement payments'],
   ['/developers', 'Developer API'],
+  ['/roadmap', 'Roadmap'],
 ];
 
 // Terms, Privacy and Risk read as Learn chapters (glass cards over the DAG) without joining the Learn strip.
@@ -336,9 +339,9 @@ function instrumentPage(pathname) {
 
 function AppChrome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButton = useRef(null);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
-  const {eligible} = useStudioProjects();
   function homeTop(event) {
     setMobileMenuOpen(false);
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -361,7 +364,7 @@ function AppChrome() {
   const pathRef = useRef(location.pathname);
   useLayoutEffect(() => { pathRef.current = location.pathname; }, [location.pathname]);
   const embed = String(location.pathname || '').startsWith('/embed/');
-  const ideMode = /^\/studio\/w\/[0-9a-fA-F]{64}\/?$/.test(location.pathname);
+  const ideMode = /^\/studio\/w\/(?:[0-9a-fA-F]{64}|local-[a-f0-9]{32})\/?$/.test(location.pathname);
   const siteMode = !pageChrome && (hosted
     || embed
     || (covenantPublicSitePath(location.pathname) && !settled)
@@ -371,7 +374,11 @@ function AppChrome() {
   useEffect(() => {
     const close = () => setMobileMenuOpen(false);
     window.addEventListener('popstate', close);
-    const onKey = (e) => { if (e.key === 'Escape') setMobileMenuOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (document.activeElement?.closest?.('#mobile-nav-drawer')) menuButton.current?.focus({ preventScroll:true });
+      setMobileMenuOpen(false);
+    };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('popstate', close);
@@ -384,19 +391,11 @@ function AppChrome() {
   // shows behind the front page hero.
   useEffect(() => {
     const root = document.documentElement;
-    let raf = 0;
-    const read = () => {
-      raf = 0;
-      const y = window.scrollY || root.scrollTop || document.body.scrollTop || 0;
-      if (y > 4) root.dataset.headerScrolled = '1';
-      else delete root.dataset.headerScrolled;
-    };
-    const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(read); };
-    read();
+    const onScroll = () => syncHeaderScroll(document);
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
-      if (raf) window.cancelAnimationFrame(raf);
       delete root.dataset.headerScrolled;
     };
   }, [location.pathname]);
@@ -501,7 +500,7 @@ function AppChrome() {
                 <div className="flex items-center gap-1">
                   <NavLink to="/" end className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
                   <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  {eligible && <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>}
+                  <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design a local project or open a funded workspace">Studio</NavLink>
                   <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
                   <LearnMenu />
                 </div>
@@ -518,6 +517,7 @@ function AppChrome() {
                 <DagLiveToggle variant="header" labeled />
                 <WalletButton />
                 <button
+                  ref={menuButton}
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                   className="site-header-menu covex-look-5 inline-flex items-center justify-center rounded-2xl border border-white/10 text-gray-300 hover:text-white light:text-slate-700 light:hover:text-slate-900 light:border-slate-300"
                   aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
@@ -536,7 +536,7 @@ function AppChrome() {
                   <div className="cx-drawer-main">
                     <NavLink to="/" end className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
                     <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  {eligible && <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>}
+                  <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design a local project or open a funded workspace">Studio</NavLink>
                     <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
                   </div>
                   <button
@@ -571,7 +571,8 @@ function AppChrome() {
               padded shell, so a hall page cannot bury the back control. Event
               routes hide the product header the same way a covenant site does. */}
           {ideMode ? null : <ExploreReturn headerHidden={siteMode} />}
-          <div className={siteMode ? '' : 'pt-site-header'} data-site-mode={siteMode ? '1' : '0'}>
+          {/* Keep the footer below the first viewport even while a lazy page is loading. */}
+          <div className={siteMode ? '' : studioWork ? 'pt-site-header' : 'pt-site-header min-h-svh'} data-site-mode={siteMode ? '1' : '0'}>
             {/* Build-steps rail lives in the content flow (not inside the fixed nav)
                 so it occupies layout height and never overlaps the page heading.
                 It sticks just below the 64px header on scroll. */}
@@ -707,6 +708,7 @@ function AppChrome() {
               <Route path="/checkers" element={<Navigate to="/" replace />} />
               <Route path="/treasury" element={<Treasury />} />
               <Route path="/developers" element={<Developers />} />
+              <Route path="/roadmap" element={<Roadmap />} />
               <Route path="/covenant/:id/studio" element={<RemovedPageGate params={["id"]}><HouseCovenantGate><CovenantStudio /></HouseCovenantGate></RemovedPageGate>} />
               {/* Embeddable read-only covenant widget for external sites (chrome-free fixed overlay).
                   Framing is allowed for /embed paths via nginx (CSP frame-ancestors *). */}
@@ -729,6 +731,7 @@ function AppChrome() {
               </Link>
               <p>Kaspa enforces each covenant’s spending rules.</p>
               <div className="site-footer-social">
+                <Link to="/roadmap">Roadmap</Link>
                 <a href="https://x.com/covexstudio" target="_blank" rel="noopener noreferrer" aria-label="Covex on X, @covexstudio">
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
                   <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />

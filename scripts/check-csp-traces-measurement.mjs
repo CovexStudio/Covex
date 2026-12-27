@@ -53,7 +53,7 @@ const navigationOnlyHosts = new Set([...ledgerText.matchAll(/^\s*'(https?:\/\/[^
 const navigationOnly = { has: (origin) => navigationOnlyHosts.has(origin.replace(/^https?:\/\//, '')) };
 
 const SELF = 'self';
-const pages = Object.entries(doc.canonical.pages || {}).map(([key, p]) => ({ key, variant: headers.variantForPath(key), ...p.canonical }));
+const pages = Object.entries(doc.canonical.pages || {}).map(([key, p]) => ({ key, variant: headers.variantForPath(p.canonical.document?.redirected_to || key), ...p.canonical }));
 if (pages.length === 0) cannot('the measurement holds no pages');
 
 // The site and embed variants serve the SAME application (the embed carve-out is one route of
@@ -169,6 +169,20 @@ for (const variant of headers.VARIANTS) {
         if (!inPages && !inCode) red(`${variant} ${directive}: ${origin} was never measured on a ${variant} page nor found in the shipped code`);
       } else {
         red(`${variant} ${directive}: unrecognized source value ${value}`);
+      }
+    }
+  }
+  // The forward check only rejects stale pins. Also require a pin for
+  // every observed top-level style, including standalone tool pages.
+  if (variant !== 'creator') {
+    const allowed = new Set(policy.get('style-src-elem') || []);
+    for (const page of pages) {
+      if (page.variant !== variant) continue;
+      for (const style of page.inline_styles || []) {
+        if (style.frame !== 'top') continue;
+        checked += 1;
+        if (!style.sha256 || !allowed.has(`'${style.sha256}'`))
+          red(`${page.key}: unpinned top-level style ${style.sha256 || 'without digest'}`);
       }
     }
   }

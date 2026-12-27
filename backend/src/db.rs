@@ -64,11 +64,49 @@ pub async fn open_db(database_url: &str) -> anyhow::Result<Db> {
     // checksums before migrate runs. Fresh databases have no rows yet and take
     // the new files.
     align_rewritten_migrations(&pool).await?;
-    // Applies backend/migrations/*.sql (currently 0001_schema.sql only; the role
-    // setup is operator-applied once from deploy/pg-roles.sql because it needs
-    // superuser and must not run as the app role - see MIGRATION-PLAN.md).
     sqlx::migrate!("./migrations").run(&pool).await?;
+    ensure_deploy_amount_column(&pool).await?;
     Ok(pool)
+}
+
+/// The immediately preceding binary rejects any unknown SQLx version.
+/// This additive expansion must survive a rollback to that exact binary.
+/// Keep normal migration validation intact. Never edit the SQLx ledger or
+/// infer historical integers from floating point values.
+async fn ensure_deploy_amount_column(pool: &Db) -> anyhow::Result<()> {
+    let mut tx = pool.begin().await?;
+    let present: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_attribute
+         WHERE attrelid = 'app.covenants'::regclass
+           AND attname = 'deploy_amount_sompi' AND NOT attisdropped)",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !present {
+        sqlx::query("SET LOCAL lock_timeout = '2s'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(include_str!(
+            "../migrations/rolling/0033_deploy_amount_sompi.sql"
+        ))
+        .execute(&mut *tx)
+        .await?;
+    }
+    let valid: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM pg_attribute a
+             JOIN pg_constraint c ON c.conrelid = a.attrelid AND c.conkey = ARRAY[a.attnum]
+             WHERE a.attrelid = 'app.covenants'::regclass
+               AND a.attname = 'deploy_amount_sompi' AND NOT a.attisdropped
+               AND a.atttypid = 'bigint'::regtype AND NOT a.attnotnull AND NOT a.atthasdef
+               AND c.contype = 'c' AND c.convalidated
+               AND pg_get_expr(c.conbin, c.conrelid) = '(deploy_amount_sompi >= 0)')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    anyhow::ensure!(valid, "Unexpected exact deployment amount schema");
+    tx.commit().await?;
+    Ok(())
 }
 
 struct RewrittenMigration {
@@ -149,6 +187,9 @@ pub(crate) async fn apply_test_migrations(pool: &Db) {
         .run(pool)
         .await
         .expect("apply migrations");
+    ensure_deploy_amount_column(pool)
+        .await
+        .expect("apply rolling expansion");
 }
 
 #[cfg(test)]
@@ -350,6 +391,13 @@ async fn insert_covenant_inner(
     network: &str,
     script_dedup: ScriptHexDedup,
 ) -> anyhow::Result<()> {
+    // A crawler payload without an output uses a synthetic reference and
+    // display value zero. That does not prove a zero-valued output.
+    let exact = if amount_sompi == 0 && address.starts_with("covenant_ref:") {
+        None
+    } else {
+        Some(i64::try_from(amount_sompi)?)
+    };
     let amount = amount_sompi as f64 / 100_000_000.0;
     let already = sqlx::query("SELECT 1 FROM covenants WHERE tx_id = $1")
         .bind(tx_id)
@@ -393,11 +441,12 @@ async fn insert_covenant_inner(
     // tier_rank mirrors verified_tier (see tier_rank_for) so the list sort can use an index.
     let tier_rank = tier_rank_for(verified_tier);
     sqlx::query(
-        "INSERT INTO covenants (tx_id, address, amount_kaspa, script_hash, script_hex, covenant_type, category, creator_addr, description, verified_tier, is_active, block_daa_score, timestamp, full_logic_summary, receiving_addresses, network, tier_rank)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11, extract(epoch from now())::bigint, $12, $13, $14, $15)
+        "INSERT INTO covenants (tx_id, address, amount_kaspa, script_hash, script_hex, covenant_type, category, creator_addr, description, verified_tier, is_active, block_daa_score, timestamp, full_logic_summary, receiving_addresses, network, tier_rank, deploy_amount_sompi)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, $11, extract(epoch from now())::bigint, $12, $13, $14, $15, $16)
          ON CONFLICT (tx_id) DO UPDATE SET
            address = excluded.address,
            amount_kaspa = excluded.amount_kaspa,
+           deploy_amount_sompi = excluded.deploy_amount_sompi,
            script_hash = excluded.script_hash,
            script_hex = excluded.script_hex,
            is_active = 1,
@@ -410,6 +459,7 @@ async fn insert_covenant_inner(
            -- Postgres refuses). Re-discovery never downgrades a paid covenant, so its
            -- rank must not drop to the incoming FREE crawl value either.
            tier_rank = CASE covenants.verified_tier WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END
+         WHERE excluded.deploy_amount_sompi IS NOT NULL OR covenants.deploy_amount_sompi IS NULL
            -- verified_tier, verified_payment_tx, descriptions and custom metadata
            -- are intentionally preserved: re-discovery must never downgrade a paid
            -- covenant or erase creator edits.",
@@ -429,6 +479,7 @@ async fn insert_covenant_inner(
     .bind(receiving_addresses)
     .bind(network)
     .bind(tier_rank)
+    .bind(exact)
     .execute(db)
     .await?;
     if !already {
@@ -526,12 +577,22 @@ pub async fn flag_reorged_covenants(
     Ok(flagged)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct OriginOutput {
+    pub index: u32,
+    pub unspent: bool,
+}
+
 #[derive(serde::Serialize, Debug, Clone)]
 pub struct DbCovenant {
+    /// Joined for paginated summaries only. Unknown outputs never default to zero.
+    #[serde(skip)]
+    pub origin_output: Option<OriginOutput>,
     pub tx_id: String,
     pub address: String,
     pub amount_kaspa: f64,
-    pub amount_sompi: u64,
+    /// Absent on legacy rows until an exact output is observed again.
+    pub amount_sompi: Option<u64>,
     pub script_hash: String,
     pub script_hex: String,
     pub covenant_type: String,
@@ -651,10 +712,15 @@ impl DbCovenant {
 fn row_to_covenant(row: &sqlx::postgres::PgRow) -> Result<DbCovenant, sqlx::Error> {
     let amount_kaspa: f64 = row.try_get(2)?;
     Ok(DbCovenant {
+        origin_output: None,
         tx_id: row.try_get(0)?,
         address: row.try_get(1)?,
         amount_kaspa,
-        amount_sompi: (amount_kaspa * 100_000_000.0) as u64,
+        amount_sompi: row
+            .try_get::<Option<i64>, _>("deploy_amount_sompi")?
+            .map(u64::try_from)
+            .transpose()
+            .map_err(|e| sqlx::Error::Decode(Box::new(e)))?,
         script_hash: row.try_get(3)?,
         script_hex: row.try_get(4)?,
         covenant_type: row.try_get(5)?,
@@ -687,7 +753,7 @@ fn row_to_covenant(row: &sqlx::postgres::PgRow) -> Result<DbCovenant, sqlx::Erro
 }
 
 const COVENANT_SELECT: &str =
-    "SELECT tx_id, address, amount_kaspa, script_hash, script_hex, covenant_type, category, creator_addr, description, verified_tier, verified_payment_tx, verified_at, custom_ui_enabled, full_logic_summary, receiving_addresses, is_active, block_daa_score, timestamp, network, block_hash, reorged, source, current_balance_kas, balance_checked_at, classification_source FROM covenants";
+    "SELECT tx_id, address, amount_kaspa, script_hash, script_hex, covenant_type, category, creator_addr, description, verified_tier, verified_payment_tx, verified_at, custom_ui_enabled, full_logic_summary, receiving_addresses, is_active, block_daa_score, timestamp, network, block_hash, reorged, source, current_balance_kas, balance_checked_at, classification_source, deploy_amount_sompi, tier_rank FROM covenants";
 
 /// Mainnet finality depth (DAA). Past this depth a chain block cannot be reorged, so the
 /// covenant is consensus-final. Same conservative bound applied on testnet (only makes the
@@ -831,7 +897,9 @@ pub async fn record_event_once(
     // At READ COMMITTED the statement AFTER the lock sees the previous
     // holder's commit. Combining both statements into a CTE would race.
     let write = async {
-        let mut tx = db.begin_with("BEGIN ISOLATION LEVEL READ COMMITTED").await?;
+        let mut tx = db
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         sqlx::query("SET LOCAL lock_timeout = '2s'")
             .execute(&mut *tx)
             .await?;
@@ -889,7 +957,9 @@ pub async fn event_page(
         "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp FROM events e",
     );
     if let Some(addr) = address {
-        query.push(" JOIN covenants c ON c.tx_id = e.covenant_id WHERE c.creator_addr = ").push_bind(addr);
+        query
+            .push(" JOIN covenants c ON c.tx_id = e.covenant_id WHERE c.creator_addr = ")
+            .push_bind(addr);
     } else {
         query.push(" WHERE TRUE");
     }
@@ -899,17 +969,27 @@ pub async fn event_page(
     if let Some(id) = before_id {
         query.push(" AND e.id < ").push_bind(id);
     }
-    query.push(" ORDER BY e.id DESC LIMIT ").push_bind(limit + 1)
-        .push(" OFFSET ").push_bind(offset.max(0));
+    query
+        .push(" ORDER BY e.id DESC LIMIT ")
+        .push_bind(limit + 1)
+        .push(" OFFSET ")
+        .push_bind(offset.max(0));
     let rows = query.build().fetch_all(&mut *snapshot).await?;
     let total = if address.is_some() {
         None
     } else if let Some(net) = network {
-        Some(sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE network = $1")
-            .bind(net).fetch_one(&mut *snapshot).await?)
+        Some(
+            sqlx::query_scalar("SELECT COUNT(*) FROM events WHERE network = $1")
+                .bind(net)
+                .fetch_one(&mut *snapshot)
+                .await?,
+        )
     } else {
-        Some(sqlx::query_scalar("SELECT COUNT(*) FROM events")
-            .fetch_one(&mut *snapshot).await?)
+        Some(
+            sqlx::query_scalar("SELECT COUNT(*) FROM events")
+                .fetch_one(&mut *snapshot)
+                .await?,
+        )
     };
     snapshot.commit().await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -924,7 +1004,11 @@ pub async fn event_page(
             timestamp: r.try_get(6)?,
         });
     }
-    let next = if rows.len() > out.len() { out.last().map(|r| r.id) } else { None };
+    let next = if rows.len() > out.len() {
+        out.last().map(|r| r.id)
+    } else {
+        None
+    };
     Ok((out, total, next))
 }
 
@@ -952,7 +1036,9 @@ pub async fn get_events_for_address(
     network: Option<&str>,
     limit: i64,
 ) -> anyhow::Result<Vec<EventRow>> {
-    Ok(event_page(db, Some(address), network, limit, 0, None).await?.0)
+    Ok(event_page(db, Some(address), network, limit, 0, None)
+        .await?
+        .0)
 }
 
 /// Whitelisted ORDER BY fragments for the covenant list (`sort` query param).
@@ -1002,16 +1088,44 @@ fn covenant_state_filter(state: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// The two covenant CLASSES, in SQL. They PARTITION the covenants table: `EXISTS` and
-/// `NOT EXISTS` over the SAME subquery, so every row matches exactly one, with no overlap and
-/// no gap. The Rust twin is `is_interactive`, and it must apply the same two predicates.
-///
-/// PREDICATE 1, the join. It applies the SAME ":N" strip as `p2sh_key_for` on the OUTER side,
-/// because `covenants.tx_id` is "<txid>:<outpoint_index>" for builder-deployed rows while
-/// `p2sh_covenants.tx_id` is always the bare txid. `split_part(x, ':', 1)` gives back the whole
-/// string when there is no ':', matching the Rust helper on both conventions. Without it every
-/// builder-deployed covenant would fail the join and be mislabeled display-only.
-///
+/// Class filters, summaries, detail and discovery must identify the same
+/// recovery record. A legacy bare transaction can identify its sole stored
+/// output. Never attach a sibling, a conflicting address or a conflicting
+/// exact deployment amount. Historic floating-point amounts are not proof.
+macro_rules! p2sh_match {
+    () => {
+        p2sh_match!("covenants")
+    };
+    ($table:literal) => {
+        concat!(
+            "p.tx_id = split_part(",
+            $table,
+            ".tx_id, ':', 1)
+             AND p.network IN ('mainnet', 'mainnet-1')
+             AND ",
+            $table,
+            ".network IN ('mainnet', 'mainnet-1')
+             AND p.p2sh_address <> '' AND p.p2sh_address = ",
+            $table,
+            ".address
+             AND p.amount_sompi > 0
+             AND (",
+            $table,
+            ".deploy_amount_sompi IS NULL
+                  OR ",
+            $table,
+            ".deploy_amount_sompi = p.amount_sompi)
+             AND p.outpoint_index BETWEEN 0 AND 4294967295
+             AND (",
+            $table,
+            ".tx_id = p.tx_id OR ",
+            $table,
+            ".tx_id = p.tx_id || ':' || p.outpoint_index::text)"
+        )
+    };
+}
+pub(crate) use p2sh_match;
+
 /// PREDICATE 2, `p.spent_tx_id IS NULL`, and WHY "spent" is defined as exactly that:
 /// `mark_p2sh_spent` sets `spent_tx_id` and NOTHING ever deletes a `p2sh_covenants` row, so row
 /// existence alone means "we once held the redeem script", not "this can be acted on". The
@@ -1025,13 +1139,16 @@ fn covenant_state_filter(state: Option<&str>) -> Option<&'static str> {
 ///
 /// Self-parenthesised because callers AND these together with the state, network and category
 /// filters.
-const INTERACTIVE_SQL: &str =
-    "(EXISTS (SELECT 1 FROM p2sh_covenants p WHERE p.tx_id = split_part(covenants.tx_id, ':', 1) AND p.spent_tx_id IS NULL))";
-/// The exact twin of INTERACTIVE_SQL: identical subquery, negated. A covenant we cannot act on -
-/// either we never held the redeem script, or we held it and the covenant has since been spent.
-/// Either way DISPLAY ONLY: not claimable and not spendable through us.
-const INDEXED_SQL: &str =
-    "(NOT EXISTS (SELECT 1 FROM p2sh_covenants p WHERE p.tx_id = split_part(covenants.tx_id, ':', 1) AND p.spent_tx_id IS NULL))";
+const INTERACTIVE_SQL: &str = concat!(
+    "(EXISTS (SELECT 1 FROM p2sh_covenants p WHERE ",
+    p2sh_match!(),
+    " AND p.spent_tx_id IS NULL))"
+);
+const INDEXED_SQL: &str = concat!(
+    "(NOT EXISTS (SELECT 1 FROM p2sh_covenants p WHERE ",
+    p2sh_match!(),
+    " AND p.spent_tx_id IS NULL))"
+);
 
 /// Whitelisted `class` filter -> optional WHERE fragment, following the same discipline as
 /// `covenant_sort_order` and `covenant_state_filter`: the caller's string is MATCHED here and
@@ -1290,25 +1407,45 @@ pub async fn query_covenants(
         return Ok((Vec::new(), total));
     }
 
+    // Resolve only the requested page. The bare primary key admits at most
+    // one recovery row. Keep spent outputs addressable in historical links.
+    // The total, class and index must describe the same database snapshot.
+    let order = covenant_sort_order(sort);
     let sql = format!(
-        "{} WHERE {} ORDER BY {} LIMIT ${} OFFSET ${}",
-        COVENANT_SELECT,
-        where_sql,
-        covenant_sort_order(sort),
+        "SELECT covenants.*, recovery.origin_index, recovery.origin_unspent
+         FROM ({COVENANT_SELECT} WHERE {where_sql} ORDER BY {order} LIMIT ${} OFFSET ${}) AS covenants
+         LEFT JOIN LATERAL (
+             SELECT p.outpoint_index AS origin_index, p.spent_tx_id IS NULL AS origin_unspent
+             FROM p2sh_covenants p WHERE {}
+         ) AS recovery ON TRUE
+         ORDER BY {order}",
         args.len() + 1,
-        args.len() + 2
+        args.len() + 2,
+        p2sh_match!(),
     );
     let mut page_q = sqlx::query(&sql);
     for a in &args {
         page_q = page_q.bind(a.as_str());
     }
-    let rows = page_q.bind(limit.clamp(1, 200)).bind(offset.max(0))
-        .fetch_all(&mut *snapshot).await?;
+    let rows = page_q
+        .bind(limit.clamp(1, 200))
+        .bind(offset.max(0))
+        .fetch_all(&mut *snapshot)
+        .await?;
     snapshot.commit().await?;
     let mut result = rows
         .iter()
-        .map(row_to_covenant)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|row| -> anyhow::Result<_> {
+            let mut covenant = row_to_covenant(row)?;
+            if let Some(index) = row.try_get::<Option<i64>, _>("origin_index")? {
+                covenant.origin_output = Some(OriginOutput {
+                    index: u32::try_from(index)?,
+                    unspent: row.try_get("origin_unspent")?,
+                });
+            }
+            Ok(covenant)
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
     annotate_finality(&mut result);
     Ok((result, total))
 }
@@ -1716,7 +1853,7 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
     }))
 }
 
-/// SQL behind `get_generated_ui_for`, shared verbatim with its regression test so
+/// Published page selection shared by the detail query and its regression test so
 /// the query under test can never silently drift from the one that ships.
 ///
 /// Creator-published TERMINAL rows are authoritative even when the visual Puck
@@ -1729,26 +1866,19 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
 /// Excluding config-only tiers prevents them from blanking a website. Prioritizing
 /// TERMINAL prevents a later automatic HTML refresh from hiding a designed Puck
 /// page. Without a TERMINAL row, the newest generated fact sheet still wins.
-const GENERATED_UI_FOR_SQL: &str = "SELECT ui_html, ui_config, tier FROM generated_uis WHERE covenant_id = $1 AND tier NOT IN ('TRUSTED', 'METADATA') ORDER BY (tier = 'TERMINAL') DESC, ui_generated_at DESC, id DESC LIMIT 1";
-
-/// Custom UI lookup for a single covenant (html, config, source_tier) without
-/// loading the full map. `source_tier` is the `tier` column of the row that
-/// supplied the html: "TERMINAL" marks a genuine creator-published UI (saved via
-/// the protected terminal-config endpoint), whereas "FREE"/"EXPLORER"/"PRO"/... mark
-/// an auto-generated blob. Callers use it to reserve the iframe for real creator UIs.
-pub async fn get_generated_ui_for(
-    db: &Db,
-    covenant_id: &str,
-) -> anyhow::Result<Option<(String, String, String)>> {
-    let row = sqlx::query(GENERATED_UI_FOR_SQL)
-        .bind(covenant_id)
-        .fetch_optional(db)
-        .await?;
-    match row {
-        Some(r) => Ok(Some((r.try_get(0)?, r.try_get(1)?, r.try_get(2)?))),
-        None => Ok(None),
-    }
+macro_rules! generated_ui_for {
+    ($id:literal) => {
+        concat!(
+            "SELECT ui_html, ui_config, tier FROM generated_uis WHERE covenant_id = ",
+            $id,
+            " AND is_published = 1 AND tier NOT IN ('TRUSTED', 'METADATA')
+              ORDER BY (tier = 'TERMINAL') DESC, ui_generated_at DESC, id DESC LIMIT 1"
+        )
+    };
 }
+
+#[cfg(test)]
+const GENERATED_UI_FOR_SQL: &str = generated_ui_for!("$1");
 
 /// Set of covenant ids with a published creator document or structured Studio page.
 pub async fn get_custom_ui_id_set(db: &Db) -> anyhow::Result<std::collections::HashSet<String>> {
@@ -1866,113 +1996,42 @@ pub fn p2sh_key_for(covenant_id: &str) -> &str {
     covenant_id.split(':').next().unwrap_or(covenant_id)
 }
 
-/// Set of txids that own an UNSPENT redeemable custody record (`p2sh_covenants`).
-///
-/// This set IS the whole discriminator between the two classes of covenant the explorer
-/// serves, and it needs no schema change and no new column, because two facts the row already
-/// carries answer it:
-///
-///   interactive - a `p2sh_covenants` row exists AND its `spent_tx_id` is NULL. The redeem
-///                 script is known to us and the covenant has not been spent through us, so it
-///                 can genuinely be acted on: prepare-spend builds against it, the claim handler
-///                 creates it after a hash match, and a real UI can be shown.
-///   indexed     - no such row: either nothing was ever recorded (a plain UTXO lock our node
-///                 observed and labeled) or the covenant has been spent. DISPLAY ONLY:
-///                 not claimable, not spendable through us, and no surface may imply it is.
-///
-/// The `spent_tx_id IS NULL` half is not optional and must stay in lockstep with
-/// `INTERACTIVE_SQL`: no row is ever deleted (`mark_p2sh_spent` only sets the column), so
-/// without it a fully spent covenant would be advertised as claimable forever while
-/// `prepare_spend_handler` refuses it. See the INTERACTIVE_SQL doc for why `spent_tx_id IS NOT
-/// NULL` is the right definition of "spent" here.
-///
-/// `tx_id` is the primary key of a small table, so this is a PK-only scan and is far cheaper
-/// than the custom-UI set it sits beside.
-pub async fn get_redeemable_id_set(db: &Db) -> anyhow::Result<std::collections::HashSet<String>> {
-    let rows: Vec<String> =
-        sqlx::query_scalar("SELECT tx_id FROM p2sh_covenants WHERE spent_tx_id IS NULL")
-            .fetch_all(db)
-            .await?;
-    Ok(rows.into_iter().collect())
+/// Retain the output number with each raw transaction. A bare transaction
+/// key cannot establish eligibility for every output in that transaction.
+#[cfg(test)]
+type RedeemableOutputs = std::collections::HashMap<String, u32>;
+
+#[cfg(test)]
+pub async fn get_redeemable_id_set(db: &Db) -> anyhow::Result<RedeemableOutputs> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT tx_id, outpoint_index FROM p2sh_covenants
+         WHERE network IN ('mainnet', 'mainnet-1') AND spent_tx_id IS NULL
+           AND outpoint_index BETWEEN 0 AND 4294967295",
+    )
+    .fetch_all(db)
+    .await?;
+    rows.into_iter()
+        .map(|(key, index)| Ok((key, u32::try_from(index)?)))
+        .collect()
 }
 
-/// Time-to-live for the redeemable id-set cache. Matches CUSTOM_UI_CACHE_TTL and for the same
-/// reason: the set changes only on a deploy, a claim or a spend (all rare relative to list
-/// reads), so a few seconds of staleness costs nothing.
-///
-/// STALENESS GOES BOTH WAYS, and saying otherwise would be the same shape of lie this change
-/// removed elsewhere. Since the set now excludes spent rows it can SHRINK as well as grow:
-///
-///   after a deploy or a claim - a brand-new covenant reads `indexed` for up to 15 seconds.
-///                               Understates what it can do. Self-heals. Harmless.
-///   after a spend             - a spent covenant still reads `interactive` for up to 15
-///                               seconds. This one OVERSTATES, so a list-driven affordance can
-///                               offer a claim that prepare-spend immediately refuses with
-///                               "covenant already spent in tx ...".
-///
-/// The overstating window is bounded, self-healing, and NOT a money gate: every spend path does
-/// its own live `get_p2sh_covenant` and still requires the real redeem script, and the detail
-/// endpoint is a live lookup. A surface that gates a button rather than a badge must confirm
-/// against the detail endpoint before acting. Shortening this TTL narrows the window; removing
-/// the cache would remove it entirely at the cost of one query per list read.
-const REDEEMABLE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(15);
+/// Independent check on SQL output and network matching for the class fixtures.
+#[cfg(test)]
+pub fn covenant_is_interactive(redeemable: &RedeemableOutputs, covenant: &DbCovenant) -> bool {
+    matches!(covenant.network.as_str(), "mainnet" | "mainnet-1")
+        && is_interactive(redeemable, &covenant.tx_id)
+}
 
-// Same shape as CUSTOM_UI_CACHE: `fetched_at` is None until the first successful load, and the
-// set is handed out by Arc pointer clone so no reader ever deep-copies it inside the mutex.
-#[allow(clippy::type_complexity)]
-static REDEEMABLE_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<(
-        Option<std::time::Instant>,
-        std::sync::Arc<std::collections::HashSet<String>>,
-    )>,
-> = std::sync::OnceLock::new();
-
-/// Cached variant of `get_redeemable_id_set`, mirroring `get_custom_ui_id_set_cached` exactly:
-/// the mutex guard is never held across the DB await, a refresh race is harmless, and a DB
-/// error keeps serving the last good set (an empty set before the first successful load).
-///
-/// Fail direction is deliberate: an empty set labels everything `indexed`, i.e. "display only".
-/// This is a presentation signal, never a money-path gate - the spend paths still do their own
-/// `get_p2sh_covenant` lookup and still require the real redeem script.
-pub async fn get_redeemable_id_set_cached(
-    db: &Db,
-) -> std::sync::Arc<std::collections::HashSet<String>> {
-    let now = std::time::Instant::now();
-    let cell = REDEEMABLE_CACHE.get_or_init(|| {
-        std::sync::Mutex::new((None, std::sync::Arc::new(std::collections::HashSet::new())))
-    });
-    {
-        let guard = cell.lock().unwrap_or_else(|p| p.into_inner());
-        let fresh = matches!(guard.0, Some(at) if now.duration_since(at) < REDEEMABLE_CACHE_TTL);
-        if fresh {
-            return std::sync::Arc::clone(&guard.1);
-        }
-    } // guard dropped before the await below
-    match get_redeemable_id_set(db).await {
-        Ok(set) => {
-            let mut guard = cell.lock().unwrap_or_else(|p| p.into_inner());
-            guard.0 = Some(now);
-            guard.1 = std::sync::Arc::new(set);
-            std::sync::Arc::clone(&guard.1)
-        }
-        Err(_) => {
-            let guard = cell.lock().unwrap_or_else(|p| p.into_inner());
-            std::sync::Arc::clone(&guard.1)
-        }
+#[cfg(test)]
+fn is_interactive(redeemable: &RedeemableOutputs, covenant_id: &str) -> bool {
+    let txid = p2sh_key_for(covenant_id);
+    let Some(index) = redeemable.get(txid) else {
+        return false;
+    };
+    match covenant_id.split_once(':') {
+        Some((_, suffix)) => suffix == index.to_string(),
+        None => true,
     }
-}
-
-/// Rust-side classifier: is this covenant id interactive, given the redeemable id set?
-/// The SQL twin is `covenant_class_filter`. Both normalize the covenant id through
-/// `p2sh_key_for` first, so the two conventions agree on every row.
-///
-/// The spent exclusion lives in the SET, not here: `get_redeemable_id_set` already omits every
-/// row with a `spent_tx_id`, which is the exact predicate `INTERACTIVE_SQL` applies. Keeping the
-/// two halves of the rule in one place each (the id-set query and the SQL fragment) is what lets
-/// `interactive_and_indexed_agree_between_sql_and_the_id_set` assert they answer identically on
-/// one fixture instead of testing two hand-copied predicates.
-pub fn is_interactive(redeemable: &std::collections::HashSet<String>, covenant_id: &str) -> bool {
-    redeemable.contains(p2sh_key_for(covenant_id))
 }
 
 /// What one placement reconciliation changed.
@@ -2076,7 +2135,7 @@ pub async fn reconcile_placement_with_paid_window(
 
 /// Sort weight for a verified tier. The SINGLE source of truth for the `tier_rank`
 /// column: `insert_covenant`, `upgrade_covenant_record`, and the list ORDER BY all agree
-/// on these exact values (MAX=100, PRO=50, else 0 including BUILDER). 
+/// on these exact values (MAX=100, PRO=50, else 0 including BUILDER).
 /// the old `CASE verified_tier ...` expression so the returned ordering is unchanged.
 pub fn tier_rank_for(verified_tier: &str) -> i64 {
     match verified_tier {
@@ -2136,7 +2195,11 @@ fn alternate_covenant_id(tx_id: &str) -> Option<String> {
 /// Remember the genesis covenant id on a row the product submit just wrote.
 /// A later crawl may replace the address. This column stays. An empty id and the
 /// local simulation id are not stored.
-pub async fn remember_genesis_covenant_id(db: &Db, tx_id: &str, genesis_id: &str) -> anyhow::Result<()> {
+pub async fn remember_genesis_covenant_id(
+    db: &Db,
+    tx_id: &str,
+    genesis_id: &str,
+) -> anyhow::Result<()> {
     let id = genesis_id.trim().to_ascii_lowercase();
     let hash = id.len() == 64 && id.chars().all(|c| c.is_ascii_hexdigit());
     if !hash || id == "07".repeat(32) {
@@ -2152,21 +2215,163 @@ pub async fn remember_genesis_covenant_id(db: &Db, tx_id: &str, genesis_id: &str
     Ok(())
 }
 
-pub async fn get_covenant_by_txid(db: &Db, tx_id: &str) -> anyhow::Result<Option<DbCovenant>> {
-    // The id as typed always wins; the alternate shape is only a second chance, never a
-    // substitution. `ORDER BY (tx_id = $1) DESC` puts an exact hit first when both rows exist.
-    // A 64-hex id also matches genesis_covenant_id. An empty column matches nothing.
-    let alt = alternate_covenant_id(tx_id);
+fn covenant_lookup(tx_id: &str) -> (Option<String>, String) {
     let typed = tx_id.trim();
     let genesis = if typed.len() == 64 && typed.chars().all(|c| c.is_ascii_hexdigit()) {
         typed.to_ascii_lowercase()
     } else {
         String::new()
     };
-    let sql = format!(
-        "{} WHERE tx_id = $1 OR tx_id = $2 OR (genesis_covenant_id <> '' AND genesis_covenant_id = $3) ORDER BY (tx_id = $1) DESC LIMIT 1",
-        COVENANT_SELECT
+    (alternate_covenant_id(tx_id), genesis)
+}
+
+// Keep the activity feed and detail view on the same identifier resolution rules.
+// In particular an exact match wins over output zero, then a genesis alias.
+const COVENANT_LOOKUP: &str =
+    "WHERE tx_id = $1 OR tx_id = $2 OR (genesis_covenant_id <> '' AND genesis_covenant_id = $3)
+     ORDER BY (tx_id = $1) DESC, (tx_id = $2) DESC, tx_id LIMIT 1";
+
+/// One snapshot for deployment, optional tier and recent events. Don't load
+/// scripts, page layouts, address sets or live finality to show the history.
+pub async fn covenant_activity(db: &Db, id: &str) -> anyhow::Result<serde_json::Value> {
+    use serde_json::json;
+    let (alt, genesis) = covenant_lookup(id);
+    let query = format!(
+        "WITH selected AS (
+             SELECT tx_id, network, amount_kaspa, covenant_type, timestamp, block_daa_score,
+                    verified_tier, verified_at, verified_payment_tx
+               FROM covenants {COVENANT_LOOKUP}
+         ), recent AS (
+             SELECT id, event_type, amount_kaspa, detail, timestamp FROM events
+              WHERE covenant_id IN ($1, (SELECT tx_id FROM selected))
+                AND network = COALESCE((SELECT network FROM selected), 'mainnet')
+              ORDER BY id DESC LIMIT 201
+         )
+         SELECT NULL::bigint AS event_id, NULL::text AS event_type, amount_kaspa,
+                covenant_type AS detail, timestamp, network, block_daa_score,
+                verified_tier, verified_at, verified_payment_tx
+           FROM selected
+         UNION ALL
+         SELECT id, event_type, amount_kaspa, detail, timestamp,
+                NULL, NULL, NULL, NULL, NULL FROM recent
+         ORDER BY event_id DESC NULLS FIRST"
     );
+    let rows = sqlx::query(&query)
+        .bind(id)
+        .bind(alt.as_deref().unwrap_or(id))
+        .bind(genesis)
+        .fetch_all(db)
+        .await?;
+    let mut actions = Vec::with_capacity(rows.len() + 1);
+    let mut events = rows.as_slice();
+    if let Some(first) = rows.first() {
+        if first.try_get::<Option<i64>, _>("event_id")?.is_none() {
+            let amount: f64 = first.try_get("amount_kaspa")?;
+            anyhow::ensure!(amount.is_finite(), "invalid indexed amount");
+            actions.push(json!({
+                "action": "deployed",
+                "amount_kaspa": amount,
+                "detail": first.try_get::<&str, _>("detail")?,
+                "timestamp": first.try_get::<i64, _>("timestamp")?,
+                "daa_score": u64::try_from(first.try_get::<i64, _>("block_daa_score")?)?,
+                "network": first.try_get::<&str, _>("network")?,
+            }));
+            let tier: &str = first.try_get("verified_tier")?;
+            if let Some(ts) = first
+                .try_get::<Option<i64>, _>("verified_at")?
+                .filter(|_| tier != "FREE")
+            {
+                actions.push(json!({
+                    "action": "tier_verified",
+                    "detail": tier,
+                    "tx_id": first.try_get::<Option<&str>, _>("verified_payment_tx")?,
+                    "timestamp": ts,
+                }));
+            }
+            events = &rows[1..];
+        }
+    }
+    // Preserve insertion order within the latest window. The extra row
+    // distinguishes a complete feed of 200 events from a truncated history.
+    for event in events.iter().take(200).rev() {
+        let amount: f64 = event.try_get("amount_kaspa")?;
+        anyhow::ensure!(amount.is_finite(), "invalid indexed amount");
+        actions.push(json!({
+            "action": event.try_get::<&str, _>("event_type")?,
+            "amount_kaspa": amount,
+            "detail": event.try_get::<&str, _>("detail")?,
+            "timestamp": event.try_get::<i64, _>("timestamp")?,
+        }));
+    }
+    Ok(json!({
+        "covenant_id": id, "total": actions.len(), "actions": actions,
+        "truncated": events.len() > 200,
+    }))
+}
+
+pub struct CovenantDetail {
+    pub covenant: DbCovenant,
+    pub ui: (String, String, String),
+    pub recovery: Option<P2shCovenant>,
+}
+
+/// One query and one database snapshot. Missing optional rows are valid.
+/// Query or decoding failures must never look like an absent recovery path.
+pub async fn covenant_detail(db: &Db, tx_id: &str) -> anyhow::Result<Option<CovenantDetail>> {
+    let (alt, genesis) = covenant_lookup(tx_id);
+    let sql = format!(
+        "SELECT covenants.*, ui.ui_html, ui.ui_config, ui.tier,
+                p.tx_id AS recovery_id, p.p2sh_address, p.redeem_script_hex, p.redeem_kind,
+                p.amount_sompi, p.outpoint_index, p.owner_addr, p.spent_tx_id
+         FROM ({COVENANT_SELECT} {COVENANT_LOOKUP}) AS covenants
+         LEFT JOIN LATERAL ({}) AS ui ON TRUE
+         LEFT JOIN p2sh_covenants p ON {}
+           AND (NOT $4::boolean OR p.outpoint_index = 0)",
+        generated_ui_for!("covenants.tx_id"),
+        p2sh_match!(),
+    );
+    let Some(row) = sqlx::query(&sql)
+        .bind(tx_id)
+        .bind(alt.as_deref().unwrap_or(tx_id))
+        .bind(&genesis)
+        // A :0 request can resolve to a legacy bare row, but that alias
+        // does not change the output the caller explicitly requested.
+        .bind(tx_id.trim().ends_with(":0"))
+        .fetch_optional(db)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let mut covenant = row_to_covenant(&row)?;
+    annotate_finality(std::slice::from_mut(&mut covenant));
+    let ui = match row.try_get::<Option<String>, _>("tier")? {
+        Some(tier) => (row.try_get("ui_html")?, row.try_get("ui_config")?, tier),
+        None => Default::default(),
+    };
+    let recovery = match row.try_get::<Option<String>, _>("recovery_id")? {
+        None => None,
+        Some(id) => Some(P2shCovenant {
+            tx_id: id,
+            network: covenant.network.clone(),
+            p2sh_address: row.try_get("p2sh_address")?,
+            redeem_script_hex: row.try_get("redeem_script_hex")?,
+            redeem_kind: row.try_get("redeem_kind")?,
+            amount_sompi: u64::try_from(row.try_get::<i64, _>("amount_sompi")?)?,
+            outpoint_index: u32::try_from(row.try_get::<i64, _>("outpoint_index")?)?,
+            owner_addr: row.try_get("owner_addr")?,
+            spent_tx_id: row.try_get("spent_tx_id")?,
+        }),
+    };
+    Ok(Some(CovenantDetail {
+        covenant,
+        ui,
+        recovery,
+    }))
+}
+
+pub async fn get_covenant_by_txid(db: &Db, tx_id: &str) -> anyhow::Result<Option<DbCovenant>> {
+    let (alt, genesis) = covenant_lookup(tx_id);
+    let sql = format!("{COVENANT_SELECT} {COVENANT_LOOKUP}");
     let row = sqlx::query(&sql)
         .bind(tx_id)
         // Binding the id itself when there is no alternate keeps the query a plain exact match.
@@ -2231,7 +2436,11 @@ pub async fn count_indexed_covenants(db: &Db, network: Option<&str>) -> anyhow::
                 .fetch_one(db)
                 .await?
         }
-        None => sqlx::query_scalar(indexed_count_sql(false)).fetch_one(db).await?,
+        None => {
+            sqlx::query_scalar(indexed_count_sql(false))
+                .fetch_one(db)
+                .await?
+        }
     };
     Ok(n)
 }
@@ -2669,14 +2878,35 @@ pub async fn confirm_payment_and_upgrade(
     address: &str,
     tier: &str,
     network: &str,
+    treasury: &str,
+    amount_sompi: i64,
     covenant: Option<(&str, &str, &str)>, // (covenant_id, full_logic_summary, receiving_addresses)
     // Posted in the same transaction as the upgrade. `None` keeps the older
     // callers that have no chain-fact row yet. A failure here rolls the upgrade
     // back with it, and the chain fact committed earlier stays.
     effect: Option<(i64, String)>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let mut tx = db.begin().await?;
-    confirm_payment_exec(&mut *tx, tx_id, confirmations).await?;
+    // Concurrent observers must compete for the same pending row. Only the
+    // observer that actually confirms that exact payment can extend the window.
+    let confirmed = sqlx::query(
+        "UPDATE payments SET status = 'confirmed', confirmations = $2
+         WHERE tx_id = $1 AND status = 'pending' AND from_address = $3
+           AND tier = $4 AND network = $5 AND to_address = $6 AND amount_sompi = $7",
+    )
+    .bind(tx_id)
+    .bind(confirmations)
+    .bind(address)
+    .bind(tier)
+    .bind(network)
+    .bind(treasury)
+    .bind(amount_sompi)
+    .execute(&mut *tx)
+    .await?;
+    if confirmed.rows_affected() != 1 {
+        tx.rollback().await?;
+        return Ok(false);
+    }
     upgrade_account_exec(&mut *tx, address, tier, tx_id, network).await?;
     if let Some((covenant_id, full_logic_summary, receiving_addresses)) = covenant {
         upgrade_covenant_record_exec(
@@ -2701,7 +2931,7 @@ pub async fn confirm_payment_and_upgrade(
         .await?;
     }
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Core of the paid-tier read, shared by the time-bounded and the unbounded callers so the two
@@ -3077,14 +3307,16 @@ where
     // COALESCE covers a row written before this column had a writer: every accounts row that
     // existed on 2026-09-04 has `expires_at` NULL, and its window is `paid_at` plus the
     // validity period, which is exactly what the read derives for it.
+    // The status API counts elapsed whole seconds. A direct bigint cast rounds
+    // the fractional part and can put this purchase ahead of the response clock.
     sqlx::query(
         "INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at)
-         VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint)
+         VALUES ($1, $2, $3, $4, $5, 0, floor(extract(epoch from now()))::bigint, floor(extract(epoch from now()))::bigint + $6, 1, floor(extract(epoch from now()))::bigint)
          ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id,
-         max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint,
+         max_deployments = excluded.max_deployments, paid_at = excluded.paid_at,
          expires_at = GREATEST(
              COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6),
-             extract(epoch from now())::bigint
+             excluded.paid_at
          ) + $6,
          is_active = 1",
     )
@@ -3654,7 +3886,7 @@ pub async fn insert_p2sh_covenant(
     .bind(p2sh_address)
     .bind(redeem_script_hex)
     .bind(redeem_kind)
-    .bind(amount_sompi as i64)
+    .bind(i64::try_from(amount_sompi)?)
     .bind(i64::from(outpoint_index))
     .bind(owner_addr)
     .execute(db)
@@ -3671,17 +3903,9 @@ pub async fn insert_p2sh_covenant(
 /// caller asserting a redeem script, so it must never resurrect a spent covenant, which sharing
 /// the deploy upsert is exactly what made it do.
 ///
-/// Two behavioural differences, both load-bearing:
-///   * `spent_tx_id` is absent from the SET list, so an existing marker is preserved, never
-///     cleared;
-///   * the DO UPDATE carries `WHERE p2sh_covenants.spent_tx_id IS NULL`, so a spent row is not
-///     touched AT ALL. That is the backstop for the handler's own spent check: a claim that
-///     raced between the read and the write still cannot land.
-///
-/// `created_at` is preserved for the same reason: a claim does not re-date the deploy.
-///
-/// Returns the number of rows written: 1 on an insert or a permitted update, 0 when the spent
-/// guard refused. The caller must treat 0 as a refusal, not a success.
+/// A first claim is insert-only. A verified owner can update metadata only
+/// if the exact record they authorized is still present and unspent.
+/// Zero affected rows means the caller must stop and refresh the evidence.
 #[allow(clippy::too_many_arguments)]
 pub async fn claim_p2sh_covenant(
     db: &Db,
@@ -3693,31 +3917,59 @@ pub async fn claim_p2sh_covenant(
     amount_sompi: u64,
     outpoint_index: u32,
     owner_addr: &str,
+    expected: Option<&P2shCovenant>,
 ) -> anyhow::Result<u64> {
-    let res = sqlx::query(
-        "INSERT INTO p2sh_covenants
-         (tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, owner_addr, spent_tx_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, extract(epoch from now())::bigint)
-         ON CONFLICT (tx_id) DO UPDATE SET
-           network = excluded.network,
-           p2sh_address = excluded.p2sh_address,
-           redeem_script_hex = excluded.redeem_script_hex,
-           redeem_kind = excluded.redeem_kind,
-           amount_sompi = excluded.amount_sompi,
-           outpoint_index = excluded.outpoint_index,
-           owner_addr = excluded.owner_addr
-         WHERE p2sh_covenants.spent_tx_id IS NULL",
-    )
-    .bind(tx_id)
-    .bind(network)
-    .bind(p2sh_address)
-    .bind(redeem_script_hex)
-    .bind(redeem_kind)
-    .bind(amount_sompi as i64)
-    .bind(i64::from(outpoint_index))
-    .bind(owner_addr)
-    .execute(db)
-    .await?;
+    let amount = i64::try_from(amount_sompi)?;
+    let index = i64::from(outpoint_index);
+    let res = if let Some(old) = expected {
+        if old.spent_tx_id.is_some()
+            || old.tx_id != tx_id
+            || old.network != network
+            || old.p2sh_address != p2sh_address
+            || !old
+                .redeem_script_hex
+                .eq_ignore_ascii_case(redeem_script_hex)
+            || old.amount_sompi != amount_sompi
+            || old.outpoint_index != outpoint_index
+        {
+            return Ok(0);
+        }
+        sqlx::query(
+            "UPDATE p2sh_covenants SET redeem_kind = $5, owner_addr = $8
+             WHERE tx_id = $1 AND network = $2 AND p2sh_address = $3
+               AND redeem_script_hex = $4 AND amount_sompi = $6 AND outpoint_index = $7
+               AND owner_addr = $9 AND redeem_kind = $10 AND spent_tx_id IS NULL",
+        )
+        .bind(tx_id)
+        .bind(network)
+        .bind(p2sh_address)
+        .bind(&old.redeem_script_hex)
+        .bind(redeem_kind)
+        .bind(amount)
+        .bind(index)
+        .bind(owner_addr)
+        .bind(&old.owner_addr)
+        .bind(&old.redeem_kind)
+        .execute(db)
+        .await?
+    } else {
+        sqlx::query(
+            "INSERT INTO p2sh_covenants
+             (tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, owner_addr, spent_tx_id, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, extract(epoch from now())::bigint)
+             ON CONFLICT (tx_id) DO NOTHING",
+        )
+        .bind(tx_id)
+        .bind(network)
+        .bind(p2sh_address)
+        .bind(redeem_script_hex)
+        .bind(redeem_kind)
+        .bind(amount)
+        .bind(index)
+        .bind(owner_addr)
+        .execute(db)
+        .await?
+    };
     Ok(res.rows_affected())
 }
 
@@ -3776,54 +4028,37 @@ pub async fn list_p2sh_by_owner(
     .bind(limit)
     .fetch_all(db)
     .await?;
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let Some(tx_id) = row.try_get::<String, _>(0).ok() else { continue };
-        let Some(network) = row.try_get::<String, _>(1).ok() else { continue };
-        let Some(p2sh_address) = row.try_get::<String, _>(2).ok() else { continue };
-        let Some(redeem_script_hex) = row.try_get::<String, _>(3).ok() else { continue };
-        let Some(redeem_kind) = row.try_get::<String, _>(4).ok() else { continue };
-        let Some(amount_sompi) = row.try_get::<i64, _>(5).ok() else { continue };
-        let Some(outpoint_index) = row.try_get::<i64, _>(6).ok() else { continue };
-        let Some(owner) = row.try_get::<String, _>(7).ok() else { continue };
-        out.push(P2shCovenant {
-            tx_id,
-            network,
-            p2sh_address,
-            redeem_script_hex,
-            redeem_kind,
-            amount_sompi: amount_sompi as u64,
-            outpoint_index: outpoint_index as u32,
-            owner_addr: owner,
-            spent_tx_id: row.try_get(8).ok(),
-        });
-    }
-    Ok(out)
+    rows.iter().map(p2sh_from_row).collect()
 }
 
+fn p2sh_from_row(row: &sqlx::postgres::PgRow) -> anyhow::Result<P2shCovenant> {
+    Ok(P2shCovenant {
+        tx_id: row.try_get(0)?,
+        network: row.try_get(1)?,
+        p2sh_address: row.try_get(2)?,
+        redeem_script_hex: row.try_get(3)?,
+        redeem_kind: row.try_get(4)?,
+        amount_sompi: u64::try_from(row.try_get::<i64, _>(5)?)?,
+        outpoint_index: u32::try_from(row.try_get::<i64, _>(6)?)?,
+        owner_addr: row.try_get(7)?,
+        spent_tx_id: row.try_get(8)?,
+    })
+}
+
+/// Optional hint for hash-checked script discovery only.
 pub async fn get_p2sh_covenant(db: &Db, tx_id: &str) -> Option<P2shCovenant> {
-    // Option-returning contract preserved: any DB error reads as "not stored" and the
-    // caller falls back to its own redeem-script path, exactly as before.
+    try_get_p2sh_covenant(db, tx_id).await.ok().flatten()
+}
+
+pub async fn try_get_p2sh_covenant(db: &Db, tx_id: &str) -> anyhow::Result<Option<P2shCovenant>> {
     let row = sqlx::query(
         "SELECT tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi, outpoint_index, owner_addr, spent_tx_id
          FROM p2sh_covenants WHERE tx_id = $1",
     )
     .bind(tx_id)
     .fetch_optional(db)
-    .await
-    .ok()
-    .flatten()?;
-    Some(P2shCovenant {
-        tx_id: row.try_get(0).ok()?,
-        network: row.try_get(1).ok()?,
-        p2sh_address: row.try_get(2).ok()?,
-        redeem_script_hex: row.try_get(3).ok()?,
-        redeem_kind: row.try_get(4).ok()?,
-        amount_sompi: row.try_get::<i64, _>(5).ok()? as u64,
-        outpoint_index: row.try_get::<i64, _>(6).ok()? as u32,
-        owner_addr: row.try_get(7).ok()?,
-        spent_tx_id: row.try_get(8).ok()?,
-    })
+    .await?;
+    row.as_ref().map(p2sh_from_row).transpose()
 }
 
 pub async fn mark_p2sh_spent(db: &Db, tx_id: &str, spent_tx_id: &str) -> anyhow::Result<()> {
@@ -4471,7 +4706,9 @@ mod address_history_tests {
         assert_eq!(end, None);
         assert_eq!(older.len(), 1);
         assert_eq!(older[0].covenant_id, "first");
-        let (mine, total, next) = event_page(&db, Some(A), net, 1, 0, Some(page[0].id)).await.unwrap();
+        let (mine, total, next) = event_page(&db, Some(A), net, 1, 0, Some(page[0].id))
+            .await
+            .unwrap();
         assert_eq!(mine[0].covenant_id, "first");
         assert_eq!((total, next), (None, None));
         let (empty, total, next) = event_page(&db, None, net, 2, 4, None).await.unwrap();
@@ -5865,10 +6102,11 @@ mod covenant_liveness_tests {
     /// found sitting in one row the explorer had labelled spent.
     fn covenant_with(checked_at: i64, bal: Option<f64>) -> DbCovenant {
         DbCovenant {
+            origin_output: None,
             tx_id: "tx".into(),
             address: "kaspa:qtest".into(),
             amount_kaspa: 40_350_955.0,
-            amount_sompi: 0,
+            amount_sompi: None,
             script_hash: String::new(),
             script_hex: String::new(),
             covenant_type: "timelock".into(),
@@ -6317,11 +6555,525 @@ mod covenant_class_tests {
         pool
     }
 
+    async fn detail(pool: &Db, id: &str) -> (u16, serde_json::Value) {
+        use axum::response::IntoResponse;
+        let reply = crate::covenant_by_id_handler(
+            axum::Extension(pool.clone()),
+            axum::extract::Path(id.to_owned()),
+        )
+        .await
+        .into_response();
+        let status = reply.status().as_u16();
+        let bytes = axum::body::to_bytes(reply.into_body(), 262144)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn rolling_expansion_rejects_an_incompatible_column_without_repairing_it(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        ensure_deploy_amount_column(&pool).await.unwrap();
+        let max: i64 = sqlx::query_scalar("SELECT max(version) FROM app._sqlx_migrations")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(max, 32, "the rollback binary checks the SQLx ledger");
+        sqlx::query("ALTER TABLE app.covenants ALTER COLUMN deploy_amount_sompi SET DEFAULT 0")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(ensure_deploy_amount_column(&pool).await.is_err());
+        assert!(ensure_deploy_amount_column(&pool).await.is_err());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn origin_rejects_conflicting_address_and_exact_amount(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "record").await;
+        insert_p2sh_covenant(
+            &pool,
+            "record",
+            "mainnet",
+            "kaspa:qclassseed",
+            "aa20ff87",
+            "singlesig",
+            100_000_000,
+            7,
+            "kaspa:qclassowner",
+        )
+        .await
+        .unwrap();
+        for (addr, amount, matches) in [
+            ("kaspa:qother", None, false),
+            ("kaspa:qclassseed", Some(100_000_001_i64), false),
+            ("kaspa:qclassseed", Some(100_000_000), true),
+            ("kaspa:qclassseed", None, true),
+        ] {
+            sqlx::query("UPDATE covenants SET address=$1, deploy_amount_sompi=$2")
+                .bind(addr)
+                .bind(amount)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let (_, response) = detail(&pool, "record").await;
+            let row = &response["covenant"];
+            assert_eq!(row["interactive"], matches, "{row}");
+            for key in ["outpoint_index", "redeem_script_hex", "p2sh_address"] {
+                assert_eq!(row.get(key).is_some(), matches, "{key}");
+            }
+            assert_eq!(
+                class_ids(&pool, Some("interactive")).await.1,
+                i64::from(matches)
+            );
+            let (all, total) = query_covenants(
+                &pool,
+                None,
+                None,
+                None,
+                None,
+                Some("oldest"),
+                None,
+                None,
+                10,
+                0,
+                false,
+            )
+            .await
+            .unwrap();
+            assert_eq!(total, 1);
+            assert_eq!(all[0].origin_output.is_some(), matches);
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn origin_and_eligibility_follow_the_same_page_snapshot(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        for id in ["origin", "origin:0", "origin:7"] {
+            seed_covenant(&pool, id).await;
+        }
+        insert_p2sh_covenant(
+            &pool,
+            "origin",
+            "mainnet-1",
+            "kaspa:qclassseed",
+            "aa20ff87",
+            "singlesig",
+            100_000_000,
+            7,
+            "kaspa:qclassowner",
+        )
+        .await
+        .unwrap();
+        let params = std::collections::HashMap::from([("include_raw".into(), "1".into())]);
+        for spent in [false, true] {
+            let page = crate::covenants_payload(&pool, &params).await.0;
+            assert_eq!(page["total"], 3, "{page}");
+            for row in page["covenants"].as_array().unwrap() {
+                let matches = row["tx_id"] != "origin:0";
+                assert_eq!(row["interactive"], matches && !spent, "{row}");
+                if matches {
+                    assert_eq!(row["outpoint_index"], 7, "{row}");
+                } else {
+                    assert!(row.get("outpoint_index").is_none(), "{row}");
+                }
+            }
+            if !spent {
+                mark_p2sh_spent(&pool, "origin", "spent").await.unwrap();
+            }
+        }
+        sqlx::query("ALTER TABLE p2sh_covenants RENAME TO offline")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(try_get_p2sh_covenant(&pool, "origin").await.is_err());
+        let failed = crate::covenants_payload(&pool, &params).await.0;
+        assert!(failed.get("error").is_some(), "{failed}");
+        sqlx::query("ALTER TABLE offline RENAME TO p2sh_covenants")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let again = crate::covenants_payload(&pool, &params).await.0;
+        assert_eq!(again["total"], 3);
+        assert!(again["covenants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["interactive"] == false));
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn deployment_amount_preserves_a_single_sompi_and_legacy_unknown(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "legacy:0").await;
+        let (_, legacy) = detail(&pool, "legacy:0").await;
+        assert_eq!(
+            legacy["covenant"].get("amount_sompi_at_deploy"),
+            Some(&serde_json::Value::Null)
+        );
+        insert_covenant(
+            &pool,
+            "envelope",
+            "covenant_ref:envelope",
+            0,
+            "hash",
+            "aa20",
+            "unknown",
+            "General",
+            "",
+            "",
+            123,
+            "EXPLORER",
+            "",
+            "",
+            "mainnet",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            get_covenant_by_txid(&pool, "envelope")
+                .await
+                .unwrap()
+                .unwrap()
+                .amount_sompi,
+            None
+        );
+        let one = 6_710_886_400_000_001_u64;
+        let two = one + 1;
+        assert_eq!(one as f64 / 1e8, two as f64 / 1e8);
+        for amount in [100_000_005, one, two, 9_007_199_254_740_993, u64::MAX] {
+            let result = insert_deployed_covenant(
+                &pool,
+                "legacy:0",
+                "kaspa:qclassseed",
+                amount,
+                "hash",
+                "aa20ff87",
+                "singlesig",
+                "Vaults",
+                "owner",
+                "indexed",
+                TOCCATA_MAINNET_ACTIVATION_DAA + 1,
+                "FREE",
+                "",
+                "",
+                "mainnet",
+            )
+            .await;
+            if amount == u64::MAX {
+                assert!(result.is_err());
+                continue;
+            }
+            result.unwrap();
+            let cov = get_covenant_by_txid(&pool, "legacy:0")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(cov.amount_sompi, Some(amount));
+            let (code, body) = detail(&pool, "legacy:0").await;
+            assert_eq!(code, 200);
+            assert_eq!(
+                body["covenant"]["amount_sompi_at_deploy"],
+                amount.to_string()
+            );
+        }
+        let cov = get_covenant_by_txid(&pool, "legacy:0")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(cov.amount_sompi, Some(9_007_199_254_740_993));
+        assert!(sqlx::query("UPDATE covenants SET deploy_amount_sompi=-1")
+            .execute(&pool)
+            .await
+            .is_err());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn claims_preserve_evidence_and_refuse_changed_or_missing_records(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        let write = |amount, index, owner, expected| {
+            claim_p2sh_covenant(
+                &pool,
+                "claim",
+                "mainnet",
+                "kaspa:qclassseed",
+                "Aa20FF87",
+                "singlesig",
+                amount,
+                index,
+                owner,
+                expected,
+            )
+        };
+        let amount = 100_000_005_u64;
+        assert!(write(u64::MAX, 7, "owner", None).await.is_err());
+        assert_eq!(write(amount, 7, "owner", None).await.unwrap(), 1);
+        assert_eq!(write(amount, 7, "racer", None).await.unwrap(), 0);
+        let old = try_get_p2sh_covenant(&pool, "claim")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(old.owner_addr, "owner");
+        assert_eq!(write(amount - 1, 7, "new", Some(&old)).await.unwrap(), 0);
+        assert_eq!(write(amount, 0, "new", Some(&old)).await.unwrap(), 0);
+        assert_eq!(write(amount, 7, "new", Some(&old)).await.unwrap(), 1);
+        assert_eq!(write(amount, 7, "stale", Some(&old)).await.unwrap(), 0);
+        let renewed = try_get_p2sh_covenant(&pool, "claim")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(renewed.amount_sompi, amount);
+        assert_eq!(renewed.outpoint_index, 7);
+        assert_eq!(renewed.owner_addr, "new");
+        mark_p2sh_spent(&pool, "claim", "spent").await.unwrap();
+        assert_eq!(write(amount, 7, "stale", Some(&renewed)).await.unwrap(), 0);
+        sqlx::query("DELETE FROM p2sh_covenants")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(write(amount, 7, "stale", Some(&renewed)).await.unwrap(), 0);
+        assert!(try_get_p2sh_covenant(&pool, "claim")
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_zero_alias_never_inherits_a_nonzero_recovery_record(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        let tx = "a".repeat(64);
+        seed_covenant(&pool, &tx).await;
+        insert_p2sh_covenant(
+            &pool,
+            &tx,
+            "mainnet",
+            "kaspa:qclassseed",
+            "aa20ff87",
+            "singlesig",
+            100_000_000,
+            7,
+            "kaspa:qclassowner",
+        )
+        .await
+        .unwrap();
+        assert_eq!(detail(&pool, &tx).await.1["covenant"]["outpoint_index"], 7);
+        assert_eq!(detail(&pool, &format!("{tx}:7")).await.0, 404);
+        let alias = format!("{tx}:0");
+        let (_, body) = detail(&pool, &alias).await;
+        assert_eq!(body["covenant"]["interactive"], false);
+        assert!(body["covenant"].get("redeem_script_hex").is_none());
+        seed_p2sh(&pool, &tx).await;
+        assert_eq!(
+            detail(&pool, &alias).await.1["covenant"]["outpoint_index"],
+            0
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_supports_historical_mainnet_network_only(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "old:0").await;
+        seed_p2sh(&pool, "old").await;
+        sqlx::query("UPDATE p2sh_covenants SET network='mainnet-1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (network, valid) in [
+            ("mainnet-1", true),
+            ("mainnet", true),
+            ("mainnet-fake", false),
+            ("testnet-12", false),
+        ] {
+            sqlx::query("UPDATE covenants SET network=$1")
+                .bind(network)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let (_, body) = detail(&pool, "old:0").await;
+            assert_eq!(body["covenant"]["interactive"], valid, "{network}");
+            let cov = get_covenant_by_txid(&pool, "old:0").await.unwrap().unwrap();
+            let ids = get_redeemable_id_set(&pool).await.unwrap();
+            assert_eq!(covenant_is_interactive(&ids, &cov), valid);
+            assert_eq!(
+                class_ids(&pool, Some("interactive")).await.1,
+                i64::from(valid)
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_evidence_skips_unpublished_creator_content(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "post:0").await;
+        sqlx::query("INSERT INTO generated_uis (covenant_id,owner_address,tier,ui_html,ui_config,slug,is_published,ui_generated_at)
+            VALUES ('post:0','owner','TERMINAL','hidden','{}','hidden',0,10),
+                   ('post:0','owner','FREE','public','{}','public',1,20)")
+            .execute(&pool).await.unwrap();
+        let (_, before) = detail(&pool, "post:0").await;
+        assert_eq!(before["covenant"]["custom_ui_html"], "public");
+        assert_eq!(before["covenant"]["custom_ui_source"], "auto");
+        sqlx::query("UPDATE generated_uis SET is_published=1 WHERE tier='TERMINAL'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (_, published) = detail(&pool, "post:0").await;
+        assert_eq!(published["covenant"]["custom_ui_html"], "hidden");
+        assert_eq!(published["covenant"]["custom_ui_source"], "creator");
+        sqlx::query("UPDATE generated_uis SET is_published=0")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (_, after) = detail(&pool, "post:0").await;
+        assert_eq!(after["covenant"]["custom_ui_html"], "");
+        assert_eq!(after["covenant"]["custom_ui_source"], "auto");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_evidence_is_scoped_to_the_recorded_output(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        let tx = "7".repeat(64);
+        let right = format!("{tx}:7");
+        let sibling = format!("{tx}:0");
+        for key in [&right, &sibling] {
+            seed_covenant(&pool, key).await;
+        }
+        insert_p2sh_covenant(
+            &pool,
+            &tx,
+            "mainnet",
+            "kaspa:qclassseed",
+            "aa20ff87",
+            "singlesig",
+            100_000_000,
+            7,
+            "kaspa:qclassowner",
+        )
+        .await
+        .unwrap();
+        let (status, body) = detail(&pool, &right).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["covenant"]["outpoint_index"], 7);
+        assert_eq!(body["covenant"]["spendable"], true);
+        let (_, other) = detail(&pool, &sibling).await;
+        for key in [
+            "redeem_script_hex",
+            "p2sh_address",
+            "outpoint_index",
+            "owner_addr",
+            "spendable",
+        ] {
+            assert!(
+                other["covenant"].get(key).is_none(),
+                "sibling exposed {key}"
+            );
+        }
+        assert_eq!(other["covenant"]["interactive"], false);
+        let (ids, count) = class_ids(&pool, Some("interactive")).await;
+        assert_eq!((ids, count), (vec![right.clone()], 1));
+        let set = get_redeemable_id_set(&pool).await.unwrap();
+        assert!(is_interactive(&set, &right));
+        assert!(!is_interactive(&set, &sibling));
+        assert!(!is_interactive(&set, &format!("{tx}:07")));
+        mark_p2sh_spent(&pool, &tx, "confirmed").await.unwrap();
+        let (_, after) = detail(&pool, &right).await;
+        assert_eq!(after["covenant"]["spendable"], false);
+        assert_eq!(after["covenant"]["spent_tx_id"], "confirmed");
+        assert_eq!(after["covenant"]["redeem_script_hex"], "aa20ff87");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_evidence_other_network_and_invalid_index_do_not_bind(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "same").await;
+        insert_p2sh_covenant(
+            &pool,
+            "same",
+            "other",
+            "other-address",
+            "aa20ff87",
+            "singlesig",
+            100_000_000,
+            0,
+            "other-owner",
+        )
+        .await
+        .unwrap();
+        for index in [None, Some(-1_i64), Some(i64::from(u32::MAX) + 1)] {
+            if let Some(bad) = index {
+                sqlx::query("UPDATE p2sh_covenants SET network='mainnet',outpoint_index=$1 WHERE tx_id='same'")
+                    .bind(bad).execute(&pool).await.unwrap();
+                assert!(try_get_p2sh_covenant(&pool, "same").await.is_err());
+                assert!(list_p2sh_by_owner(&pool, "other-owner", 10).await.is_err());
+            }
+            let (status, body) = detail(&pool, "same").await;
+            assert_eq!(status, 200);
+            assert!(body["covenant"].get("redeem_script_hex").is_none());
+            assert!(!is_interactive(
+                &get_redeemable_id_set(&pool).await.unwrap(),
+                "same"
+            ));
+            assert_eq!(class_ids(&pool, Some("interactive")).await.1, 0);
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn detail_evidence_unavailable_is_retryable_and_private(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, "known").await;
+        assert_eq!(detail(&pool, "absent").await.0, 404);
+        for table in ["generated_uis", "p2sh_covenants", "covenants"] {
+            sqlx::query(&format!("ALTER TABLE {table} RENAME TO inaccessible"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            let (status, body) = detail(&pool, "known").await;
+            assert_eq!(status, 503, "failed to read {table}");
+            assert_eq!(body["error"], "Covenant details unavailable");
+            sqlx::query(&format!("ALTER TABLE inaccessible RENAME TO {table}"))
+                .execute(&pool)
+                .await
+                .unwrap();
+            assert_eq!(detail(&pool, "known").await.0, 200);
+        }
+    }
+
     /// Mainnet and above the Toccata floor: `query_covenants` serves only rows that are both,
     /// so a fixture left on the schema defaults ('testnet-12', DAA 0) would never come back and
     /// every class assertion in this module would grade an empty page. The p2sh_covenants rows
-    /// these join to are keyed by txid alone (see INTERACTIVE_SQL), so their own network string
-    /// plays no part and is left as it was.
+    /// these join to must match both the network and output.
     async fn seed_covenant(pool: &sqlx::PgPool, tx_id: &str) {
         sqlx::query(&format!(
             "INSERT INTO covenants (tx_id, address, verified_tier, amount_kaspa, timestamp, is_active, tier_rank, network, block_daa_score)
@@ -6338,13 +7090,13 @@ mod covenant_class_tests {
         insert_p2sh_covenant(
             pool,
             tx_id,
-            "testnet-12",
-            "kaspatest:qclassp2sh",
+            "mainnet",
+            "kaspa:qclassseed",
             "aa20ff87",
             "singlesig",
-            1_000,
+            100_000_000,
             0,
-            "kaspatest:qclassowner",
+            "kaspa:qclassowner",
         )
         .await
         .expect("seed p2sh row");
@@ -6416,8 +7168,8 @@ mod covenant_class_tests {
     #[test]
     fn classifier_agrees_across_both_tx_id_conventions() {
         // The set always holds BARE txids, because that is what p2sh_covenants stores.
-        let redeemable: std::collections::HashSet<String> =
-            ["bldrtxid".to_string(), "crwltxid".to_string()]
+        let redeemable: RedeemableOutputs =
+            [("bldrtxid".to_string(), 0), ("crwltxid".to_string(), 0)]
                 .into_iter()
                 .collect();
 
@@ -6437,7 +7189,7 @@ mod covenant_class_tests {
         // A raw (unnormalized) lookup would MISS the builder row. Pinned so a future
         // "simplification" back to a bare contains() fails loudly here, not in production.
         assert!(
-            !redeemable.contains("bldrtxid:0"),
+            !redeemable.contains_key("bldrtxid:0"),
             "the un-normalized key must not match; that is why p2sh_key_for exists"
         );
     }
@@ -6478,8 +7230,8 @@ mod covenant_class_tests {
             .await
             .expect("redeemable id set");
         assert_eq!(set.len(), 2, "one entry per p2sh_covenants row");
-        assert!(set.contains("bldrtxid"));
-        assert!(set.contains("crwltxid"));
+        assert!(set.contains_key("bldrtxid"));
+        assert!(set.contains_key("crwltxid"));
 
         // The signal the list endpoint serves, over the real table, on both conventions.
         assert!(is_interactive(&set, "bldrtxid:0"));
@@ -7251,6 +8003,78 @@ mod paid_tier_window_tests {
             514_206_985,
             "covered_top is a ratchet too"
         );
+    }
+
+    async fn activity(pool: &Db, id: &str) -> (u16, serde_json::Value) {
+        use axum::response::IntoResponse;
+        let reply = crate::covenant_actions_handler(
+            axum::Extension(pool.clone()),
+            axum::extract::Path(id.to_owned()),
+        )
+        .await
+        .into_response();
+        let status = reply.status().as_u16();
+        let bytes = axum::body::to_bytes(reply.into_body(), 262144)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn activity_window_resolves_aliases_keeps_recent_events_and_separates_outputs(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        let base = "d".repeat(64);
+        let id = format!("{base}:0");
+        let genesis = "e".repeat(64);
+        sqlx::query("INSERT INTO covenants(tx_id,address,network,genesis_covenant_id,verified_tier,verified_at,verified_payment_tx)
+                         VALUES ($1,'c','mainnet',$2,'PRO',41,'reference')")
+                .bind(&id).bind(&genesis).execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO events(event_type, covenant_id, network, amount_kaspa, detail)
+                         SELECT 'entry', $1, 'mainnet', 0.00000001, i::text FROM generate_series(1,201) AS series(i) ORDER BY series.i")
+                .bind(&id).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO events(event_type,covenant_id,network)
+                         VALUES ('foreign',$1,'testnet-12'),('other',$2,'mainnet')",
+        )
+        .bind(&id)
+        .bind(format!("{base}:3"))
+        .execute(&pool)
+        .await
+        .unwrap();
+        for key in [&id, &base, &genesis] {
+            let (status, body) = activity(&pool, key).await;
+            assert_eq!(status, 200);
+            assert_eq!(body["covenant_id"], key.as_str());
+            assert_eq!(body["total"], 202);
+            let rows = body["actions"].as_array().unwrap();
+            assert_eq!(rows[0]["action"], "deployed");
+            assert_eq!(rows[1]["tx_id"], "reference");
+            assert_eq!(rows[2]["detail"], "2");
+            assert_eq!(rows[201]["detail"], "201");
+            assert_eq!(rows[201]["amount_kaspa"], 0.00000001);
+            assert_eq!(body["truncated"], true);
+        }
+        let (_, other) = activity(&pool, &format!("{base}:3")).await;
+        assert_eq!(other["total"], 1);
+        assert_eq!(other["actions"][0]["action"], "other");
+        assert_eq!(other["truncated"], false);
+        let (_, absent) = activity(&pool, &format!("{base}:4")).await;
+        assert_eq!(absent["total"], 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn activity_window_does_not_report_unavailable_as_empty(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        pool.close().await;
+        let (status, body) = activity(&pool, "unknown").await;
+        assert_eq!(status, 503);
+        assert!(body.get("actions").is_none());
     }
 
     /// THE DEAD END THIS PINS: a wallet-signed deploy indexes its covenant as `<txid>:0`
@@ -8687,6 +9511,41 @@ mod renewal_window_tests {
         );
     }
 
+    #[sqlx::test(migrations = false)]
+    async fn fractional_payment_seconds_never_put_a_paid_account_in_the_future(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        let mut tx = pool.begin().await.unwrap();
+        // Pin the transaction clock inside this disposable database only. PostgreSQL
+        // rounds when casting seconds to bigint, whereas the API reports whole seconds.
+        sqlx::query("CREATE FUNCTION app.now() RETURNS timestamptz LANGUAGE sql STABLE AS 'SELECT to_timestamp(1798341474.75)'")
+            .execute(&mut *tx).await.unwrap();
+        sqlx::query("SET LOCAL search_path TO app, pg_catalog, public")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let second = 1_798_341_474_i64;
+        for (reference, periods) in [("first", 1), ("renew", 2)] {
+            upgrade_account_exec(&mut *tx, ADDR, "PRO", reference, NET)
+                .await
+                .unwrap();
+            let stamps: (i64, i64, i64) = sqlx::query_as(
+                "SELECT created_at, paid_at, expires_at FROM accounts WHERE address = $1",
+            )
+            .bind(ADDR)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            assert_eq!(
+                stamps,
+                (second, second, second + periods * PAID_TIER_VALIDITY_SECS)
+            );
+        }
+        tx.rollback().await.unwrap();
+    }
+
     /// THE DEFECT THIS MODULE EXISTS FOR. Ten days into a thirty day window, the customer pays
     /// again. They must end up with the twenty days they still had PLUS a fresh thirty, not a
     /// fresh thirty alone.
@@ -9780,9 +10639,8 @@ mod public_metrics_contract {
             "SELECT COUNT(*) FROM covenants WHERE is_active = 1"
         );
 
-        let summary_sum = format!(
-            "COALESCE(SUM(current_balance_kas) FILTER (WHERE {visible}), 0)::float8"
-        );
+        let summary_sum =
+            format!("COALESCE(SUM(current_balance_kas) FILTER (WHERE {visible}), 0)::float8");
         assert!(summary_sum.contains(&visible));
         assert_eq!(round_kas(round_kas(5.125)), round_kas(5.125));
     }
@@ -9893,7 +10751,10 @@ mod public_metrics_contract {
         assert_eq!(metrics.funded, funded);
         assert_eq!(metrics.paid, paid);
         assert_eq!(metrics.verified_balance_kas, round_kas(live));
-        assert_eq!(round_kas(metrics.verified_balance_kas), metrics.verified_balance_kas);
+        assert_eq!(
+            round_kas(metrics.verified_balance_kas),
+            metrics.verified_balance_kas
+        );
         assert_eq!(round_kas(metrics.tvl_kas), metrics.tvl_kas);
         let status = view(&metrics);
         let stats = view(&metrics);

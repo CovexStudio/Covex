@@ -1,9 +1,15 @@
+import TreasuryRehearsal from './TreasuryRehearsal.jsx';
 import { addressHint } from '../lib/addressHint.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { Activity, ArrowRight, FileText, ListChecks, RefreshCw, Wallet } from '../lib/routeIcons.js';
-import { activityAccount, activityMatches, deviceDrafts, loadActivity, reviewSchedule, REVIEW_LIMIT } from '../lib/activityCenter.js';
+import ReviewAlerts from './ReviewAlerts.jsx';
+import ActivityLibrary from './ActivityLibrary.jsx';
+import DeviceReceipts from './DeviceReceipts.jsx';
+import { localDesigns } from '../lib/platform/studioDraftProject.js';
+import { draftList, setDraftVisibility, useDraftVisibility } from '../lib/draftVisibility.js';
+import { workspaceListings, refreshingActivity, activityResult, activityAccount, activityMatches, deviceDrafts, loadActivity, reviewSchedule, REVIEW_LIMIT } from '../lib/activityCenter.js';
 import { usePersonalDisplay } from '../lib/personalDisplay.js';
 import PersonalDisplay, { ExactKas, Stamp } from './PersonalDisplay.jsx';
 import './activityCenter.css';
@@ -19,9 +25,10 @@ function WalletCard({account,part,display}) {
   const {address}=account;
   return <section className="ac-card ac-wallet">
     <h2><Wallet size={19} aria-hidden="true"/>Wallet balance</h2>
-    {!part||part.failed?<Loading part={part} what="Balance"/>:<>
+    {!part?.at?<Loading part={part} what="Balance"/>:<>
+      {(part.failed||part.refreshing)&&<p role={part.failed?'alert':'status'}>Stale balance. {part.failed?'Refresh failed.':'Checking for an update.'}</p>}
       <strong className="ac-amount"><ExactKas amount={part.data} display={display}/></strong>
-      <p>Kaspa mainnet, checked <Stamp display={display} at={part.at}/></p>
+      <p>Kaspa mainnet address balance from the Covex API, checked <Stamp display={display} at={part.at}/></p>
     </>}
     <details><summary><span className="sr-only">Wallet address </span>{addressHint(address)}</summary><code>{address}</code></details>
     <Go to={'/address/'+encodeURIComponent(address)}>Open address portfolio</Go>
@@ -32,13 +39,57 @@ function WalletCard({account,part,display}) {
     </div>
   </section>;
 }
-function Drafts({drafts,display}) {
-  const {studio,logic}=drafts;
+function Drafts({drafts,display,address}) {
+  const [saved,setDesigns]=useState();
+  const [notice,setNotice]=useState('');
+  const refresh=useDraftVisibility();
+  useEffect(()=>{
+    let active=true;
+    localDesigns().then(rows=>{if(active)setDesigns(rows);},()=>{if(active)setDesigns(null);});
+    return ()=>{active=false;};
+  },[drafts]);
+  const {logic}=drafts;
+  const designRows=draftList('design',saved,address);
+  const workspaces=draftList('workspace',workspaceListings(),address);
+  const designs=saved===undefined?undefined:designRows?.length??null;
+  const studio=workspaces?.length??null;
+  const entries=[...(designRows??[]).map(row=>({...row,kind:'design'})),
+    ...(workspaces??[]).map(row=>({...row,kind:'workspace'}))];
+  function change(item,limited){
+    try{
+      setDraftVisibility(item.kind,item.id,address,limited);
+      setNotice(limited?'Shown only for this account.':'Shown for everyone in this browser.');
+    }catch{setNotice('Visibility could not be saved. Check this browser’s storage and refresh.');}
+    refresh();
+  }
   return <section className="ac-card ac-drafts">
     <h2><FileText size={19} aria-hidden="true"/>Local drafts</h2>
-    <p>Drafts in this browser are shared across wallet connections.</p>
+    <p>Studio drafts appear for everyone in this browser by default. Logic drafts stay in this tab.</p>
+    {!!address && entries.length>0 && <details className="ac-visibility">
+      <summary>Draft visibility</summary>
+      <p>Choose which drafts appear only for this account in local lists. This does not encrypt your work. Anyone with browser access or a saved link on this device can still open it.</p>
+      {entries.map((item,index)=>{
+        const title=item.name || (item.kind==='design'?'Untitled design':'Untitled workspace');
+        return <label key={item.kind+item.id}>
+          <span className="ac-draft-name"><strong dir="auto">{title}</strong>
+            <small id={'ac-draft-'+index}>{item.kind==='design'?'Studio design':'Workspace'} · {item.id.slice(-6)}</small>
+          </span>
+          <span>
+            <input type="checkbox" checked={item.limited} aria-describedby={'ac-draft-'+index} aria-label={'Only this account for '+title}
+              onChange={event=>change(item,event.target.checked)}/>
+            Only this account
+          </span>
+        </label>;
+      })}
+      <p role="status">{notice}</p>
+    </details>}
+    {!address && <p>Connect an account to see drafts listed only for that account.</p>}
     <div className="ac-line">
-      <div><h3>Studio</h3><span>{studio===null?'Storage unavailable':display.count(studio)+' unfunded '+(studio===1?'draft':'drafts')}</span></div>
+      <div><h3>Studio designs</h3><span>{designs===undefined?'Checking storage':designs===null?'Storage unavailable':display.count(designs)+' local '+(designs===1?'project':'projects')}</span></div>
+      <Go to="/studio">Open Studio</Go>
+    </div>
+    <div className="ac-line">
+      <div><h3>Saved workspaces</h3><span>{studio===null?'Storage unavailable':display.count(studio)+' unfunded '+(studio===1?'draft':'drafts')}</span></div>
       <Go to="/studio?pick">Projects</Go>
     </div>
     <div className="ac-line">
@@ -51,11 +102,10 @@ function Drafts({drafts,display}) {
 function ReviewRows({data,display}) {
   const [cutoff,setCutoff]=useState(()=>Date.now());
   const remind=display.options.lead;
-  const {rows,soon,next}=reviewSchedule(data.rows,cutoff,remind);
+  const {rows,next}=reviewSchedule(data.rows,cutoff,remind);
   useEffect(()=>{
-    if (!next) return;
     const update=()=>setCutoff(Date.now());
-    const timer=setTimeout(update,Math.max(1,next-Date.now()+1));
+    const timer=next?setTimeout(update,Math.max(1,next-Date.now()+1)):null;
     document.addEventListener('visibilitychange',update);
     window.addEventListener('pageshow',update);
     window.addEventListener('focus',update);
@@ -70,7 +120,7 @@ function ReviewRows({data,display}) {
     {rows.length>0&&<p className="ac-reminder">{remind?
       'On-page reminder set for '+display.count(remind)+' minutes before expiry.':
       'For an on-page expiry alert, open Display & reminders.'}</p>}
-    <div role="status" aria-atomic="true">{soon>0&&<p className="ac-soon">{display.count(soon)} {soon===1?'request expires':'requests expire'} within {display.count(remind)} minutes.</p>}</div>
+    <ReviewAlerts rows={rows} cutoff={cutoff} lead={remind} display={display}/>
     {rows.map(x=><div className="ac-line" key={x.id}>
       <div>
         <h3>{x.optional?'Optional signature':'Co-signature requested'}</h3>
@@ -141,18 +191,18 @@ function Snapshot({account,network,display}) {
   const [drafts,setDrafts]=useState(()=>deviceDrafts(network));
   const [parts,setParts]=useState({});
   const refresh=()=>{
-    setParts({});
+    setParts(refreshingActivity);
     setDrafts(deviceDrafts(network));
     setRevision(n=>n+1);
   };
   const connected=account.state==='connected';
   const kinds=useMemo(()=>account.signer?['balance','events','reviews']:['balance','events'],[account.signer]);
-  const pending=connected&&kinds.some(k=>!parts[k]);
+  const pending=connected&&kinds.some(k=>!parts[k]||parts[k].refreshing);
   useEffect(()=>{
     if (!connected) return;
     const ctrl=new AbortController();
     const publish=(kind,part)=>{
-      if (!ctrl.signal.aborted) setParts(old=>({...old,[kind]:part}));
+      if (!ctrl.signal.aborted) setParts(old=>activityResult(old,kind,part));
     };
     for (const kind of kinds) {
       loadActivity(kind,account,{signal:ctrl.signal}).then(
@@ -165,12 +215,13 @@ function Snapshot({account,network,display}) {
   return <div className="activity-center">
     <header>
       <h1>My activity</h1>
-      {connected && <button type="button" disabled={pending} onClick={refresh}>
+      <button type="button" disabled={pending} onClick={refresh}>
         <RefreshCw size={16} aria-hidden="true"/>{pending?'Checking':'Refresh'}
-      </button>}
+      </button>
     </header>
     <div className={connected ? "ac-grid" : "ac-grid ac-guest"}>
       <div className="ac-stack ac-main">
+        {connected&&<DeviceReceipts display={display} address={account.address}/>}
         {connected?<><Attention display={display} account={account} part={parts.reviews}/><Recent display={display} part={parts.events}/></>:
           <section className="ac-card ac-welcome">
             <Wallet size={26} aria-hidden="true"/>
@@ -179,10 +230,12 @@ function Snapshot({account,network,display}) {
               'Reconnect with a valid Kaspa mainnet account and matching network to read activity.'}</p>
             {account.state==='disconnected'&&<button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer'))}>Connect wallet</button>}
           </section>}
+        {!connected&&<DeviceReceipts display={display}/>}
+        <ActivityLibrary key={revision} account={account}/>
       </div>
       <div className="ac-stack">
         {connected?<WalletCard display={display} account={account} part={parts.balance}/>:null}
-        <Drafts drafts={drafts} display={display}/>
+        <Drafts drafts={drafts} display={display} address={connected?account.address:null}/>
       </div>
     </div>
     <PersonalDisplay display={display} section="activity"/>
@@ -190,6 +243,13 @@ function Snapshot({account,network,display}) {
 }
 
 export default function ActivityCenter() {
+  const {search} = useLocation();
+  return new URLSearchParams(search).get('rehearsal') === 'treasury'
+    ? <TreasuryRehearsal />
+    : <WalletActivityCenter />;
+}
+
+function WalletActivityCenter() {
   const {address,appNetwork,activeWalletId,networkMismatch,network:walletNetwork}=useWallet();
   const display=usePersonalDisplay();
   const mismatch=Boolean(networkMismatch);

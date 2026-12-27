@@ -1,5 +1,7 @@
 // claimApi.js. Network calls for the Claim page and claimed sites.
 // Every read names where it came from. Writes are signed by the wallet; this file never holds a key.
+import { claimPoint } from './claimOutput.js';
+import { checkClaimLookup, checkOutputChallenge, sameClaimPoint } from './selectClaimCoin.js';
 import { apiUrl } from '../apiBase';
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../edgeReadPace.js';
 import { decodeState, parseClaimInput, p2shAddressOf, scriptHashOf } from './claimModel.js';
@@ -17,10 +19,10 @@ async function json(url, opts = {}) {
 }
 
 export async function lookupTarget(q) {
-  const { body, status } = await json(apiUrl(`/claim/lookup?q=${encodeURIComponent(q)}`));
+  const { body, status, ok } = await json(apiUrl('/claim/lookup?q=' + encodeURIComponent(q)), { cache: 'no-store' });
   if (!body) throw new Error(isNodeBusy(status) || status >= 500 ? NODE_CATCHING_UP : 'The lookup did not answer.');
-  if (!body.ok) throw new Error(body.error || 'The lookup failed.');
-  return body;
+  if (!ok || body.ok !== true) throw new Error(body.error || 'The lookup failed.');
+  return checkClaimLookup(body, q);
 }
 
 /** Event instances Covex lists, by covenant id or coin. */
@@ -46,34 +48,51 @@ export async function resolveClaimInput(raw) {
   if (p.kind === 'redeem') return [{ address: p2shAddressOf(p.hash), hash: p.hash, redeem: p.redeem, why: 'the script you pasted' }];
   const tx = p.kind === 'outpoint' ? p.tx : p.hex;
   const found = [];
-  const add = (address, why) => { if (address && /^kaspa:p/.test(address) && !found.some((f) => f.address === address)) found.push({ address, why }); };
-  // 1. A Covex event: by covenant id, genesis or current coin.
+  // Discovery only locates candidate addresses. A later node read must still
+  // match the precise output, even when two rows share a script and address.
+  const explicit = p.kind === 'outpoint' ? { tx_id: tx, index: p.index } : null;
+  const add = (address, why, point, id = null) => {
+    const target = parseClaimInput(address);
+    if (target.kind !== 'address' || (explicit && !sameClaimPoint(explicit, point))) return;
+    if (found.some(f => f.address === target.address && (sameClaimPoint(f.outpoint, point) || (!f.outpoint && !point)))) return;
+    found.push({ address: target.address, hash: target.hash, why, outpoint: point,
+      ...(id ? { expectedId: id } : {}), ...(!point ? { expectedTx: tx } : {}) });
+  };
   try {
     for (const r of await eventRows()) {
-      if (r.covenant_id === tx || r.genesis_tx_id === tx || r.current_coin?.tx_id === tx) add(r.current_coin?.address, `${r.title || r.kind}, its current coin`);
-    }
-  } catch { /* the listing is optional here */ }
-  // 2. Covex's chain index.
-  if (!found.length) {
-    try {
-      const { body } = await json(apiUrl(`/covenants/${tx}`));
-      const c = body?.covenant || body;
-      add(c?.p2sh_address || c?.address, 'the Covex chain index');
-    } catch { /* not indexed */ }
-  }
-  // 3. The transaction itself, from the public Kaspa API.
-  if (!found.length) {
-    try {
-      const { body } = await json(`${KASPA_API}/transactions/${tx}?inputs=false&outputs=true`);
-      for (const o of body?.outputs || []) {
-        if (p.kind === 'outpoint' && Number(o.index) !== p.index) continue;
-        add(o.script_public_key_address, `output ${o.index} of that transaction`);
+      const current = claimPoint(r.current_coin);
+      if (!current || r.current_coin.unspent === false) continue;
+      if (current.tx_id === tx || (!explicit && (r.covenant_id === tx || r.genesis_tx_id === tx))) {
+        add(r.current_coin.address, (r.title || r.kind || 'Event') + ', current output', current, r.covenant_id);
       }
-    } catch { /* not found */ }
+    }
+  } catch { /* The listing is an optional locator. */ }
+  if (!found.length) {
+    try {
+      const { body, ok } = await json(apiUrl('/covenants/' + tx));
+      const c = body?.covenant || body;
+      const [id, suffix] = String(c?.tx_id || tx).toLowerCase().split(':');
+      const index = c?.outpoint_index ?? c?.origin_index ?? (suffix === undefined ? null : Number(suffix));
+      const point = claimPoint({ tx_id: id, index });
+      if (ok && id === tx && (suffix === undefined || String(index) === suffix) && (index == null || point)) {
+        add(c?.p2sh_address || c?.address, 'the Covex chain index', point ?? explicit);
+      }
+    } catch { /* Try the transaction when it is absent from the index. */ }
   }
-  // 4. A script hash.
+  if (!found.length) {
+    try {
+      const { body, ok } = await json(KASPA_API + '/transactions/' + tx + '?inputs=false&outputs=true');
+      if (ok && (!body?.transaction_id || body.transaction_id === tx)) {
+        for (const o of body?.outputs || []) {
+          const index = typeof o.index === 'string' && /^(0|[1-9]\d{0,9})$/.test(o.index) ? Number(o.index) : o.index;
+          const point = claimPoint({ tx_id: tx, index });
+          if (point) add(o.script_public_key_address, 'output ' + index + ' of that transaction', point);
+        }
+      }
+    } catch { /* No matching indexed output. */ }
+  }
   if (!found.length && p.kind === 'hex64') found.push({ address: p2shAddressOf(tx), hash: tx, why: 'a script hash', guess: true });
-  return found.map((f) => ({ ...f, hash: f.hash || '' }));
+  return found;
 }
 
 /** The event row Covex holds for a covenant id: constructor values and state from the chain record. */
@@ -83,15 +102,22 @@ export async function eventRecord(covenantId) {
 }
 
 export async function challenge(hash, purpose, digest) {
-  const q = purpose === 'site' ? `?purpose=site&digest=${digest}` : '';
-  const { body } = await json(apiUrl(`/claim/challenge/${hash}${q}`));
-  if (!body?.ok) throw new Error(body?.error || 'Covex could not issue a challenge.');
-  return body;
+  let q = purpose === 'site' ? '?purpose=site&digest=' + digest : '';
+  if (purpose === 'output') {
+    const point = claimPoint(digest);
+    if (!sameClaimPoint(point, digest) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) {
+      throw new Error('A valid output is required for the claim challenge.');
+    }
+    q = '?purpose=output&tx_id=' + point.tx_id + '&index=' + point.index;
+  }
+  const { body, ok } = await json(apiUrl('/claim/challenge/' + hash + q), { cache: 'no-store' });
+  if (!ok || body?.ok !== true) throw new Error(body?.error || 'Covex could not issue a challenge.');
+  return purpose === 'output' ? checkOutputChallenge(body, hash, digest) : body;
 }
 
 export async function prove(payload) {
-  const { body, status } = await json(apiUrl('/claim/prove'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-  if (!body) throw new Error(`The claim did not answer (${status}).`);
+  const { body, status, ok } = await json(apiUrl('/claim/prove'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!body || (body.ok === true && !ok)) throw new Error(`The claim did not answer (${status}).`);
   return body;
 }
 
@@ -109,8 +135,15 @@ export async function saveSite(hash, payload) {
 
 export async function getClaim(hash, {signal} = {}) {
   const { body, status, ok } = await json(apiUrl(`/claims/${hash}`), {signal});
-  if (status === 404) return { ok: false, notFound: true, error: body?.error };
-  if (!ok || !body) throw new Error('Covex did not answer.');
+  // A missing proxy route is not evidence that the covenant is unclaimed.
+  if (status === 404 && body?.ok === false && body.code === 'not_claimed'
+      && body.claim == null && body.key == null && body.notFound !== false) {
+    return { ok: false, notFound: true, error: body.error };
+  }
+  if (!ok || body?.ok !== true || body.error || body.notFound || body.code === 'not_claimed'
+      || !body.claim || typeof body.claim !== 'object' || Array.isArray(body.claim)) {
+    throw new Error('Covex could not confirm the claim. Try again.');
+  }
   return body;
 }
 

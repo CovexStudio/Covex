@@ -1,3 +1,4 @@
+import { reviewKey } from './activityReminders.js';
 import { leads, onMainnet, walletOnMainnet, timestamp } from './personalDisplay.js';
 import { apiUrl } from './apiBase.js';
 import { balancePayload, sompiValue } from './savedCovenants.js';
@@ -25,17 +26,23 @@ export function activityAccount({address,appNetwork,networkMismatch,walletNetwor
   return {state:'connected',address:address.trim().toLowerCase(),signer};
 }
 
-export function deviceDrafts(network,host=globalThis) {
-  // Drafts have no account binding. Never surface their content under a wallet identity.
-  let studio=null,logic=null;
+export function workspaceListings(host=globalThis){
   try {
     const store=host.localStorage;
     const saved=store.getItem('covex:studio-drafts');
-    if (saved===null || Array.isArray(JSON.parse(saved))) {
-      const ids=listDrafts(store).filter(x=>id64(x.id)&&typeof x.source==='string'&&x.source).map(x=>x.id);
-      studio=new Set(ids).size;
+    if(saved!==null&&!Array.isArray(JSON.parse(saved)))return null;
+    const names=new Map();
+    for(const row of listDrafts(store)){
+      if(!id64(row.id)||typeof row.source!=='string'||!row.source||names.has(row.id))continue;
+      names.set(row.id,{id:row.id,name:typeof row.contract==='string'?row.contract.slice(0,80):''});
     }
-  } catch { /* blocked or malformed local data */ }
+    return [...names.values()];
+  }catch{return null;}
+}
+
+export function deviceDrafts(network,host=globalThis) {
+  const studio=workspaceListings(host)?.length??null;
+  let logic=null;
   try {
     const saved=host.sessionStorage.getItem('covex.logic.v1.'+network);
     if (!saved) logic=0;
@@ -106,7 +113,7 @@ async function reviews(data,signer,fetchImpl) {
       const mine=spend.missing.filter(slot=>slotIsFor(slot,signer));
       if (!mine.length) continue;
       result.rows.push({id:spend.id,href:slotLink(spend.id,''),expiry:spend.expires_ms,
-        optional:mine.every(slot=>slot.optional)});
+        reminderKey:reviewKey(signer,spend,mine), optional:mine.every(slot=>slot.optional)});
     } catch {result.incomplete=true;}
   }
   return result;
@@ -139,4 +146,18 @@ export async function loadActivity(kind,account,{signal,fetchImpl=pacedFetch}={}
       return reviews(await get('/platform/pending?signer='+signer+'&limit='+REVIEW_LIMIT),signer,read);
     },15000,'The activity check timed out.',signal);
   } finally {controller.abort();}
+}
+
+// Snapshot remounts on identity changes. Only the balance may survive a
+// same-account refresh. Never retain spend requests or activity as current.
+export function refreshingActivity(parts) {
+  const balance=parts.balance;
+  return balance?.at ? {balance:{data:balance.data,at:balance.at,refreshing:true}} : {};
+}
+export function activityResult(parts,kind,part) {
+  const previous=parts.balance;
+  if (kind==='balance' && part.failed && previous?.at) {
+    return {...parts,balance:{data:previous.data,at:previous.at,failed:true}};
+  }
+  return {...parts,[kind]:part};
 }

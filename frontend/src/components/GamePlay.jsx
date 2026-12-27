@@ -1,3 +1,4 @@
+import { participantTag } from '../lib/activityLibrary.js';
 // GamePlay.jsx - play a covenant game coin with your own Covex Wallet.
 //
 // Every button: the backend builds the unsigned version 1 transaction, your wallet shows and
@@ -19,8 +20,9 @@ import { drawResult } from '../lib/startBoard.js';
 import { kasText, shortId } from '../lib/covenantGames.js';
 import { ChainId } from './ChainId.jsx';
 import { SpendFeedback } from './SpendApproval.jsx';
-import { eventStepBody, availableSteps, stepNeedsFeeCoin, loadReceipts, saveReceipt, dropReceipt, stepNeedsReceipt, readReceipt, priceOwed, poolOwed } from '../lib/eventSteps.js';
+import { eventStepBody, availableSteps, stepNeedsFeeCoin, loadReceipts, saveReceipt, markReceiptSubmitted, stepNeedsReceipt, readReceipt } from '../lib/eventSteps.js';
 import EventRoundImport from './EventRoundImport.jsx';
+import { eventActionProof } from '../lib/eventActionProof.js';
 import { verifyEventRound } from '../lib/eventRound.js';
 import { requestJson } from '../lib/submitCovenantSpend.js';
 import { apiUrl } from '../lib/apiBase';
@@ -41,9 +43,9 @@ function txIdOf(body) {
 /** One action at a time: build, sign, engine check, then Send on the player's tap. */
 export function useGameRunner({ autoSend = false } = {}) {
   const wallet = useWallet();
-  const identity = [wallet.activeWalletId, wallet.address, wallet.network, wallet.appNetwork].join('|');
+  const identity = [wallet.activeWalletId, wallet.address, wallet.network, wallet.appNetwork, !!wallet.networkMismatch].join('|');
   const currentIdentity = useRef(identity);
-  currentIdentity.current = identity;
+  useLayoutEffect(() => { currentIdentity.current = identity; }, [identity]);
   const [stage, setStage] = useState('idle');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(null);
@@ -99,7 +101,11 @@ export function useGameRunner({ autoSend = false } = {}) {
     setStage('sending');
     setMessage(`${p.label}. Submitting to Kaspa`);
     try {
-      const reply = await p.send();
+      const reply = await p.send(() => {
+        if (current.current !== p || p.identity !== currentIdentity.current || Date.now() >= p.deadline) {
+          throw new Error('Review expired or wallet changed. Build the transaction again.');
+        }
+      });
       const id = txIdOf(reply.body);
       if (!reply.ok || reply.body?.submitted !== true || reply.body?.accepted !== true || !/^[0-9a-f]{64}$/i.test(id)) {
         throw new Error(reply.body?.reason || reply.body?.error || 'No reliable submission result. Check your wallet before retrying.');
@@ -276,10 +282,10 @@ export function CreateSign({ kind, path, gameTitle, body, stakeSompi, commitHex 
     const signed = await me.signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address: me.address, listingScript: req.listingScript });
-    const reply = await postJson('/covenant/broadcast', check);
+    const reply = await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address });
     return {
       reply,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: async (txid) => {
         if (!txid) return;
         if (commitHex) tagCommitSecretTx(commitHex, txid);
@@ -302,8 +308,17 @@ export function CreateSign({ kind, path, gameTitle, body, stakeSompi, commitHex 
 }
 
 /** Spend the game coin: prepare route, own coin if needed, wallet, engine check, send. */
-function useTicAction(row, me, runner) {
+function useTicAction(row, me, runner, entryClosed) {
   return useCallback((entry, label, opts = {}) => runner.run(label, async ({ signing, checking }) => {
+    // Built-in join is retired. Even an alternate template must first return
+    // an unsigned join plan before any fee-bearing wallet preparation.
+    if (entry === 'join' && entryClosed) throw new Error('New joins are closed for this match.');
+    const spec = ticSpendRequest(row, entry, { xonly: me.xonly, cell: opts.cell, secret: opts.secret, joinerSalt: opts.joinerSalt });
+    const r = await postJson(`/events/templates/tic_match/${spec.path}`, spec.body);
+    if (!r.ok || !r.body?.success) throw new Error(r.body?.message || r.body?.error || 'The server did not build this step.');
+    const plan = r.body;
+    const proof = entry === 'join' ? null :
+      await eventActionProof('tic_match', row, spec.body, plan, {signal:signing.signal, xonly:me.xonly});
     let joinCoins = null;
     if (entry === 'join') {
       if (!GAME_FUNDING_INPUTS) throw new Error(WAIT_REASON);
@@ -320,18 +335,15 @@ function useTicAction(row, me, runner) {
         const check = splitBroadcastBody(sreq.txJsonString, signed, { checkOnly: true, address: me.address });
         return {
           label: `Step 1 of 2, a coin of exactly ${kasText(one)} to your own wallet`,
-          reply: await postJson('/covenant/broadcast', check),
-          send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+          reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
+          send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
           next: () => opts.afterSplit?.(one),
         };
       }
       joinCoins = [jc.exact, jc.fee];
     }
-    const spec = ticSpendRequest(row, entry, { xonly: me.xonly, cell: opts.cell, secret: opts.secret, joinerSalt: opts.joinerSalt });
-    const r = await postJson(`/events/templates/tic_match/${spec.path}`, spec.body);
-    if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build this step.');
-    const plan = r.body;
     let check;
+    let accountAddress;
     if (!planNeedsSignature(plan) && !needsOwnCoin(entry)) {
       check = plainBroadcastBody(plan, { checkOnly: true });
     } else {
@@ -341,7 +353,11 @@ function useTicAction(row, me, runner) {
         if (!GAME_FUNDING_INPUTS) throw new Error(WAIT_REASON);
         const mine = await fetchWalletCoins(me.address, me.xonly);
         if (entry === 'join') {
-          coins = joinCoins;
+          coins = joinCoins.map(previous => {
+            const found = mine.find(c => c.txid === previous.txid && c.index === previous.index && c.amount === previous.amount && c.daa === previous.daa);
+            if (!found) throw new Error('Your selected coins changed. Refresh the wallet and review this match again.');
+            return found;
+          });
         } else {
           const feeNeed = estimateSpendFee(plan, { extraInputs: 1 });
           const fee = pickCoin(mine, FEE_COIN_MIN_SOMPI) || pickCoin(mine, feeNeed + SPLIT_MIN_CHANGE_SOMPI) || pickCoin(mine, feeNeed);
@@ -349,22 +365,29 @@ function useTicAction(row, me, runner) {
           coins = [fee];
         }
       }
-      const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: 'Tic tac toe' });
+      const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, coinDaaScore: proof?.score, game: 'Tic tac toe' });
+      await proof?.recheck();
       signing();
       const idx = walletSignEntries(req.options.signInputs);
       const signed = await me.signTransactionInputs(req.txJsonString, idx, { covexReview: req.options.covexReview }, signing.signal);
       checking();
+      await proof?.recheck();
+      accountAddress = me.address;
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     }
     if (!planNeedsSignature(plan) && !needsOwnCoin(entry)) checking();
-    const reply = await postJson('/covenant/broadcast', check);
+    const reply = await postJson('/covenant/broadcast', check, undefined, { accountAddress });
     const succ = plan.outputs?.[0]?.covenant ? plan.outputs[0] : null;
     return {
       reply,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      send: async active => {
+        await proof?.recheck();
+        active();
+        return postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress });
+      },
       after: (txid) => (txid && succ ? postJson(`/events/templates/tic_match/instances/${row.covenant_id}/observe`, { tx_id: txid, index: 0, redeem_hex: succ.redeem_hex, value_sompi: Number(succ.value_sompi) }) : Promise.resolve()),
     };
-  }), [row, me, runner]);
+  }), [row, me, runner, entryClosed]);
 }
 
 const EVENT_PHASE = { 0: 'Open for deposits', 1: 'Deposits closed, waiting for the price round', 2: 'A price round is proposed', 3: 'Final. Anyone can send each payout the script fixes.', 4: 'No round came in time. Each deposit goes back.' };
@@ -379,7 +402,7 @@ export function poolNames(cv) {
 }
 
 /** A live price_event, pool_event or guess_cent coin: the totals from the chain state and a deposit form. */
-export function EventDepositPanel({ kind, title, row, daa }) {
+export function EventDepositPanel({ kind, title, row, daa, entryClosed = !!row?.kind }) {
   const effectiveKind = row?.kind || kind;
   const me = useMe();
   const runner = useGameRunner();
@@ -396,6 +419,7 @@ export function EventDepositPanel({ kind, title, row, daa }) {
   const fixedUnits = isPips && cv.stake != null ? Number(cv.stake) : null;
   const unit = (u) => kasText(Number(u || 0) * 1000000);
   const deposit = () => runner.run(isPrice ? 'Deposit' : 'Guess', async ({ signing, checking }) => {
+    if (entryClosed) throw new Error('New deposits are closed for this event.');
     if (!GAME_FUNDING_INPUTS) throw new Error(WAIT_REASON);
     if (!me.address || !me.xonly) throw new Error('Connect Covex Wallet first.');
     const units = fixedUnits != null ? fixedUnits : kasToUnits(amount);
@@ -417,14 +441,14 @@ export function EventDepositPanel({ kind, title, row, daa }) {
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];
     return {
-      reply: await postJson('/covenant/broadcast', check),
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: async (txid) => {
         if (!txid) return;
         const rc = plan.outputs?.[1];
         if (rc?.redeem_hex) {
           const rec = { tx_id: txid, index: 1, value_sompi: Number(rc.value_sompi), redeem_hex: rc.redeem_hex };
-          saveReceipt({ kind: effectiveKind, covenant_id: row.covenant_id, ...rec });
+          saveReceipt({ network: 'mainnet', participant: participantTag(me.xonly), kind: effectiveKind, covenant_id: row.covenant_id, ...rec });
           // The server takes a receipt only once its coin is unspent on chain, a few seconds after
           // broadcast; one early POST got 409 and the keeper never saw the receipt.
           postUntilOnChain(receiptPath(effectiveKind, row.covenant_id), rec).catch(() => {});
@@ -442,15 +466,19 @@ export function EventDepositPanel({ kind, title, row, daa }) {
   }, [effectiveKind, row?.covenant_id, (row?.receipts || []).length, receiptsSeen]);
   const receipts = useMemo(() => {
     const merged = new Map();
-    for (const r of [...(row?.receipts || []), ...loadReceipts(row?.covenant_id)]) {
-      if (r?.tx_id && r?.redeem_hex) merged.set(`${r.tx_id}:${Number(r.index ?? 1)}`, r);
-    }
+    const add = (r, local) => {
+      if (!r?.tx_id || !r.redeem_hex) return;
+      const submitted = local && /^[a-f0-9]{64}$/i.test(r.submitted_tx_id) ? r.submitted_tx_id : '';
+      merged.set(`${r.tx_id}:${Number(r.index ?? 1)}`, { ...r, submitted_tx_id: submitted });
+    };
+    for (const r of row?.receipts || []) add(r, false);
+    if (row?.covenant_id) for (const r of loadReceipts(row.covenant_id)) add(r, true);
     return [...merged.values()];
   }, [row?.covenant_id, row?.receipts, receiptsSeen]);
   return (
     <section className="cg-play" aria-label="This event">
       <div className="cg-play-head">
-        <p className="cg-note-title">{(isPips ? PIPS_PHASE : isPrice ? EVENT_PHASE : GUESS_PHASE)[phase] || 'Finished'}</p>
+        <p className="cg-note-title">{phase === 0 && entryClosed ? 'New deposits are closed' : (isPips ? PIPS_PHASE : isPrice ? EVENT_PHASE : GUESS_PHASE)[phase] || 'Finished'}</p>
         <p className="cg-fine">
           {isPool
             ? names.map((nm, i) => `${nm}: ${unit(st[`p${i}`])}`).join(', ') + `, ${Number(st.n || 0)} deposits`
@@ -462,7 +490,9 @@ export function EventDepositPanel({ kind, title, row, daa }) {
         </p>
         <p className="cg-fine cg-id-line"><ChainId value={row.covenant_id} kind="id" /></p>
       </div>
-      {phase === 0 ? (
+      {phase === 0 && entryClosed ? (
+        <p className="cg-fine">This older event accepts no new funds. Existing deposits can still settle or be refunded under the event rules.</p>
+      ) : phase === 0 ? (
         <div className="cg-form">
           {isPool ? (
             <fieldset className="cg-field">
@@ -530,10 +560,9 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context
     let round;
     const roundStep = entry === 'propose' || entry === 'attest';
     const assertCurrent = () => {
-      if (!roundStep) return;
       signing.signal.throwIfAborted();
       if (latest.current?.context !== context || !availableSteps(kind, row, latest.current.daa).includes(entry)) {
-        throw new Error('The event changed. Check the latest output and review the round again.');
+        throw new Error('The event changed. Check the latest output and review this step again.');
       }
     };
     if (roundStep) {
@@ -557,7 +586,10 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context
     if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build this step.');
     assertCurrent();
     const plan = r.body;
+    const proof = await eventActionProof(kind, row, body, plan, {signal:signing.signal});
+    assertCurrent();
     let check;
+    let accountAddress;
     if (stepNeedsFeeCoin(kind, entry, row) || planNeedsSignature(plan)) {
       if (!me.address || !me.xonly) throw new Error('This step needs a small coin from your wallet for the network fee. Connect it first.');
       const coins = [];
@@ -569,28 +601,35 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context
         if (!fee) await mergeCoinsOrThrow(me, feeCoins, BigInt(feeNeed) + BigInt(SPLIT_MIN_CHANGE_SOMPI), { what: 'The network fee' });
         coins.push(fee);
       }
-      const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, game: title });
+      const req = spendRequest(plan, { coins, xonly: me.xonly, coinCovenantId: row.covenant_id, coinDaaScore: proof.score, game: title });
+      await proof.recheck();
       assertCurrent();
       signing();
       const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
       assertCurrent();
       checking();
+      await proof.recheck();
+      assertCurrent();
+      accountAddress = me.address;
       check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     } else {
       checking();
       check = plainBroadcastBody(plan, { checkOnly: true });
     }
     const succ = plan.outputs?.[0]?.covenant && plan.outputs[0].redeem_hex ? plan.outputs[0] : null;
-    const reply = await postJson('/covenant/broadcast', check);
+    const reply = await postJson('/covenant/broadcast', check, undefined, { accountAddress });
     assertCurrent();
     return {
       reply,
-      send: () => {
+      send: async active => {
         assertCurrent();
-        return postJson('/covenant/broadcast', { ...check, check_only: undefined });
+        await proof.recheck();
+        active();
+        assertCurrent();
+        return postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress });
       },
       after: async (txid) => {
-        if (opts.receipt) { dropReceipt(opts.receipt); onReceiptSpent?.(); }
+        if (opts.receipt && markReceiptSubmitted(opts.receipt, txid)) onReceiptSpent?.();
         if (txid && succ) await postJson(`/events/templates/${kind}/instances/${row.covenant_id}/observe`, { tx_id: txid, index: 0, redeem_hex: succ.redeem_hex, value_sompi: Number(succ.value_sompi) });
       },
     };
@@ -611,8 +650,8 @@ function useOwnerClaim(path, body, title, me, runner, row) {
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = row && plan.outputs?.[0]?.redeem_hex ? plan.outputs[0] : null;
     return {
-      reply: await postJson('/covenant/broadcast', check),
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: (txid) => (txid && succ ? postJson(`/events/templates/${row.kind || ''}/instances/${row.covenant_id}/observe`, { tx_id: txid, index: 0, redeem_hex: succ.redeem_hex, value_sompi: Number(succ.value_sompi) }) : Promise.resolve()),
     };
   }), [path, body, title, me, runner, row]);
@@ -627,31 +666,26 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
   const cv = row?.ctor_values || {};
   const isPool = kind === 'pool_event';
   const isPrice = kind === 'price_event' || isPool;
-  const coin = row?.current_coin || {};
-  const claimBody = useMemo(() => ({ covenant_id: row?.covenant_id, coin_tx_id: coin.tx_id, coin_index: Number(coin.index || 0), coin_value_sompi: Number(coin.value_sompi), redeem_hex: row?.redeem_hex, owner_pk: me.xonly }), [row, coin, me.xonly]);
+  const claimBody = useMemo(() => {
+    const coin = row?.current_coin || {};
+    return { covenant_id: row?.covenant_id, coin_tx_id: coin.tx_id, coin_index: Number(coin.index || 0), coin_value_sompi: Number(coin.value_sompi), redeem_hex: row?.redeem_hex, owner_pk: me.xonly };
+  }, [row, me.xonly]);
   const ownerClaim = useOwnerClaim(`/events/templates/${kind}/prepare-owner-claim`, claimBody, title, me, runner, { ...row, kind });
   if (!row?.ctor_values) return null;
   const steps = availableSteps(kind, row, daa);
   const phase = Number(st.phase);
   const isOwner = !!me.xonly && keyHex(cv.init_owner) === keyHex(me.xonly);
   const label = (e) => STEP_LABEL[kind][e] || e;
-  const describe = (r) => {
+  const describe = (r, entry) => {
     try {
       const rc = readReceipt(r.redeem_hex);
-      if (isPool) {
-        const { owed } = poolOwed(st, cv, rc);
-        return `${poolNames(cv)[rc.choice] || 'range'}, ${kasText(rc.amount * 1000000)}${phase === 3 || phase === 4 ? `, pays ${kasText(owed * 1000000)} plus the receipt coin` : ''}`;
-      }
-      if (isPrice) {
-        const { owed } = priceOwed(st, cv, rc);
-        return `${rc.choice === 0 ? 'higher' : 'lower'} side, ${kasText(rc.amount * 1000000)}${phase === 3 || phase === 4 ? `, pays ${kasText(owed * 1000000)} plus the receipt coin` : ''}`;
-      }
-      if (kind === 'guess_pips') {
-        const ref = phase === 5 ? `, refunds ${kasText(rc.amount * 1000000)} + receipt` : '';
-        return `guess $${(rc.choice / 10000).toFixed(4)} USD, ${kasText(rc.amount * 1000000)}${ref}`;
-      }
-      return `guess ${(rc.choice / 100).toFixed(2)} USD, ${kasText(rc.amount * 1000000)}`;
-    } catch { return shortId(r.tx_id); }
+      const action = eventStepBody(kind, row, entry, {receipt:r});
+      const net = action.outputs[0].value_sompi;
+      const choice = isPool ? poolNames(cv)[rc.choice] || 'range'
+        : isPrice ? (rc.choice === 0 ? 'higher side' : 'lower side')
+        : kind === 'guess_pips' ? `guess $${(rc.choice / 10000).toFixed(4)} USD` : `guess $${(rc.choice / 100).toFixed(2)} USD`;
+      return `${choice}, ${kasText(rc.amount * 1000000)}. Net payout ${kasText(net)} including the ${kasText(action.receipt.value_sompi)} receipt, after the ${kasText(NETWORK_FEE_SOMPI)} network fee.`;
+    } catch { return ''; }
   };
   const closer = (r) => {
     try {
@@ -675,11 +709,18 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
       ))}
       {roundEntry && <EventRoundImport key={context} kind={kind} row={row} entry={roundEntry} daa={daa}
         busy={runner.busy} onPrepare={round => step(roundEntry, label(roundEntry), { round })} />}
-      {perReceipt.length ? (receipts.length ? receipts.filter((r) => !perReceipt.includes('improve') || closer(r)).map((r) => perReceipt.map((e) => (
-        <button key={`${e}-${r.tx_id}`} type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e), { receipt: r })}>
-          {label(e)}: {describe(r)}
-        </button>
-      ))) : <p className="cg-fine">Payouts go one receipt at a time. Receipts made in this browser show here; anyone holding a receipt outpoint can send its payout.</p>) : null}
+      {receipts.filter(r => r.submitted_tx_id).map(r => (
+        <SpendFeedback key={`status-${r.tx_id}-${r.index}`} flow={{ txid:r.submitted_tx_id,
+          message:`Receipt ${shortId(r.tx_id)} was submitted. Check confirmation before reviewing it again.` }} />
+      ))}
+      {perReceipt.length ? (receipts.length ? receipts.filter(r => !perReceipt.includes('improve') || closer(r)).map(r => perReceipt.map(e => {
+        const description = describe(r,e);
+        const key = `${e}-${r.tx_id}-${r.index}`;
+        if (!description) return <p className="cg-fine" key={key}>Cannot verify receipt {shortId(r.tx_id)} against this event. Check the latest balance and receipt.</p>;
+        return <button key={key} type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e), { receipt: r })}>
+          {r.submitted_tx_id ? 'Review again · ' : ''}{label(e)}: {description}
+        </button>;
+      })) : <p className="cg-fine">Payouts go one receipt at a time. Receipts made in this browser show here. Anyone holding a receipt outpoint can send its payout.</p>) : null}
       {isOwner && ownerOpen && cv.init_fee_vault == null ? (
         <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={ownerClaim}>Withdraw the creator fee (the coin keeps a small part, event stays open)</button>
       ) : null}
@@ -721,10 +762,10 @@ export function FeeVaultClaim() {
 const MARK = { 1: 'X', 2: 'O' };
 
 /** A live tic tac toe coin: the board from the chain state, and every legal action. */
-export function TicPlayPanel({ row, daa }) {
+export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
   const me = useMe();
   const runner = useGameRunner();
-  const act = useTicAction(row, me, runner);
+  const act = useTicAction(row, me, runner, entryClosed);
   const ticCoin = row?.current_coin || {};
   const ticOwnerClaim = useOwnerClaim('/events/templates/tic_match/prepare-owner-claim', {
     covenant_id: row?.covenant_id, coin_tx_id: ticCoin.tx_id, coin_index: Number(ticCoin.index || 0),
@@ -747,7 +788,7 @@ export function TicPlayPanel({ row, daa }) {
   const now = Number(daa || 0);
   const pastJoin = now && now >= Number(st.join_deadline);
   const pastPlay = now && now >= Number(st.play_deadline);
-  const status = phase === 0 ? 'Waiting for a second player'
+  const status = phase === 0 ? (entryClosed ? 'New joins are closed' : 'Waiting for a second player')
     : phase === 4 ? 'Seated. Reveal the opener secret to draw who moves first.'
       : phase === 1 ? (myTurn ? 'Your move' : `${MARK[Number(st.turn)]} to move`)
         : phase === 2 ? (Number(st.winner) === 3 ? 'Draw. Anyone can send the payout the script fixes.' : `${MARK[Number(st.winner)]} won. Anyone can send the payout the script fixes.`)
@@ -775,9 +816,11 @@ export function TicPlayPanel({ row, daa }) {
           );
         })}
       </div>
-      {phase === 4 || ticReveal.stage !== 'idle' ? <DrawReveal stage={ticReveal.stage} result={ticDraw} pending={phase === 4} onDone={ticReveal.finish} /> : phase === 0 ? <p className="cg-fine">The empty grid is the starting position. Who places the first mark is drawn on Kaspa after a second player joins, by a commit and reveal.</p> : null}
+      {phase === 4 || ticReveal.stage !== 'idle' ? <DrawReveal stage={ticReveal.stage} result={ticDraw} pending={phase === 4} onDone={ticReveal.finish} /> : phase === 0 && entryClosed ? (
+        <p className="cg-fine">The creator can cancel. Anyone can return the deposit to the creator from DAA {st.join_deadline}.</p>
+      ) : phase === 0 ? <p className="cg-fine">The empty grid is the starting position. Who places the first mark is drawn on Kaspa after a second player joins, by a commit and reveal.</p> : null}
       <div className="cg-play-actions">
-        {phase === 0 && me.xonly && me.xonly !== st.x_pk ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={join}>Join with {kasText(Number(st.amount) * 1000000)}</button> : null}
+        {phase === 0 && !entryClosed && me.xonly && me.xonly !== st.x_pk ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={join}>Join with {kasText(Number(st.amount) * 1000000)}</button> : null}
         {phase === 0 && isSeat && savedSecret ? <CommitSecretBackup commitHex={st.commit} txId={row?.genesis_tx_id} /> : null}
         {phase === 0 && me.xonly === st.x_pk ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('cancel', 'Cancel')}>Cancel and take my amount back</button> : null}
         {phase === 0 && pastJoin ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('refund', 'Return to creator')}>Return the amount to the creator</button> : null}
@@ -799,7 +842,7 @@ export function TicPlayPanel({ row, daa }) {
           </>
         ) : null}
         {phase === 1 && mine && myTurn ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={() => act('resign', 'Resign')}>Resign</button> : null}
-        {phase === 1 && pastPlay && !myTurn ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={() => act('timeout', 'Timeout')}>Claim the timeout win</button> : null}
+        {phase === 1 && pastPlay ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={() => act('timeout', 'Timeout')}>Record a timeout win for {st.turn === 1 ? 'O' : 'X'}</button> : null}
         {phase === 2 ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => act('claim', Number(st.winner) === 3 ? 'Return both amounts' : 'Claim winnings')}>{Number(st.winner) === 3 ? 'Return both amounts' : 'Claim winnings'}</button> : null}
         {phase === 3 && me.xonly && String(st.owner_pk || '').toLowerCase() === me.xonly ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={ticOwnerClaim}>Withdraw match fee (99.9%, coin stays)</button> : null}
         {!me.address ? <p className="cg-fine">Connect Covex Wallet to play.</p> : null}
@@ -942,7 +985,7 @@ function EventVaultBox({ listing, rows, onChange }) {
     const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
     checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
-    return { reply: await postJson('/covenant/broadcast', check), send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }), after: async () => { setTimeout(onChange, 4000); } };
+    return { reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }), send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }), after: async () => { setTimeout(onChange, 4000); } };
   }), [listing, me, runner, onChange]);
   const canTakeAll = total > 0 && utxos.length <= 8 && (v8 ? closed : open.length === 0);
   const pct = `${(Number(listing.fee_bps) / 100).toString()}%`;

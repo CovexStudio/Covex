@@ -418,3 +418,7 @@ fc | [OpUnknown252](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/t
 fd | [OpPubKeyHash](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/opcodes/mod.rs#L1512) | Unassigned (invalid if reached) | — | `fails` | Not an opcode Kaspa runs. The script fails as an invalid opcode if this byte runs. | Refused | — | — | skip `0063fd6851`
 fe | [OpPubKey](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/opcodes/mod.rs#L1513) | Unassigned (invalid if reached) | — | `fails` | Not an opcode Kaspa runs. The script fails as an invalid opcode if this byte runs. | Refused | — | — | skip `0063fe6851`
 ff | [OpInvalidOpCode](https://github.com/kaspanet/rusty-kaspa/blob/v2.1.0/crypto/txscript/src/opcodes/mod.rs#L1514) | Unassigned (invalid if reached) | — | `fails` | Not an opcode Kaspa runs. The script fails as an invalid opcode if this byte runs. | Refused | — | — | skip `0063ff6851`
+
+## Protocol changes
+
+Use the [versioned review procedure](protocol-readiness.md) to compare both interpreters, exercise the disabled operations and bind the results to the frozen candidate before promotion.

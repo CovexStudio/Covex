@@ -1,7 +1,8 @@
+import { assertOpcodeOperation } from './opcodePolicy.js';
 // Device-only, public inputs for recovering an interrupted Build → Studio transition.
 // The snapshot cannot be used to approve, sign or resubmit a transaction.
 import { readDraftCovenant } from './platform/studioDrafts.js';
-import { compileFacts } from './claim/genesisPlan.js';
+import { compileFacts, genesisCompilerIdentity } from './claim/genesisPlan.js';
 import { handoffFrom, saveHandoff } from './claim/publishHandoff.js';
 import { p2shAddressOf } from './claim/claimModel.js';
 import { artifactFrom, listMine, readMine, saveMine, studioPathOf } from './platform/myCovenants.js';
@@ -37,14 +38,19 @@ export function interruptedHandoff({ address, appNetwork, networkMismatch }, sto
 const mismatch = () => new Error('The saved project does not match the first output. Check your wallet before continuing.');
 
 export function fundingWorkspace({ result, source, sourceProject, draftId, logicProject }) {
-  const { contract } = compileFacts(result);
+  const { contract, redeemHex } = compileFacts(result);
+  assertOpcodeOperation(redeemHex, { network: 'mainnet', operation: 'attach' });
+  genesisCompilerIdentity(result);
   const artifact = artifactFrom(result, contract);
   if (!artifact || typeof source !== 'string' || !source.trim()) throw mismatch();
   const language = sourceProject?.active || artifact.language;
   if (sourceProject && language === 'argent') artifact.original_source = sourceProject.buffers?.argent;
   else if (sourceProject && sourceProject.buffers?.[language] !== source) throw new Error('The source has changed. Compile the current file before funding.');
   artifact.language = language;
-  if (typeof result.compiler_version === 'string') artifact.compiler_version = result.compiler_version;
+  for (const field of ['compiler_version', 'compiler_id', 'compiler_release', 'compiler_sha256']) {
+    if (typeof result[field] === 'string') artifact[field] = result[field];
+  }
+  if (!artifact.compiler_id && result.compiler) artifact.compiler_id = result.compiler;
   if (logicProject) artifact.logic_project = logicProject;
   const snapshot = {
     artifact, contract, source, constructor_args: result.constructor_args || [],
@@ -163,8 +169,13 @@ export async function verifyFundingSource(snapshot, signal, fetchImpl) {
       body:JSON.stringify({ source, ...(constructor_args.length ? {constructor_args} : {}) }),
     }, { signal, fetchImpl });
     if (!reply.ok || reply.body?.success !== true) throw new Error('Could not repeat compilation. Check the source and try again.');
+    genesisCompilerIdentity(reply.body);
+    if (artifact.compiler_sha256 && reply.body.compiler_sha256 !== artifact.compiler_sha256) {
+      throw new Error('The compiler changed. Review the current program before funding.');
+    }
     actual = compileFacts(reply.body).redeemHex;
   }
   signal.throwIfAborted();
+  assertOpcodeOperation(actual, { network: 'mainnet', operation: 'attach' });
   if (actual !== artifact.script_hex) throw new Error('The compiled script changed. Compile again and review the current source.');
 }

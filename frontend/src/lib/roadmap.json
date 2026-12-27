@@ -1,0 +1,213 @@
+{
+  "schema": "covex.research-reference.v1",
+  "policy_input": false,
+  "reviewed": "2026-12-26",
+  "reference": "v2.3.0",
+  "branch": "pq",
+  "candidate": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",
+  "guest": "b8d6de02c754180a66c350e6d882acbfdf4279a3",
+  "sources": {
+    "release": "https://github.com/kaspanet/rusty-kaspa/tree/2607c4629fe3eddad4e957247c6955358fc96e04",
+    "parameters": "https://github.com/kaspanet/rusty-kaspa/blob/2833a3ddf6eae9031b932ecfd3f51c5a0765f375/consensus/core/src/config/params.rs#L598-L668",
+    "opcodes": "https://github.com/kaspanet/rusty-kaspa/blob/2833a3ddf6eae9031b932ecfd3f51c5a0765f375/crypto/txscript/src/opcodes/mod.rs#L1566-L1722",
+    "prototype": "https://github.com/kaspanet/vprogs/tree/b8d6de02c754180a66c350e6d882acbfdf4279a3",
+    "runner": "https://github.com/kaspanet/vprogs/blob/b8d6de02c754180a66c350e6d882acbfdf4279a3/runner/src/lib.rs",
+    "protocol": "https://github.com/kaspanet/kips/blob/d832dbd89347dcb16d3d83bf6755b081714cbcb2/kip-0021.md",
+    "order": "https://github.com/kaspanet/kips/blob/d832dbd89347dcb16d3d83bf6755b081714cbcb2/kip-0021.md",
+    "arithmetic": "https://github.com/kaspanet/rusty-kaspa/pull/1207",
+    "continuity": "https://github.com/kaspanet/kips/blob/d832dbd89347dcb16d3d83bf6755b081714cbcb2/kip-0020.md"
+  },
+  "tracks": [
+    {
+      "id": "foundation",
+      "title": "Mainnet foundation",
+      "status": "Available on mainnet",
+      "summary": "Build and inspect native covenants. The wallet shows what a supported transaction will spend.",
+      "owner": "Protocol & QA",
+      "next": "Reconcile every input, fee and change output after an interrupted submission.",
+      "source": "release",
+      "dependency": "A claim depends on the exact script and the outputs still available to it.",
+      "reviewed": "2026-12-26",
+      "revision": "2607c4629fe3eddad4e957247c6955358fc96e04",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Reviewed the native interpreter and the current recovery paths."
+        }
+      ]
+    },
+    {
+      "id": "scripting",
+      "title": "Advanced scripting",
+      "status": "Under review",
+      "summary": "Nine proposed byte assignments could extend signature checks and proof arithmetic.",
+      "owner": "Protocol",
+      "next": "Test each instruction on both sides of any activation boundary.",
+      "source": "opcodes",
+      "dependency": "Mainnet rules, resource costs and wallet support must agree.",
+      "reviewed": "2026-12-26",
+      "revision": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Compared all 256 instruction slots with the research branch."
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "title": "vProg architecture",
+      "status": "Research",
+      "summary": "A program could rebuild a shared budget from an ordered record of requests.",
+      "owner": "Runtime",
+      "next": "Replay the same inputs after a change in chain history.",
+      "source": "prototype",
+      "dependency": "Every reader needs the same program version, starting state and accepted history.",
+      "reviewed": "2026-12-26",
+      "revision": "b8d6de02c754180a66c350e6d882acbfdf4279a3",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Reviewed the separation between ordering and execution in the upstream prototype."
+        }
+      ]
+    },
+    {
+      "id": "studio",
+      "title": "vProg Studio",
+      "status": "In development",
+      "summary": "Model actions and compare the resulting state before designing a participant screen.",
+      "owner": "Studio",
+      "next": "Compare accepted and rejected runs against the pinned runtime.",
+      "source": "runner",
+      "dependency": "The local model needs a reproducible mapping to a supported guest program.",
+      "reviewed": "2026-12-26",
+      "revision": "b8d6de02c754180a66c350e6d882acbfdf4279a3",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Separated the local grant model from the guest execution path."
+        }
+      ]
+    },
+    {
+      "id": "execution",
+      "title": "Verifiable execution",
+      "status": "Research",
+      "summary": "A participant needs evidence that the program produced the claimed result.",
+      "owner": "Protocol & review",
+      "next": "Reject proofs for a different program, prior balance or chain history.",
+      "source": "runner",
+      "dependency": "An independent verifier must bind the exact code, inputs, state and effects.",
+      "reviewed": "2026-12-26",
+      "revision": "b8d6de02c754180a66c350e6d882acbfdf4279a3",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Reviewed the prototype runner and its optional proving stage."
+        }
+      ]
+    },
+    {
+      "id": "adoption",
+      "title": "Mainnet vProgs",
+      "status": "Depends on Kaspa",
+      "summary": "A future wallet flow would show the cost, recipient and exit conditions before any deposit.",
+      "owner": "Release & recovery",
+      "next": "Demonstrate recovery without the original provider before a release review.",
+      "source": "parameters",
+      "dependency": "Settlement requires compatible mainnet rules and an independently tested withdrawal path.",
+      "reviewed": "2026-12-26",
+      "revision": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",
+      "history": [
+        {
+          "date": "2026-12-26",
+          "note": "Checked the research branch against mainnet activation settings."
+        }
+      ]
+    }
+  ],
+  "opcodes": [
+    {
+      "byte": "0xDB",
+      "name": "OpSphincs",
+      "use": "Verify an SLH-DSA signature",
+      "released": "OpUnknown219",
+      "constraint": "A wallet would need to show the cost of the larger signature and support the exact parameter set."
+    },
+    {
+      "byte": "0xDC",
+      "name": "OpSigHash",
+      "use": "Read the transaction signature hash",
+      "released": "OpUnknown220",
+      "constraint": "The scope must match the inputs and outputs the participant reviewed."
+    },
+    {
+      "byte": "0xDD",
+      "name": "OpWotsC",
+      "use": "Verify a one-time WOTS+C signature",
+      "released": "OpUnknown221",
+      "constraint": "A wallet would have to prevent key reuse, even after a restore or a retry."
+    },
+    {
+      "byte": "0xE0",
+      "name": "OpBlake2s",
+      "use": "Hash input data with BLAKE2s",
+      "released": "OpUnknown224",
+      "constraint": "The producer and the script must hash the same sequence of bytes."
+    },
+    {
+      "byte": "0xE1",
+      "name": "OpFieldAdd",
+      "use": "Add field elements",
+      "released": "OpUnknown225",
+      "constraint": "Both operands must use the declared arithmetic field."
+    },
+    {
+      "byte": "0xE2",
+      "name": "OpFieldSub",
+      "use": "Subtract field elements",
+      "released": "OpUnknown226",
+      "constraint": "Changing the order of the operands changes the calculation."
+    },
+    {
+      "byte": "0xE3",
+      "name": "OpFieldMul",
+      "use": "Multiply field elements",
+      "released": "OpUnknown227",
+      "constraint": "A verifier would need a cost bound for the chosen field and operand sizes."
+    },
+    {
+      "byte": "0xE4",
+      "name": "OpMerkleFold",
+      "use": "Fold a Merkle authentication path",
+      "released": "OpUnknown228",
+      "constraint": "The script still has to compare the result with a trusted root."
+    },
+    {
+      "byte": "0xE5",
+      "name": "OpFieldDefine",
+      "use": "Set the arithmetic field context",
+      "released": "OpUnknown229",
+      "constraint": "The context must be valid for this script and must never carry over from another."
+    }
+  ],
+  "releasedRevision": "2607c4629fe3eddad4e957247c6955358fc96e04",
+  "milestones": [
+    {
+      "date": "2026-12-20",
+      "revision": "5518eefda0158fd6fed32b163224f4acdd630442",
+      "label": "Build gained configurable SilverScript examples for deadlines and signed observations."
+    },
+    {
+      "date": "2026-12-21",
+      "revision": "c72aef560caf626e7e0ca6c71e91b9f24ae6b4e7",
+      "label": "The offline recovery kit gained an updated project reader with a pinned checksum."
+    },
+    {
+      "date": "2026-12-24",
+      "revision": "f6d72c918306eb38c74c8291b9aac9ab3eb6e52e",
+      "label": "The mobile event view made it easier to reach the rules and inspect SilverScript."
+    }
+  ]
+}

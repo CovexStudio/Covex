@@ -113,6 +113,54 @@ export function readTierStatus(raw) {
   };
 }
 
+// A displayable period is insufficient evidence for opening checkout. A
+// wallet-less GET deliberately returns the public period in a missing-address
+// response. Never treat that response as a connected wallet's status.
+export function eligiblePaidStatus(raw, address) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+      !Number.isSafeInteger(raw.validity_secs) || raw.validity_secs <= 0 ||
+      ['ok','success','available'].some(key=>key in raw && raw[key] !== true) ||
+      ('stale' in raw && raw.stale !== false) || raw.unavailable_reason != null ||
+      ('tier_status' in raw && raw.tier_status !== raw.status)) return false;
+
+  const connected = address != null && address !== '';
+  if (connected) {
+    if (typeof address !== 'string' || raw.address !== address || raw.network !== 'mainnet') return false;
+  } else if ((raw.address != null && raw.address !== '') ||
+             (raw.network != null && raw.network !== 'mainnet')) return false;
+
+  const publicPeriod = !connected && raw.status === TIER_STATE_UNAVAILABLE &&
+    raw.error === 'missing address parameter';
+  if (!publicPeriod && raw.error != null) return false;
+  const renewal = raw.renewal;
+  if (renewal != null && (typeof renewal !== 'object' || Array.isArray(renewal) ||
+      !['due','not_due'].includes(renewal.prompt))) return false;
+  if (publicPeriod || raw.status === TIER_STATE_FREE) {
+    return raw.highest_tier == null && raw.lapsed_tier == null && raw.paid_at == null &&
+      raw.expires_at == null && raw.expires_in_secs == null && raw.expires_at_iso == null &&
+      (renewal == null || (renewal.prompt === 'not_due' && renewal.tier == null &&
+        renewal.ends_at == null && renewal.ends_at_iso == null));
+  }
+
+  const active = raw.status === TIER_STATE_ACTIVE;
+  if (!connected || (!active && raw.status !== TIER_STATE_LAPSED)) return false;
+  const tier = active ? raw.highest_tier : raw.lapsed_tier;
+  const end = raw.expires_at;
+  const now = Math.floor(Date.now()/1000);
+  if (!['BUILDER','PRO','MAX'].includes(tier) || (active ? raw.lapsed_tier : raw.highest_tier) != null ||
+      !Number.isSafeInteger(raw.paid_at) || raw.paid_at <= 0 || raw.paid_at > now ||
+      !Number.isSafeInteger(end) || end <= raw.paid_at || (end > now) !== active ||
+      !Number.isSafeInteger(raw.expires_in_secs) || raw.expires_in_secs < 0 ||
+      (raw.expires_in_secs > 0) !== active) return false;
+  const matchesEnd = iso => iso == null || (typeof iso === 'string' && Date.parse(iso) === end*1000);
+  if (!matchesEnd(raw.expires_at_iso)) return false;
+  if (renewal == null) return true;
+  if (!matchesEnd(renewal.ends_at_iso) || (renewal.ends_at != null && renewal.ends_at !== end)) return false;
+  return renewal.prompt === 'due'
+    ? renewal.tier === tier && renewal.ends_at === end
+    : renewal.tier == null;
+}
+
 /**
  * What the wallet is entitled to RIGHT NOW, for gating placement. Fails
  * closed to FREE on every state but `active`, which is the

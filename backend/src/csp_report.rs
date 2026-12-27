@@ -9,10 +9,9 @@
 //! `blockedURL`); the parser reads every spelling it knows and keeps the few fields a policy
 //! decision needs.
 //!
-//! WHAT IS KEPT. The directive, the ORIGIN of the blocked URL (or the browser's token for inline,
-//! eval, data:, blob:), the PATH of the document, the disposition, the origin of the source file
-//! when named, and a 4 KiB cut of the raw report. What is NOT kept: any address, any user agent,
-//! any cookie, the query string of any URL. A report describes the site, not the visitor.
+//! Retain the directive, blocked origin or token, route category, disposition and
+//! source origin. Raw bodies may include referrers, query values or script samples.
+//! Keep them out of storage, including the original report_json column.
 //!
 //! BOUNDED. Bodies over 16 KiB are refused before parsing; the route is rate-limited per address
 //! like every other write (see `rate_limit_middleware` in main.rs); reports older than
@@ -39,8 +38,6 @@ use crate::db;
 
 /// Bodies larger than this are refused before parsing. A real report is under 2 KiB.
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
-/// The raw report is stored cut to this many bytes.
-pub const RAW_KEEP_BYTES: usize = 4 * 1024;
 /// Reports older than this are deleted on insert.
 pub const RETENTION_SECS: i64 = 60 * 24 * 3600;
 /// The summary never returns more rows than this.
@@ -183,11 +180,12 @@ fn violation_from_object(
     if doc.is_empty() {
         return None;
     }
-    let report_disposition =
-        match field(obj, &["report_disposition"]).map(|s| s.trim().to_ascii_lowercase()) {
-            Some(d) if d == "enforce" || d == "report" => d,
-            _ => "report".to_string(),
-        };
+    let report_disposition = match field(obj, &["disposition", "report_disposition"])
+        .map(|s| s.trim().to_ascii_lowercase())
+    {
+        Some(d) if d == "enforce" || d == "report" => d,
+        _ => "report".to_string(),
+    };
     let source_origin = field(obj, &["source-file", "sourceFile"])
         .map(origin_or_token)
         .filter(|s| !s.is_empty());
@@ -252,25 +250,38 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-fn cut_utf8(s: &str, max: usize) -> &str {
-    if s.len() <= max {
-        return s;
+/// Keep known page names and group dynamic locations. Apply on read too so
+/// historical reports cannot return private identifiers in public summaries.
+fn report_page(path: &str) -> &'static str {
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    match path {
+        "/" => "/",
+        "/tools/daa/index.html" => "/tools/daa/index.html",
+        "/roadmap" => "/roadmap",
+        "/build" => "/build",
+        "/design" => "/design",
+        "/sandbox" => "/sandbox",
+        "/pricing" => "/pricing",
+        "/activity" => "/activity",
+        "/explore" => "/explore",
+        "/opcodes" => "/opcodes",
+        "/cosign" => "/cosign",
+        "/recover" => "/recover",
+        "/developers" => "/developers",
+        "/readme" => "/readme",
+        "/studio" => "/studio",
+        p if p.starts_with("/address/") => "/address/:id",
+        p if p.starts_with("/studio/c/") || p.starts_with("/c/") => "/studio/c/:id",
+        p if p.starts_with("/studio/") => "/studio/:id",
+        p if p.starts_with("/covenant/") => "/covenant/:id",
+        p if p.starts_with("/tools/") => "/tools/:id",
+        _ => "/other",
     }
-    let mut end = max;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
 }
 
-/// Store the violations of one POST, then apply retention. Returns how many were stored.
-pub async fn store_reports(
-    db: &db::Db,
-    violations: &[Violation],
-    raw: &str,
-) -> anyhow::Result<usize> {
+/// Persist only normalized fields. Preserve the existing schema for rollback.
+pub async fn store_reports(db: &db::Db, violations: &[Violation]) -> anyhow::Result<usize> {
     let now = now_secs();
-    let raw_cut = cut_utf8(raw, RAW_KEEP_BYTES);
     let mut stored = 0usize;
     for v in violations {
         sqlx::query(
@@ -282,9 +293,9 @@ pub async fn store_reports(
         .bind(&v.report_disposition)
         .bind(&v.effective_directive)
         .bind(&v.blocked)
-        .bind(&v.document_path)
+        .bind(report_page(&v.document_path))
         .bind(&v.source_origin)
-        .bind(raw_cut)
+        .bind("{}")
         .execute(db)
         .await?;
         stored += 1;
@@ -351,7 +362,7 @@ pub async fn summarize(db: &db::Db, days: i64) -> anyhow::Result<(Vec<SummaryRow
                     SummaryRow {
                         effective_directive,
                         blocked,
-                        document_path,
+                        document_path: report_page(&document_path).to_owned(),
                         report_disposition,
                         count,
                         last_seen,
@@ -387,8 +398,7 @@ async fn csp_report_handler(
     if violations.is_empty() {
         return StatusCode::NO_CONTENT;
     }
-    let raw = String::from_utf8_lossy(&body);
-    if let Err(e) = store_reports(&db, &violations, &raw).await {
+    if let Err(e) = store_reports(&db, &violations).await {
         tracing::warn!(
             "csp-report: could not store {} report(s): {e}",
             violations.len()
@@ -415,7 +425,7 @@ async fn csp_summary_handler(
             "distinct_rows": rows.len(),
             "max_rows": SUMMARY_MAX_ROWS,
             "rows": rows,
-            "note": "Grouped by directive, blocked origin (or the browser's token for inline, eval, data:, blob:) and page path. Nothing about any visitor is stored.",
+            "note": "Grouped by directive, blocked origin (or the browser's token for inline, eval, data:, blob:) and page category. Raw reports are discarded.",
         })),
         Err(e) => {
             tracing::warn!("csp-reports/summary: {e}");
@@ -524,19 +534,18 @@ mod tests {
 
         let body = br#"{"csp-report":{"document-uri":"https://covex.studio/recover?x=1","effective-directive":"connect-src","blocked-uri":"https://api.kaspa.org/addresses/x/utxos","report_disposition":"report"}}"#;
         let v = parse_reports(body);
-        let big_raw = "x".repeat(RAW_KEEP_BYTES * 3);
-        let stored = store_reports(&pool, &v, &big_raw).await.expect("store");
+        let stored = store_reports(&pool, &v).await.expect("store");
         assert_eq!(stored, 1);
-        let stored = store_reports(&pool, &v, "{}").await.expect("store again");
+        let stored = store_reports(&pool, &v).await.expect("store again");
         assert_eq!(stored, 1);
 
-        // The report_json column is cut, the summary groups the two identical reports into one row.
+        // The old column is empty JSON. The summary still groups matching reports.
         let (raw_len,): (i32,) =
             sqlx::query_as("SELECT length(report_json) FROM csp_reports ORDER BY id LIMIT 1")
                 .fetch_one(&pool)
                 .await
                 .expect("raw len");
-        assert_eq!(raw_len as usize, RAW_KEEP_BYTES);
+        assert_eq!(raw_len, 2);
         let (rows, total) = summarize(&pool, 7).await.expect("summary");
         assert_eq!(total, 2);
         assert_eq!(rows.len(), 1);
@@ -552,7 +561,7 @@ mod tests {
         .execute(&pool)
         .await
         .expect("age one report");
-        store_reports(&pool, &v, "{}").await.expect("store third");
+        store_reports(&pool, &v).await.expect("store third");
         let (total_after,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM csp_reports")
             .fetch_one(&pool)
             .await
@@ -561,5 +570,57 @@ mod tests {
             total_after, 2,
             "the aged report went, the two recent ones stayed"
         );
+
+        let marker = "private-example-123";
+        let report = json!({"csp-report":{
+            "document-uri":format!("https://covex.studio/address/{marker}?s={marker}#{marker}"),
+            "source-file":format!("https://covex.studio/app.js?query={marker}"),
+            "blocked-uri":format!("https://example.test/event/{marker}"),
+            "effective-directive":"connect-src",
+            "disposition":"enforce",
+            "script-sample":marker,
+            "referrer":format!("https://covex.studio/#{marker}")
+        }});
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            "application/csp-report".parse().unwrap(),
+        );
+        let status = csp_report_handler(
+            Extension(pool.clone()),
+            headers,
+            Bytes::from(serde_json::to_vec(&report).unwrap()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (stored,): (String,) = sqlx::query_as(
+            "SELECT to_jsonb(csp_reports)::text FROM csp_reports ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            !stored.contains(marker),
+            "Do not retain raw URLs, identifiers or samples"
+        );
+        assert!(stored.contains("https://example.test"));
+        assert!(stored.contains("enforce"));
+        // Older rows can still contain full paths. Mask them without
+        // changing their stored records or their retention schedule.
+        sqlx::query(
+            "UPDATE csp_reports SET document_path=$1 WHERE id=(SELECT MIN(id) FROM csp_reports)",
+        )
+        .bind(format!("/studio/w/{marker}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (history, _) = summarize(&pool, 7).await.unwrap();
+        assert!(history
+            .iter()
+            .all(|row| !row.document_path.contains(marker)));
+        assert!(history
+            .iter()
+            .any(|row| row.document_path == "/address/:id"));
+        assert!(history.iter().any(|row| row.document_path == "/studio/:id"));
     }
 }

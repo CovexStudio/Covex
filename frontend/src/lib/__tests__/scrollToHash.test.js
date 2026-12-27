@@ -59,6 +59,21 @@ describe('hashTargetId', () => {
 });
 
 describe('scrollToHash', () => {
+  it('updates the shared header immediately even when WebKit defers the scroll event', () => {
+    const dataset = {};
+    let offset = 384;
+    const doc = {
+      defaultView: { scrollY: 0 },
+      documentElement: { dataset },
+      getElementById: () => ({ scrollIntoView: () => { doc.defaultView.scrollY = offset; } }),
+    };
+    scrollToHash('#product', doc);
+    expect(dataset.headerScrolled).toBe('1');
+    offset = 0;
+    scrollToHash('#intro', doc);
+    expect(dataset.headerScrolled).toBeUndefined();
+  });
+
   it('scrolls the target the fragment names', () => {
     const doc = fakeDoc({ indexed: true });
     expect(scrollToHash('#indexed', doc)).toBe(true);

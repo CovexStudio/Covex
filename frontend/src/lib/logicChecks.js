@@ -42,6 +42,18 @@ export function quickChecks(view, index, slots) {
     if(range.possible&&range.high<100000000n)add('Above maximum',{value:String(range.high+1n)});
   }
   if(path?.stack.some(x=>x.type==='preimage')) add('Incorrect secret',{variant:'secret'});
+  // For a single group, compare eligible signers on either side of the
+  // threshold. The witness builder supplies exactly the required signatures
+  // in script order even when extra participants are available.
+  const signing=path?.stack.filter(slot=>slot.who) || [];
+  if(signing.length===1 && signing[0].type==='threshold') {
+    const {required,who}=signing[0];
+    for(const n of [required-1,required,required+1]) {
+      if(n>who.length)continue;
+      rows.push({...base,name:n+' available of '+who.length,roles:who.slice(0,n),
+        expected:n<required?'rejected':base.expected});
+    }
+  }
   return rows;
 }
 

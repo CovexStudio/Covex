@@ -1,7 +1,7 @@
 import { FILE_LIMIT, reviewPartial } from '../../src/lib/partialRecovery.js';
 
 const el = id => document.getElementById(id);
-let spend, generation = 0, busy = false;
+let spend, generation = 0, busy = false, expiryTimer;
 
 function message(target, text, failed = false) {
   el(target).textContent = text;
@@ -9,17 +9,24 @@ function message(target, text, failed = false) {
 }
 
 function controls() {
+  let expired = false;
+  if (spend) {
+    try { spend.assertCurrent(); }
+    catch (error) { expired = true; message('freshness',error.message,true); }
+  }
   const locked = !spend || !el('confirm').checked || busy;
   el('check').disabled = busy || !el('spend').files.length || !el('evidence').files.length;
-  el('merge').disabled = busy || !el('reply').files.length || !spend?.needed;
-  el('request').disabled = locked || !spend?.needed;
-  el('final').disabled = locked || !!spend?.needed;
+  el('merge').disabled = expired || busy || !el('reply').files.length || !spend?.needed;
+  el('request').disabled = expired || locked || !spend?.needed;
+  el('final').disabled = expired || locked || !!spend?.needed;
   el('partial').disabled = locked;
 }
 
 function clear(all = false) {
   generation++;
   spend = null;
+  clearTimeout(expiryTimer);
+  message('freshness','');
   busy = false;
   el('review').hidden = true;
   el('confirm').checked = false;
@@ -47,6 +54,13 @@ function render() {
   const { fee, mass, storage, lockTime, inputs, outputs, slots, counts, signers, needed } = spend;
   const summary = el('summary');
   summary.replaceChildren();
+  const {tipHash,tipDaaScore,observedAtMs,expiresAt} = spend.observation;
+  message('freshness','Snapshot from '+new Date(observedAtMs).toISOString()+
+    '. Check again by '+new Date(expiresAt).toISOString()+'.');
+  clearTimeout(expiryTimer);
+  expiryTimer = setTimeout(controls, Math.max(0,expiresAt - Date.now() + 1));
+  line(summary, 'Recorded tip · ', tipHash);
+  line(summary, 'Tip DAA score · ', tipDaaScore);
   line(summary, 'Spend ID · ', spend.id);
   line(summary, 'Total in · ', spend.inputValue + ' sompi');
   line(summary, 'Total out · ', spend.outputValue + ' sompi');
@@ -68,6 +82,7 @@ function render() {
       }
       if (id === 'inputs') {
         line(row, 'Outpoint · ', coin.point);
+        line(row, 'Unspent at snapshot · Output block DAA score · ', coin.blockDaaScore);
         line(row, 'Sequence · ', coin.sequence + ' / Budget · ' + coin.budget);
         const count = counts.find(c => c.input === i);
         const keys = slots.filter(s => s.input === i);
@@ -115,6 +130,7 @@ async function inspect(merge) {
 }
 
 function save(button, name, data) {
+  controls();
   if (!spend || !el('confirm').checked || busy || el(button).disabled) return;
   try {
     const blob = new Blob([JSON.stringify(data(), null, 2)], { type:'application/json' });
@@ -147,6 +163,8 @@ if (location.protocol !== 'file:' || window.top !== window) {
   el('request').onclick = () => save('request', 'request', () => spend.request(el('participant').value));
   el('partial').onclick = () => save('partial', 'partial', () => spend.partial());
   el('final').onclick = () => save('final', 'check-only', () => spend.checkBody());
+  window.addEventListener('focus', controls);
+  document.addEventListener('visibilitychange', controls);
   window.addEventListener('pagehide', () => clear(true));
   window.addEventListener('pageshow', () => clear(true));
   clear(true);

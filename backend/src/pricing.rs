@@ -28,14 +28,14 @@
 //! THREE TABLES, AND WHICH ONE A CALLER WANTS
 //!
 //! * [`Pricing`], from [`current`]: what the FILE says. Currency, euro prices, list prices,
-//!     and in KAS mode the KAS prices. Nothing here depends on a rate.
+//!   and in KAS mode the KAS prices. Nothing here depends on a rate.
 //! * [`Quoted`], from [`quoted`]: what a customer is told RIGHT NOW. In KAS mode it is the
-//!     file; in EUR mode it is the file's euro prices at the last published rate, or nothing
-//!     at all when there is no fresh rate. `/api/tiers`, the signer and the crawler read this.
+//!   file; in EUR mode it is the file's euro prices at the last published rate, or nothing
+//!   at all when there is no fresh rate. `/api/tiers`, the signer and the crawler read this.
 //! * [`CreditTable`], built by the payment verifier: what a payment is GRADED against. In
-//!     KAS mode it is the file; in EUR mode it is the LOWEST figure quoted for each tier
-//!     inside the quote window, read back from the database, so a payer who sent what the
-//!     page said is credited even if the rate moved before the payment confirmed.
+//!   KAS mode it is the file; in EUR mode it is the LOWEST figure quoted for each tier
+//!   inside the quote window, read back from the database, so a payer who sent what the
+//!   page said is credited even if the rate moved before the payment confirmed.
 //!
 //! ENVIRONMENT
 //!
@@ -81,6 +81,7 @@
 //! every tier at 1 KAS, which is a price nobody chose, on a money path.
 
 use serde::Deserialize;
+use serde_json::value::RawValue;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -100,7 +101,7 @@ pub const TIER_NAMES: [&str; 4] = ["EXPLORER", "BUILDER", "PRO", "MAX"];
 /// Largest price the file may set, in KAS. Not a business rule, a typo guard: a fat-fingered
 /// price above the entire coin supply can only be a mistake, and accepting it would take the
 /// tier off sale with no error anywhere.
-const MAX_PRICE_KAS: f64 = 1_000_000_000.0;
+const MAX_PRICE_KAS: u64 = 1_000_000_000;
 
 /// Largest euro price the file may set. The same typo guard, and also the bound that keeps the
 /// quote arithmetic in `rate.rs` inside 128-bit integers with room to spare.
@@ -283,11 +284,11 @@ struct PricingFile {
     /// Absent means KAS, which is the pre-2026-09-06 file unchanged.
     #[serde(default)]
     currency: Option<String>,
-    tiers: BTreeMap<String, f64>,
+    tiers: BTreeMap<String, Box<RawValue>>,
     /// EUR only: the struck-through list price per tier. Partial is fine (a tier without an
     /// entry simply shows no list price); an entry must be at or above the tier's price.
     #[serde(default)]
-    list: Option<BTreeMap<String, f64>>,
+    list: Option<BTreeMap<String, Box<RawValue>>>,
 }
 
 fn reject_unknown_tier<'a>(
@@ -304,18 +305,51 @@ fn reject_unknown_tier<'a>(
     Ok(())
 }
 
-fn check_price(name: &str, value: f64, ceiling: f64, unit: &str) -> Result<(), String> {
-    if !value.is_finite() || value < 0.0 {
+/// Read the original decimal token, including trailing zeros. Going through
+/// f64 first can change a whole sompi or hide a ninth decimal or exponent.
+/// Accept the original numeric format and plain decimal strings.
+fn price_units(name: &str, raw: &RawValue, currency: Currency) -> Result<u64, String> {
+    let literal = raw.get();
+    let text = literal
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(literal);
+    let (precision, ceiling) = match currency {
+        Currency::Kas => (8, MAX_PRICE_KAS),
+        // The existing euro file permits half cents, rounded up to cents.
+        Currency::Eur => (3, MAX_PRICE_EUR as u64),
+    };
+    let invalid = || {
+        format!(
+            "tier {name:?} needs a nonnegative decimal {} price with at most {precision} places",
+            currency.as_str()
+        )
+    };
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    if whole.is_empty()
+        || !whole.bytes().all(|b| b.is_ascii_digit())
+        || text.ends_with('.')
+        || fraction.len() > precision
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+    {
+        return Err(invalid());
+    }
+    let whole = whole.parse::<u64>().map_err(|_| invalid())?;
+    if whole > ceiling || (whole == ceiling && fraction.bytes().any(|b| b != b'0')) {
         return Err(format!(
-            "tier {name:?} has price {value}, which is not a price"
+            "tier {name:?} exceeds the {ceiling} {} sanity ceiling",
+            currency.as_str()
         ));
     }
-    if value > ceiling {
-        return Err(format!(
-            "tier {name:?} priced at {value} {unit}, above the {ceiling} sanity ceiling"
-        ));
-    }
-    Ok(())
+    // The ceilings and fixed precision bound both products below 10^18.
+    let units = fraction
+        .bytes()
+        .fold(whole, |n, b| n * 10 + u64::from(b - b'0'))
+        * 10u64.pow((precision - fraction.len()) as u32);
+    Ok(match currency {
+        Currency::Kas => units,
+        Currency::Eur => (units + 5) / 10,
+    })
 }
 
 /// Turn a parsed file into a validated table, or say exactly what is wrong with it.
@@ -338,26 +372,14 @@ fn validate(file: PricingFile) -> Result<Pricing, String> {
     let mut eur_cents = [0u64; 4];
     let mut list_eur_cents = [0u64; 4];
     for (i, name) in TIER_NAMES.iter().enumerate() {
-        let value = match file.tiers.get(*name) {
-            Some(v) => *v,
-            None => {
-                return Err(format!(
-                    "tier {name:?} is missing; list every tier explicitly"
-                ))
-            }
-        };
+        let value = file
+            .tiers
+            .get(*name)
+            .ok_or_else(|| format!("tier {name:?} is missing; list every tier explicitly"))?;
+        let units = price_units(name, value, currency)?;
         match currency {
-            Currency::Kas => {
-                check_price(name, value, MAX_PRICE_KAS, "KAS")?;
-                // Round rather than truncate: 0.1 KAS is 10_000_000 sompi, and float parsing
-                // can land a hair under, which truncation would turn into a price one sompi
-                // light. A price the payer cannot hit exactly is a payment that buys nothing.
-                sompi[i] = (value * SOMPI_PER_KAS as f64).round() as u64;
-            }
-            Currency::Eur => {
-                check_price(name, value, MAX_PRICE_EUR, "EUR")?;
-                eur_cents[i] = (value * 100.0).round() as u64;
-            }
+            Currency::Kas => sompi[i] = units,
+            Currency::Eur => eur_cents[i] = units,
         }
     }
     if let Some(list) = file.list {
@@ -370,8 +392,7 @@ fn validate(file: PricingFile) -> Result<Pricing, String> {
         }
         reject_unknown_tier(list.keys(), "list")?;
         for (name, value) in &list {
-            check_price(name, *value, MAX_PRICE_EUR, "EUR")?;
-            let cents = (value * 100.0).round() as u64;
+            let cents = price_units(name, value, Currency::Eur)?;
             if cents == 0 {
                 continue;
             }
@@ -384,9 +405,9 @@ fn validate(file: PricingFile) -> Result<Pricing, String> {
             }
             if cents < eur_cents[i] {
                 return Err(format!(
-                    "tier {name:?} has a list price of {value} EUR below its price of {} EUR; \
+                    "tier {name:?} has a list price of {value} EUR below its price of {}.{:02} EUR; \
                      a list price is the figure the price is a discount FROM",
-                    eur_cents[i] as f64 / 100.0
+                    eur_cents[i] / 100, eur_cents[i] % 100
                 ));
             }
             list_eur_cents[i] = cents;
@@ -471,7 +492,7 @@ pub fn pricing_path() -> PathBuf {
 /// they need different fixes and one of them is nearly invisible without saying so out loud:
 ///
 /// * `Unreadable` - the file EXISTS but this process cannot open it, almost always ownership.
-/// The service reads it as its own user, so a file written by root as `root:root` is silently
+///   The service reads it as its own user, so a file written by root as `root:root` is silently
 ///   unreadable. That case then falls back to the built-in defaults, and if those defaults
 ///   happen to match what the operator typed, the file looks like it is working while doing
 ///   nothing at all. This bit an operator on 2026-08-10, which is why it is its own variant.
@@ -714,10 +735,6 @@ impl Quoted {
         tier_index(tier).map(|i| self.sompi[i]).unwrap_or(0)
     }
 
-    pub fn price_kas(&self, tier: &str) -> f64 {
-        self.price_sompi(tier) as f64 / SOMPI_PER_KAS as f64
-    }
-
     pub fn price_eur_cents(&self, tier: &str) -> u64 {
         tier_index(tier).map(|i| self.eur_cents[i]).unwrap_or(0)
     }
@@ -926,20 +943,12 @@ mod tests {
     }
 
     fn table(explorer: f64, builder: f64, pro: f64, max: f64) -> Pricing {
-        validate(PricingFile {
-            currency: None,
-            tiers: kas_map(explorer, builder, pro, max),
-            list: None,
-        })
-        .expect("valid table")
+        validate(kas_file(kas_map(explorer, builder, pro, max))).expect("valid table")
     }
 
     fn kas_file(tiers: BTreeMap<String, f64>) -> PricingFile {
-        PricingFile {
-            currency: None,
-            tiers,
-            list: None,
-        }
+        let json = serde_json::to_string(&serde_json::json!({ "tiers": tiers })).unwrap();
+        serde_json::from_str(&json).unwrap()
     }
 
     /// The live configuration: three equal euro tiers with a struck list price.
@@ -1055,7 +1064,7 @@ mod tests {
         assert!(validate(kas_file(kas_map(-1.0, 1.0, 1.0, 1.0))).is_err());
         assert!(validate(kas_file(kas_map(f64::NAN, 1.0, 1.0, 1.0))).is_err());
         assert!(
-            validate(kas_file(kas_map(1.0, 1.0, 1.0, MAX_PRICE_KAS * 2.0))).is_err(),
+            validate(kas_file(kas_map(1.0, 1.0, 1.0, MAX_PRICE_KAS as f64 * 2.0))).is_err(),
             "an absurd price is a typo, and accepting it takes the tier off sale silently"
         );
     }
@@ -1493,5 +1502,70 @@ mod tests {
             assert_eq!(*live, fixture);
             assert_eq!(live.tier_for_amount(SOMPI_PER_KAS), Some("MAX"));
         }
+    }
+}
+
+#[cfg(test)]
+mod exact_price_tests {
+    use super::*;
+
+    fn kas(value: &str) -> Result<Pricing, Refusal> {
+        parse(&format!(
+            r#"{{"tiers":{{"EXPLORER":0,"BUILDER":{value},"PRO":2,"MAX":3}}}}"#
+        ))
+    }
+
+    #[test]
+    fn exact_kas_survives_the_file_boundary() {
+        for (price, expected) in [
+            ("0.00000001", 1),
+            ("1.25000001", 125_000_001),
+            ("90071992.54740993", 9_007_199_254_740_993),
+            ("999999999.99999999", 99_999_999_999_999_999),
+            ("1000000000", 100_000_000_000_000_000),
+            (r#""0.00000001""#, 1),
+        ] {
+            assert_eq!(
+                kas(price).unwrap().price_sompi("BUILDER"),
+                expected,
+                "{price}"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_price_cannot_be_rounded_into_a_valid_quote() {
+        for value in [
+            "0.000000001",
+            "0.000000010",
+            "1.000000005",
+            "1e-8",
+            "1E+1",
+            "-0",
+            "-1",
+            "1000000000.00000001",
+            "18446744073709551616",
+            "true",
+            "null",
+            r#""1e1""#,
+            r#""1.""#,
+            r#"" 1""#,
+            r#""+1""#,
+            r#""1.000000001""#,
+        ] {
+            assert!(kas(value).is_err(), "accepted {value}");
+        }
+    }
+
+    #[test]
+    fn euro_half_cents_round_up_in_decimal() {
+        let p = parse(
+            r#"{"currency":"EUR","tiers":{"EXPLORER":0,"BUILDER":1.005,"PRO":2.675,"MAX":3},
+                "list":{"BUILDER":2.005}}"#,
+        )
+        .unwrap();
+        assert_eq!(p.price_eur_cents("BUILDER"), 101);
+        assert_eq!(p.price_eur_cents("PRO"), 268);
+        assert_eq!(p.list_eur_cents("BUILDER"), 201);
     }
 }

@@ -3,7 +3,7 @@ import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { openSearchPanel } from '@codemirror/search';
 import { undoDepth, redoDepth } from '@codemirror/commands';
-import { Search, Copy, GitBranch, Download, Undo2, Redo2 } from 'lucide-react';
+import { Search, Copy, GitBranch, Download, Undo2, Redo2 } from '../lib/routeIcons.js';
 import IdeEditor from './studio-ide/IdeEditor.jsx';
 import { pathsSource, inspectPaths, resumePaths } from '../lib/pathsSource.js';
 import { blocks } from '../lib/logicProject.js';

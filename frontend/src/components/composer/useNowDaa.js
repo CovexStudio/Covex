@@ -7,6 +7,7 @@ import { fetchNowDaa, NOW_DAA_PENDING, NOW_DAA_REFRESH_MS, NOW_DAA_MAX_AGE_MS } 
 export function watchCurrentDaa(setReading, expectedNetwork) {
   let seq = 0;
   let active;
+  let disconnected = window.navigator?.onLine === false;
   let expiry;
   let network = normalizeNetworkId(getCurrentNetwork());
   function reset() {
@@ -17,7 +18,7 @@ export function watchCurrentDaa(setReading, expectedNetwork) {
     setReading(NOW_DAA_PENDING);
   }
   async function load() {
-    if (active || document.hidden) return;
+    if (active || document.hidden || disconnected) return;
     if (expectedNetwork && expectedNetwork !== network) {
       setReading({ state: 'unavailable', network, reason: 'Switch to the network this covenant uses.' });
       return;
@@ -46,24 +47,27 @@ export function watchCurrentDaa(setReading, expectedNetwork) {
     load();
   };
   const resume = () => {
+    if (disconnected) return;
     if (document.hidden) { reset(); return; }
     const current = normalizeNetworkId(getCurrentNetwork());
     if (current !== network) { switchNetwork(current); return; }
     if (!active) { reset(); load(); }
   };
+  const online = () => { disconnected = false; resume(); };
   const offline = () => {
+    disconnected = true;
     reset();
     setReading({ state: 'unavailable', network, reason: 'Reconnect to check the chain.' });
   };
   const offNetworkChange = onNetworkChange(switchNetwork);
   const events = [
-    [window, 'online', resume], [window, 'offline', offline],
+    [window, 'online', online], [window, 'offline', offline],
     [window, 'pageshow', resume], [window, 'pagehide', reset],
     [window, 'focus', resume], [document, 'visibilitychange', resume],
   ];
   for (const [target, name, fn] of events) target.addEventListener(name, fn);
   const timer = setInterval(load, NOW_DAA_REFRESH_MS);
-  load();
+  if (disconnected) offline(); else load();
   return () => {
     seq += 1;
     active?.abort();

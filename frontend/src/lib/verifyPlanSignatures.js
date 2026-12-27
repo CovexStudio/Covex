@@ -28,15 +28,27 @@ export function verifyPlanSignatures({ txJsonString, signInputs, address, answer
   const expectedKey = keyOf(address);
   const { digests } = previewSignPskt({ txJsonString, options: { signInputs } });
   const expected = new Map(digests.map(d => [d.index, d]));
+  const original = transaction(txJsonString);
   const verify = signatures => {
     const seen = new Set();
+    const missing = () => digests.find(d => !seen.has(d.index))?.index;
     for (const s of signatures) {
       const index = typeof s?.index === 'string' && /^(?:0|[1-9]\d*)$/.test(s.index) ? Number(s.index) : s?.index;
       const d = expected.get(index);
-      if (!d || seen.has(index)) throw new Error('Unexpected or duplicate signature. Review the inputs again.');
+      if (!d) {
+        // Only name a position from the original transaction. Never display
+        // a wallet-supplied label, key or signature as part of the error.
+        if (Number.isSafeInteger(index) && index >= 0 && index < original?.inputs?.length) {
+          throw new Error(`Unexpected signature for input ${index + 1}. Review the requested inputs again.`);
+        }
+        const needed = missing();
+        throw new Error('Unexpected signature position. ' + (needed === undefined
+          ? 'Review the requested inputs again.' : `Input ${needed + 1} still needs a signature.`));
+      }
+      if (seen.has(index)) throw new Error(`Input ${index + 1} has a duplicate signature. Review the input again.`);
       if ((s.sighashType !== undefined && s.sighashType !== d.sighashType) ||
           (s.scheme !== undefined && s.scheme !== d.scheme)) {
-        throw new Error('The wallet returned a different signature type. Review the inputs again.');
+        throw new Error(`Input ${index + 1} has a different signature type. Review its signing conditions again.`);
       }
       const sig = String(s.signatureHex ?? s.signature_hex ?? s.signature ?? '').toLowerCase();
       const pub = String(s.pubkeyHex || expectedKey).toLowerCase();
@@ -52,13 +64,13 @@ export function verifyPlanSignatures({ txJsonString, signInputs, address, answer
       if (!valid) throw new Error(`Input ${index + 1} has an invalid signature for this transaction or account. Reconnect and review it again.`);
       seen.add(index);
     }
-    if (seen.size !== expected.size) throw new Error('Wallet returned an incomplete signature set. Review each requested input.');
+    const needed = missing();
+    if (needed !== undefined) throw new Error(`Wallet returned an incomplete signature set. Input ${needed + 1} still needs a signature.`);
   };
   if (Array.isArray(answer?.signatures)) {
     verify(answer.signatures);
     if (!answer.signedJson && !answer.inputs && !answer.transaction && !answer.tx) return;
   }
-  const original = transaction(txJsonString);
   const signed = transaction(answer?.signedJson ?? answer);
   if (!Array.isArray(signed?.inputs)) throw new Error('Wallet did not return a readable signed transaction.');
   const unsigned = tx => ({ ...tx, inputs: tx.inputs.map(input => {

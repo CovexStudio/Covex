@@ -25,8 +25,8 @@ export async function fundRootCoin({ facts, contract, contractIndex, sompi, me, 
   const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
   verifyPlanSignatures({ txJsonString:req.txJsonString, signInputs:req.options.signInputs, address:me, answer:signed });
   const body = broadcastBody(plan, req, signed, { walletAddress: me });
-  await submitCovenantSpend({ ...body, check_only: true }, { fetchImpl });
-  const { txid } = await submitCovenantSpend(body, { fetchImpl });
+  await submitCovenantSpend({ ...body, check_only: true }, { fetchImpl, accountAddress:me });
+  const { txid } = await submitCovenantSpend(body, { fetchImpl, accountAddress:me });
   return { contract, txid, index: 0, covenant_id: req.genesisId };
 }
 

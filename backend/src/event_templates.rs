@@ -94,20 +94,32 @@ impl Kind {
         // Versions of one kind can share a state layout (the split above only checks its length), so
         // several can fit one redeem. Then the version whose every entry dispatch tag the redeem
         // carries wins; with none (or one) fitting, the first that splits is used as before.
-        let mut fits = std::iter::once(self).chain(self.legacy.iter()).filter(|k| split(k, redeem).is_some());
-        let Some(first) = fits.next() else { return self };
+        let mut fits = std::iter::once(self)
+            .chain(self.legacy.iter())
+            .filter(|k| split(k, redeem).is_some());
+        let Some(first) = fits.next() else {
+            return self;
+        };
         let rest: Vec<&Kind> = fits.collect();
         if rest.is_empty() {
             return first;
         }
-        std::iter::once(first).chain(rest).find(|k| k.carries_every_entry(redeem)).unwrap_or(first)
+        std::iter::once(first)
+            .chain(rest)
+            .find(|k| k.carries_every_entry(redeem))
+            .unwrap_or(first)
     }
     /// True when this redeem holds the dispatch tag of every entry this version names.
     fn carries_every_entry(&self, redeem: &[u8]) -> bool {
-        let Some(map) = self.entries.as_object() else { return false };
+        let Some(map) = self.entries.as_object() else {
+            return false;
+        };
         !map.is_empty()
             && map.values().all(|e| {
-                e.get("dispatch_tag").and_then(Value::as_str).and_then(|t| hex::decode(t).ok()).is_some_and(|t| t.len() == 4 && redeem.windows(4).any(|w| w == t.as_slice()))
+                e.get("dispatch_tag")
+                    .and_then(Value::as_str)
+                    .and_then(|t| hex::decode(t).ok())
+                    .is_some_and(|t| t.len() == 4 && redeem.windows(4).any(|w| w == t.as_slice()))
             })
     }
     pub fn is_legacy_of(&self, current: &Kind) -> bool {
@@ -136,10 +148,22 @@ impl EventRegistry {
 fn fields_of(v: &Value) -> Result<Vec<(String, Field)>, String> {
     let mut out = Vec::new();
     for f in v.as_array().ok_or("registry: state_fields")? {
-        let name = f.get("name").and_then(Value::as_str).ok_or("registry: field name")?.to_string();
-        let field = match f.pointer("/type/kind").and_then(Value::as_str).unwrap_or("") {
+        let name = f
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("registry: field name")?
+            .to_string();
+        let field = match f
+            .pointer("/type/kind")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+        {
             "int" => Field::Int,
-            "fixed_bytes" => Field::Bytes(f.pointer("/type/len").and_then(Value::as_u64).ok_or("registry: field len")? as usize),
+            "fixed_bytes" => Field::Bytes(
+                f.pointer("/type/len")
+                    .and_then(Value::as_u64)
+                    .ok_or("registry: field len")? as usize,
+            ),
             other => return Err(format!("registry: field {name} has kind {other}")),
         };
         out.push((name, field));
@@ -151,16 +175,31 @@ pub fn parse_registry(v: &Value, base: &std::path::Path) -> Result<EventRegistry
     if v.get("schema").and_then(Value::as_str) != Some("covex-event-template-registry/1") {
         return Err("event registry: unknown schema".into());
     }
-    if v.pointer("/compiler/silverc_sha256").and_then(Value::as_str) != Some(PIN) {
+    if v.pointer("/compiler/silverc_sha256")
+        .and_then(Value::as_str)
+        != Some(PIN)
+    {
         return Err("event registry: not compiled on the pinned silverc 1548bbdd".into());
     }
     let mut kinds = Vec::new();
-    for k in v.get("kinds").and_then(Value::as_array).ok_or("event registry: kinds")? {
+    for k in v
+        .get("kinds")
+        .and_then(Value::as_array)
+        .ok_or("event registry: kinds")?
+    {
         let mut kind = parse_kind(k, base)?;
-        for l in k.get("legacy").and_then(Value::as_array).cloned().unwrap_or_default() {
+        for l in k
+            .get("legacy")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+        {
             let lk = parse_kind(&l, base)?;
             if lk.kind != kind.kind {
-                return Err(format!("event registry: legacy of {} names {}", kind.kind, lk.kind));
+                return Err(format!(
+                    "event registry: legacy of {} names {}",
+                    kind.kind, lk.kind
+                ));
             }
             kind.legacy.push(lk);
         }
@@ -173,10 +212,16 @@ fn parse_kind(k: &Value, base: &std::path::Path) -> Result<Kind, String> {
     {
         let s = |key: &str| k.get(key).and_then(Value::as_str).unwrap_or("").to_string();
         let fields = fields_of(k.get("state_fields").unwrap_or(&Value::Null))?;
-        let state_len = k.get("state_len").and_then(Value::as_u64).ok_or("event registry: state_len")? as usize;
+        let state_len = k
+            .get("state_len")
+            .and_then(Value::as_u64)
+            .ok_or("event registry: state_len")? as usize;
         let encoded: usize = fields.iter().map(|(_, f)| ct::encoded_len(f)).sum();
         if encoded != state_len {
-            return Err(format!("event registry: {} state encodes to {encoded}, not {state_len}", s("kind")));
+            return Err(format!(
+                "event registry: {} state encodes to {encoded}, not {state_len}",
+                s("kind")
+            ));
         }
         let shared = if k.get("shared_template").and_then(Value::as_bool) == Some(true) {
             let t = ct::parse_template(k, &s("kind"))?;
@@ -188,25 +233,49 @@ fn parse_kind(k: &Value, base: &std::path::Path) -> Result<Kind, String> {
             None
         };
         let ints = |key: &str| -> Vec<i64> {
-            k.pointer(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default()
+            k.pointer(key)
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default()
         };
         let ctor_params = k
             .get("ctor_params")
             .and_then(Value::as_array)
             .ok_or("event registry: ctor_params")?
             .iter()
-            .map(|p| (p["name"].as_str().unwrap_or("").to_string(), p["type"].as_str().unwrap_or("").to_string()))
+            .map(|p| {
+                (
+                    p["name"].as_str().unwrap_or("").to_string(),
+                    p["type"].as_str().unwrap_or("").to_string(),
+                )
+            })
             .collect::<Vec<_>>();
-        let pin_ctor = k.get("pin_ctor").and_then(Value::as_array).cloned().unwrap_or_default();
+        let pin_ctor = k
+            .get("pin_ctor")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         if pin_ctor.len() != ctor_params.len() {
             return Err("event registry: pin_ctor does not match ctor_params".into());
         }
         let entries = k.get("entries").cloned().unwrap_or(Value::Null);
         let join_entry = s("join_entry");
-        let move_entries: Vec<String> =
-            k.get("move_entries").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+        let move_entries: Vec<String> = k
+            .get("move_entries")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
         for e in std::iter::once(&join_entry).chain(move_entries.iter()) {
-            if entries.pointer(&format!("/{e}/dispatch_tag")).and_then(Value::as_str).map(|t| t.len()) != Some(8) {
+            if entries
+                .pointer(&format!("/{e}/dispatch_tag"))
+                .and_then(Value::as_str)
+                .map(|t| t.len())
+                != Some(8)
+            {
                 return Err(format!("event registry: entry {e} has no dispatch tag"));
             }
         }
@@ -227,19 +296,47 @@ fn parse_kind(k: &Value, base: &std::path::Path) -> Result<Kind, String> {
             waiting_phases: ints("/phases/waiting"),
             active_phases: ints("/phases/active"),
             fee_default_bps: k.pointer("/fee/default_bps").and_then(Value::as_i64),
-            public_ctor: k.get("public_ctor").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
+            public_ctor: k
+                .get("public_ctor")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
             receipt: match k.get("receipt") {
                 None | Some(Value::Null) => None,
                 Some(r) => Some(Receipt {
-                    source_file: base.join(r.get("source_file").and_then(Value::as_str).ok_or("event registry: receipt source")?),
-                    source_sha256: r.get("source_sha256").and_then(Value::as_str).unwrap_or("").to_string(),
-                    pin_ctor: r.get("pin_ctor").and_then(Value::as_array).cloned().ok_or("event registry: receipt pin_ctor")?,
+                    source_file: base.join(
+                        r.get("source_file")
+                            .and_then(Value::as_str)
+                            .ok_or("event registry: receipt source")?,
+                    ),
+                    source_sha256: r
+                        .get("source_sha256")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string(),
+                    pin_ctor: r
+                        .get("pin_ctor")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .ok_or("event registry: receipt pin_ctor")?,
                 }),
             },
-            fee_owner_pk: match k.pointer("/fee/owner_pk_hex").and_then(Value::as_str).map(str::trim).filter(|x| !x.is_empty()) {
+            fee_owner_pk: match k
+                .pointer("/fee/owner_pk_hex")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+            {
                 None => None,
                 Some(h) => {
-                    let b: [u8; 32] = hex::decode(h).ok().and_then(|b| b.try_into().ok()).ok_or("event registry: fee owner_pk_hex")?;
+                    let b: [u8; 32] = hex::decode(h)
+                        .ok()
+                        .and_then(|b| b.try_into().ok())
+                        .ok_or("event registry: fee owner_pk_hex")?;
                     if secp256k1::XOnlyPublicKey::from_slice(&b).is_err() {
                         return Err("event registry: fee owner_pk_hex is not an x only key".into());
                     }
@@ -247,19 +344,43 @@ fn parse_kind(k: &Value, base: &std::path::Path) -> Result<Kind, String> {
                 }
             },
             legacy: Vec::new(),
-            create_closed: k.get("create_closed").and_then(Value::as_bool).unwrap_or(false),
+            create_closed: k
+                .get("create_closed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             fee_range: match k.pointer("/fee/listing/fee_bps").and_then(Value::as_i64) {
                 Some(f) => (f, f),
-                None => (k.pointer("/fee/min_bps").and_then(Value::as_i64).unwrap_or(0), k.pointer("/fee/max_bps").and_then(Value::as_i64).unwrap_or(5000)),
+                None => (
+                    k.pointer("/fee/min_bps")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                    k.pointer("/fee/max_bps")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(5000),
+                ),
             },
-            listing_vault: k.pointer("/fee/listing/vault_hash_hex").and_then(Value::as_str).and_then(|h| hex::decode(h).ok()).and_then(|b| b.try_into().ok()),
+            listing_vault: k
+                .pointer("/fee/listing/vault_hash_hex")
+                .and_then(Value::as_str)
+                .and_then(|h| hex::decode(h).ok())
+                .and_then(|b| b.try_into().ok()),
             listing_fee_bps: k.pointer("/fee/listing/fee_bps").and_then(Value::as_i64),
             listed: k.get("listed").and_then(Value::as_bool).unwrap_or(true),
-            listed_note: k.get("listed_note").and_then(Value::as_str).map(|x| x.trim().chars().take(300).collect::<String>()).filter(|x| !x.is_empty()),
-            moved_to: k.get("moved_to").and_then(Value::as_str).and_then(same_site_path),
+            listed_note: k
+                .get("listed_note")
+                .and_then(Value::as_str)
+                .map(|x| x.trim().chars().take(300).collect::<String>())
+                .filter(|x| !x.is_empty()),
+            moved_to: k
+                .get("moved_to")
+                .and_then(Value::as_str)
+                .and_then(same_site_path),
         };
         if kind.shared.is_none() && (kind.receipt.is_none() || kind.public_ctor.is_empty()) {
-            return Err(format!("event registry: {} needs receipt and public_ctor", kind.kind));
+            return Err(format!(
+                "event registry: {} needs receipt and public_ctor",
+                kind.kind
+            ));
         }
         Ok(kind)
     }
@@ -286,8 +407,10 @@ pub fn load_registry() -> Result<Arc<EventRegistry>, String> {
             return Ok(reg.clone());
         }
     }
-    let raw = std::fs::read(&path).map_err(|_| "The event template registry cannot be read.".to_string())?;
-    let v: Value = serde_json::from_slice(&raw).map_err(|_| "The event template registry is not JSON.".to_string())?;
+    let raw = std::fs::read(&path)
+        .map_err(|_| "The event template registry cannot be read.".to_string())?;
+    let v: Value = serde_json::from_slice(&raw)
+        .map_err(|_| "The event template registry is not JSON.".to_string())?;
     let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let reg = Arc::new(parse_registry(&v, &base)?);
     *CACHE.lock().unwrap() = Some((path, mtime, reg.clone()));
@@ -297,7 +420,8 @@ pub fn load_registry() -> Result<Arc<EventRegistry>, String> {
 // ── State and witness encoding ──────────────────────────────────────────────────
 
 fn int_of(v: &Value) -> Option<i64> {
-    v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+    v.as_i64()
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
 }
 
 fn hex_of_len(v: &Value, n: usize) -> Option<Vec<u8>> {
@@ -307,7 +431,10 @@ fn hex_of_len(v: &Value, n: usize) -> Option<Vec<u8>> {
 }
 
 /// Encode a state from named values in the template's field order.
-pub fn encode_state(fields: &[(String, Field)], values: &Map<String, Value>) -> Result<Vec<u8>, String> {
+pub fn encode_state(
+    fields: &[(String, Field)],
+    values: &Map<String, Value>,
+) -> Result<Vec<u8>, String> {
     for k in values.keys() {
         if !fields.iter().any(|(n, _)| n == k) {
             return Err(format!("This contract has no state field {k}."));
@@ -315,15 +442,21 @@ pub fn encode_state(fields: &[(String, Field)], values: &Map<String, Value>) -> 
     }
     let mut out = Vec::new();
     for (name, f) in fields {
-        let v = values.get(name).ok_or(format!("The state field {name} is missing."))?;
+        let v = values
+            .get(name)
+            .ok_or(format!("The state field {name} is missing."))?;
         match f {
             Field::Int => {
                 let i = int_of(v).ok_or(format!("The state field {name} must be an integer."))?;
                 out.push(0x08);
-                out.extend_from_slice(&ct::script_num8(i).ok_or(format!("The state field {name} is out of range."))?);
+                out.extend_from_slice(
+                    &ct::script_num8(i)
+                        .ok_or(format!("The state field {name} is out of range."))?,
+                );
             }
             Field::Bytes(n) => {
-                let b = hex_of_len(v, *n).ok_or(format!("The state field {name} must be {n} bytes of hex."))?;
+                let b = hex_of_len(v, *n)
+                    .ok_or(format!("The state field {name} must be {n} bytes of hex."))?;
                 ct::push(&mut out, &b);
             }
         }
@@ -332,7 +465,14 @@ pub fn encode_state(fields: &[(String, Field)], values: &Map<String, Value>) -> 
 }
 
 pub fn state_json(fields: &[(String, Field)], state: &[u8]) -> Option<Map<String, Value>> {
-    let tpl = Template { role: String::new(), template_hash: String::new(), prefix: vec![], suffix: vec![], state_len: state.len(), fields: fields.to_vec() };
+    let tpl = Template {
+        role: String::new(),
+        template_hash: String::new(),
+        prefix: vec![],
+        suffix: vec![],
+        state_len: state.len(),
+        fields: fields.to_vec(),
+    };
     let m = ct::decode_state(&tpl, state)?;
     let mut out = Map::new();
     for (name, _) in fields {
@@ -358,7 +498,11 @@ pub fn split(kind: &Kind, redeem: &[u8]) -> Option<(Vec<u8>, Vec<u8>, Vec<u8>)> 
     }
     let st = &redeem[1..1 + kind.state_len];
     state_json(&kind.fields, st)?;
-    Some((redeem[..1].to_vec(), st.to_vec(), redeem[1 + kind.state_len..].to_vec()))
+    Some((
+        redeem[..1].to_vec(),
+        st.to_vec(),
+        redeem[1 + kind.state_len..].to_vec(),
+    ))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -371,13 +515,25 @@ pub struct SigSlot {
 
 /// Witness bytes: each parameter in declared order, then a 4 byte push of the dispatch tag.
 /// A sig parameter becomes an empty 65 byte slot the wallet fills; it is never filled here.
-pub fn encode_witness(kind: &Kind, entry: &str, args: &Map<String, Value>) -> Result<(Vec<u8>, Vec<SigSlot>), String> {
-    let e = kind.entries.get(entry).ok_or(format!("{} has no entry {entry}.", kind.contract))?;
-    let tag = hex::decode(e.get("dispatch_tag").and_then(Value::as_str).unwrap_or("")).map_err(|_| "bad dispatch tag")?;
+pub fn encode_witness(
+    kind: &Kind,
+    entry: &str,
+    args: &Map<String, Value>,
+) -> Result<(Vec<u8>, Vec<SigSlot>), String> {
+    let e = kind
+        .entries
+        .get(entry)
+        .ok_or(format!("{} has no entry {entry}.", kind.contract))?;
+    let tag = hex::decode(e.get("dispatch_tag").and_then(Value::as_str).unwrap_or(""))
+        .map_err(|_| "bad dispatch tag")?;
     if tag.len() != 4 {
         return Err("bad dispatch tag".into());
     }
-    let params = e.get("params").and_then(Value::as_array).cloned().unwrap_or_default();
+    let params = e
+        .get("params")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     for k in args.keys() {
         if !params.iter().any(|p| p["name"] == json!(k)) {
             return Err(format!("The entry {entry} has no parameter {k}."));
@@ -387,7 +543,11 @@ pub fn encode_witness(kind: &Kind, entry: &str, args: &Map<String, Value>) -> Re
     let mut slots = Vec::new();
     for p in &params {
         let name = p["name"].as_str().unwrap_or("").to_string();
-        let ty = p.pointer("/type/kind").and_then(Value::as_str).unwrap_or("").to_string();
+        let ty = p
+            .pointer("/type/kind")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         let v = args.get(&name);
         match ty.as_str() {
             "sig" => {
@@ -395,27 +555,44 @@ pub fn encode_witness(kind: &Kind, entry: &str, args: &Map<String, Value>) -> Re
                     return Err(format!("{name} is a signature slot. The wallet fills it; this builder never takes a signature."));
                 }
                 out.push(0x41);
-                slots.push(SigSlot { param: name, kind: "schnorr_sighash_all".into(), offset: out.len() });
+                slots.push(SigSlot {
+                    param: name,
+                    kind: "schnorr_sighash_all".into(),
+                    offset: out.len(),
+                });
                 out.extend_from_slice(&[0u8; 65]);
             }
             "int" => {
-                let i = v.and_then(int_of).ok_or(format!("{name} must be an integer."))?;
+                let i = v
+                    .and_then(int_of)
+                    .ok_or(format!("{name} must be an integer."))?;
                 out.push(0x08);
-                out.extend_from_slice(&ct::script_num8(i).ok_or(format!("{name} is out of range."))?);
+                out.extend_from_slice(
+                    &ct::script_num8(i).ok_or(format!("{name} is out of range."))?,
+                );
             }
             "pubkey" => {
-                let b = v.and_then(|x| hex_of_len(x, 32)).ok_or(format!("{name} must be a 32 byte x only key in hex."))?;
+                let b = v
+                    .and_then(|x| hex_of_len(x, 32))
+                    .ok_or(format!("{name} must be a 32 byte x only key in hex."))?;
                 if secp256k1::XOnlyPublicKey::from_slice(&b).is_err() {
                     return Err(format!("{name} is not a valid x only public key."));
                 }
                 ct::push(&mut out, &b);
             }
             "bytes" | "datasig" | "fixed_bytes" => {
-                let s = v.and_then(Value::as_str).ok_or(format!("{name} must be hex."))?;
-                let b = hex::decode(s.trim().trim_start_matches("0x")).map_err(|_| format!("{name} must be hex."))?;
+                let s = v
+                    .and_then(Value::as_str)
+                    .ok_or(format!("{name} must be hex."))?;
+                let b = hex::decode(s.trim().trim_start_matches("0x"))
+                    .map_err(|_| format!("{name} must be hex."))?;
                 ct::push(&mut out, &b);
             }
-            other => return Err(format!("{name} has a parameter kind ({other}) this builder does not encode.")),
+            other => {
+                return Err(format!(
+                    "{name} has a parameter kind ({other}) this builder does not encode."
+                ))
+            }
         }
     }
     ct::push(&mut out, &tag);
@@ -434,7 +611,14 @@ fn ctor_value(ty: &str, v: &Value) -> Result<Value, String> {
         let i = int_of(v).ok_or("an integer")?;
         return Ok(json!({"kind": "int", "value": i, "data": i}));
     }
-    let n: usize = if ty == "pubkey" { 32 } else { ty.trim_start_matches("byte[").trim_end_matches(']').parse().map_err(|_| format!("type {ty}"))? };
+    let n: usize = if ty == "pubkey" {
+        32
+    } else {
+        ty.trim_start_matches("byte[")
+            .trim_end_matches(']')
+            .parse()
+            .map_err(|_| format!("type {ty}"))?
+    };
     let b = hex_of_len(v, n).ok_or(format!("{n} bytes of hex"))?;
     let data: Vec<Value> = b.iter().map(|x| json!(x)).collect();
     Ok(json!({"kind": "bytes", "value": data, "data": data}))
@@ -463,16 +647,24 @@ pub fn ctor_args(kind: &Kind, given: &Map<String, Value>) -> Result<Value, Strin
     Ok(Value::Array(out))
 }
 
-pub(crate) fn compile_file(path: &std::path::Path, sha: &str, ctor: &Value) -> Result<(Vec<u8>, String), String> {
-    let src = std::fs::read(path).map_err(|_| "The template source is not installed.".to_string())?;
+pub(crate) fn compile_file(
+    path: &std::path::Path,
+    sha: &str,
+    ctor: &Value,
+) -> Result<(Vec<u8>, String), String> {
+    let src =
+        std::fs::read(path).map_err(|_| "The template source is not installed.".to_string())?;
     if hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&src)) != sha {
         return Err("The installed template source does not match the registry.".into());
     }
     if crate::compiler::silverc_binary_sha256().as_deref() != Some(PIN) {
         return Err("The server compiler is not the pinned silverc.".into());
     }
-    let out = crate::compiler::compile_silverscript(std::str::from_utf8(&src).map_err(|_| "source")?, Some(ctor))
-        .map_err(|e| format!("The event did not compile with these values: {e}"))?;
+    let out = crate::compiler::compile_silverscript(
+        std::str::from_utf8(&src).map_err(|_| "source")?,
+        Some(ctor),
+    )
+    .map_err(|e| format!("The event did not compile with these values: {e}"))?;
     let th = out
         .abi_json
         .get("contracts")
@@ -480,13 +672,21 @@ pub(crate) fn compile_file(path: &std::path::Path, sha: &str, ctor: &Value) -> R
         .and_then(|m| m.values().next())
         .and_then(|c| c.pointer("/compiled/template_hash"))
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|b| b.as_u64().map(|x| x as u8)).collect::<Vec<u8>>())
+        .map(|a| {
+            a.iter()
+                .filter_map(|b| b.as_u64().map(|x| x as u8))
+                .collect::<Vec<u8>>()
+        })
         .filter(|b| b.len() == 32)
         .map(hex::encode)
         .ok_or("The compiler did not report a template hash.")?;
-    Ok((hex::decode(out.script_hex).map_err(|_| "compiler output")?, th))
+    Ok((
+        hex::decode(out.script_hex).map_err(|_| "compiler output")?,
+        th,
+    ))
 }
 
+#[cfg(all(test, covex_private_sources))]
 pub fn compile_instance(kind: &Kind, ctor: &Value) -> Result<Vec<u8>, String> {
     compile_file(&kind.source_file, &kind.source_sha256, ctor).map(|x| x.0)
 }
@@ -494,13 +694,22 @@ pub fn compile_instance(kind: &Kind, ctor: &Value) -> Result<Vec<u8>, String> {
 /// A per instance event: the creator's values, the pinned rest, and the receipt template
 /// derived from this event's own template hash (the receipt names the event; the event
 /// holds the receipt template in its state, so the event template hash does not move).
-pub fn compile_event(kind: &Kind, given: &Map<String, Value>) -> Result<(Vec<u8>, Value, String), String> {
+pub fn compile_event(
+    kind: &Kind,
+    given: &Map<String, Value>,
+) -> Result<(Vec<u8>, Value, String), String> {
     for k in given.keys() {
         if !kind.public_ctor.contains(k) {
-            return Err(format!("{k} is fixed for this event. Values a creator sets: {}.", kind.public_ctor.join(", ")));
+            return Err(format!(
+                "{k} is fixed for this event. Values a creator sets: {}.",
+                kind.public_ctor.join(", ")
+            ));
         }
     }
-    let owner = given.get("init_owner").and_then(|v| hex_of_len(v, 32)).ok_or("init_owner (the creator's 32 byte x only key) is needed.")?;
+    let owner = given
+        .get("init_owner")
+        .and_then(|v| hex_of_len(v, 32))
+        .ok_or("init_owner (the creator's 32 byte x only key) is needed.")?;
     if let Some(f) = given.get("init_fee_bps").and_then(int_of) {
         if !(kind.fee_range.0..=kind.fee_range.1).contains(&f) {
             return Err(event_fee_text(kind));
@@ -509,11 +718,18 @@ pub fn compile_event(kind: &Kind, given: &Map<String, Value>) -> Result<(Vec<u8>
     if secp256k1::XOnlyPublicKey::from_slice(&owner).is_err() {
         return Err("init_owner is not a valid x only public key.".into());
     }
-    let receipt = kind.receipt.as_ref().ok_or("This event has no receipt contract.")?;
+    let receipt = kind
+        .receipt
+        .as_ref()
+        .ok_or("This event has no receipt contract.")?;
     let first = ctor_args(kind, given)?;
     let (_, event_th) = compile_file(&kind.source_file, &kind.source_sha256, &first)?;
     let mut rctor = receipt.pin_ctor.clone();
-    let data: Vec<Value> = hex::decode(&event_th).unwrap().iter().map(|b| json!(b)).collect();
+    let data: Vec<Value> = hex::decode(&event_th)
+        .unwrap()
+        .iter()
+        .map(|b| json!(b))
+        .collect();
     rctor[0] = json!({"kind": "bytes", "value": data.clone(), "data": data});
     for p in rctor.iter_mut() {
         if p.get("data").is_none() {
@@ -522,9 +738,17 @@ pub fn compile_event(kind: &Kind, given: &Map<String, Value>) -> Result<(Vec<u8>
             }
         }
     }
-    let (_, receipt_th) = compile_file(&receipt.source_file, &receipt.source_sha256, &Value::Array(rctor))?;
+    let (_, receipt_th) = compile_file(
+        &receipt.source_file,
+        &receipt.source_sha256,
+        &Value::Array(rctor),
+    )?;
     let mut with_receipt = given.clone();
-    if kind.ctor_params.iter().any(|(n, _)| n == "init_receipt_template") {
+    if kind
+        .ctor_params
+        .iter()
+        .any(|(n, _)| n == "init_receipt_template")
+    {
         with_receipt.insert("init_receipt_template".into(), json!(receipt_th));
     }
     let ctor = ctor_args_unchecked(kind, &with_receipt)?;
@@ -535,7 +759,10 @@ pub fn compile_event(kind: &Kind, given: &Map<String, Value>) -> Result<(Vec<u8>
     Ok((redeem, ctor, event_th))
 }
 
-pub(crate) fn ctor_args_unchecked(kind: &Kind, given: &Map<String, Value>) -> Result<Value, String> {
+pub(crate) fn ctor_args_unchecked(
+    kind: &Kind,
+    given: &Map<String, Value>,
+) -> Result<Value, String> {
     let mut out = Vec::new();
     for ((name, ty), pin) in kind.ctor_params.iter().zip(kind.pin_ctor.iter()) {
         match given.get(name) {
@@ -552,13 +779,19 @@ pub(crate) fn ctor_args_unchecked(kind: &Kind, given: &Map<String, Value>) -> Re
     Ok(Value::Array(out))
 }
 
-fn check_fee(kind: &Kind, state: &Map<String, Value>, ctor: Option<&Value>) -> Result<Option<i64>, String> {
+fn check_fee(
+    kind: &Kind,
+    state: &Map<String, Value>,
+    ctor: Option<&Value>,
+) -> Result<Option<i64>, String> {
     let fee = state.get("fee_bps").and_then(int_of).or_else(|| {
         let i = kind.ctor_params.iter().position(|(n, _)| n == "fee_bps")?;
         ctor?.get(i)?.get("value").and_then(Value::as_i64)
     });
     if let Some(f) = fee {
-        if !(0..=5000).contains(&f) || (kind.listing_fee_bps.is_some() && Some(f) != kind.listing_fee_bps) {
+        if !(0..=5000).contains(&f)
+            || (kind.listing_fee_bps.is_some() && Some(f) != kind.listing_fee_bps)
+        {
             return Err(event_fee_text(kind));
         }
     }
@@ -575,7 +808,7 @@ pub fn event_fee_text(kind: &Kind) -> String {
 
 // ── Storage ────────────────────────────────────────────────────────────────────
 
-const DDL: &str = "CREATE TABLE IF NOT EXISTS app.event_template_instances (
+pub(crate) const DDL: &str = "CREATE TABLE IF NOT EXISTS app.event_template_instances (
     seq bigint GENERATED ALWAYS AS IDENTITY,
     kind text NOT NULL,
     template_hash text NOT NULL,
@@ -613,7 +846,13 @@ static READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 
 pub(crate) async fn ensure_store(db: &Db) -> Result<(), String> {
     READY
-        .get_or_try_init(|| async { sqlx::raw_sql(DDL).execute(db).await.map(|_| ()).map_err(|e| e.to_string()) })
+        .get_or_try_init(|| async {
+            sqlx::raw_sql(DDL)
+                .execute(db)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        })
         .await
         .map(|_| ())
 }
@@ -628,18 +867,28 @@ type Reply = (StatusCode, Json<Value>);
 pub const RETIRE_CREATE: bool = true;
 pub const RETIRED_MSG: &str = "This built-in route is retired. New events are built in Studio; coins that already exist can still settle, refund and claim.";
 pub fn retired() -> (StatusCode, Json<Value>) {
-    (StatusCode::GONE, Json(json!({ "success": false, "ok": false, "error": "retired", "message": RETIRED_MSG })))
+    (
+        StatusCode::GONE,
+        Json(json!({ "success": false, "ok": false, "error": "retired", "message": RETIRED_MSG })),
+    )
 }
 
 fn fail(status: StatusCode, msg: impl Into<String>) -> Reply {
-    (status, Json(json!({ "success": false, "error": msg.into() })))
+    (
+        status,
+        Json(json!({ "success": false, "error": msg.into() })),
+    )
 }
 
 /// A same site path ("/studio/c/<id>"): one leading slash, no scheme, no host, plain characters.
 pub fn same_site_path(raw: &str) -> Option<String> {
     let p = raw.trim();
-    let ok = p.len() > 1 && p.len() <= 200 && p.starts_with('/') && !p.starts_with("//")
-        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_.?=&".contains(&b))
+    let ok = p.len() > 1
+        && p.len() <= 200
+        && p.starts_with('/')
+        && !p.starts_with("//")
+        && p.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/-_.?=&".contains(&b))
         && !p.contains("..");
     ok.then(|| p.to_string())
 }
@@ -682,8 +931,18 @@ pub struct InstanceRow {
 }
 
 /// Place one instance: waiting, active, or None (spent and nothing later recorded, or ended).
-pub fn place(kind: &Kind, row: &InstanceRow, unspent: Option<bool>) -> Option<(&'static str, Value)> {
-    let redeem_hex = row.lredeem.clone().unwrap_or_else(|| row.redeem_hex.clone());
+pub fn place(
+    kind: &Kind,
+    row: &InstanceRow,
+    unspent: Option<bool>,
+) -> Option<(&'static str, Value)> {
+    if row.kind != kind.kind {
+        return None;
+    }
+    let redeem_hex = row
+        .lredeem
+        .clone()
+        .unwrap_or_else(|| row.redeem_hex.clone());
     let redeem = hex::decode(&redeem_hex).ok()?;
     let current = kind;
     let kind = kind.version(&redeem);
@@ -702,7 +961,10 @@ pub fn place(kind: &Kind, row: &InstanceRow, unspent: Option<bool>) -> Option<(&
         // listed so its payout (Claim, Return, pay) stays reachable. A spent end coin is gone above.
         "finished"
     };
-    let fee = state.get("fee_bps").and_then(Value::as_i64).or(row.fee_bps.map(|f| f as i64));
+    let fee = state
+        .get("fee_bps")
+        .and_then(Value::as_i64)
+        .or(row.fee_bps.map(|f| f as i64));
     Some((
         bucket,
         json!({
@@ -733,13 +995,23 @@ pub fn ctor_values(kind: &Kind, ctor: &Value) -> Value {
     let mut out = Map::new();
     if let Some(list) = ctor.as_array() {
         for ((name, _), a) in kind.ctor_params.iter().zip(list.iter()) {
-            out.insert(name.clone(), a.get("value").or_else(|| a.get("data")).cloned().unwrap_or(Value::Null));
+            out.insert(
+                name.clone(),
+                a.get("value")
+                    .or_else(|| a.get("data"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
         }
     }
     Value::Object(out)
 }
 
-async fn instances_of(db: &Db, chain: &dyn ChessChain, kind: &Kind) -> Result<(Vec<Value>, Vec<Value>, Vec<Value>), String> {
+async fn instances_of(
+    db: &Db,
+    chain: &dyn ChessChain,
+    kind: &Kind,
+) -> Result<(Vec<Value>, Vec<Value>, Vec<Value>), String> {
     ensure_store(db).await?;
     let rows = sqlx::query_as::<_, (i64, String, String, String, i32, String, String, i64, Option<i32>, Option<String>, Option<i32>, Option<String>, Option<i64>, Option<String>)>(
         "SELECT seq, kind, template_hash, genesis_tx_id, outpoint_index, covenant_id, redeem_hex, value_sompi, fee_bps,
@@ -751,7 +1023,9 @@ async fn instances_of(db: &Db, chain: &dyn ChessChain, kind: &Kind) -> Result<(V
     .fetch_all(db)
     .await
     .map_err(|e| e.to_string())?;
-    let receipt_rows: Vec<(String, String, i32, String, i64)> = if kind.receipt.is_some() && !rows.is_empty() {
+    let receipt_rows: Vec<(String, String, i32, String, i64)> = if kind.receipt.is_some()
+        && !rows.is_empty()
+    {
         sqlx::query_as("SELECT covenant_id, tx_id, outpoint_index, redeem_hex, value_sompi FROM app.event_template_receipts WHERE kind = $1 ORDER BY id ASC LIMIT 500")
             .bind(&kind.kind)
             .fetch_all(db)
@@ -760,11 +1034,17 @@ async fn instances_of(db: &Db, chain: &dyn ChessChain, kind: &Kind) -> Result<(V
     } else {
         Vec::new()
     };
-    let mut receipts_by_cid: std::collections::HashMap<String, Vec<Value>> = std::collections::HashMap::new();
+    let mut receipts_by_cid: std::collections::HashMap<String, Vec<Value>> =
+        std::collections::HashMap::new();
     for (rcid, rtx, ridx, rhex, rval) in receipt_rows {
         let Ok(rb) = hex::decode(&rhex) else { continue };
-        let Ok(list) = chain.utxos(&ct::p2sh_address(&rb)).await else { continue };
-        if list.iter().any(|u| u.tx_id == rtx && u.index == ridx as u32 && u.amount == rval as u64) {
+        let Ok(list) = chain.utxos(&ct::p2sh_address(&rb)).await else {
+            continue;
+        };
+        if list
+            .iter()
+            .any(|u| u.tx_id == rtx && u.index == ridx as u32 && u.amount == rval as u64)
+        {
             receipts_by_cid.entry(rcid).or_default().push(json!({
                 "tx_id": rtx,
                 "index": ridx,
@@ -775,17 +1055,42 @@ async fn instances_of(db: &Db, chain: &dyn ChessChain, kind: &Kind) -> Result<(V
     }
     let (mut waiting, mut active, mut finished) = (Vec::new(), Vec::new(), Vec::new());
     for r in rows {
-        let row = InstanceRow { seq: r.0, kind: r.1, template_hash: r.2, gtx: r.3, gidx: r.4, cid: r.5, redeem_hex: r.6, value: r.7, fee_bps: r.8, ltx: r.9, lidx: r.10, lredeem: r.11, lvalue: r.12 };
-        let redeem = hex::decode(row.lredeem.as_deref().unwrap_or(&row.redeem_hex)).unwrap_or_default();
-        let (tx, idx, val) = (row.ltx.clone().unwrap_or(row.gtx.clone()), row.lidx.unwrap_or(row.gidx) as u32, row.lvalue.unwrap_or(row.value) as u64);
+        let row = InstanceRow {
+            seq: r.0,
+            kind: r.1,
+            template_hash: r.2,
+            gtx: r.3,
+            gidx: r.4,
+            cid: r.5,
+            redeem_hex: r.6,
+            value: r.7,
+            fee_bps: r.8,
+            ltx: r.9,
+            lidx: r.10,
+            lredeem: r.11,
+            lvalue: r.12,
+        };
+        let redeem =
+            hex::decode(row.lredeem.as_deref().unwrap_or(&row.redeem_hex)).unwrap_or_default();
+        let (tx, idx, val) = (
+            row.ltx.clone().unwrap_or(row.gtx.clone()),
+            row.lidx.unwrap_or(row.gidx) as u32,
+            row.lvalue.unwrap_or(row.value) as u64,
+        );
         let unspent = match chain.utxos(&ct::p2sh_address(&redeem)).await {
-            Ok(list) => Some(list.iter().any(|u| u.tx_id == tx && u.index == idx && u.amount == val)),
+            Ok(list) => Some(
+                list.iter()
+                    .any(|u| u.tx_id == tx && u.index == idx && u.amount == val),
+            ),
             Err(_) => None,
         };
         if let Some((bucket, mut v)) = place(kind, &row, unspent) {
             // The recorded constructor values by name, so a page can
             // build every step (lock_time, next state, payout outputs) without asking again.
-            if let Some(c) = r.13.as_deref().and_then(|c| serde_json::from_str::<Value>(c).ok()) {
+            if let Some(c) =
+                r.13.as_deref()
+                    .and_then(|c| serde_json::from_str::<Value>(c).ok())
+            {
                 v["ctor_values"] = ctor_values(kind, &c);
             }
             if kind.receipt.is_some() {
@@ -802,12 +1107,34 @@ async fn instances_of(db: &Db, chain: &dyn ChessChain, kind: &Kind) -> Result<(V
 }
 
 async fn chess_entries(db: &Db, chain: &dyn ChessChain) -> Vec<Value> {
-    let Ok(reg) = ct::load_registry() else { return vec![] };
+    let Ok(reg) = ct::load_registry() else {
+        return vec![];
+    };
     let mut out = Vec::new();
     for t in &reg.tables {
-        let (_, Json(body)) = ct::list_games(db, chain, t, &ct::GamesQuery { cursor: None, limit: Some(LIST_MAX), live_check: Some(true) }).await;
-        let games = body.get("games").and_then(Value::as_array).cloned().unwrap_or_default();
-        let pick = |s: &str| games.iter().filter(|g| g["status"] == json!(s)).cloned().collect::<Vec<_>>();
+        let (_, Json(body)) = ct::list_games(
+            db,
+            chain,
+            t,
+            &ct::GamesQuery {
+                cursor: None,
+                limit: Some(LIST_MAX),
+                live_check: Some(true),
+            },
+        )
+        .await;
+        let games = body
+            .get("games")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let pick = |s: &str| {
+            games
+                .iter()
+                .filter(|g| g["status"] == json!(s))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let fee = t.fee.as_ref();
         out.push(json!({
             "kind": "chess",
@@ -833,13 +1160,14 @@ async fn chess_entries(db: &Db, chain: &dyn ChessChain) -> Vec<Value> {
     out
 }
 
-
 /// Sompi locked in waiting and in-play coins the node still shows unspent.
 /// Finished or spent coins do not count. Used as tvl_sompi / tvl_kas on each template.
 fn live_instances_tvl_sompi(instances: &Value) -> u64 {
     let mut sum = 0u64;
     for key in ["active", "waiting"] {
-        let Some(arr) = instances.get(key).and_then(Value::as_array) else { continue };
+        let Some(arr) = instances.get(key).and_then(Value::as_array) else {
+            continue;
+        };
         for row in arr {
             let coin = row.get("current_coin").unwrap_or(row);
             if coin.get("unspent").and_then(Value::as_bool) == Some(false) {
@@ -848,7 +1176,11 @@ fn live_instances_tvl_sompi(instances: &Value) -> u64 {
             let sompi = coin
                 .get("value_sompi")
                 .and_then(Value::as_u64)
-                .or_else(|| coin.get("value_sompi").and_then(Value::as_i64).and_then(|v| u64::try_from(v).ok()))
+                .or_else(|| {
+                    coin.get("value_sompi")
+                        .and_then(Value::as_i64)
+                        .and_then(|v| u64::try_from(v).ok())
+                })
                 .unwrap_or(0);
             sum = sum.saturating_add(sompi);
         }
@@ -857,7 +1189,10 @@ fn live_instances_tvl_sompi(instances: &Value) -> u64 {
 }
 
 fn stamp_template_tvl(s: &mut Value) {
-    let sompi = s.get("instances").map(live_instances_tvl_sompi).unwrap_or(0);
+    let sompi = s
+        .get("instances")
+        .map(live_instances_tvl_sompi)
+        .unwrap_or(0);
     s["tvl_sompi"] = json!(sompi);
     s["tvl_kas"] = json!(sompi as f64 / 100_000_000.0);
 }
@@ -867,23 +1202,41 @@ fn create_state_chess(t: &ct::Table) -> Value {
         return json!({"open": false, "route": Value::Null, "retired": true, "reason": RETIRED_MSG});
     }
     match &t.fee {
-        Some(f) if f.owner_pk.is_none() => json!({"open": false, "reason": "The operator has not set the fee owner key of this table yet."}),
-        _ if !t.listed => json!({"open": false, "reason": "This table opens to the site after the mainnet go live tests and the owner sign off."}),
-        _ => json!({"open": true, "route": format!("/chess/table/{}/prepare-open", t.template_hash)}),
+        Some(f) if f.owner_pk.is_none() => {
+            json!({"open": false, "reason": "The operator has not set the fee owner key of this table yet."})
+        }
+        _ if !t.listed => {
+            json!({"open": false, "reason": "This table opens to the site after the mainnet go live tests and the owner sign off."})
+        }
+        _ => {
+            json!({"open": true, "route": format!("/chess/table/{}/prepare-open", t.template_hash)})
+        }
     }
 }
 
-async fn all_templates(db: &Db, chain: &dyn ChessChain, only: Option<&str>, daa: Option<u64>) -> Reply {
+async fn all_templates(
+    db: &Db,
+    chain: &dyn ChessChain,
+    only: Option<&str>,
+    daa: Option<u64>,
+) -> Reply {
     let reg = load_registry();
     let mut out = Vec::new();
     if only.map(|k| k == "chess").unwrap_or(true) {
         out.extend(chess_entries(db, chain).await);
     }
     if let Ok(reg) = &reg {
-        for k in reg.kinds.iter().filter(|k| only.map(|o| o == k.kind).unwrap_or(true)) {
+        for k in reg
+            .kinds
+            .iter()
+            .filter(|k| only.map(|o| o == k.kind).unwrap_or(true))
+        {
             let mut s = kind_summary(k);
             match instances_of(db, chain, k).await {
-                Ok((active, waiting, finished)) => s["instances"] = json!({"active": active, "waiting": waiting, "finished": finished}),
+                Ok((active, waiting, finished)) => {
+                    s["instances"] =
+                        json!({"active": active, "waiting": waiting, "finished": finished})
+                }
                 Err(e) => {
                     s["instances"] = json!({"active": [], "waiting": [], "finished": []});
                     s["instances_error"] = json!(format!("Instance storage is unavailable: {e}"));
@@ -895,7 +1248,11 @@ async fn all_templates(db: &Db, chain: &dyn ChessChain, only: Option<&str>, daa:
             } else if k.create_closed {
                 json!({"open": false, "fee_open": false, "route": Value::Null,
                        "reason": "Batch v5: no new instances of this kind. Open ones finish and stay claimable."})
-            } else if k.shared.is_some() && k.fields.iter().any(|(n, _)| n == "owner_pk") && k.fee_owner_pk.is_none() && k.listing_vault.is_none() {
+            } else if k.shared.is_some()
+                && k.fields.iter().any(|(n, _)| n == "owner_pk")
+                && k.fee_owner_pk.is_none()
+                && k.listing_vault.is_none()
+            {
                 json!({"open": true, "fee_open": false, "route": format!("/events/templates/{}/prepare-create", k.kind),
                        "reason": "The operator has not set the fee owner key yet, so a match opens with a 0 percent fee only."})
             } else {
@@ -907,24 +1264,43 @@ async fn all_templates(db: &Db, chain: &dyn ChessChain, only: Option<&str>, daa:
                 s["gas_reserve_sompi"] = json!(GUESS_PIPS_GAS);
             }
             if k.kind == "raffle" {
-                s["gas_reserve_sompi"] = json!(RAFFLE_GAS); // RAFFLE 
+                s["gas_reserve_sompi"] = json!(RAFFLE_GAS); // RAFFLE
                 s["receipt_value_sompi"] = json!(RECEIPT_VALUE_SOMPI);
                 s["max_buy"] = json!(RAFFLE_MAX_BUY);
             }
             if k.shared.is_none() {
                 s["public_ctor"] = json!(k.public_ctor);
-                s["pinned"] = json!(k.ctor_params.iter().zip(k.pin_ctor.iter())
-                    .filter(|((n, _), _)| !k.public_ctor.contains(n) && n.as_str() != "init_receipt_template")
-                    .map(|((n, _), v)| (n.clone(), v.get("value").cloned().map(|x| if let Some(a) = x.as_array() {
-                        json!(hex::encode(a.iter().filter_map(|b| b.as_u64().map(|y| y as u8)).collect::<Vec<u8>>()))
-                    } else { x }).unwrap_or(Value::Null)))
+                s["pinned"] = json!(k
+                    .ctor_params
+                    .iter()
+                    .zip(k.pin_ctor.iter())
+                    .filter(|((n, _), _)| !k.public_ctor.contains(n)
+                        && n.as_str() != "init_receipt_template")
+                    .map(|((n, _), v)| (
+                        n.clone(),
+                        v.get("value")
+                            .cloned()
+                            .map(|x| if let Some(a) = x.as_array() {
+                                json!(hex::encode(
+                                    a.iter()
+                                        .filter_map(|b| b.as_u64().map(|y| y as u8))
+                                        .collect::<Vec<u8>>()
+                                ))
+                            } else {
+                                x
+                            })
+                            .unwrap_or(Value::Null)
+                    ))
                     .collect::<Map<String, Value>>());
             }
             out.push(s);
         }
     }
     if out.is_empty() && only.is_some() {
-        return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.");
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
     }
     (
         StatusCode::OK,
@@ -945,47 +1321,87 @@ struct TemplatesListCache {
     body: Value,
 }
 
-static TEMPLATES_LIST_CACHE: std::sync::Mutex<Option<TemplatesListCache>> = std::sync::Mutex::new(None);
+static TEMPLATES_LIST_CACHE: std::sync::Mutex<Option<TemplatesListCache>> =
+    std::sync::Mutex::new(None);
 
 /// Shared 15s cache of GET /events/templates so listing TVL can reuse the same instance walk.
-pub(crate) async fn cached_template_list(db: &Db, chain: &dyn ChessChain, daa: Option<u64>) -> Vec<Value> {
+pub(crate) async fn cached_template_list(
+    db: &Db,
+    chain: &dyn ChessChain,
+    daa: Option<u64>,
+) -> Vec<Value> {
     if let Ok(guard) = TEMPLATES_LIST_CACHE.lock() {
         if let Some(c) = guard.as_ref() {
             if c.at.elapsed().as_secs() < TEMPLATES_LIST_CACHE_SECS {
-                return c.body.get("templates").and_then(Value::as_array).cloned().unwrap_or_default();
+                return c
+                    .body
+                    .get("templates")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
             }
         }
     }
     let (s, j) = all_templates(db, chain, None, daa).await;
     if s == StatusCode::OK {
         if let Ok(mut guard) = TEMPLATES_LIST_CACHE.lock() {
-            *guard = Some(TemplatesListCache { at: std::time::Instant::now(), body: j.0.clone() });
+            *guard = Some(TemplatesListCache {
+                at: std::time::Instant::now(),
+                body: j.0.clone(),
+            });
         }
-        return j.0.get("templates").and_then(Value::as_array).cloned().unwrap_or_default();
+        return j
+            .0
+            .get("templates")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
     }
     Vec::new()
 }
 
-async fn list_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> impl IntoResponse {
+async fn list_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+) -> impl IntoResponse {
     if let Ok(guard) = TEMPLATES_LIST_CACHE.lock() {
         if let Some(c) = guard.as_ref() {
             if c.at.elapsed().as_secs() < TEMPLATES_LIST_CACHE_SECS {
-                return (StatusCode::OK, [(header::CACHE_CONTROL, "no-store")], Json(c.body.clone()));
+                return (
+                    StatusCode::OK,
+                    [(header::CACHE_CONTROL, "no-store")],
+                    Json(c.body.clone()),
+                );
             }
         }
     }
-    let daa = client.get_block_dag_info().await.ok().map(|d| d.virtual_daa_score);
+    let daa = client
+        .get_block_dag_info()
+        .await
+        .ok()
+        .map(|d| d.virtual_daa_score);
     let (s, j) = all_templates(&db, &NodeChain(client), None, daa).await;
     if s == StatusCode::OK {
         if let Ok(mut guard) = TEMPLATES_LIST_CACHE.lock() {
-            *guard = Some(TemplatesListCache { at: std::time::Instant::now(), body: j.0.clone() });
+            *guard = Some(TemplatesListCache {
+                at: std::time::Instant::now(),
+                body: j.0.clone(),
+            });
         }
     }
     (s, [(header::CACHE_CONTROL, "no-store")], j)
 }
 
-async fn one_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(kind): Path<String>) -> impl IntoResponse {
-    let daa = client.get_block_dag_info().await.ok().map(|d| d.virtual_daa_score);
+async fn one_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(kind): Path<String>,
+) -> impl IntoResponse {
+    let daa = client
+        .get_block_dag_info()
+        .await
+        .ok()
+        .map(|d| d.virtual_daa_score);
     let (s, j) = all_templates(&db, &NodeChain(client), Some(kind.as_str()), daa).await;
     (s, [(header::CACHE_CONTROL, "no-store")], j)
 }
@@ -1029,7 +1445,11 @@ pub fn fee_owner_rule(kind: &Kind, req: &CreateRequest) -> Result<(), String> {
         return Ok(());
     }
     let fee = req.state.get("fee_bps").and_then(int_of).unwrap_or(-1);
-    let owner = req.state.get("owner_pk").and_then(|v| hex_of_len(v, 32)).ok_or("owner_pk (the event fee vault) is needed.")?;
+    let owner = req
+        .state
+        .get("owner_pk")
+        .and_then(|v| hex_of_len(v, 32))
+        .ok_or("owner_pk (the event fee vault) is needed.")?;
     if let (Some(v), Some(f)) = (kind.listing_vault, kind.listing_fee_bps) {
         // the fee is the event fee and owner_pk is the event fee vault hash.
         if fee != f {
@@ -1047,9 +1467,13 @@ pub fn fee_owner_rule(kind: &Kind, req: &CreateRequest) -> Result<(), String> {
     if secp256k1::XOnlyPublicKey::from_slice(&owner).is_err() {
         return Err("owner_pk is not a valid x only public key.".into());
     }
-    let creator = ["x_pk", "creator_pk", "p1_pk"].iter().find_map(|f| req.state.get(*f).and_then(|v| hex_of_len(v, 32)));
+    let creator = ["x_pk", "creator_pk", "p1_pk"]
+        .iter()
+        .find_map(|f| req.state.get(*f).and_then(|v| hex_of_len(v, 32)));
     let oh = hex::encode(&owner);
-    if creator.as_deref() != Some(&owner[..]) && !crate::covex_games::HOUSE_FEE_OWNERS.contains(&oh.as_str()) {
+    if creator.as_deref() != Some(&owner[..])
+        && !crate::covex_games::HOUSE_FEE_OWNERS.contains(&oh.as_str())
+    {
         return Err("owner_pk must be the creator's own key (or a Covex house fee key).".into());
     }
     Ok(())
@@ -1058,7 +1482,9 @@ pub fn fee_owner_rule(kind: &Kind, req: &CreateRequest) -> Result<(), String> {
 #[cfg(test)]
 thread_local! { pub static SKIP_FEE_OWNER_RULE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
-pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<String, Value>, Option<i64>, Option<Value>), String> {
+pub type Creation = (Vec<u8>, Map<String, Value>, Option<i64>, Option<Value>);
+
+pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<Creation, String> {
     match &kind.shared {
         Some(t) => {
             if !req.ctor.is_empty() {
@@ -1072,10 +1498,20 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
             if kind.fields.iter().any(|(n, _)| n == "owner_pk") {
                 if let (Some(v), Some(f)) = (kind.listing_vault, kind.listing_fee_bps) {
                     req2.state.insert("owner_pk".into(), json!(hex::encode(v)));
-                    if req2.state.get("fee_bps").is_none() { req2.state.insert("fee_bps".into(), json!(f)); }
-                } else if let (Some(op), Some(x)) = (kind.fee_owner_pk, req.state.get("x_pk").cloned()) {
+                    if req2.state.get("fee_bps").is_none() {
+                        req2.state.insert("fee_bps".into(), json!(f));
+                    }
+                } else if let (Some(op), Some(x)) =
+                    (kind.fee_owner_pk, req.state.get("x_pk").cloned())
+                {
                     // Older registries: the old operator key becomes the creator's own key.
-                    if req.state.get("owner_pk").and_then(|v| hex_of_len(v, 32)).as_deref() == Some(&op[..]) {
+                    if req
+                        .state
+                        .get("owner_pk")
+                        .and_then(|v| hex_of_len(v, 32))
+                        .as_deref()
+                        == Some(&op[..])
+                    {
                         req2.state.insert("owner_pk".into(), x);
                     }
                 }
@@ -1085,12 +1521,21 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
             if kind.fields.iter().any(|(n, _)| n == "commit") {
                 // Batch v5 seat: a fresh commit, no salt yet, and the waiting phase.
                 let z = "00".repeat(32);
-                let g = |k: &str| req.state.get(k).and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+                let g = |k: &str| {
+                    req.state
+                        .get(k)
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                };
                 if g("commit").len() != 64 || g("commit") == z {
                     return Err("Send state.commit: blake2b of a fresh 32 byte secret your page keeps until reveal (the first mover is drawn on chain).".into());
                 }
                 if g("salt") != z || req.state.get("phase").and_then(int_of) != Some(0) {
-                    return Err("A new game starts in phase 0 with a zero salt (the joiner adds it).".into());
+                    return Err(
+                        "A new game starts in phase 0 with a zero salt (the joiner adds it)."
+                            .into(),
+                    );
                 }
             }
             #[cfg(test)]
@@ -1107,7 +1552,9 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
             if !crate::covex_games::vault_ok(&kind.kind, &req.state) {
                 return Err("fee_vault must be the Covex fee vault of this event.".into());
             }
-            let back = split(kind, &r).and_then(|(_, s, _)| state_json(&kind.fields, &s)).ok_or("The state did not round trip.")?;
+            let back = split(kind, &r)
+                .and_then(|(_, s, _)| state_json(&kind.fields, &s))
+                .ok_or("The state did not round trip.")?;
             Ok((r, back, fee, None))
         }
         None => {
@@ -1116,7 +1563,9 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
             }
             for key in ["fee_bps", "init_fee_bps"] {
                 if let Some(f) = req.ctor.get(key).and_then(int_of) {
-                    if !(kind.fee_range.0..=kind.fee_range.1).contains(&f) || (kind.listing_fee_bps.is_some() && Some(f) != kind.listing_fee_bps) {
+                    if !(kind.fee_range.0..=kind.fee_range.1).contains(&f)
+                        || (kind.listing_fee_bps.is_some() && Some(f) != kind.listing_fee_bps)
+                    {
                         return Err(event_fee_text(kind));
                     }
                 }
@@ -1127,9 +1576,15 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
                     return Err("A guess pool starts seeded: init_pool of at least 1 unit (0.01 KAS); the genesis holds exactly init_pool x 0.01 KAS.".into());
                 }
                 if !(100..=10_000_000).contains(&g("stake")) {
-                    return Err("The pool stake is 100 to 10,000,000 units (1 to 100,000 KAS).".into());
+                    return Err(
+                        "The pool stake is 100 to 10,000,000 units (1 to 100,000 KAS).".into(),
+                    );
                 }
-                if g("attest_daa") != g("close_daa") + 864_000 || g("refund_daa") <= g("attest_daa") || g("finalize_daa") <= g("attest_daa") || g("pay_daa") <= g("finalize_daa") {
+                if g("attest_daa") != g("close_daa") + 864_000
+                    || g("refund_daa") <= g("attest_daa")
+                    || g("finalize_daa") <= g("attest_daa")
+                    || g("pay_daa") <= g("finalize_daa")
+                {
                     return Err("Times: attest_daa = close_daa + 864000 (one day), refund_daa and finalize_daa after attest_daa, pay_daa after finalize_daa.".into());
                 }
                 if !(1..=86_400).contains(&g("resolve_window")) {
@@ -1146,13 +1601,20 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
                 if !(100_000_000..=10_000_000_000_000).contains(&g("ticket")) {
                     return Err("A ticket is 1 to 100,000 KAS (ticket in sompi).".into());
                 }
-                if g("close_daa") < 1 || g("attest_daa") < g("close_daa") || g("finalize_daa") <= g("attest_daa") || g("reveal_daa") <= g("finalize_daa") || g("refund_daa") <= g("attest_daa") {
+                if g("close_daa") < 1
+                    || g("attest_daa") < g("close_daa")
+                    || g("finalize_daa") <= g("attest_daa")
+                    || g("reveal_daa") <= g("finalize_daa")
+                    || g("refund_daa") <= g("attest_daa")
+                {
                     return Err("Times: attest_daa at or after close_daa, finalize_daa after attest_daa, reveal_daa after finalize_daa, refund_daa after attest_daa.".into());
                 }
                 if !(1..=864_000).contains(&g("resolve_window")) || g("resolve_ts") < 1 {
-                    return Err("resolve_ts is a unix time and resolve_window 1 to 864000 seconds.".into());
+                    return Err(
+                        "resolve_ts is a unix time and resolve_window 1 to 864000 seconds.".into(),
+                    );
                 }
-                let c = req.ctor.get("commit").and_then(|v| hex_of_len(v, 32)).ok_or("Send commit: blake2b of the creator's fresh 32 byte secret (revealed after the Koracle round).")?;
+                let c = req.ctor.get("commit").and_then(|v| hex_of_len(v, 32)).ok_or("Set commit to the BLAKE2b-256 hash of the creator's fresh 32-byte secret. Reveal the secret only after the signed price round.")?;
                 if c.iter().all(|b| *b == 0) {
                     return Err("commit must be blake2b of a fresh secret.".into());
                 }
@@ -1168,7 +1630,11 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
                     return Err("A guess to the cent starts with a seeded pool: init_pool of at least 1 unit (0.01 KAS). The genesis holds exactly init_pool x 0.01 KAS.".into());
                 }
                 if let Some(f) = &req.funding {
-                    let gas = if kind.kind == "guess_pips" { GUESS_PIPS_GAS } else { 0 };
+                    let gas = if kind.kind == "guess_pips" {
+                        GUESS_PIPS_GAS
+                    } else {
+                        0
+                    };
                     let want = (pool as u64).saturating_mul(1_000_000) + gas;
                     if f.stake_sompi != want {
                         return Err(if gas > 0 {
@@ -1181,7 +1647,9 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<(Vec<u8>, Map<St
             }
             let (r, ctor, _) = compile_event(kind, &req.ctor)?;
             let fee = check_fee(kind, &Map::new(), Some(&ctor))?;
-            let back = split(kind, &r).and_then(|(_, s, _)| state_json(&kind.fields, &s)).ok_or("The compiled state did not decode.")?;
+            let back = split(kind, &r)
+                .and_then(|(_, s, _)| state_json(&kind.fields, &s))
+                .ok_or("The compiled state did not decode.")?;
             Ok((r, back, fee, Some(ctor)))
         }
     }
@@ -1207,26 +1675,48 @@ pub fn kind_for_listing(k: &Kind, l: &crate::covex_games::Listing) -> Kind {
 
 /// v8: the event (listing) a game belongs to. Shared kinds name their fee vault in the state
 /// (owner_pk or fee_vault); per instance kinds by the listing id the page sends (house default).
-pub fn listing_of_game(kind: &Kind, redeem: &[u8], lid: Option<&str>) -> Option<crate::covex_games::Listing> {
+pub fn listing_of_game(
+    kind: &Kind,
+    redeem: &[u8],
+    lid: Option<&str>,
+) -> Option<crate::covex_games::Listing> {
     if kind.shared.is_some() {
         let (_, st, _) = split(kind, redeem)?;
         let state = state_json(&kind.fields, &st)?;
-        let v = ["fee_vault", "owner_pk"].iter().find_map(|f| state.get(*f).and_then(Value::as_str).map(str::to_string))?;
+        let v = ["fee_vault", "owner_pk"]
+            .iter()
+            .find_map(|f| state.get(*f).and_then(Value::as_str).map(str::to_string))?;
         return crate::event_listings::listing_by_vault(&kind.kind, &v);
     }
     crate::event_listings::listing_for(&kind.kind, lid)
 }
 
-async fn create_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(kind): Path<String>, Json(req): Json<CreateRequest>) -> Reply {
-    if RETIRE_CREATE { let _ = (&db, &client, &kind, &req); return retired(); }
+async fn create_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(kind): Path<String>,
+    Json(req): Json<CreateRequest>,
+) -> Reply {
+    if RETIRE_CREATE {
+        let _ = (&db, &client, &kind, &req);
+        return retired();
+    }
     let reg = match load_registry() {
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind).cloned() else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind).cloned() else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     let listing = crate::event_listings::listing_for(&k.kind, req.listing_id_hex.as_deref());
     if req.listing_id_hex.is_some() && listing.is_none() {
-        return fail(StatusCode::NOT_FOUND, "No open event of this kind has that listing id.");
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No open event of this kind has that listing id.",
+        );
     }
     let k = match &listing {
         Some(l) => kind_for_listing(&k, l),
@@ -1240,17 +1730,24 @@ async fn create_handler(Extension(db): Extension<Db>, Extension(client): Extensi
         None => Value::Null,
     };
     if k.create_closed {
-        return fail(StatusCode::GONE, "This kind takes no new instances (batch v5). Open ones finish and stay claimable.");
+        return fail(
+            StatusCode::GONE,
+            "This kind takes no new instances (batch v5). Open ones finish and stay claimable.",
+        );
     }
     let req2 = req.clone();
     let k2 = k.clone();
-    let built = tokio::task::spawn_blocking(move || build_create(&k2, &req2)).await.unwrap_or_else(|_| Err("compile task failed".into()));
+    let built = tokio::task::spawn_blocking(move || build_create(&k2, &req2))
+        .await
+        .unwrap_or_else(|_| Err("compile task failed".into()));
     let (redeem, state, fee, ctor) = match built {
         Ok(x) => x,
         Err(e) => return fail(StatusCode::BAD_REQUEST, e),
     };
     if let Some(l) = &listing {
-        if let Err(e) = crate::event_listings::v9_finish(&mut listing_spawn, l, &redeem) { return fail(StatusCode::BAD_REQUEST, e); }
+        if let Err(e) = crate::event_listings::v9_finish(&mut listing_spawn, l, &redeem) {
+            return fail(StatusCode::BAD_REQUEST, e);
+        }
     }
     let redeem_hex = hex::encode(&redeem);
     let plan = match req.funding {
@@ -1270,9 +1767,11 @@ async fn create_handler(Extension(db): Extension<Db>, Extension(client): Extensi
                 pubkey_hex: None,
                 signature_hex: None,
             };
-            let mut plan = tokio::task::spawn_blocking(move || crate::genesis_plan::prepare_genesis_deploy(&plan_req))
-                .await
-                .unwrap_or_else(|_| json!({"success": false, "reason": "engine task failed"}));
+            let mut plan = tokio::task::spawn_blocking(move || {
+                crate::genesis_plan::prepare_genesis_deploy(&plan_req)
+            })
+            .await
+            .unwrap_or_else(|_| json!({"success": false, "reason": "engine task failed"}));
             crate::toccata_oracle::add_funding_budget(&mut plan);
             plan
         }
@@ -1322,7 +1821,11 @@ fn is_hex32(s: &str) -> bool {
 }
 
 /// The redeem must be this kind: the shared code, or an exact pinned compile of the given values.
-pub fn verify_kind_redeem(kind: &Kind, redeem: &[u8], ctor: &Map<String, Value>) -> Result<(Option<i64>, Option<Value>), String> {
+pub fn verify_kind_redeem(
+    kind: &Kind,
+    redeem: &[u8],
+    ctor: &Map<String, Value>,
+) -> Result<(Option<i64>, Option<Value>), String> {
     let (_, st, _) = split(kind, redeem).ok_or("This redeem is not this event.")?;
     let state = state_json(&kind.fields, &st).ok_or("The state does not decode.")?;
     match &kind.shared {
@@ -1330,7 +1833,9 @@ pub fn verify_kind_redeem(kind: &Kind, redeem: &[u8], ctor: &Map<String, Value>)
         None => {
             let (r, args, _) = compile_event(kind, ctor)?;
             if r != redeem {
-                return Err("This redeem is not the pinned compile of these constructor values.".into());
+                return Err(
+                    "This redeem is not the pinned compile of these constructor values.".into(),
+                );
             }
             Ok((check_fee(kind, &Map::new(), Some(&args))?, Some(args)))
         }
@@ -1340,9 +1845,14 @@ pub fn verify_kind_redeem(kind: &Kind, redeem: &[u8], ctor: &Map<String, Value>)
 pub async fn record(db: &Db, chain: &dyn ChessChain, kind: &Kind, req: &RecordRequest) -> Reply {
     let tx = req.genesis_tx_id.trim().to_ascii_lowercase();
     if !is_hex32(&tx) {
-        return fail(StatusCode::BAD_REQUEST, "The genesis transaction id is 32 bytes of hex.");
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "The genesis transaction id is 32 bytes of hex.",
+        );
     }
-    let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else { return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.") };
+    let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else {
+        return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.");
+    };
     // v8: the game's event; a game of an event with a listing coin must have spent it at genesis.
     let listing = listing_of_game(kind, &redeem, req.listing_id_hex.as_deref());
     let kind_l;
@@ -1354,24 +1864,37 @@ pub async fn record(db: &Db, chain: &dyn ChessChain, kind: &Kind, req: &RecordRe
         None => kind,
     };
     let (k2, r2, c2) = (kind.clone(), redeem.clone(), req.ctor.clone());
-    let verified = tokio::task::spawn_blocking(move || verify_kind_redeem(&k2, &r2, &c2)).await.unwrap_or_else(|_| Err("task failed".into()));
+    let verified = tokio::task::spawn_blocking(move || verify_kind_redeem(&k2, &r2, &c2))
+        .await
+        .unwrap_or_else(|_| Err("task failed".into()));
     let (fee, ctor) = match verified {
         Ok(x) => x,
         Err(e) => return fail(StatusCode::BAD_REQUEST, e),
     };
-    let (_address, cid) = match ct::check_coin(chain, &redeem, &tx, req.outpoint_index, req.value_sompi).await {
-        Ok(x) => x,
-        Err((s, e)) => return fail(s, e),
-    };
-    if let Some(l) = listing.as_ref().filter(|l| l.listing_cid.is_some() && !l.legacy) {
+    let (_address, cid) =
+        match ct::check_coin(chain, &redeem, &tx, req.outpoint_index, req.value_sompi).await {
+            Ok(x) => x,
+            Err((s, e)) => return fail(s, e),
+        };
+    if let Some(l) = listing
+        .as_ref()
+        .filter(|l| l.listing_cid.is_some() && !l.legacy)
+    {
         if !crate::event_listings::spawn_proven(db, chain, l, &tx).await {
             return fail(StatusCode::BAD_REQUEST, "This game's genesis did not spend the event's open listing coin (input 1 and output 1), so it is not a game of this event.");
         }
     }
     if let Err(e) = ensure_store(db).await {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Instance storage is unavailable: {e}"));
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Instance storage is unavailable: {e}"),
+        );
     }
-    let th = kind.shared.as_ref().map(|t| t.template_hash.clone()).unwrap_or_else(|| crate::compiler::blake2b256_hex(&redeem));
+    let th = kind
+        .shared
+        .as_ref()
+        .map(|t| t.template_hash.clone())
+        .unwrap_or_else(|| crate::compiler::blake2b256_hex(&redeem));
     let res = sqlx::query(
         "INSERT INTO app.event_template_instances (kind, template_hash, genesis_tx_id, outpoint_index, covenant_id, redeem_hex, value_sompi, fee_bps, ctor_json)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING",
@@ -1388,8 +1911,16 @@ pub async fn record(db: &Db, chain: &dyn ChessChain, kind: &Kind, req: &RecordRe
     .execute(db)
     .await;
     match res {
-        Ok(_) => (StatusCode::OK, Json(json!({"success": true, "kind": kind.kind, "covenant_id": cid, "genesis_tx_id": tx}))),
-        Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, format!("Instance storage is unavailable: {e}")),
+        Ok(_) => (
+            StatusCode::OK,
+            Json(
+                json!({"success": true, "kind": kind.kind, "covenant_id": cid, "genesis_tx_id": tx}),
+            ),
+        ),
+        Err(e) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Instance storage is unavailable: {e}"),
+        ),
     }
 }
 
@@ -1400,12 +1931,20 @@ async fn record_handler(
     Json(req): Json<RecordRequest>,
 ) -> Reply {
     // no new built-in instance is recorded; coins already recorded keep their observe route.
-    if RETIRE_CREATE { let _ = (&db, &client, &kind, &req); return retired(); }
+    if RETIRE_CREATE {
+        let _ = (&db, &client, &kind, &req);
+        return retired();
+    }
     let reg = match load_registry() {
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     record(&db, &NodeChain(client), k, &req).await
 }
 
@@ -1418,35 +1957,58 @@ pub struct ObserveRequest {
     pub value_sompi: u64,
 }
 
-pub async fn observe(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &str, req: &ObserveRequest) -> Reply {
+pub async fn observe(
+    db: &Db,
+    chain: &dyn ChessChain,
+    kind: &Kind,
+    cid: &str,
+    req: &ObserveRequest,
+) -> Reply {
     let cid = cid.trim().to_ascii_lowercase();
     let tx = req.tx_id.trim().to_ascii_lowercase();
     if !is_hex32(&cid) || !is_hex32(&tx) {
         return fail(StatusCode::BAD_REQUEST, "Ids are 32 bytes of hex.");
     }
-    let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else { return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.") };
+    let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else {
+        return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.");
+    };
     if let Err(e) = ensure_store(db).await {
         return fail(StatusCode::SERVICE_UNAVAILABLE, e);
     }
-    let first: Option<(String,)> = sqlx::query_as("SELECT redeem_hex FROM app.event_template_instances WHERE covenant_id = $1 AND kind = $2")
-        .bind(&cid)
-        .bind(&kind.kind)
-        .fetch_optional(db)
-        .await
-        .unwrap_or(None);
-    let Some((first_hex,)) = first else { return fail(StatusCode::NOT_FOUND, "No recorded instance has that covenant id.") };
+    let first: Option<(String,)> = sqlx::query_as(
+        "SELECT redeem_hex FROM app.event_template_instances WHERE covenant_id = $1 AND kind = $2",
+    )
+    .bind(&cid)
+    .bind(&kind.kind)
+    .fetch_optional(db)
+    .await
+    .unwrap_or(None);
+    let Some((first_hex,)) = first else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No recorded instance has that covenant id.",
+        );
+    };
     let first = hex::decode(first_hex).unwrap_or_default();
     let kind = kind.version(&first);
     match (split(kind, &first), split(kind, &redeem)) {
         (Some((p0, _, s0)), Some((p1, _, s1))) if p0 == p1 && s0 == s1 => {}
-        _ => return fail(StatusCode::BAD_REQUEST, "That coin does not carry this instance's code."),
+        _ => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                "That coin does not carry this instance's code.",
+            )
+        }
     }
     let (_, id) = match ct::check_coin(chain, &redeem, &tx, req.index, req.value_sompi).await {
         Ok(x) => x,
         Err((s, e)) => return fail(s, e),
     };
     if id != cid {
-        return fail(StatusCode::CONFLICT, "That coin carries another covenant id.");
+        return fail(
+            StatusCode::CONFLICT,
+            "That coin carries another covenant id.",
+        );
     }
     let res = sqlx::query(
         "UPDATE app.event_template_instances SET last_tx_id=$2, last_index=$3, last_redeem_hex=$4, last_value_sompi=$5, last_observed_at=$6 WHERE covenant_id=$1",
@@ -1460,7 +2022,10 @@ pub async fn observe(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &str, re
     .execute(db)
     .await;
     match res {
-        Ok(_) => (StatusCode::OK, Json(json!({"success": true, "covenant_id": cid, "tx_id": tx}))),
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({"success": true, "covenant_id": cid, "tx_id": tx})),
+        ),
         Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, e.to_string()),
     }
 }
@@ -1475,7 +2040,12 @@ async fn observe_handler(
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     observe(&db, &NodeChain(client), k, &cid, &req).await
 }
 
@@ -1488,10 +2058,19 @@ pub struct ReceiptRequest {
     #[serde(default)]
     pub value_sompi: Option<u64>,
 }
-fn default_receipt_index() -> u32 { 1 }
+fn default_receipt_index() -> u32 {
+    1
+}
 
-pub fn receipt_prefix_suffix(kind: &Kind, event_th: &str, instance_redeem: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let receipt = kind.receipt.as_ref().ok_or("This event uses no receipts.")?;
+pub fn receipt_prefix_suffix(
+    kind: &Kind,
+    event_th: &str,
+    instance_redeem: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let receipt = kind
+        .receipt
+        .as_ref()
+        .ok_or("This event uses no receipts.")?;
     let (_, st, _) = split(kind, instance_redeem).ok_or("This coin is not this event.")?;
     let current = state_json(&kind.fields, &st).ok_or("The event state does not decode.")?;
     let mut rctor = receipt.pin_ctor.clone();
@@ -1505,13 +2084,25 @@ pub fn receipt_prefix_suffix(kind: &Kind, event_th: &str, instance_redeem: &[u8]
             }
         }
     }
-    let (rpin, rth) = compile_file(&receipt.source_file, &receipt.source_sha256, &Value::Array(rctor.clone()))?;
+    let (rpin, rth) = compile_file(
+        &receipt.source_file,
+        &receipt.source_sha256,
+        &Value::Array(rctor.clone()),
+    )?;
     if current.get("receipt_template").and_then(Value::as_str) != Some(rth.as_str()) {
         return Err("The event receipt template does not match its receipt contract.".into());
     }
     let mut v = vec![0x08];
     let pin_int = |i: usize| rctor[i].get("value").and_then(Value::as_i64).unwrap_or(0);
-    let pin_owner: Vec<u8> = rctor[3].get("value").and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_u64().map(|x| x as u8)).collect()).unwrap_or_default();
+    let pin_owner: Vec<u8> = rctor[3]
+        .get("value")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|b| b.as_u64().map(|x| x as u8))
+                .collect()
+        })
+        .unwrap_or_default();
     v.extend_from_slice(&ct::script_num8(pin_int(1)).ok_or("choice out of range")?);
     v.push(0x08);
     v.extend_from_slice(&ct::script_num8(pin_int(2)).ok_or("amount out of range")?);
@@ -1522,7 +2113,12 @@ pub fn receipt_prefix_suffix(kind: &Kind, event_th: &str, instance_redeem: &[u8]
     Ok((rpin[..1].to_vec(), rpin[1 + v.len()..].to_vec()))
 }
 
-pub fn validate_receipt_for_event(kind: &Kind, event_th: &str, instance_redeem: &[u8], receipt_redeem: &[u8]) -> Result<(), String> {
+pub fn validate_receipt_for_event(
+    kind: &Kind,
+    event_th: &str,
+    instance_redeem: &[u8],
+    receipt_redeem: &[u8],
+) -> Result<(), String> {
     let (rprefix, rsuffix) = receipt_prefix_suffix(kind, event_th, instance_redeem)?;
     if receipt_redeem.len() != rprefix.len() + 51 + rsuffix.len()
         || !receipt_redeem.starts_with(&rprefix)
@@ -1537,7 +2133,13 @@ pub fn validate_receipt_for_event(kind: &Kind, event_th: &str, instance_redeem: 
     Ok(())
 }
 
-pub async fn record_receipt(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &str, req: &ReceiptRequest) -> Reply {
+pub async fn record_receipt(
+    db: &Db,
+    chain: &dyn ChessChain,
+    kind: &Kind,
+    cid: &str,
+    req: &ReceiptRequest,
+) -> Reply {
     if kind.receipt.is_none() {
         return fail(StatusCode::BAD_REQUEST, "This event uses no receipts.");
     }
@@ -1559,7 +2161,10 @@ pub async fn record_receipt(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &
         .await
         .unwrap_or(None);
     let Some((stored_th, first_hex, ctor_json)) = inst else {
-        return fail(StatusCode::NOT_FOUND, "No recorded instance has that covenant id.");
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No recorded instance has that covenant id.",
+        );
     };
     let first = hex::decode(first_hex).unwrap_or_default();
     let kind = kind.version(&first);
@@ -1578,8 +2183,14 @@ pub async fn record_receipt(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &
         Ok(u) => u,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    if !utxos.iter().any(|u| u.tx_id == tx && u.index == req.index && u.amount == val) {
-        return fail(StatusCode::CONFLICT, "That receipt coin is not unspent on chain.");
+    if !utxos
+        .iter()
+        .any(|u| u.tx_id == tx && u.index == req.index && u.amount == val)
+    {
+        return fail(
+            StatusCode::CONFLICT,
+            "That receipt coin is not unspent on chain.",
+        );
     }
     let res = sqlx::query(
         "INSERT INTO app.event_template_receipts (kind, covenant_id, tx_id, outpoint_index, redeem_hex, value_sompi)
@@ -1594,7 +2205,10 @@ pub async fn record_receipt(db: &Db, chain: &dyn ChessChain, kind: &Kind, cid: &
     .execute(db)
     .await;
     match res {
-        Ok(_) => (StatusCode::OK, Json(json!({"success": true, "covenant_id": cid, "tx_id": tx, "index": req.index}))),
+        Ok(_) => (
+            StatusCode::OK,
+            Json(json!({"success": true, "covenant_id": cid, "tx_id": tx, "index": req.index})),
+        ),
         Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, e.to_string()),
     }
 }
@@ -1609,7 +2223,12 @@ async fn receipt_handler(
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     record_receipt(&db, &NodeChain(client), k, &cid, &req).await
 }
 
@@ -1692,12 +2311,25 @@ pub fn first_dispatch_tag(redeem: &[u8]) -> Option<([u8; 4], usize)> {
 
 /// Entries that spend one receipt coin beside the event coin.
 pub fn receipt_entry(kind: &str, entry: &str) -> bool {
-    matches!((kind, entry), ("price_event", "pay") | ("pool_event", "pay") | ("guess_cent", "improve") | ("guess_cent", "release") | ("guess_pips", "improve") | ("guess_pips", "release") | ("raffle", "pay") | ("raffle", "release"))
+    matches!(
+        (kind, entry),
+        ("price_event", "pay")
+            | ("pool_event", "pay")
+            | ("guess_cent", "improve")
+            | ("guess_cent", "release")
+            | ("guess_pips", "improve")
+            | ("guess_pips", "release")
+            | ("raffle", "pay")
+            | ("raffle", "release")
+    )
 }
 
 /// Entries that keep the event coin value exactly, so one signed plain input pays the network fee.
 pub fn fee_input_entry(kind: &str, entry: &str) -> bool {
-    matches!((kind, entry), ("guess_cent", "seal") | ("guess_cent", "attest") | ("tic_match", "reveal"))
+    matches!(
+        (kind, entry),
+        ("guess_cent", "seal") | ("guess_cent", "attest") | ("tic_match", "reveal")
+    )
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -1740,12 +2372,20 @@ pub fn lock_entry(kind: &str, entry: &str) -> Option<&'static str> {
 pub fn seat_budget(kind: &Kind, entry: &str) -> Option<u16> {
     if kind.kind == "raffle" {
         // RAFFLE measured in the replay2 gate.
-        return Some(match entry { "propose" => RAFFLE_BUDGET_PROPOSE, "buy" => RAFFLE_BUDGET_BUY, _ => RAFFLE_BUDGET_OTHER });
+        return Some(match entry {
+            "propose" => RAFFLE_BUDGET_PROPOSE,
+            "buy" => RAFFLE_BUDGET_BUY,
+            _ => RAFFLE_BUDGET_OTHER,
+        });
     }
     if kind.kind == "guess_pips" {
         // Measured in the replay2 gate: propose about 149.6k script units (signature check), deposit 54.7k,
         // seal/finalize/to_refund/no_winner/pay about 48k, improve/release 53.3k, return_seed 15.8k.
-        return Some(if entry == "propose" { PIPS_BUDGET_PROPOSE } else { PIPS_BUDGET_OTHER });
+        return Some(if entry == "propose" {
+            PIPS_BUDGET_PROPOSE
+        } else {
+            PIPS_BUDGET_OTHER
+        });
     }
     if kind.kind != "tic_match" || !kind.fields.iter().any(|(n, _)| n == "commit") {
         return None;
@@ -1779,13 +2419,23 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
     } else {
         let e = req.entry.clone().ok_or("prepare-move needs an entry.")?;
         if !kind.move_entries.contains(&e) {
-            return Err(format!("{e} is not a move of this event. Moves: {}.", kind.move_entries.join(", ")));
+            return Err(format!(
+                "{e} is not a move of this event. Moves: {}.",
+                kind.move_entries.join(", ")
+            ));
         }
         e
     };
     let mut lock_time = req.lock_time.unwrap_or(0);
     if lock_time == 0 && kind.kind == "tic_match" && entry == "refund" {
-        if let Some(jd) = split(kind, &hex::decode(req.redeem_hex.trim()).unwrap_or_default()).and_then(|(_, s, _)| state_json(&kind.fields, &s)).and_then(|c| c.get("join_deadline").and_then(int_of)).filter(|&v| v > 0) {
+        if let Some(jd) = split(
+            kind,
+            &hex::decode(req.redeem_hex.trim()).unwrap_or_default(),
+        )
+        .and_then(|(_, s, _)| state_json(&kind.fields, &s))
+        .and_then(|c| c.get("join_deadline").and_then(int_of))
+        .filter(|&v| v > 0)
+        {
             lock_time = jd as u64;
         }
     }
@@ -1794,7 +2444,9 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
             return Err(format!("{entry} checks the DAA score through the transaction lock time. Send lock_time: this instance's {ctor} (the node takes the transaction once the DAA score reaches it)."));
         }
     }
-    if !is_hex32(&req.covenant_id.trim().to_ascii_lowercase()) || !is_hex32(&req.coin_tx_id.trim().to_ascii_lowercase()) {
+    if !is_hex32(&req.covenant_id.trim().to_ascii_lowercase())
+        || !is_hex32(&req.coin_tx_id.trim().to_ascii_lowercase())
+    {
         return Err("Ids are 32 bytes of hex.".into());
     }
     let redeem = hex::decode(req.redeem_hex.trim()).map_err(|_| "The redeem must be hex.")?;
@@ -1809,10 +2461,14 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
             if !is_hex32(&rid) {
                 return Err("The receipt tx_id is 32 bytes of hex.".into());
             }
-            let rb = hex::decode(r.redeem_hex.trim()).map_err(|_| "The receipt redeem must be hex.")?;
-            let (tag, state_end) = first_dispatch_tag(&rb).ok_or("The receipt redeem is not a compiled receipt contract.")?;
-            args.entry("receipt_prefix_len".to_string()).or_insert(json!(1));
-            args.entry("receipt_suffix_len".to_string()).or_insert(json!(rb.len() - state_end));
+            let rb =
+                hex::decode(r.redeem_hex.trim()).map_err(|_| "The receipt redeem must be hex.")?;
+            let (tag, state_end) = first_dispatch_tag(&rb)
+                .ok_or("The receipt redeem is not a compiled receipt contract.")?;
+            args.entry("receipt_prefix_len".to_string())
+                .or_insert(json!(1));
+            args.entry("receipt_suffix_len".to_string())
+                .or_insert(json!(rb.len() - state_end));
             let mut w = Vec::new();
             for n in [prefix.len() as i64, suffix.len() as i64] {
                 w.push(0x08);
@@ -1861,7 +2517,9 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
         let mut r2 = prefix.clone();
         r2.extend_from_slice(&st2);
         r2.extend_from_slice(&suffix);
-        let value = req.successor_value_sompi.ok_or("The successor value is needed when there is a successor state.")?;
+        let value = req
+            .successor_value_sompi
+            .ok_or("The successor value is needed when there is a successor state.")?;
         outputs.push(json!({
             "value_sompi": value,
             "script_public_key_hex": p2sh_spk_hex(&r2),
@@ -1872,14 +2530,18 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
         successor = json!({ "redeem_hex": hex::encode(&r2), "state": merged });
     }
     for o in &req.outputs {
-        let spk = hex::decode(o.script_public_key_hex.trim()).map_err(|_| "An output script must be hex.")?;
+        let spk = hex::decode(o.script_public_key_hex.trim())
+            .map_err(|_| "An output script must be hex.")?;
         outputs.push(json!({
             "value_sompi": o.value_sompi,
             "script_public_key_hex": hex::encode(&spk),
             "covenant": if o.covenant_bound { json!({"authorizing_input": 0, "covenant_id": req.covenant_id.trim().to_ascii_lowercase()}) } else { Value::Null },
         }));
     }
-    let out_total: u64 = outputs.iter().filter_map(|o| o["value_sompi"].as_u64()).sum();
+    let out_total: u64 = outputs
+        .iter()
+        .filter_map(|o| o["value_sompi"].as_u64())
+        .sum();
     let fee_input = fee_input_entry(&kind.kind, &entry);
     let needs_funding = out_total > req.coin_value_sompi + receipt_value || fee_input;
     let mut sig_script = witness.clone();
@@ -1955,11 +2617,15 @@ const EVENT_UNIT: u64 = 1_000_000;
 /// The deposit spend: the next state, the receipt coin under this event's receipt template and
 /// the deposit witness, from the instance's recorded constructor values (`ctor`).
 pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<Value, String> {
-    let receipt = kind.receipt.as_ref().ok_or("This event takes no deposits.")?;
+    let receipt = kind
+        .receipt
+        .as_ref()
+        .ok_or("This event takes no deposits.")?;
     let redeem = hex::decode(req.redeem_hex.trim()).map_err(|_| "The redeem must be hex.")?;
     let (prefix, st, suffix) = split(kind, &redeem).ok_or("This redeem is not this event.")?;
     let (genesis, event_th) = compile_file(&kind.source_file, &kind.source_sha256, ctor)?;
-    let (gp, _, gs) = split(kind, &genesis).ok_or("The recorded values do not compile to this event.")?;
+    let (gp, _, gs) =
+        split(kind, &genesis).ok_or("The recorded values do not compile to this event.")?;
     if gp != prefix || gs != suffix {
         return Err("This coin is not the recorded instance.".into());
     }
@@ -1967,7 +2633,10 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     if current.get("phase").and_then(int_of) != Some(0) {
         return Err("Deposits are closed for this event.".into());
     }
-    let owner: [u8; 32] = hex::decode(req.owner_pk_hex.trim()).ok().and_then(|b| b.try_into().ok()).ok_or("The depositor key must be 32 bytes of hex (x only).")?;
+    let owner: [u8; 32] = hex::decode(req.owner_pk_hex.trim())
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .ok_or("The depositor key must be 32 bytes of hex (x only).")?;
     if secp256k1::XOnlyPublicKey::from_slice(&owner).is_err() {
         return Err("The depositor key is not a valid x only public key.".into());
     }
@@ -1982,39 +2651,72 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     match kind.kind.as_str() {
         "raffle" => {
             if !(1..=RAFFLE_MAX_BUY).contains(&req.amount) {
-                return Err(format!("Buy 1 to {RAFFLE_MAX_BUY} tickets at a time (any number of buys)."));
+                return Err(format!(
+                    "Buy 1 to {RAFFLE_MAX_BUY} tickets at a time (any number of buys)."
+                ));
             }
-            let ticket = ctor_values(kind, ctor).get("ticket").and_then(int_of).ok_or("The recorded raffle has no ticket price.")?;
+            let ticket = ctor_values(kind, ctor)
+                .get("ticket")
+                .and_then(int_of)
+                .ok_or("The recorded raffle has no ticket price.")?;
             let tickets = current.get("tickets").and_then(int_of).unwrap_or(0);
             if (tickets as u64).saturating_mul(ticket as u64) > req.coin_value_sompi {
                 return Err("This coin holds less than its ticket money.".into());
             }
             let salt: [u8; 32] = req.salt_hex.as_deref().and_then(|h| hex::decode(h.trim()).ok()).and_then(|b| b.try_into().ok())
                 .ok_or("Send salt_hex: 32 fresh random bytes from your page; they are mixed into the draw.")?;
-            let ent = current.get("entropy").and_then(|v| hex_of_len(v, 32)).ok_or("The raffle entropy does not decode.")?;
+            let ent = current
+                .get("entropy")
+                .and_then(|v| hex_of_len(v, 32))
+                .ok_or("The raffle entropy does not decode.")?;
             let mut m = ent.clone();
             m.extend_from_slice(&salt);
             m.extend_from_slice(&owner);
             let mixed = blake2b_simd::Params::new().hash_length(32).hash(&m);
             next.insert("tickets".into(), json!(tickets + req.amount));
-            next.insert("receipts".into(), json!(current.get("receipts").and_then(int_of).unwrap_or(0) + 1));
+            next.insert(
+                "receipts".into(),
+                json!(current.get("receipts").and_then(int_of).unwrap_or(0) + 1),
+            );
             next.insert("entropy".into(), json!(hex::encode(mixed.as_bytes())));
             dep_choice = tickets;
             dep_value = req.coin_value_sompi + (req.amount as u64) * (ticket as u64);
             raffle_salt = Some(salt);
         }
         "price_event" => {
-            let (t, n) = match req.choice { 0 => ("total_h", "n_h"), 1 => ("total_b", "n_b"), _ => return Err("Pick a side: 0 at or above the line, 1 below it.".into()) };
-            next.insert(t.into(), json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount));
-            next.insert(n.into(), json!(current.get(n).and_then(int_of).unwrap_or(0) + 1));
+            let (t, n) = match req.choice {
+                0 => ("total_h", "n_h"),
+                1 => ("total_b", "n_b"),
+                _ => return Err("Pick a side: 0 at or above the line, 1 below it.".into()),
+            };
+            next.insert(
+                t.into(),
+                json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount),
+            );
+            next.insert(
+                n.into(),
+                json!(current.get(n).and_then(int_of).unwrap_or(0) + 1),
+            );
             next.insert("claimed".into(), json!(0));
             next.insert("prop_side".into(), json!(-1));
             next.insert("prop_ts".into(), json!(0));
         }
         "pool_event" => {
-            let t = match req.choice { 0 => "p0", 1 => "p1", 2 => "p2", 3 => "p3", _ => return Err("Pick a pool: 0 to 3, lowest price range first.".into()) };
-            next.insert(t.into(), json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount));
-            next.insert("n".into(), json!(current.get("n").and_then(int_of).unwrap_or(0) + 1));
+            let t = match req.choice {
+                0 => "p0",
+                1 => "p1",
+                2 => "p2",
+                3 => "p3",
+                _ => return Err("Pick a pool: 0 to 3, lowest price range first.".into()),
+            };
+            next.insert(
+                t.into(),
+                json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount),
+            );
+            next.insert(
+                "n".into(),
+                json!(current.get("n").and_then(int_of).unwrap_or(0) + 1),
+            );
             next.insert("claimed".into(), json!(0));
             next.insert("prop_side".into(), json!(-1));
             next.insert("prop_ts".into(), json!(0));
@@ -2028,7 +2730,10 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
             }
             let pool = current.get("pool").and_then(int_of).unwrap_or(0);
             if (pool as u64) * EVENT_UNIT != req.coin_value_sompi {
-                return Err("This coin does not hold exactly its pool, so the script refuses deposits.".into());
+                return Err(
+                    "This coin does not hold exactly its pool, so the script refuses deposits."
+                        .into(),
+                );
             }
             next.insert("pool".into(), json!(pool + req.amount));
         }
@@ -2037,9 +2742,14 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
             if !(0..=1_000_000_000).contains(&req.choice) {
                 return Err("A guess is 0 to 1,000,000,000 pips (0.0001 USD each).".into());
             }
-            let stake = ctor_values(kind, ctor).get("stake").and_then(int_of).ok_or("The recorded pool has no stake.")?;
+            let stake = ctor_values(kind, ctor)
+                .get("stake")
+                .and_then(int_of)
+                .ok_or("The recorded pool has no stake.")?;
             if req.amount != stake {
-                return Err(format!("Every guess in this pool stakes exactly {stake} units (0.01 KAS each)."));
+                return Err(format!(
+                    "Every guess in this pool stakes exactly {stake} units (0.01 KAS each)."
+                ));
             }
             let pool = current.get("pool").and_then(int_of).unwrap_or(0);
             if (pool as u64) * EVENT_UNIT > req.coin_value_sompi {
@@ -2051,7 +2761,11 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     }
     // The receipt template: the receipt contract compiled with this event's template hash.
     let mut rctor = receipt.pin_ctor.clone();
-    let data: Vec<Value> = hex::decode(&event_th).unwrap().iter().map(|b| json!(b)).collect();
+    let data: Vec<Value> = hex::decode(&event_th)
+        .unwrap()
+        .iter()
+        .map(|b| json!(b))
+        .collect();
     rctor[0] = json!({"kind": "bytes", "value": data.clone(), "data": data});
     for p in rctor.iter_mut() {
         if p.get("data").is_none() {
@@ -2060,7 +2774,11 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
             }
         }
     }
-    let (rpin, rth) = compile_file(&receipt.source_file, &receipt.source_sha256, &Value::Array(rctor.clone()))?;
+    let (rpin, rth) = compile_file(
+        &receipt.source_file,
+        &receipt.source_sha256,
+        &Value::Array(rctor.clone()),
+    )?;
     if current.get("receipt_template").and_then(Value::as_str) != Some(rth.as_str()) {
         return Err("The event's receipt template does not match its receipt contract.".into());
     }
@@ -2074,7 +2792,15 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
         Ok(v)
     };
     let pin_int = |i: usize| rctor[i].get("value").and_then(Value::as_i64).unwrap_or(0);
-    let pin_owner: Vec<u8> = rctor[3].get("value").and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_u64().map(|x| x as u8)).collect()).unwrap_or_default();
+    let pin_owner: Vec<u8> = rctor[3]
+        .get("value")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|b| b.as_u64().map(|x| x as u8))
+                .collect()
+        })
+        .unwrap_or_default();
     let pin_state = enc(pin_int(1), pin_int(2), &pin_owner)?;
     if rpin.len() <= 1 + pin_state.len() || rpin[1..1 + pin_state.len()] != pin_state[..] {
         return Err("The receipt contract layout is not the one this builder knows.".into());
@@ -2084,7 +2810,11 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     let mut rredeem = rprefix.clone();
     rredeem.extend_from_slice(&enc(dep_choice, req.amount, &owner)?);
     rredeem.extend_from_slice(&rsuffix);
-    let choice_name = match kind.kind.as_str() { "guess_cent" => "cents", "guess_pips" => "pips", _ => "side" };
+    let choice_name = match kind.kind.as_str() {
+        "guess_cent" => "cents",
+        "guess_pips" => "pips",
+        _ => "side",
+    };
     let mut args = Map::new();
     args.insert(choice_name.into(), json!(req.choice));
     if kind.kind != "guess_pips" {
@@ -2109,7 +2839,11 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
         args,
         next_state: Some(next),
         successor_value_sompi: Some(dep_value),
-        outputs: vec![OutputIn { script_public_key_hex: p2sh_spk_hex(&rredeem), value_sompi: RECEIPT_VALUE_SOMPI, covenant_bound: true }],
+        outputs: vec![OutputIn {
+            script_public_key_hex: p2sh_spk_hex(&rredeem),
+            value_sompi: RECEIPT_VALUE_SOMPI,
+            covenant_bound: true,
+        }],
         lock_time: None,
         receipt: None,
     };
@@ -2120,30 +2854,55 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     Ok(plan)
 }
 
-async fn deposit_handler(Extension(db): Extension<Db>, Path(kind): Path<String>, Json(req): Json<DepositRequest>) -> Reply {
-    if RETIRE_CREATE { let _ = (&db, &kind, &req); return retired(); }
+async fn deposit_handler(
+    Extension(db): Extension<Db>,
+    Path(kind): Path<String>,
+    Json(req): Json<DepositRequest>,
+) -> Reply {
+    if RETIRE_CREATE {
+        let _ = (&db, &kind, &req);
+        return retired();
+    }
     let reg = match load_registry() {
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     if let Err(e) = ensure_store(&db).await {
         return fail(StatusCode::SERVICE_UNAVAILABLE, e);
     }
-    let row = sqlx::query_as::<_, (Option<String>,)>("SELECT ctor_json FROM app.event_template_instances WHERE kind = $1 AND covenant_id = $2")
-        .bind(&k.kind)
-        .bind(req.covenant_id.trim().to_ascii_lowercase())
-        .fetch_optional(&db)
-        .await;
+    let row = sqlx::query_as::<_, (Option<String>,)>(
+        "SELECT ctor_json FROM app.event_template_instances WHERE kind = $1 AND covenant_id = $2",
+    )
+    .bind(&k.kind)
+    .bind(req.covenant_id.trim().to_ascii_lowercase())
+    .fetch_optional(&db)
+    .await;
     let ctor: Value = match row {
-        Ok(Some((Some(c),))) => match serde_json::from_str(&c) { Ok(v) => v, Err(_) => return fail(StatusCode::SERVICE_UNAVAILABLE, "The recorded values do not parse.") },
+        Ok(Some((Some(c),))) => match serde_json::from_str(&c) {
+            Ok(v) => v,
+            Err(_) => {
+                return fail(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The recorded values do not parse.",
+                )
+            }
+        },
         Ok(_) => return fail(StatusCode::NOT_FOUND, "This event is not recorded here."),
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e.to_string()),
     };
     // v9: an event created before its kind moved on keeps its own version (code and state layout).
     let k = k.version(&hex::decode(req.redeem_hex.trim()).unwrap_or_default());
     let k2 = k.clone();
-    match tokio::task::spawn_blocking(move || build_deposit(&k2, &ctor, &req)).await.unwrap_or_else(|_| Err("task failed".into())) {
+    match tokio::task::spawn_blocking(move || build_deposit(&k2, &ctor, &req))
+        .await
+        .unwrap_or_else(|_| Err("task failed".into()))
+    {
         Ok(mut v) => {
             crate::chain_discovery::add_successor_payload(k, &mut v);
             (StatusCode::OK, Json(v))
@@ -2157,7 +2916,12 @@ async fn spend_handler(kind: String, req: SpendRequest, join: bool) -> Reply {
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     match build_spend(k, &req, join) {
         Ok(mut v) => {
             crate::chain_discovery::add_successor_payload(k, &mut v);
@@ -2208,13 +2972,21 @@ fn owner_claim_mass(v: u64, leave: u64, fee: u64) -> Option<u64> {
     let paid = v.checked_sub(leave)?.checked_sub(fee)?;
     let cov = utxo_plurality(35, true);
     let plain = utxo_plurality(34, false);
-    kip9_plurality_storage_mass(&[(cov, v)], &[(cov, leave), (plain, paid)], STORAGE_MASS_PARAMETER)
+    kip9_plurality_storage_mass(
+        &[(cov, v)],
+        &[(cov, leave), (plain, paid)],
+        STORAGE_MASS_PARAMETER,
+    )
 }
 
 /// The smallest amount at or above `want` that stays in the coin so the claim passes the node's
 /// storage mass limit (mass is convex in the split, lowest near two thirds staying).
 fn mass_safe_claim_leave(v: u64, fee: u64, want: u64) -> Result<u64, String> {
-    let ok = |l: u64| l >= 1 && l + fee < v && owner_claim_mass(v, l, fee).is_some_and(|m| m <= OWNER_CLAIM_SAFE_MASS);
+    let ok = |l: u64| {
+        l >= 1
+            && l + fee < v
+            && owner_claim_mass(v, l, fee).is_some_and(|m| m <= OWNER_CLAIM_SAFE_MASS)
+    };
     if ok(want) {
         return Ok(want);
     }
@@ -2226,32 +2998,67 @@ fn mass_safe_claim_leave(v: u64, fee: u64, want: u64) -> Result<u64, String> {
     let (mut a, mut b) = (want.min(mid), mid);
     while a + 1 < b {
         let m = a + (b - a) / 2;
-        if ok(m) { b = m } else { a = m }
+        if ok(m) {
+            b = m
+        } else {
+            a = m
+        }
     }
     Ok(b)
 }
 
-use crate::broadcast::{node_compute_mass, relay_fee_for_mass, relay_fee_with_margin};
+use crate::broadcast::{relay_fee_for_mass, relay_fee_with_margin};
 
 /// Compute mass of an owner claim as the node counts it: one version 1 input with this signature
 /// script and budget, a covenant bound P2SH output (35 byte script) that stays, the payout to the
 /// owner key (34 byte script), and the successor payload.
 fn owner_claim_tx(ss: &[u8], payload_len: usize) -> kaspa_consensus_core::tx::Transaction {
     use kaspa_consensus_core::subnets::SubnetworkId;
-    use kaspa_consensus_core::tx::{ScriptPublicKey, Transaction, TransactionInput, TransactionOutpoint, TransactionOutput};
-    let input = TransactionInput { previous_outpoint: TransactionOutpoint { transaction_id: Default::default(), index: 0 }, signature_script: ss.to_vec(), sequence: 0, sig_op_count: 0 };
-    let out = |n: usize| TransactionOutput { value: 1, script_public_key: ScriptPublicKey::new(0, vec![0u8; n].into()) };
-    Transaction::new(1, vec![input], vec![out(35), out(34)], 0, SubnetworkId::default(), 0, vec![0u8; payload_len])
+    use kaspa_consensus_core::tx::{
+        ScriptPublicKey, Transaction, TransactionInput, TransactionOutpoint, TransactionOutput,
+    };
+    let input = TransactionInput {
+        previous_outpoint: TransactionOutpoint {
+            transaction_id: Default::default(),
+            index: 0,
+        },
+        signature_script: ss.to_vec(),
+        sequence: 0,
+        sig_op_count: 0,
+    };
+    let out = |n: usize| TransactionOutput {
+        value: 1,
+        script_public_key: ScriptPublicKey::new(0, vec![0u8; n].into()),
+    };
+    Transaction::new(
+        1,
+        vec![input],
+        vec![out(35), out(34)],
+        0,
+        SubnetworkId::default(),
+        0,
+        vec![0u8; payload_len],
+    )
 }
 
+#[cfg(test)]
 pub(crate) fn owner_claim_compute_mass(ss: &[u8], budget: u16, payload_len: usize) -> u64 {
-    node_compute_mass(&owner_claim_tx(ss, payload_len), &[Some(budget)], &[true, false])
+    crate::broadcast::node_compute_mass(
+        &owner_claim_tx(ss, payload_len),
+        &[Some(budget)],
+        &[true, false],
+    )
 }
 
 /// The mass the node prices the relay fee of an owner claim on: the larger of compute mass and
 /// normalized transient mass (size x 2).
 pub(crate) fn owner_claim_fee_mass(ss: &[u8], budget: u16, payload_len: usize) -> u64 {
-    crate::broadcast::node_relay_fee_mass(&owner_claim_tx(ss, payload_len), &[Some(budget)], &[true, false]).0
+    crate::broadcast::node_relay_fee_mass(
+        &owner_claim_tx(ss, payload_len),
+        &[Some(budget)],
+        &[true, false],
+    )
+    .0
 }
 
 /// The network fee an owner claim should carry: the relay fee for the larger of compute mass and
@@ -2263,7 +3070,10 @@ pub(crate) fn owner_claim_relay_fee(ss: &[u8], budget: u16, payload_len: usize) 
 /// Unsigned owner_claim: output 0 keeps the coin in the covenant with at least 1 percent and the
 /// same state, output 1 pays the owner key. The owner's wallet fills the one signature slot.
 pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, String> {
-    if !matches!(kind.kind.as_str(), "price_event" | "guess_cent" | "pool_event" | "guess_pips" | "tic_match") {
+    if !matches!(
+        kind.kind.as_str(),
+        "price_event" | "guess_cent" | "pool_event" | "guess_pips" | "tic_match"
+    ) {
         return Err("prepare-owner-claim is for price_event, pool_event, guess_cent, guess_pips and tic_match.".into());
     }
     let cid = req.covenant_id.trim().to_ascii_lowercase();
@@ -2271,7 +3081,10 @@ pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, 
     if !is_hex32(&cid) || !is_hex32(&tid) {
         return Err("Ids are 32 bytes of hex.".into());
     }
-    let owner = hex::decode(req.owner_pk.trim()).ok().filter(|b| b.len() == 32).ok_or("owner_pk is a 32 byte x only key in hex.")?;
+    let owner = hex::decode(req.owner_pk.trim())
+        .ok()
+        .filter(|b| b.len() == 32)
+        .ok_or("owner_pk is a 32 byte x only key in hex.")?;
     let redeem = hex::decode(req.redeem_hex.trim()).map_err(|_| "The redeem must be hex.")?;
     let mut needle = vec![0x20];
     needle.extend_from_slice(&owner);
@@ -2298,10 +3111,12 @@ pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, 
     if kind.kind == "tic_match" && !skip_guard && current.get("phase").and_then(int_of) != Some(3) {
         return Err("The tic tac toe fee is claimable once the match is claimed (phase 3).".into());
     }
-    if kind.kind == "guess_pips" && !skip_guard && current.get("phase").and_then(int_of) != Some(4) {
+    if kind.kind == "guess_pips" && !skip_guard && current.get("phase").and_then(int_of) != Some(4)
+    {
         return Err("The fee is claimable once the pool is paid (phase 4).".into());
     }
-    if kind.kind == "guess_cent" && !skip_guard && current.get("phase").and_then(int_of) != Some(3) {
+    if kind.kind == "guess_cent" && !skip_guard && current.get("phase").and_then(int_of) != Some(3)
+    {
         return Err("The guess owner claims the fee after finalize (phase 3).".into());
     }
     let v = req.coin_value_sompi;
@@ -2323,7 +3138,9 @@ pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, 
         // units, 7800 to 8900 grams, while the engine measures 135,768 to 138,095 script units for these
         // owner claims. 30 units allow 309,999: over twice
         // the measured use, never above the generic bound. The Check step replays with this budget.
-        "price_event" | "pool_event" | "guess_cent" => input_budget(&ss)?.min(OWNER_CLAIM_BUDGET_MEASURED),
+        "price_event" | "pool_event" | "guess_cent" => {
+            input_budget(&ss)?.min(OWNER_CLAIM_BUDGET_MEASURED)
+        }
         _ => input_budget(&ss)?,
     };
     // The node wants 100 sompi per gram of the real compute mass: transaction size (the redeem rides in
@@ -2331,7 +3148,8 @@ pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, 
     // committed compute budget unit. A fee from the redeem size alone missed the budget part: the live
     // v5 price coin (budget 78) weighs 14736 grams, not about 7200. The fee is taken from the owner's
     // payout; the script lets the payout be anything up to what is taken minus a fee of at most FEE_CAP.
-    let payload_len = crate::chain_discovery::successor_payload(kind, &redeem, 0).map_or(0, |p| p.len());
+    let payload_len =
+        crate::chain_discovery::successor_payload(kind, &redeem, 0).map_or(0, |p| p.len());
     let required = owner_claim_relay_fee(&ss, budget, payload_len);
     // tic_match and guess_pips owner claims weigh about 25k grams (measured): 0.035 KAS was their floor.
     let heavy = matches!(kind.kind.as_str(), "tic_match" | "guess_pips");
@@ -2380,12 +3198,20 @@ pub fn build_owner_claim(kind: &Kind, req: &OwnerClaimRequest) -> Result<Value, 
     }))
 }
 
-async fn owner_claim_handler(Path(kind): Path<String>, Json(req): Json<OwnerClaimRequest>) -> Reply {
+async fn owner_claim_handler(
+    Path(kind): Path<String>,
+    Json(req): Json<OwnerClaimRequest>,
+) -> Reply {
     let reg = match load_registry() {
         Ok(r) => r,
         Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, e),
     };
-    let Some(k) = reg.kind(&kind) else { return fail(StatusCode::NOT_FOUND, "No template of that kind is installed here.") };
+    let Some(k) = reg.kind(&kind) else {
+        return fail(
+            StatusCode::NOT_FOUND,
+            "No template of that kind is installed here.",
+        );
+    };
     let k = k.version(&hex::decode(req.redeem_hex.trim()).unwrap_or_default());
     match build_owner_claim(k, &req) {
         Ok(mut v) => {
@@ -2397,7 +3223,10 @@ async fn owner_claim_handler(Path(kind): Path<String>, Json(req): Json<OwnerClai
 }
 
 async fn join_handler(Path(kind): Path<String>, Json(req): Json<SpendRequest>) -> Reply {
-    if RETIRE_CREATE { let _ = (&kind, &req); return retired(); }
+    if RETIRE_CREATE {
+        let _ = (&kind, &req);
+        return retired();
+    }
     spend_handler(kind, req, true).await
 }
 
@@ -2432,21 +3261,46 @@ pub struct ChessJoinRequest {
 }
 
 fn entry_tag(entries: &Value, name: &str) -> Result<Vec<u8>, String> {
-    let t = entries.pointer(&format!("/{name}/dispatch_tag")).and_then(Value::as_str).ok_or(format!("no {name} entry"))?;
+    let t = entries
+        .pointer(&format!("/{name}/dispatch_tag"))
+        .and_then(Value::as_str)
+        .ok_or(format!("no {name} entry"))?;
     hex::decode(t).map_err(|_| "bad tag".into())
 }
 
 /// The router (mux) starting state and redeem of a game at this table.
-pub fn chess_router_start(table: &ct::Table, white: [u8; 32], black: [u8; 32], status: i64, start: i64, o: &ct::Opening) -> Result<(Map<String, Value>, Vec<u8>), String> {
+pub fn chess_router_start(
+    table: &ct::Table,
+    white: [u8; 32],
+    black: [u8; 32],
+    status: i64,
+    start: i64,
+    o: &ct::Opening,
+) -> Result<(Map<String, Value>, Vec<u8>), String> {
     let mut st = Map::new();
     st.insert("mux_template".into(), json!(table.mux.template_hash));
-    st.insert("route_templates".into(), json!(hex::encode(&table.route_templates)));
+    st.insert(
+        "route_templates".into(),
+        json!(hex::encode(&table.route_templates)),
+    );
     st.insert("white_player".into(), json!(hex::encode(white)));
     st.insert("black_player".into(), json!(hex::encode(black)));
     st.insert("board".into(), json!(START_BOARD));
-    for (k, v) in [("turn", 0i64), ("status", status), ("deposit", o.deposit as i64), ("en_passant_idx", -1), ("pending_src_idx", -1),
-                   ("pending_dst_idx", -1), ("pending_promo", 0), ("recent_castle", 0), ("draw_state", 3),
-                   ("white_left", table.clock_initial), ("black_left", table.clock_initial), ("last_move_daa", start), ("ply", 0)] {
+    for (k, v) in [
+        ("turn", 0i64),
+        ("status", status),
+        ("deposit", o.deposit as i64),
+        ("en_passant_idx", -1),
+        ("pending_src_idx", -1),
+        ("pending_dst_idx", -1),
+        ("pending_promo", 0),
+        ("recent_castle", 0),
+        ("draw_state", 3),
+        ("white_left", table.clock_initial),
+        ("black_left", table.clock_initial),
+        ("last_move_daa", start),
+        ("ply", 0),
+    ] {
         st.insert(k.into(), json!(v));
     }
     st.insert("castle_rights".into(), json!("01010101"));
@@ -2461,7 +3315,10 @@ pub fn chess_router_start(table: &ct::Table, white: [u8; 32], black: [u8; 32], s
     Ok((st, mux))
 }
 
-fn chess_join_ids(table: &ct::Table, req: &ChessJoinRequest) -> Result<(Vec<u8>, ct::Opening, String), String> {
+fn chess_join_ids(
+    table: &ct::Table,
+    req: &ChessJoinRequest,
+) -> Result<(Vec<u8>, ct::Opening, String), String> {
     let redeem = hex::decode(req.redeem_hex.trim()).map_err(|_| "The redeem must be hex.")?;
     let o = ct::parse_opening(table, &redeem)?;
     let cid = req.covenant_id.trim().to_ascii_lowercase();
@@ -2478,7 +3335,11 @@ pub fn build_chess_seat_join(table: &ct::Table, req: &ChessJoinRequest) -> Resul
     if o.joiner_pk != Some([0u8; 32]) {
         return Err("This game already has a second player.".into());
     }
-    let jpk: [u8; 32] = req.joiner_pk_hex.as_deref().and_then(|h| hex::decode(h.trim()).ok()).and_then(|b| b.try_into().ok())
+    let jpk: [u8; 32] = req
+        .joiner_pk_hex
+        .as_deref()
+        .and_then(|h| hex::decode(h.trim()).ok())
+        .and_then(|b| b.try_into().ok())
         .ok_or("The joiner key must be 32 bytes of hex (x only).")?;
     if secp256k1::XOnlyPublicKey::from_slice(&jpk).is_err() {
         return Err("The joiner key is not a valid x only public key.".into());
@@ -2486,8 +3347,16 @@ pub fn build_chess_seat_join(table: &ct::Table, req: &ChessJoinRequest) -> Resul
     if jpk == o.opener_pk {
         return Err("The joiner key must differ from the opener key.".into());
     }
-    let salt: [u8; 32] = match req.salt_hex.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
-        Some(h) => hex::decode(h).ok().and_then(|b| b.try_into().ok()).ok_or("salt_hex is 32 bytes of hex.")?,
+    let salt: [u8; 32] = match req
+        .salt_hex
+        .as_deref()
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+    {
+        Some(h) => hex::decode(h)
+            .ok()
+            .and_then(|b| b.try_into().ok())
+            .ok_or("salt_hex is 32 bytes of hex.")?,
         None => {
             use rand::RngCore;
             let mut b = [0u8; 32];
@@ -2495,9 +3364,25 @@ pub fn build_chess_seat_join(table: &ct::Table, req: &ChessJoinRequest) -> Resul
             b
         }
     };
-    let (fee, owner, commit) = (o.fee_bps.ok_or("no fee")?, o.owner_pk.ok_or("no fee owner")?, o.commit.ok_or("no commit")?);
-    let seated = ct::open_redeem_seat(table, &o.opener_pk, &commit, o.deposit, fee, &owner, &jpk, &salt);
-    let entries = table.raw.pointer("/open/entries").cloned().unwrap_or(Value::Null);
+    let (fee, owner, commit) = (
+        o.fee_bps.ok_or("no fee")?,
+        o.owner_pk.ok_or("no fee owner")?,
+        o.commit.ok_or("no commit")?,
+    );
+    let seated = ct::open_redeem_seat(
+        table,
+        &o.opener_pk,
+        &commit,
+        o.deposit,
+        fee,
+        &owner,
+        (&jpk, &salt),
+    );
+    let entries = table
+        .raw
+        .pointer("/open/entries")
+        .cloned()
+        .unwrap_or(Value::Null);
     let mut w = vec![0x41];
     let slot = w.len();
     w.extend_from_slice(&[0u8; 65]);
@@ -2539,32 +3424,56 @@ pub fn build_chess_seat_join(table: &ct::Table, req: &ChessJoinRequest) -> Resul
 /// Batch v5 seat table: reveal (the opener's secret, keyless) or forfeit (no reveal within the
 /// table clock of the join; keyless, the joiner wins). Output 0 is the router; the network fee
 /// comes from the seated coin (script cap 0.05 KAS).
-pub fn build_chess_seat_start(table: &ct::Table, req: &ChessJoinRequest, entry: &str, network_fee: u64) -> Result<Value, String> {
+pub fn build_chess_seat_start(
+    table: &ct::Table,
+    req: &ChessJoinRequest,
+    entry: &str,
+    network_fee: u64,
+) -> Result<Value, String> {
     let (redeem, o, cid) = chess_join_ids(table, req)?;
-    let jpk = o.joiner_pk.filter(|j| *j != [0u8; 32]).ok_or("Nobody has joined this game yet.")?;
+    let jpk = o
+        .joiner_pk
+        .filter(|j| *j != [0u8; 32])
+        .ok_or("Nobody has joined this game yet.")?;
     let salt = o.salt.ok_or("no salt")?;
     if network_fee == 0 || network_fee > ct::SEAT_FEE_CAP {
         return Err("The network fee must be above 0 and at most 0.05 KAS.".into());
     }
-    let value = req.coin_value_sompi.ok_or("coin_value_sompi is needed (the seated coin value).")?;
+    let value = req
+        .coin_value_sompi
+        .ok_or("coin_value_sompi is needed (the seated coin value).")?;
     if value != o.deposit * 2 {
         return Err("The seated coin holds both deposits.".into());
     }
-    let start = req.start_daa.ok_or("start_daa is needed (the DAA the clocks start from, at most the chain DAA now).")?;
+    let start = req
+        .start_daa
+        .ok_or("start_daa is needed (the DAA the clocks start from, at most the chain DAA now).")?;
     if start < 0 {
         return Err("start_daa must be 0 or more.".into());
     }
-    let entries = table.raw.pointer("/open/entries").cloned().unwrap_or(Value::Null);
+    let entries = table
+        .raw
+        .pointer("/open/entries")
+        .cloned()
+        .unwrap_or(Value::Null);
     let mut w = Vec::new();
     let (white, black, status, sequence) = match entry {
         "reveal" => {
-            let secret: [u8; 32] = req.secret_hex.as_deref().and_then(|h| hex::decode(h.trim()).ok()).and_then(|b| b.try_into().ok())
+            let secret: [u8; 32] = req
+                .secret_hex
+                .as_deref()
+                .and_then(|h| hex::decode(h.trim()).ok())
+                .and_then(|b| b.try_into().ok())
                 .ok_or("secret_hex is the 32 byte secret behind the commit.")?;
             if Some(ct::commit_of(&secret)) != o.commit {
                 return Err("That secret does not match this game's commit.".into());
             }
             ct::push(&mut w, &secret);
-            if ct::joiner_is_white(&secret, &salt) { (jpk, o.opener_pk, 0, 0u64) } else { (o.opener_pk, jpk, 0, 0u64) }
+            if ct::joiner_is_white(&secret, &salt) {
+                (jpk, o.opener_pk, 0, 0u64)
+            } else {
+                (o.opener_pk, jpk, 0, 0u64)
+            }
         }
         "forfeit" => (jpk, o.opener_pk, 1, table.clock_initial as u64),
         _ => return Err("Seat entries: reveal, forfeit.".into()),
@@ -2617,7 +3526,11 @@ pub fn build_chess_join(table: &ct::Table, req: &ChessJoinRequest) -> Result<Val
         return build_chess_seat_join(table, req);
     }
     let (redeem, o, cid) = chess_join_ids(table, req)?;
-    let jpk: [u8; 32] = req.joiner_pk_hex.as_deref().and_then(|h| hex::decode(h.trim()).ok()).and_then(|b| b.try_into().ok())
+    let jpk: [u8; 32] = req
+        .joiner_pk_hex
+        .as_deref()
+        .and_then(|h| hex::decode(h.trim()).ok())
+        .and_then(|b| b.try_into().ok())
         .ok_or("The joiner key must be 32 bytes of hex (x only).")?;
     if secp256k1::XOnlyPublicKey::from_slice(&jpk).is_err() {
         return Err("The joiner key is not a valid x only public key.".into());
@@ -2625,13 +3538,23 @@ pub fn build_chess_join(table: &ct::Table, req: &ChessJoinRequest) -> Result<Val
     if jpk == o.opener_pk {
         return Err("The joiner key must differ from the opener key.".into());
     }
-    let start = req.start_daa.ok_or("start_daa is needed (the DAA the clocks start from).")?;
+    let start = req
+        .start_daa
+        .ok_or("start_daa is needed (the DAA the clocks start from).")?;
     if start < 0 {
         return Err("start_daa must be 0 or more.".into());
     }
-    let (white, black) = if o.color == 0 { (o.opener_pk, jpk) } else { (jpk, o.opener_pk) };
+    let (white, black) = if o.color == 0 {
+        (o.opener_pk, jpk)
+    } else {
+        (jpk, o.opener_pk)
+    };
     let (st, mux) = chess_router_start(table, white, black, 0, start, &o)?;
-    let entries = table.raw.pointer("/open/entries").cloned().unwrap_or(Value::Null);
+    let entries = table
+        .raw
+        .pointer("/open/entries")
+        .cloned()
+        .unwrap_or(Value::Null);
     let mut w = Vec::new();
     w.push(0x41);
     let slot = w.len();
@@ -2680,12 +3603,17 @@ pub fn build_chess_join(table: &ct::Table, req: &ChessJoinRequest) -> Result<Val
 /// upper bound for this exact signature script (signature slots are the same
 /// length signed or not). The budget is not covered by the signature.
 pub(crate) fn input_budget(sig_script: &[u8]) -> Result<u16, String> {
-    crate::toccata_oracle::compute_budget_p2sh(sig_script)
-        .ok_or_else(|| "The signature script could not be parsed for its compute budget.".to_string())
+    crate::toccata_oracle::compute_budget_p2sh(sig_script).ok_or_else(|| {
+        "The signature script could not be parsed for its compute budget.".to_string()
+    })
 }
 
 /// ChessOpen.cancel: only the opener, before a join, back to the opener's own key.
-pub fn build_chess_cancel(table: &ct::Table, req: &ChessJoinRequest, network_fee: u64) -> Result<Value, String> {
+pub fn build_chess_cancel(
+    table: &ct::Table,
+    req: &ChessJoinRequest,
+    network_fee: u64,
+) -> Result<Value, String> {
     let redeem = hex::decode(req.redeem_hex.trim()).map_err(|_| "The redeem must be hex.")?;
     let o = ct::parse_opening(table, &redeem)?;
     if table.seat && o.joiner_pk != Some([0u8; 32]) {
@@ -2694,7 +3622,11 @@ pub fn build_chess_cancel(table: &ct::Table, req: &ChessJoinRequest, network_fee
     if network_fee > 2_000_000 || network_fee >= o.deposit {
         return Err("A cancel may use at most 0.02 KAS of the deposit for the network fee.".into());
     }
-    let entries = table.raw.pointer("/open/entries").cloned().unwrap_or(Value::Null);
+    let entries = table
+        .raw
+        .pointer("/open/entries")
+        .cloned()
+        .unwrap_or(Value::Null);
     let mut w = vec![0x41];
     let slot = w.len();
     w.extend_from_slice(&[0u8; 65]);
@@ -2722,13 +3654,28 @@ pub fn build_chess_cancel(table: &ct::Table, req: &ChessJoinRequest, network_fee
 fn chess_table(hash: &str) -> Result<(Arc<ct::Registry>, usize), Reply> {
     let reg = ct::load_registry().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, e))?;
     let h = hash.trim().to_ascii_lowercase();
-    let i = reg.tables.iter().position(|t| t.template_hash == h).ok_or_else(|| fail(StatusCode::NOT_FOUND, "No chess table with that template hash is deployed here."))?;
+    let i = reg
+        .tables
+        .iter()
+        .position(|t| t.template_hash == h)
+        .ok_or_else(|| {
+            fail(
+                StatusCode::NOT_FOUND,
+                "No chess table with that template hash is deployed here.",
+            )
+        })?;
     Ok((reg, i))
 }
 
 async fn chess_join_handler(Path(hash): Path<String>, Json(req): Json<ChessJoinRequest>) -> Reply {
-    if RETIRE_CREATE { let _ = (&hash, &req); return retired(); }
-    let (reg, i) = match chess_table(&hash) { Ok(x) => x, Err(r) => return r };
+    if RETIRE_CREATE {
+        let _ = (&hash, &req);
+        return retired();
+    }
+    let (reg, i) = match chess_table(&hash) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
     match build_chess_join(&reg.tables[i], &req) {
         Ok(v) => (StatusCode::OK, Json(v)),
         Err(e) => fail(StatusCode::BAD_REQUEST, e),
@@ -2745,9 +3692,17 @@ pub struct ChessMoveRequest {
 }
 
 async fn chess_move_handler(Path(hash): Path<String>, Json(req): Json<ChessMoveRequest>) -> Reply {
-    let (reg, i) = match chess_table(&hash) { Ok(x) => x, Err(r) => return r };
+    let (reg, i) = match chess_table(&hash) {
+        Ok(x) => x,
+        Err(r) => return r,
+    };
     if reg.tables[i].seat && (req.entry == "reveal" || req.entry == "forfeit") {
-        return match build_chess_seat_start(&reg.tables[i], &req.coin, &req.entry, req.network_fee_sompi.unwrap_or(3_000_000)) {
+        return match build_chess_seat_start(
+            &reg.tables[i],
+            &req.coin,
+            &req.entry,
+            req.network_fee_sompi.unwrap_or(3_000_000),
+        ) {
             Ok(v) => (StatusCode::OK, Json(v)),
             Err(e) => fail(StatusCode::BAD_REQUEST, e),
         };
@@ -2755,7 +3710,11 @@ async fn chess_move_handler(Path(hash): Path<String>, Json(req): Json<ChessMoveR
     if req.entry != "cancel" {
         return fail(StatusCode::BAD_REQUEST, "The opening coin has entries join (prepare-join) and cancel, and on a seat table reveal and forfeit. Board moves spend the router and worker coins.");
     }
-    match build_chess_cancel(&reg.tables[i], &req.coin, req.network_fee_sompi.unwrap_or(1_000_000)) {
+    match build_chess_cancel(
+        &reg.tables[i],
+        &req.coin,
+        req.network_fee_sompi.unwrap_or(1_000_000),
+    ) {
         Ok(v) => (StatusCode::OK, Json(v)),
         Err(e) => fail(StatusCode::BAD_REQUEST, e),
     }
@@ -2765,25 +3724,42 @@ pub fn routes() -> Router {
     Router::new()
         .route("/events/templates", get(list_handler))
         .route("/events/templates/:kind", get(one_handler))
-        .route("/events/templates/:kind/prepare-create", post(create_handler))
+        .route(
+            "/events/templates/:kind/prepare-create",
+            post(create_handler),
+        )
         .route("/events/templates/:kind/instances", post(record_handler))
-        .route("/events/templates/:kind/instances/:cid/observe", post(observe_handler))
-        .route("/events/templates/:kind/instances/:cid/receipts", post(receipt_handler))
+        .route(
+            "/events/templates/:kind/instances/:cid/observe",
+            post(observe_handler),
+        )
+        .route(
+            "/events/templates/:kind/instances/:cid/receipts",
+            post(receipt_handler),
+        )
         .route("/events/templates/:kind/prepare-join", post(join_handler))
         .route("/events/templates/:kind/prepare-move", post(move_handler))
-        .route("/events/templates/:kind/prepare-owner-claim", post(owner_claim_handler))
-        .route("/events/templates/:kind/prepare-deposit", post(deposit_handler))
+        .route(
+            "/events/templates/:kind/prepare-owner-claim",
+            post(owner_claim_handler),
+        )
+        .route(
+            "/events/templates/:kind/prepare-deposit",
+            post(deposit_handler),
+        )
         .route("/chess/table/:hash/prepare-join", post(chess_join_handler))
         .route("/chess/table/:hash/prepare-move", post(chess_move_handler))
 }
-
 
 #[cfg(test)]
 mod tests {
 
     #[test]
     fn moved_to_is_a_same_site_path_t64s336() {
-        assert_eq!(same_site_path(" /studio/c/88219b50 ").as_deref(), Some("/studio/c/88219b50"));
+        assert_eq!(
+            same_site_path(" /studio/c/88219b50 ").as_deref(),
+            Some("/studio/c/88219b50")
+        );
         assert!(same_site_path("https://evil.example/").is_none());
         assert!(same_site_path("//evil.example/x").is_none());
         assert!(same_site_path("/a/../b").is_none());
@@ -2794,12 +3770,16 @@ mod tests {
     use super::*;
 
     fn fixture_dir() -> PathBuf {
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/event-templates"))
+        PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/event-templates"
+        ))
     }
 
     fn registry() -> EventRegistry {
         let raw = std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap();
-        parse_registry(&serde_json::from_str(&raw).unwrap(), &fixture_dir()).expect("event registry parses")
+        parse_registry(&serde_json::from_str(&raw).unwrap(), &fixture_dir())
+            .expect("event registry parses")
     }
 
     fn have_silverc() -> bool {
@@ -2816,8 +3796,17 @@ mod tests {
         let mut m = Map::new();
         for ((name, ty), v) in k.ctor_params.iter().zip(k.pin_ctor.iter()) {
             let field = name.trim_start_matches("init_").to_string();
-            let val = if ty == "int" { v["value"].clone() } else {
-                json!(hex::encode(v["value"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect::<Vec<_>>()))
+            let val = if ty == "int" {
+                v["value"].clone()
+            } else {
+                json!(hex::encode(
+                    v["value"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|b| b.as_u64().unwrap() as u8)
+                        .collect::<Vec<_>>()
+                ))
             };
             m.insert(field, val);
         }
@@ -2828,15 +3817,24 @@ mod tests {
     fn registry_has_the_three_event_templates() {
         let reg = registry();
         let tic = reg.kind("tic_match").unwrap();
-        assert_eq!(tic.shared.as_ref().unwrap().template_hash, "10d282b21024a4ee69fced50e2328d5e3ee9487ee7d14338939526b1e62fd422");
+        assert_eq!(
+            tic.shared.as_ref().unwrap().template_hash,
+            "10d282b21024a4ee69fced50e2328d5e3ee9487ee7d14338939526b1e62fd422"
+        );
         assert_eq!(tic.fee_default_bps, Some(200));
         assert!(reg.kind("price_event").unwrap().shared.is_none());
         assert!(reg.kind("guess_cent").unwrap().shared.is_none());
         assert_eq!(reg.kind("price_event").unwrap().join_entry, "deposit");
-        let mut bad: Value = serde_json::from_str(&std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap()).unwrap();
+        let mut bad: Value = serde_json::from_str(
+            &std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap(),
+        )
+        .unwrap();
         bad["compiler"]["silverc_sha256"] = json!("00");
         assert!(parse_registry(&bad, &fixture_dir()).is_err());
-        let mut bad: Value = serde_json::from_str(&std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap()).unwrap();
+        let mut bad: Value = serde_json::from_str(
+            &std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap(),
+        )
+        .unwrap();
         bad["kinds"][0]["state_len"] = json!(251);
         assert!(parse_registry(&bad, &fixture_dir()).is_err());
     }
@@ -2845,26 +3843,92 @@ mod tests {
     fn tic_create_from_state_is_the_pinned_silverc_compile() {
         let reg = registry();
         let k = reg.kind("tic_match").unwrap();
-        let raw: Value = serde_json::from_str(&std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap()).unwrap();
+        let raw: Value = serde_json::from_str(
+            &std::fs::read_to_string(fixture_dir().join("registry.json")).unwrap(),
+        )
+        .unwrap();
         let pin = hex::decode(raw["kinds"][0]["pin_redeem_hex"].as_str().unwrap()).unwrap();
         // the fee owner is the creator's own key or a house key; 1% to 2% only.
         let house = crate::covex_games::HOUSE_FEE_OWNERS[0];
-        assert!(build_create(k, &CreateRequest { state: tic_pin_state(k), ..Default::default() }).is_err(), "owner 0 is nobody's key");
+        assert!(
+            build_create(
+                k,
+                &CreateRequest {
+                    state: tic_pin_state(k),
+                    ..Default::default()
+                }
+            )
+            .is_err(),
+            "owner 0 is nobody's key"
+        );
         let mut mine = tic_pin_state(k);
         mine.insert("owner_pk".into(), json!(house));
-        assert!(build_create(k, &CreateRequest { state: mine.clone(), ..Default::default() }).is_ok(), "a house fee key");
+        assert!(
+            build_create(
+                k,
+                &CreateRequest {
+                    state: mine.clone(),
+                    ..Default::default()
+                }
+            )
+            .is_ok(),
+            "a registered operator fee key"
+        );
         mine.insert("fee_bps".into(), json!(50));
-        assert!(build_create(k, &CreateRequest { state: mine.clone(), ..Default::default() }).is_err(), "fee below 1%");
+        assert!(
+            build_create(
+                k,
+                &CreateRequest {
+                    state: mine.clone(),
+                    ..Default::default()
+                }
+            )
+            .is_err(),
+            "fee below 1%"
+        );
         mine.insert("fee_bps".into(), json!(250));
-        assert!(build_create(k, &CreateRequest { state: mine, ..Default::default() }).is_err(), "fee above 2%");
+        assert!(
+            build_create(
+                k,
+                &CreateRequest {
+                    state: mine,
+                    ..Default::default()
+                }
+            )
+            .is_err(),
+            "fee above 2%"
+        );
         let mut other_owner = tic_pin_state(k);
-        other_owner.insert("owner_pk".into(), json!("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"));
-        assert!(build_create(k, &CreateRequest { state: other_owner, ..Default::default() }).is_err(), "a stranger's key is not the creator's");
+        other_owner.insert(
+            "owner_pk".into(),
+            json!("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
+        );
+        assert!(
+            build_create(
+                k,
+                &CreateRequest {
+                    state: other_owner,
+                    ..Default::default()
+                }
+            )
+            .is_err(),
+            "a stranger's key is not the creator's"
+        );
         let x = tic_pin_state(k)["x_pk"].as_str().unwrap().to_string();
         if secp256k1::XOnlyPublicKey::from_slice(&hex::decode(&x).unwrap()).is_ok() {
             let mut own = tic_pin_state(k);
             own.insert("owner_pk".into(), json!(x));
-            assert!(build_create(k, &CreateRequest { state: own, ..Default::default() }).is_ok(), "the creator's own key");
+            assert!(
+                build_create(
+                    k,
+                    &CreateRequest {
+                        state: own,
+                        ..Default::default()
+                    }
+                )
+                .is_ok(),
+                "the creator's own key"
+            );
         }
         {
             let mut ko = k.clone();
@@ -2873,39 +3937,112 @@ mod tests {
             ko.fee_owner_pk = Some(op);
             let mut legacy = tic_pin_state(k);
             legacy.insert("x_pk".into(), json!(x));
-            legacy.insert("owner_pk".into(), json!("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"));
-            assert!(build_create(&ko, &CreateRequest { state: legacy.clone(), ..Default::default() }).is_err(), "a stranger owner is refused");
+            legacy.insert(
+                "owner_pk".into(),
+                json!("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"),
+            );
+            assert!(
+                build_create(
+                    &ko,
+                    &CreateRequest {
+                        state: legacy.clone(),
+                        ..Default::default()
+                    }
+                )
+                .is_err(),
+                "a stranger owner is refused"
+            );
             legacy.insert("owner_pk".into(), json!(house));
-            ko.fee_owner_pk = Some(hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5").unwrap().try_into().unwrap());
-            legacy.insert("owner_pk".into(), json!("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"));
-            let (r, st, _, _) = build_create(&ko, &CreateRequest { state: legacy, ..Default::default() }).expect("legacy operator owner remapped");
+            ko.fee_owner_pk = Some(
+                hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5")
+                    .unwrap()
+                    .try_into()
+                    .unwrap(),
+            );
+            legacy.insert(
+                "owner_pk".into(),
+                json!("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"),
+            );
+            let (r, st, _, _) = build_create(
+                &ko,
+                &CreateRequest {
+                    state: legacy,
+                    ..Default::default()
+                },
+            )
+            .expect("legacy operator owner remapped");
             assert_eq!(st["owner_pk"], json!(x), "the creator owns the fee");
             let needle = format!("20{x}");
-            assert_eq!(hex::encode(&r).matches(&needle).count(), 2, "x_pk and owner_pk are both the creator");
+            assert_eq!(
+                hex::encode(&r).matches(&needle).count(),
+                2,
+                "x_pk and owner_pk are both the creator"
+            );
         }
         SKIP_FEE_OWNER_RULE.with(|c| c.set(true));
-        let (redeem, state, fee, ctor) = build_create(k, &CreateRequest { state: tic_pin_state(k), ..Default::default() }).unwrap();
+        let (redeem, state, fee, ctor) = build_create(
+            k,
+            &CreateRequest {
+                state: tic_pin_state(k),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         SKIP_FEE_OWNER_RULE.with(|c| c.set(false));
-        assert_eq!(redeem, pin, "the state encoder gives the same bytes as silverc");
+        assert_eq!(
+            redeem, pin,
+            "the state encoder gives the same bytes as silverc"
+        );
         assert_eq!((fee, ctor), (Some(200), None));
         assert_eq!(state["phase"], 0);
         // Another stake and keys: same code, other state.
         let mut s = tic_pin_state(k);
         s.insert("amount".into(), json!(2500));
         s.insert("x_pk".into(), json!(hex::encode(key(4))));
-        s.insert("owner_pk".into(), json!(crate::covex_games::HOUSE_FEE_OWNERS[0]));
-        let (r2, _, _, _) = build_create(k, &CreateRequest { state: s.clone(), ..Default::default() }).unwrap();
+        s.insert(
+            "owner_pk".into(),
+            json!(crate::covex_games::HOUSE_FEE_OWNERS[0]),
+        );
+        let (r2, _, _, _) = build_create(
+            k,
+            &CreateRequest {
+                state: s.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let t = k.shared.as_ref().unwrap();
         assert!(r2.starts_with(&t.prefix) && r2.ends_with(&t.suffix) && r2 != pin);
         let mut bad = s.clone();
         bad.insert("fee_bps".into(), json!(5001));
-        assert!(build_create(k, &CreateRequest { state: bad, ..Default::default() }).is_err());
+        assert!(build_create(
+            k,
+            &CreateRequest {
+                state: bad,
+                ..Default::default()
+            }
+        )
+        .is_err());
         let mut bad = s.clone();
         bad.insert("nope".into(), json!(1));
-        assert!(build_create(k, &CreateRequest { state: bad, ..Default::default() }).is_err());
+        assert!(build_create(
+            k,
+            &CreateRequest {
+                state: bad,
+                ..Default::default()
+            }
+        )
+        .is_err());
         let mut bad = s;
         bad.remove("o_pk");
-        assert!(build_create(k, &CreateRequest { state: bad, ..Default::default() }).is_err());
+        assert!(build_create(
+            k,
+            &CreateRequest {
+                state: bad,
+                ..Default::default()
+            }
+        )
+        .is_err());
     }
 
     #[test]
@@ -2928,11 +4065,21 @@ mod tests {
         assert_eq!(w[0], 0x08);
         assert_eq!(&w[1..9], &4i64.to_le_bytes());
         assert_eq!(w[9], 0x41);
-        assert_eq!(slots, vec![SigSlot { param: "player_sig".into(), kind: "schnorr_sighash_all".into(), offset: 10 }]);
+        assert_eq!(
+            slots,
+            vec![SigSlot {
+                param: "player_sig".into(),
+                kind: "schnorr_sighash_all".into(),
+                offset: 10
+            }]
+        );
         assert!(w[10..75].iter().all(|b| *b == 0));
         assert_eq!(&w[75..], &[0x04, 0xa0, 0x0e, 0xb4, 0x93]);
         a.insert("player_sig".into(), json!("ab".repeat(65)));
-        assert!(encode_witness(k, "move", &a).is_err(), "the builder never takes a signature");
+        assert!(
+            encode_witness(k, "move", &a).is_err(),
+            "the builder never takes a signature"
+        );
         assert!(encode_witness(k, "nope", &Map::new()).is_err());
     }
 
@@ -2941,7 +4088,14 @@ mod tests {
         s.insert("phase".into(), json!(phase));
         s.insert("x_pk".into(), json!(hex::encode(key(4))));
         SKIP_FEE_OWNER_RULE.with(|c| c.set(true));
-        let (r, st, _, _) = build_create(k, &CreateRequest { state: s, ..Default::default() }).unwrap();
+        let (r, st, _, _) = build_create(
+            k,
+            &CreateRequest {
+                state: s,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         SKIP_FEE_OWNER_RULE.with(|c| c.set(false));
         (r, st)
     }
@@ -2956,25 +4110,58 @@ mod tests {
         let mut next = Map::new();
         next.insert("phase".into(), json!(1));
         next.insert("o_pk".into(), json!(hex::encode(key(6))));
-        let req = SpendRequest { lock_time: None, receipt: None,
-            entry: None, covenant_id: "cd".repeat(32), coin_tx_id: "ab".repeat(32), coin_index: 0, coin_value_sompi: 100_000_000,
-            redeem_hex: hex::encode(&redeem), args, next_state: Some(next.clone()), successor_value_sompi: Some(200_000_000), outputs: vec![],
+        let req = SpendRequest {
+            lock_time: None,
+            receipt: None,
+            entry: None,
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ab".repeat(32),
+            coin_index: 0,
+            coin_value_sompi: 100_000_000,
+            redeem_hex: hex::encode(&redeem),
+            args,
+            next_state: Some(next.clone()),
+            successor_value_sompi: Some(200_000_000),
+            outputs: vec![],
         };
         let v = build_spend(k, &req, true).unwrap();
-        assert_eq!((v["entry"].clone(), v["signed"].clone(), v["tx_version"].clone()), (json!("join"), json!(false), json!(1)));
+        assert_eq!(
+            (
+                v["entry"].clone(),
+                v["signed"].clone(),
+                v["tx_version"].clone()
+            ),
+            (json!("join"), json!(false), json!(1))
+        );
         assert_eq!(v["funding_input_needed"], true);
         let out = &v["outputs"][0];
         assert_eq!(out["covenant"]["covenant_id"], json!("cd".repeat(32)));
         let r2 = hex::decode(out["redeem_hex"].as_str().unwrap()).unwrap();
         let (_, st2, _) = split(k, &r2).unwrap();
         let s2 = state_json(&k.fields, &st2).unwrap();
-        assert_eq!((s2["phase"].clone(), s2["o_pk"].clone(), s2["fee_bps"].clone()), (json!(1), json!(hex::encode(key(6))), json!(200)));
+        assert_eq!(
+            (
+                s2["phase"].clone(),
+                s2["o_pk"].clone(),
+                s2["fee_bps"].clone()
+            ),
+            (json!(1), json!(hex::encode(key(6))), json!(200))
+        );
         let mut bad = req.clone();
-        bad.next_state.as_mut().unwrap().insert("fee_bps".into(), json!(0));
-        assert!(build_spend(k, &bad, true).is_err(), "the fee is fixed at create");
+        bad.next_state
+            .as_mut()
+            .unwrap()
+            .insert("fee_bps".into(), json!(0));
+        assert!(
+            build_spend(k, &bad, true).is_err(),
+            "the fee is fixed at create"
+        );
         let mut bad = req.clone();
         bad.entry = Some("owner_claim".into());
-        assert!(build_spend(k, &bad, false).is_err(), "owner_claim is not a visitor move");
+        assert!(
+            build_spend(k, &bad, false).is_err(),
+            "owner_claim is not a visitor move"
+        );
         let mut bad = req.clone();
         bad.redeem_hex = hex::encode(&redeem[..redeem.len() - 1]);
         assert!(build_spend(k, &bad, true).is_err());
@@ -2982,7 +4169,11 @@ mod tests {
         mv.entry = Some("timeout".into());
         mv.args = Map::new();
         mv.next_state = None;
-        mv.outputs = vec![OutputIn { script_public_key_hex: format!("20{}ac", hex::encode(key(4))), value_sompi: 99_000_000, covenant_bound: false }];
+        mv.outputs = vec![OutputIn {
+            script_public_key_hex: format!("20{}ac", hex::encode(key(4))),
+            value_sompi: 99_000_000,
+            covenant_bound: false,
+        }];
         let v = build_spend(k, &mv, false).unwrap();
         assert_eq!(v["funding_input_needed"], false);
         assert_eq!(v["outputs"].as_array().unwrap().len(), 1);
@@ -2992,19 +4183,52 @@ mod tests {
     fn listing_places_by_phase_and_drops_spent_coins() {
         let reg = registry();
         let k = reg.kind("tic_match").unwrap();
-        let row = |r: &[u8]| InstanceRow { seq: 1, kind: "tic_match".into(), template_hash: "t".into(), gtx: "aa".repeat(32), gidx: 0, cid: "bb".repeat(32),
-            redeem_hex: hex::encode(r), value: 100, fee_bps: None, ltx: None, lidx: None, lredeem: None, lvalue: None };
+        let row = |r: &[u8]| InstanceRow {
+            seq: 1,
+            kind: "tic_match".into(),
+            template_hash: "t".into(),
+            gtx: "aa".repeat(32),
+            gidx: 0,
+            cid: "bb".repeat(32),
+            redeem_hex: hex::encode(r),
+            value: 100,
+            fee_bps: None,
+            ltx: None,
+            lidx: None,
+            lredeem: None,
+            lvalue: None,
+        };
         let (w, _) = tic_coin(k, 0);
         let (a, _) = tic_coin(k, 1);
         let (e, _) = tic_coin(k, 2);
+        let mut unrelated = row(&w);
+        unrelated.kind = "different_event".into();
+        assert!(place(k, &unrelated, Some(true)).is_none());
         assert_eq!(place(k, &row(&w), Some(true)).unwrap().0, "waiting");
         assert_eq!(place(k, &row(&a), Some(true)).unwrap().0, "active");
-        assert_eq!(place(k, &row(&a), None).unwrap().0, "active", "an unreadable node keeps the last verified coin");
-        assert!(place(k, &row(&a), Some(false)).is_none(), "a spent coin is not listed");
-        assert_eq!(place(k, &row(&e), Some(true)).unwrap().0, "finished", "a finished match with an unspent coin stays listed for its payout");
-        assert!(place(k, &row(&e), Some(false)).is_none(), "a spent finished coin is gone");
+        assert_eq!(
+            place(k, &row(&a), None).unwrap().0,
+            "active",
+            "an unreadable node keeps the last verified coin"
+        );
+        assert!(
+            place(k, &row(&a), Some(false)).is_none(),
+            "a spent coin is not listed"
+        );
+        assert_eq!(
+            place(k, &row(&e), Some(true)).unwrap().0,
+            "finished",
+            "a finished match with an unspent coin stays listed for its payout"
+        );
+        assert!(
+            place(k, &row(&e), Some(false)).is_none(),
+            "a spent finished coin is gone"
+        );
         assert_eq!(place(k, &row(&w), Some(true)).unwrap().1["fee_bps"], 200);
-        assert!(place(k, &row(&[0x51]), Some(true)).is_none(), "another script is never listed");
+        assert!(
+            place(k, &row(&[0x51]), Some(true)).is_none(),
+            "another script is never listed"
+        );
     }
 
     #[test]
@@ -3014,24 +4238,53 @@ mod tests {
             return;
         }
         let reg = registry();
-        for (kind, choice) in [("price_event", 1i64), ("pool_event", 2i64), ("guess_cent", 1234i64)] {
+        for (kind, choice) in [
+            ("price_event", 1i64),
+            ("pool_event", 2i64),
+            ("guess_cent", 1234i64),
+        ] {
             let k = reg.kind(kind).unwrap();
             let mut base = Map::new();
             base.insert("init_owner".into(), json!(hex::encode(key(4))));
             if kind == "guess_cent" {
                 base.insert("init_pool".into(), json!(20));
             }
-            let (r, state, _, ctor) = build_create(k, &CreateRequest { ctor: base, ..Default::default() }).unwrap();
+            let (r, state, _, ctor) = build_create(
+                k,
+                &CreateRequest {
+                    ctor: base,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let ctor = ctor.unwrap();
             let req = DepositRequest {
-                covenant_id: "cd".repeat(32), coin_tx_id: "ef".repeat(32), coin_index: 0, coin_value_sompi: 20_000_000,
-                redeem_hex: hex::encode(&r), choice, amount: 150, owner_pk_hex: hex::encode(key(5)), salt_hex: None,
+                covenant_id: "cd".repeat(32),
+                coin_tx_id: "ef".repeat(32),
+                coin_index: 0,
+                coin_value_sompi: 20_000_000,
+                redeem_hex: hex::encode(&r),
+                choice,
+                amount: 150,
+                owner_pk_hex: hex::encode(key(5)),
+                salt_hex: None,
             };
             let plan = build_deposit(k, &ctor, &req).unwrap();
             assert_eq!(plan["entry"], json!("deposit"), "{kind}");
-            assert_eq!(plan["outputs"][0]["value_sompi"], json!(20_000_000u64 + 150 * 1_000_000), "{kind}: the state coin grows by the deposit");
-            assert_eq!(plan["outputs"][1]["value_sompi"], json!(RECEIPT_VALUE_SOMPI), "{kind}");
-            assert!(plan["outputs"][1]["covenant"].is_object(), "{kind}: the receipt is bound to the event covenant");
+            assert_eq!(
+                plan["outputs"][0]["value_sompi"],
+                json!(20_000_000u64 + 150 * 1_000_000),
+                "{kind}: the state coin grows by the deposit"
+            );
+            assert_eq!(
+                plan["outputs"][1]["value_sompi"],
+                json!(RECEIPT_VALUE_SOMPI),
+                "{kind}"
+            );
+            assert!(
+                plan["outputs"][1]["covenant"].is_object(),
+                "{kind}: the receipt is bound to the event covenant"
+            );
             assert_eq!(plan["funding_input_needed"], json!(true), "{kind}");
             let next = &plan["successor"]["state"];
             if kind == "price_event" {
@@ -3044,7 +4297,10 @@ mod tests {
                 assert_eq!(next["p0"], json!(0));
                 let mut five = req.clone();
                 five.choice = 4;
-                assert!(build_deposit(k, &ctor, &five).is_err(), "pool_event has pools 0 to 3");
+                assert!(
+                    build_deposit(k, &ctor, &five).is_err(),
+                    "pool_event has pools 0 to 3"
+                );
             } else {
                 assert_eq!(next["pool"], json!(170));
             }
@@ -3053,10 +4309,16 @@ mod tests {
             assert!(rr.contains(&hex::encode(key(5))), "{kind}");
             let mut bad = req.clone();
             bad.amount = 99;
-            assert!(build_deposit(k, &ctor, &bad).is_err(), "{kind}: below 1 KAS is refused");
+            assert!(
+                build_deposit(k, &ctor, &bad).is_err(),
+                "{kind}: below 1 KAS is refused"
+            );
             let mut other = ctor.clone();
             other[1] = json!({"kind": "int", "value": 7, "data": 7});
-            assert!(build_deposit(k, &other, &req).is_err() || kind == "guess_cent", "{kind}: other recorded values are another instance");
+            assert!(
+                build_deposit(k, &other, &req).is_err() || kind == "guess_cent",
+                "{kind}: other recorded values are another instance"
+            );
             if let Ok(dir) = std::env::var("GB3_DEPOSIT_PLAN_DIR") {
                 std::fs::write(format!("{dir}/{kind}.json"), plan.to_string()).unwrap();
             }
@@ -3065,7 +4327,17 @@ mod tests {
         let mut base = Map::new();
         base.insert("init_owner".into(), json!(hex::encode(key(4))));
         // WV4: the create route now refuses a zero pool outright, so a 0.2 KAS coin with pool 0 is never built.
-        assert!(build_create(gc, &CreateRequest { ctor: base, ..Default::default() }).is_err(), "a pool of 0 is refused at create");
+        assert!(
+            build_create(
+                gc,
+                &CreateRequest {
+                    ctor: base,
+                    ..Default::default()
+                }
+            )
+            .is_err(),
+            "a pool of 0 is refused at create"
+        );
     }
 
     #[cfg(covex_private_sources)]
@@ -3076,53 +4348,174 @@ mod tests {
             return;
         }
         let reg = registry();
-        for (kind, pin) in [("price_event", "price_event_3c_fee200.hex"), ("guess_cent", "guess_cent.hex")] {
+        for (kind, pin) in [
+            ("price_event", "price_event_3c_fee200.hex"),
+            ("guess_cent", "guess_cent.hex"),
+        ] {
             let k = reg.kind(kind).unwrap();
-            let want = hex::decode(std::fs::read_to_string(fixture_dir().join(pin)).unwrap().trim()).unwrap();
-            assert_eq!(compile_instance(k, &ctor_args(k, &Map::new()).unwrap()).unwrap(), want, "{kind}: the pinned values compile to the checked in hex");
-            assert!(build_create(k, &CreateRequest::default()).is_err(), "{kind}: the creator key is needed");
+            let want = hex::decode(
+                std::fs::read_to_string(fixture_dir().join(pin))
+                    .unwrap()
+                    .trim(),
+            )
+            .unwrap();
+            assert_eq!(
+                compile_instance(k, &ctor_args(k, &Map::new()).unwrap()).unwrap(),
+                want,
+                "{kind}: the pinned values compile to the checked in hex"
+            );
+            assert!(
+                build_create(k, &CreateRequest::default()).is_err(),
+                "{kind}: the creator key is needed"
+            );
             let mut base = Map::new();
             base.insert("init_owner".into(), json!(hex::encode(key(4))));
             if kind == "guess_cent" {
-                assert!(build_create(k, &CreateRequest { ctor: base.clone(), ..Default::default() }).is_err(), "guess_cent: a zero pool is refused");
+                assert!(
+                    build_create(
+                        k,
+                        &CreateRequest {
+                            ctor: base.clone(),
+                            ..Default::default()
+                        }
+                    )
+                    .is_err(),
+                    "guess_cent: a zero pool is refused"
+                );
                 base.insert("init_pool".into(), json!(0));
-                assert!(build_create(k, &CreateRequest { ctor: base.clone(), ..Default::default() }).is_err(), "guess_cent: init_pool 0 is refused");
+                assert!(
+                    build_create(
+                        k,
+                        &CreateRequest {
+                            ctor: base.clone(),
+                            ..Default::default()
+                        }
+                    )
+                    .is_err(),
+                    "guess_cent: init_pool 0 is refused"
+                );
                 base.insert("init_pool".into(), json!(100));
             }
-            let (r, state, fee, ctor) = build_create(k, &CreateRequest { ctor: base.clone(), ..Default::default() }).unwrap();
+            let (r, state, fee, ctor) = build_create(
+                k,
+                &CreateRequest {
+                    ctor: base.clone(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             assert_eq!(fee, Some(200), "{kind}");
             assert!(state.contains_key("phase"), "{kind}");
-            assert_ne!(state["receipt_template"], json!("00".repeat(32)), "{kind}: the receipt template is derived");
-            let event_th = compile_file(&k.source_file, &k.source_sha256, ctor.as_ref().unwrap()).unwrap().1;
+            assert_ne!(
+                state["receipt_template"],
+                json!("00".repeat(32)),
+                "{kind}: the receipt template is derived"
+            );
+            let event_th = compile_file(&k.source_file, &k.source_sha256, ctor.as_ref().unwrap())
+                .unwrap()
+                .1;
             let mut rc = k.receipt.as_ref().unwrap().pin_ctor.clone();
-            let d: Vec<Value> = hex::decode(&event_th).unwrap().iter().map(|b| json!(b)).collect();
+            let d: Vec<Value> = hex::decode(&event_th)
+                .unwrap()
+                .iter()
+                .map(|b| json!(b))
+                .collect();
             rc[0] = json!({"kind": "bytes", "value": d.clone(), "data": d});
-            for p in rc.iter_mut() { if p.get("data").is_none() { let v = p["value"].clone(); p["data"] = v; } }
-            let rt = compile_file(&k.receipt.as_ref().unwrap().source_file, &k.receipt.as_ref().unwrap().source_sha256, &Value::Array(rc)).unwrap().1;
-            assert_eq!(state["receipt_template"], json!(rt), "{kind}: the event holds its own receipt template");
+            for p in rc.iter_mut() {
+                if p.get("data").is_none() {
+                    let v = p["value"].clone();
+                    p["data"] = v;
+                }
+            }
+            let rt = compile_file(
+                &k.receipt.as_ref().unwrap().source_file,
+                &k.receipt.as_ref().unwrap().source_sha256,
+                &Value::Array(rc),
+            )
+            .unwrap()
+            .1;
+            assert_eq!(
+                state["receipt_template"],
+                json!(rt),
+                "{kind}: the event holds its own receipt template"
+            );
             let (vf, _) = verify_kind_redeem(k, &r, &base).unwrap();
             assert_eq!(vf, Some(200));
             let mut c = base.clone();
             c.insert("fee_bps".into(), json!(0));
-            assert!(verify_kind_redeem(k, &r, &c).is_err(), "{kind}: other values are another instance");
+            assert!(
+                verify_kind_redeem(k, &r, &c).is_err(),
+                "{kind}: other values are another instance"
+            );
             let mut fixed = base.clone();
             fixed.insert("koracle_pk".into(), json!("11".repeat(32)));
-            assert!(build_create(k, &CreateRequest { ctor: fixed, ..Default::default() }).is_err(), "{kind}: the oracle key is fixed");
-            assert!(build_create(k, &CreateRequest { ctor: c.clone(), ..Default::default() }).is_err(), "{kind}: a 0 percent fee is refused");
+            assert!(
+                build_create(
+                    k,
+                    &CreateRequest {
+                        ctor: fixed,
+                        ..Default::default()
+                    }
+                )
+                .is_err(),
+                "{kind}: the oracle key is fixed"
+            );
+            assert!(
+                build_create(
+                    k,
+                    &CreateRequest {
+                        ctor: c.clone(),
+                        ..Default::default()
+                    }
+                )
+                .is_err(),
+                "{kind}: a 0 percent fee is refused"
+            );
             c.insert("fee_bps".into(), json!(100));
-            let (r0, _, f0, _) = build_create(k, &CreateRequest { ctor: c.clone(), ..Default::default() }).unwrap();
+            let (r0, _, f0, _) = build_create(
+                k,
+                &CreateRequest {
+                    ctor: c.clone(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             assert_eq!(f0, Some(100));
             assert_ne!(r0, r);
             c.insert("fee_bps".into(), json!(6000));
-            assert!(build_create(k, &CreateRequest { ctor: c, ..Default::default() }).is_err(), "{kind}: fee above 50 percent");
+            assert!(
+                build_create(
+                    k,
+                    &CreateRequest {
+                        ctor: c,
+                        ..Default::default()
+                    }
+                )
+                .is_err(),
+                "{kind}: fee above 50 percent"
+            );
             let mut bad = Map::new();
             bad.insert("nope".into(), json!(1));
-            assert!(build_create(k, &CreateRequest { ctor: bad, ..Default::default() }).is_err());
+            assert!(build_create(
+                k,
+                &CreateRequest {
+                    ctor: bad,
+                    ..Default::default()
+                }
+            )
+            .is_err());
         }
     }
 
     fn chess_fee_table(owner: Option<[u8; 32]>) -> ct::Registry {
-        let mut raw: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/chess_table_registry_fee.json")).unwrap()).unwrap();
+        let mut raw: Value = serde_json::from_str(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/chess_table_registry_fee.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         if let Some(o) = owner {
             for t in raw["tables"].as_array_mut().unwrap() {
                 t["fee"]["owner_pk_hex"] = json!(hex::encode(o));
@@ -3137,16 +4530,38 @@ mod tests {
         let t = &reg.tables[0];
         let opener = key(2);
         let redeem = ct::open_redeem_with_fee(t, &opener, 1, 600_000_000, 200, &key(9));
-        let req = ChessJoinRequest { covenant_id: "cd".repeat(32), coin_tx_id: "ab".repeat(32), coin_index: 0, redeem_hex: hex::encode(&redeem),
-            joiner_pk_hex: Some(hex::encode(key(3))), start_daa: Some(474_000_000), salt_hex: None, secret_hex: None, coin_value_sompi: None };
+        let req = ChessJoinRequest {
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ab".repeat(32),
+            coin_index: 0,
+            redeem_hex: hex::encode(&redeem),
+            joiner_pk_hex: Some(hex::encode(key(3))),
+            start_daa: Some(474_000_000),
+            salt_hex: None,
+            secret_hex: None,
+            coin_value_sompi: None,
+        };
         let v = build_chess_join(t, &req).unwrap();
         let out = &v["outputs"][0];
         assert_eq!(out["value_sompi"], 1_200_000_000u64);
         assert_eq!(out["covenant"]["covenant_id"], json!("cd".repeat(32)));
         let mux = hex::decode(out["redeem_hex"].as_str().unwrap()).unwrap();
         let c = ct::parse_game_coin(t, &mux).expect("the successor is this table's router");
-        assert_eq!((c.role.as_str(), c.white_pk, c.black_pk, c.deposit, c.status, c.ply), ("router", key(3), opener, 600_000_000, 0, 0));
-        assert_eq!((c.white_left, c.black_left, c.last_move_daa), (t.clock_initial, t.clock_initial, 474_000_000));
+        assert_eq!(
+            (
+                c.role.as_str(),
+                c.white_pk,
+                c.black_pk,
+                c.deposit,
+                c.status,
+                c.ply
+            ),
+            ("router", key(3), opener, 600_000_000, 0, 0)
+        );
+        assert_eq!(
+            (c.white_left, c.black_left, c.last_move_daa),
+            (t.clock_initial, t.clock_initial, 474_000_000)
+        );
         assert_eq!(v["fee_bps"], 200);
         let w = hex::decode(v["inputs"][0]["witness_hex"].as_str().unwrap()).unwrap();
         let tag = entry_tag(&t.raw["open"]["entries"], "join").unwrap();
@@ -3154,7 +4569,10 @@ mod tests {
         assert_eq!(w[0], 0x41);
         let mut same = req.clone();
         same.joiner_pk_hex = Some(hex::encode(opener));
-        assert!(build_chess_join(t, &same).is_err(), "the opener cannot join its own game");
+        assert!(
+            build_chess_join(t, &same).is_err(),
+            "the opener cannot join its own game"
+        );
         let mut no_daa = req.clone();
         no_daa.start_daa = None;
         assert!(build_chess_join(t, &no_daa).is_err());
@@ -3165,11 +4583,25 @@ mod tests {
 
     #[test]
     fn wv3_daa_entries_need_lock_time() {
-        for (k, e, c) in [("price_event", "close", "close_daa"), ("price_event", "finalize", "finalize_daa"), ("price_event", "to_refund", "refund_daa"),
-            ("guess_cent", "seal", "close_daa"), ("guess_cent", "attest", "attest_daa"), ("guess_cent", "finalize", "finalize_daa"), ("guess_cent", "return_seed", "finalize_daa")] {
+        for (k, e, c) in [
+            ("price_event", "close", "close_daa"),
+            ("price_event", "finalize", "finalize_daa"),
+            ("price_event", "to_refund", "refund_daa"),
+            ("guess_cent", "seal", "close_daa"),
+            ("guess_cent", "attest", "attest_daa"),
+            ("guess_cent", "finalize", "finalize_daa"),
+            ("guess_cent", "return_seed", "finalize_daa"),
+        ] {
             assert_eq!(lock_entry(k, e), Some(c));
         }
-        for (k, e) in [("price_event", "propose"), ("price_event", "pay"), ("price_event", "deposit"), ("guess_cent", "improve"), ("guess_cent", "release"), ("tic_match", "timeout")] {
+        for (k, e) in [
+            ("price_event", "propose"),
+            ("price_event", "pay"),
+            ("price_event", "deposit"),
+            ("guess_cent", "improve"),
+            ("guess_cent", "release"),
+            ("tic_match", "timeout"),
+        ] {
             assert_eq!(lock_entry(k, e), None);
         }
     }
@@ -3178,7 +4610,12 @@ mod tests {
     fn ctor_values_by_name() {
         let reg = registry();
         let k = reg.kind("price_event").unwrap();
-        let list: Vec<Value> = k.ctor_params.iter().enumerate().map(|(i, _)| json!({"kind": "int", "value": i, "data": i})).collect();
+        let list: Vec<Value> = k
+            .ctor_params
+            .iter()
+            .enumerate()
+            .map(|(i, _)| json!({"kind": "int", "value": i, "data": i}))
+            .collect();
         let v = ctor_values(k, &Value::Array(list));
         assert_eq!(v[&k.ctor_params[1].0], json!(1));
         assert_eq!(v.as_object().unwrap().len(), k.ctor_params.len());
@@ -3193,19 +4630,32 @@ mod tests {
         let k = reg.kind("price_event").unwrap();
         let mut ctor = Map::new();
         ctor.insert("init_owner".into(), json!(hex::encode(key(4))));
-        let (ev_redeem, _, _, made) = build_create(k, &CreateRequest { ctor, ..Default::default() }).unwrap();
+        let (ev_redeem, _, _, made) = build_create(
+            k,
+            &CreateRequest {
+                ctor,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let ctor_val = made.unwrap();
         let (_, event_th) = compile_file(&k.source_file, &k.source_sha256, &ctor_val).unwrap();
-        let plan = build_deposit(k, &ctor_val, &DepositRequest {
-            covenant_id: "ab".repeat(32),
-            coin_tx_id: "cd".repeat(32),
-            coin_index: 0,
-            coin_value_sompi: 20_000_000,
-            redeem_hex: hex::encode(&ev_redeem),
-            choice: 0,
-            amount: 100,
-            owner_pk_hex: hex::encode(key(5)), salt_hex: None,
-        }).unwrap();
+        let plan = build_deposit(
+            k,
+            &ctor_val,
+            &DepositRequest {
+                covenant_id: "ab".repeat(32),
+                coin_tx_id: "cd".repeat(32),
+                coin_index: 0,
+                coin_value_sompi: 20_000_000,
+                redeem_hex: hex::encode(&ev_redeem),
+                choice: 0,
+                amount: 100,
+                owner_pk_hex: hex::encode(key(5)),
+                salt_hex: None,
+            },
+        )
+        .unwrap();
         let rc_hex = plan["receipt"]["redeem_hex"].as_str().unwrap();
         let rc_bytes = hex::decode(rc_hex).unwrap();
         assert!(validate_receipt_for_event(k, &event_th, &ev_redeem, &rc_bytes).is_ok());
@@ -3251,7 +4701,13 @@ mod gb3w2_v9_market {
     // local check only (needs GB3W2_REG and GB3W2_LIVE): one market kind on v9 with its v8 kind as legacy.
     #[test]
     fn gb3w2_v9_market_kind() {
-        let (Ok(regp), Ok(livep), Ok(kind)) = (std::env::var("GB3W2_REG"), std::env::var("GB3W2_LIVE"), std::env::var("GB3W2_KIND")) else { return };
+        let (Ok(regp), Ok(livep), Ok(kind)) = (
+            std::env::var("GB3W2_REG"),
+            std::env::var("GB3W2_LIVE"),
+            std::env::var("GB3W2_KIND"),
+        ) else {
+            return;
+        };
         std::env::set_var("COVEX_EVENT_TEMPLATE_REGISTRY", &regp);
         let raw: Value = serde_json::from_slice(&std::fs::read(&regp).unwrap()).unwrap();
         let base = std::path::Path::new(&regp).parent().unwrap().to_path_buf();
@@ -3261,7 +4717,10 @@ mod gb3w2_v9_market {
         let live: Value = serde_json::from_slice(&std::fs::read(&livep).unwrap()).unwrap();
         for (cid, row) in live.as_object().unwrap() {
             let r = hex::decode(row["redeem"].as_str().unwrap()).unwrap();
-            assert!(split(k, &r).is_none(), "{cid}: a v8 redeem must not read as v9");
+            assert!(
+                split(k, &r).is_none(),
+                "{cid}: a v8 redeem must not read as v9"
+            );
             let v = k.version(&r);
             assert!(v.is_legacy_of(k), "{cid}: legacy");
             let (_, st, _) = split(v, &r).expect("legacy split");
@@ -3272,31 +4731,80 @@ mod gb3w2_v9_market {
             eprintln!("legacy ok {} phase {}", &cid[..8], s["phase"]);
         }
         let l = crate::event_listings::listing_for(&kind, None).expect("house listing");
-        assert!(crate::event_listings::v9_of(&l).is_some(), "house listing is v9");
+        assert!(
+            crate::event_listings::v9_of(&l).is_some(),
+            "house listing is v9"
+        );
         let kl = kind_for_listing(k, &l);
         let mut ctor = Map::new();
         let owner = "f695a896ebc05babb26263c282bbb8d726c0e5418fa77298d709773145e5caeb";
-        let extra: Value = serde_json::from_str(&std::env::var("GB3W2_CTOR").unwrap_or("{}".into())).unwrap();
-        for (n, v) in extra.as_object().unwrap() { ctor.insert(n.clone(), v.clone()); }
+        let extra: Value =
+            serde_json::from_str(&std::env::var("GB3W2_CTOR").unwrap_or("{}".into())).unwrap();
+        for (n, v) in extra.as_object().unwrap() {
+            ctor.insert(n.clone(), v.clone());
+        }
         ctor.insert("init_owner".into(), json!(owner));
-        let (redeem, state, fee, made) = build_create(&kl, &CreateRequest { ctor: ctor.clone(), ..Default::default() }).expect("create");
-        eprintln!("create fee {:?} state {}", fee, serde_json::to_string(&state).unwrap());
+        let (redeem, state, fee, made) = build_create(
+            &kl,
+            &CreateRequest {
+                ctor: ctor.clone(),
+                ..Default::default()
+            },
+        )
+        .expect("create");
+        eprintln!(
+            "create fee {:?} state {}",
+            fee,
+            serde_json::to_string(&state).unwrap()
+        );
         assert!(!k.version(&redeem).is_legacy_of(k), "a new event is v9");
-        assert_eq!(state["fee_vault"], json!(hex::encode(l.vault.hash)), "fee vault is the v9 vault");
-        let (_, th) = compile_file(&kl.source_file, &kl.source_sha256, made.as_ref().unwrap()).unwrap();
+        assert_eq!(
+            state["fee_vault"],
+            json!(hex::encode(l.vault.hash)),
+            "fee vault is the v9 vault"
+        );
+        let (_, th) =
+            compile_file(&kl.source_file, &kl.source_sha256, made.as_ref().unwrap()).unwrap();
         eprintln!("template {th}");
         let mut sp = json!({"x": 1});
         crate::event_listings::v9_finish(&mut sp, &l, &redeem).expect("spawn");
-        eprintln!("spawn budget {} script {} bytes", sp["compute_budget"], sp["signature_script_hex"].as_str().unwrap().len() / 2);
-        if let Ok(o) = std::env::var("GB3W2_OUT") { std::fs::write(o, serde_json::to_string(&json!({"redeem": hex::encode(&redeem), "ss": sp["signature_script_hex"], "w": sp["witness_hex"]})).unwrap()).unwrap(); }
+        eprintln!(
+            "spawn budget {} script {} bytes",
+            sp["compute_budget"],
+            sp["signature_script_hex"].as_str().unwrap().len() / 2
+        );
+        if let Ok(o) = std::env::var("GB3W2_OUT") {
+            std::fs::write(o, serde_json::to_string(&json!({"redeem": hex::encode(&redeem), "ss": sp["signature_script_hex"], "w": sp["witness_hex"]})).unwrap()).unwrap();
+        }
         let ok = verify_kind_redeem(&kl, &redeem, &ctor);
         assert!(ok.is_ok(), "record verifies: {:?}", ok.err());
         let found = crate::chain_discovery::recognise(&reg, &redeem).expect("crawler recognises");
         assert_eq!(found.0.kind, kind);
         if kind != "raffle" {
-            let dep = build_deposit(k, made.as_ref().unwrap(), &DepositRequest { covenant_id: "11".repeat(32), coin_tx_id: "22".repeat(32), coin_index: 0,
-                coin_value_sompi: std::env::var("GB3W2_VALUE").ok().and_then(|s| s.parse().ok()).unwrap_or(0), redeem_hex: hex::encode(&redeem),
-                choice: std::env::var("GB3W2_CHOICE").ok().and_then(|s| s.parse().ok()).unwrap_or(0), amount: std::env::var("GB3W2_AMOUNT").ok().and_then(|s| s.parse().ok()).unwrap_or(100), owner_pk_hex: owner.into(), salt_hex: None });
+            let dep = build_deposit(
+                k,
+                made.as_ref().unwrap(),
+                &DepositRequest {
+                    covenant_id: "11".repeat(32),
+                    coin_tx_id: "22".repeat(32),
+                    coin_index: 0,
+                    coin_value_sompi: std::env::var("GB3W2_VALUE")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0),
+                    redeem_hex: hex::encode(&redeem),
+                    choice: std::env::var("GB3W2_CHOICE")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0),
+                    amount: std::env::var("GB3W2_AMOUNT")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(100),
+                    owner_pk_hex: owner.into(),
+                    salt_hex: None,
+                },
+            );
             assert!(dep.is_ok(), "deposit: {:?}", dep.err());
             eprintln!("deposit ok");
         }
@@ -3321,34 +4829,89 @@ mod legacy_v5_tests {
     use super::*;
 
     fn dir() -> PathBuf {
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/legacy-v5"))
+        PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/legacy-v5"
+        ))
     }
     fn registry() -> EventRegistry {
         let raw = std::fs::read_to_string(dir().join("registry.json")).unwrap();
-        parse_registry(&serde_json::from_str(&raw).unwrap(), &dir()).expect("legacy registry parses")
+        parse_registry(&serde_json::from_str(&raw).unwrap(), &dir())
+            .expect("legacy registry parses")
     }
+    #[test]
+    fn public_diagnostic_explains_the_raffle_commit_and_reveal_order() {
+        let reg = registry();
+        let raffle = reg.kind("raffle").unwrap();
+        let mut req: CreateRequest = serde_json::from_value(json!({"ctor": {
+            "fee_bps":raffle.listing_fee_bps.unwrap_or(200), "ticket":100_000_000,
+            "close_daa":10, "attest_daa":11, "finalize_daa":12,
+            "reveal_daa":13, "refund_daa":14, "resolve_ts":100, "resolve_window":30,
+        }}))
+        .unwrap();
+        for commit in [
+            None,
+            Some("bad".to_string()),
+            Some("11".repeat(31)),
+            Some("11".repeat(33)),
+        ] {
+            if let Some(value) = commit {
+                req.ctor.insert("commit".into(), json!(value));
+            }
+            let reason = build_create(raffle, &req).unwrap_err();
+            assert_eq!(reason, "Set commit to the BLAKE2b-256 hash of the creator's fresh 32-byte secret. Reveal the secret only after the signed price round.");
+            assert!(!reason.to_ascii_lowercase().contains("koracle"));
+        }
+        req.ctor.insert("commit".into(), json!("00".repeat(32)));
+        assert_eq!(
+            build_create(raffle, &req).unwrap_err(),
+            "commit must be blake2b of a fresh secret."
+        );
+    }
+
     fn coin(file: &str) -> (String, String, String, u64) {
-        let v: Value = serde_json::from_str(&std::fs::read_to_string(dir().join(file)).unwrap()).unwrap();
-        (v["covenant_id"].as_str().unwrap().into(), v["redeem_hex"].as_str().unwrap().into(), v["current_coin"]["tx_id"].as_str().unwrap().into(), v["current_coin"]["value_sompi"].as_u64().unwrap())
+        let v: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir().join(file)).unwrap()).unwrap();
+        (
+            v["covenant_id"].as_str().unwrap().into(),
+            v["redeem_hex"].as_str().unwrap().into(),
+            v["current_coin"]["tx_id"].as_str().unwrap().into(),
+            v["current_coin"]["value_sompi"].as_u64().unwrap(),
+        )
     }
     fn owner_of(k: &Kind, redeem: &[u8]) -> String {
         let (_, st, _) = split(k, redeem).unwrap();
         let _ = st;
         // init_owner sits in the code as a 32 byte push; the constructor value is the one the fixture was built with.
-        hex::encode([246u8, 149, 168, 150, 235, 192, 91, 171, 178, 98, 99, 194, 130, 187, 184, 215, 38, 192, 229, 65, 143, 167, 114, 152, 215, 9, 119, 49, 69, 229, 202, 235])
+        hex::encode([
+            246u8, 149, 168, 150, 235, 192, 91, 171, 178, 98, 99, 194, 130, 187, 184, 215, 38, 192,
+            229, 65, 143, 167, 114, 152, 215, 9, 119, 49, 69, 229, 202, 235,
+        ])
     }
 
     #[test]
     fn a_v5_coin_gets_the_version_that_has_owner_claim() {
         let reg = registry();
-        for (kind, file) in [("price_event", "price_event_49811928.json"), ("pool_event", "pool_event_23098fe9.json")] {
+        for (kind, file) in [
+            ("price_event", "price_event_49811928.json"),
+            ("pool_event", "pool_event_23098fe9.json"),
+        ] {
             let (_, redeem_hex, _, _) = coin(file);
             let redeem = hex::decode(redeem_hex).unwrap();
             let current = reg.kind(kind).unwrap();
             let v = current.version(&redeem);
-            assert!(v.is_legacy_of(current), "{kind}: an old coin is a legacy version");
-            assert!(v.entries.get("owner_claim").is_some(), "{kind}: the version must name owner_claim");
-            assert!(v.entries.get("sweep").is_none(), "{kind}: it is not the v7 code");
+            assert!(
+                v.is_legacy_of(current),
+                "{kind}: an old coin is a legacy version"
+            );
+            assert!(
+                v.entries.get("owner_claim").is_some(),
+                "{kind}: the version must name owner_claim"
+            );
+            assert!(
+                v.entries.get("sweep").is_none(),
+                "{kind}: it is not the v7 code"
+            );
         }
     }
 
@@ -3357,7 +4920,13 @@ mod legacy_v5_tests {
         let reg = registry();
         let (_, redeem_hex, _, _) = coin("price_event_49811928.json");
         let redeem = hex::decode(redeem_hex).unwrap();
-        let v5 = reg.kind("price_event").unwrap().legacy.iter().find(|l| l.entries.get("owner_claim").is_some()).unwrap();
+        let v5 = reg
+            .kind("price_event")
+            .unwrap()
+            .legacy
+            .iter()
+            .find(|l| l.entries.get("owner_claim").is_some())
+            .unwrap();
         // Asked through the v5 version itself, it stays the v5 version.
         assert!(std::ptr::eq(v5.version(&redeem), v5));
     }
@@ -3365,50 +4934,114 @@ mod legacy_v5_tests {
     #[test]
     fn owner_claim_of_a_small_finished_coin_passes_the_storage_mass_limit() {
         let reg = registry();
-        for (kind, file) in [("price_event", "price_event_49811928.json"), ("pool_event", "pool_event_23098fe9.json")] {
+        for (kind, file) in [
+            ("price_event", "price_event_49811928.json"),
+            ("pool_event", "pool_event_23098fe9.json"),
+        ] {
             let (cid, redeem_hex, tx, value) = coin(file);
             let redeem = hex::decode(&redeem_hex).unwrap();
             let k = reg.kind(kind).unwrap().version(&redeem);
             let owner = owner_of(k, &redeem);
-            let req = OwnerClaimRequest { covenant_id: cid, coin_tx_id: tx, coin_index: 0, coin_value_sompi: value, redeem_hex, owner_pk: owner, leave_sompi: None, network_fee_sompi: None };
+            let req = OwnerClaimRequest {
+                covenant_id: cid,
+                coin_tx_id: tx,
+                coin_index: 0,
+                coin_value_sompi: value,
+                redeem_hex,
+                owner_pk: owner,
+                leave_sompi: None,
+                network_fee_sompi: None,
+            };
             let plan = build_owner_claim(k, &req).unwrap_or_else(|e| panic!("{kind}: {e}"));
-            if let Ok(dir) = std::env::var("COVEX_DUMP_PLAN_DIR") { std::fs::write(format!("{dir}/{kind}.plan.json"), plan.to_string()).unwrap(); }
+            if let Ok(dir) = std::env::var("COVEX_DUMP_PLAN_DIR") {
+                std::fs::write(format!("{dir}/{kind}.plan.json"), plan.to_string()).unwrap();
+            }
             let out0 = plan["outputs"][0]["value_sompi"].as_u64().unwrap();
             let out1 = plan["outputs"][1]["value_sompi"].as_u64().unwrap();
             let fee = plan["network_fee_sompi"].as_u64().unwrap();
-            assert!(out0 >= value.div_ceil(100), "{kind}: at least 1 percent stays");
-            assert_eq!(out0 + out1 + fee, value, "{kind}: every sompi is accounted for");
-            assert!(owner_claim_mass(value, out0, fee).unwrap() <= OWNER_CLAIM_SAFE_MASS, "{kind}: storage mass {:?}", owner_claim_mass(value, out0, fee));
-            assert!(out1 > 0 && out1 > value / 40, "{kind}: the owner takes a real share ({out1})");
+            assert!(
+                out0 >= value.div_ceil(100),
+                "{kind}: at least 1 percent stays"
+            );
+            assert_eq!(
+                out0 + out1 + fee,
+                value,
+                "{kind}: every sompi is accounted for"
+            );
+            assert!(
+                owner_claim_mass(value, out0, fee).unwrap() <= OWNER_CLAIM_SAFE_MASS,
+                "{kind}: storage mass {:?}",
+                owner_claim_mass(value, out0, fee)
+            );
+            assert!(
+                out1 > 0 && out1 > value / 40,
+                "{kind}: the owner takes a real share ({out1})"
+            );
             let mut full = plan.clone();
             crate::chain_discovery::add_successor_payload(k, &mut full);
-            let ss = hex::decode(full["inputs"][0]["signature_script_hex"].as_str().unwrap()).unwrap();
+            let ss =
+                hex::decode(full["inputs"][0]["signature_script_hex"].as_str().unwrap()).unwrap();
             let budget = full["inputs"][0]["compute_budget"].as_u64().unwrap() as u16;
             let payload_len = full["payload_hex"].as_str().map_or(0, |h| h.len() / 2);
             let mass = owner_claim_compute_mass(&ss, budget, payload_len);
             eprintln!("{kind}: budget {budget} payload {payload_len} mass {mass} fee {fee} leave {out0} payout {out1}");
             // The node said 1473600 (mass 14736) for the price coin when it carried the generic budget of 78.
-            if kind == "price_event" { assert_eq!(owner_claim_compute_mass(&ss, 78, payload_len), 14_736, "the mass the node reported for the live price coin"); }
-            assert!(budget <= OWNER_CLAIM_BUDGET_MEASURED, "{kind}: committed budget {budget}");
-            let size = crate::broadcast::node_estimated_serialized_size(&owner_claim_tx(&ss, payload_len), &[true, false]);
-            let transient = crate::broadcast::node_normalized_transient_mass(&owner_claim_tx(&ss, payload_len), &[true, false]);
+            if kind == "price_event" {
+                assert_eq!(
+                    owner_claim_compute_mass(&ss, 78, payload_len),
+                    14_736,
+                    "the mass the node reported for the live price coin"
+                );
+            }
+            assert!(
+                budget <= OWNER_CLAIM_BUDGET_MEASURED,
+                "{kind}: committed budget {budget}"
+            );
+            let size = crate::broadcast::node_estimated_serialized_size(
+                &owner_claim_tx(&ss, payload_len),
+                &[true, false],
+            );
+            let transient = crate::broadcast::node_normalized_transient_mass(
+                &owner_claim_tx(&ss, payload_len),
+                &[true, false],
+            );
             let fee_mass = owner_claim_fee_mass(&ss, budget, payload_len);
-            eprintln!("{kind}: size {size} transient {transient} compute {mass} fee mass {fee_mass}");
-            if kind == "price_event" { assert_eq!(transient, 12_412, "the normalized transient mass the node reported for the live price claim"); }
+            eprintln!(
+                "{kind}: size {size} transient {transient} compute {mass} fee mass {fee_mass}"
+            );
+            if kind == "price_event" {
+                assert_eq!(
+                    transient, 12_412,
+                    "the normalized transient mass the node reported for the live price claim"
+                );
+            }
             assert_eq!(fee_mass, mass.max(transient));
-            assert!(fee >= fee_mass * 100 && fee <= fee_mass * 100 * 105 / 100 + 1_000, "{kind}: fee {fee} is the relay fee plus a small margin (mass {fee_mass})");
+            assert!(
+                fee >= fee_mass * 100 && fee <= fee_mass * 100 * 105 / 100 + 1_000,
+                "{kind}: fee {fee} is the relay fee plus a small margin (mass {fee_mass})"
+            );
             assert_eq!(plan["entry"], "owner_claim");
-            assert_eq!(plan["inputs"][0]["sig_slots"].as_array().map(|a| a.len()), Some(1), "{kind}: one wallet signature slot");
+            assert_eq!(
+                plan["inputs"][0]["sig_slots"].as_array().map(|a| a.len()),
+                Some(1),
+                "{kind}: one wallet signature slot"
+            );
         }
     }
 
     #[test]
     fn a_big_coin_keeps_only_one_percent_and_a_tiny_coin_is_refused_plainly() {
         // 100 KAS: 1 percent staying already passes.
-        assert_eq!(mass_safe_claim_leave(10_000_000_000, 50_000, 100_000_000).unwrap(), 100_000_000);
+        assert_eq!(
+            mass_safe_claim_leave(10_000_000_000, 50_000, 100_000_000).unwrap(),
+            100_000_000
+        );
         // 0.125 KAS: 1 percent would weigh over the limit, so more stays.
         let l = mass_safe_claim_leave(12_500_000, 50_000, 125_000).unwrap();
-        assert!(l > 125_000 && owner_claim_mass(12_500_000, l, 50_000).unwrap() <= OWNER_CLAIM_SAFE_MASS);
+        assert!(
+            l > 125_000
+                && owner_claim_mass(12_500_000, l, 50_000).unwrap() <= OWNER_CLAIM_SAFE_MASS
+        );
         // The smallest passing amount is chosen (one sompi less fails).
         assert!(owner_claim_mass(12_500_000, l - 1, 50_000).unwrap() > OWNER_CLAIM_SAFE_MASS);
         // 0.02 KAS cannot be split at all.

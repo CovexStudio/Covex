@@ -1,3 +1,5 @@
+import { explorePageKey, matchesExploreId } from './explorePageKey.js';
+import { readStudioConfigByAlias, studioConfigAliases } from './studioConfigAlias.js';
 import { apiUrl } from './apiBase';
 import { covenantDisplayName } from './covenantName.js';
 import { balanceStatusLabel } from './eventLifecycle.js';
@@ -86,8 +88,13 @@ export async function loadCreatorSitePreview(covenantId, {
   if (String(covenantId).startsWith('market:')) {
     return { state: 'empty', doc: null };
   }
+  const requested = explorePageKey(covenantId);
+  if (!requested && /^[a-f0-9]{64}:/i.test(covenantId)) return { state: 'empty', doc: null };
   const detail = await request(apiUrl(`/covenants/${encodeURIComponent(covenantId)}`), 6000);
   const cov = detail?.covenant || {};
+  if (detail?.covenant && requested && !matchesExploreId(cov, covenantId)) {
+    return { state: 'empty', doc: null };
+  }
   const puck = cov.custom_ui_config && cov.custom_ui_config.puck_data;
   if (puck && Array.isArray(puck.content) && puck.content.length > 0) {
     const [puckMod, cfgMod] = await loadPuck();
@@ -107,8 +114,9 @@ export async function loadCreatorSitePreview(covenantId, {
   }
   let html = cov.custom_ui_source === 'creator' ? String(cov.custom_ui_html || '') : '';
   if (html.length <= 10) {
-    const configId = String(covenantId).split(':')[0];
-    const saved = await request(apiUrl(`/terminal-config/${encodeURIComponent(configId)}`), 4000);
+    const key = explorePageKey(cov.tx_id, cov.outpoint_index);
+    const configId = key?.key.includes(':') ? key.key : covenantId;
+    const saved = await readStudioConfigByAlias(configId, path => request(apiUrl(path), 4000), studioConfigAliases([cov]));
     html = String(saved?.ui_html || saved?.config?.custom_ui_html || saved?.config?.custom_ui_code || '');
   }
   if (html.length > 10) return { state: 'ready', doc: { kind: 'html', html: inertCreatorPreviewHtml(html) } };

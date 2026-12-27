@@ -38,7 +38,7 @@
 .cgp-disc { position: absolute; inset: 6%; border-radius: 50%; }
 .cgp-disc.cgp-p1 { background: radial-gradient(circle at 35% 30%, #9ff7e5, var(--tok-accent, #49eacb) 60%); }
 .cgp-disc.cgp-p2 { background: radial-gradient(circle at 35% 30%, #ffe0a0, #f2b84b 60%); }
-.cgp-dropping { animation: cgp-fall 520ms cubic-bezier(0.3, 0, 0.6, 1.25) both; }
+.cgp-dropping { animation: cgp-fall 520ms cubic-bezier(0.3, 0, 0.6, 1) both; }
 @keyframes cgp-fall { from { transform: translateY(var(--cgp-fall, -600%)); } to { transform: translateY(0); } }
 .cgp-win { box-shadow: 0 0 0 2px #fff, 0 0 14px rgba(255, 255, 255, 0.45); }
 

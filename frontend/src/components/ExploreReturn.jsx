@@ -70,7 +70,7 @@ function ExploreBar({ headerHidden }) {
           ) : null}
           {siteDetails ? (
             <div data-details-rail="1">
-              <SiteTerminalInspectButton open={!!siteDetails.open} onClick={siteDetails.onOpen} />
+              <SiteTerminalInspectButton inline={siteDetails.inline} open={!!siteDetails.open} onClick={siteDetails.onOpen} />
             </div>
           ) : null}
         </div>

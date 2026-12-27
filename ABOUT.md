@@ -1,17 +1,15 @@
-# About Covex
+# About Covex Studio
 
-The script is the rule. Covex compiles it, gives it a page, and indexes the coin. Kaspa nodes enforce the script. Covex never holds the key.
+[Covex Studio](https://covex.studio/studio) is a visual editor and script workbench for Kaspa covenants. A creator can design a page locally, test spending conditions and inspect the resulting script. A participant can compare the page with the actual lock and review a proposed spend.
 
-## The three parts
+[![Nightwalk in the Studio editor, with its mountain artwork and editable layers](assets/guide/nightwalk.png)](docs/showcase/README.md)
 
-**Studio** at [covex.studio](https://covex.studio) is where a rule is written and compiled, and where a page is bound to the coin. Explore lists coins the indexer has seen on mainnet. A page can offer only an action the script has.
+## Follow a project
 
-**Wallet** at [wallet.covex.studio](https://wallet.covex.studio) holds the key. The vault is encrypted on that device. The site and the wallet are different origins, so the studio cannot read the vault. The same library signs in the browser extension. Read it in [Covex-Wallet](https://github.com/CovexStudio/Covex-Wallet).
+1. **Design.** Import [Nightwalk](docs/showcase/README.md), edit the title and export a copy. Local designs live in a browser profile shared by its users.
+2. **Test.** Try a [timed savings rule](docs/studio-examples/README.md) with an accepted and a rejected spend. Simulations show what the supplied inputs do.
+3. **Inspect.** Use [Build → Spend](https://covex.studio/build?mode=spend) to compare the script and public evidence. A project page can change. Spending an existing output still requires the conditions in its script.
+4. **Review.** [Covex Wallet](https://github.com/CovexStudio/Covex-Wallet) handles account access, messages and transactions as separate requests. Check every recipient, amount, fee and change output. The public application uses mainnet.
+5. **Keep an exit.** Save the [appropriate recovery files](https://github.com/CovexStudio/covex-recovery#which-file-do-you-have) and the evidence required by your branch. A design export alone cannot recover funds.
 
-**Recovery** is the file you keep. Save [covex-cold-recovery.html](https://github.com/CovexStudio/covex-recovery). If covex.studio is unreachable, the file still builds a spend for a coin you control. You broadcast that transaction to a Kaspa node you choose.
-
-Kaspa is proof of work. Ten blocks a second since 5 May 2025. Covenant script has been valid since Toccata on 30 June 2026. There is no sequencer in the spend. The longer account is [What is Kaspa](https://covex.studio/kaspa). The runbook is the [handbook](docs/HANDBOOK.md).
-
-## What Covex will not do
-
-Covex will not hold a signing key. The backend exits if one is configured. Covex will not call a page finished when the script cannot do what the button says. The contributing rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+[Architecture and guides](docs/index.md) · [Local setup](README.md#run-the-site-locally) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)

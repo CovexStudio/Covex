@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from './WalletContext';
 import { apiUrl } from '../lib/apiBase.js';
 import { configHasPage, readStudioConfigByAlias } from '../lib/studioConfigAlias.js';
+import { draftList, draftViewer, useDraftVisibility } from '../lib/draftVisibility.js';
 import { listDrafts } from '../lib/platform/studioDrafts.js';
-import { creatorStudioRows, parseCovenantRef, shortCovenantId, studioPathFor } from '../lib/studioOpen.js';
+import { creatorStudioRows, shortCovenantId, studioPathFor } from '../lib/studioOpen.js';
 
 const PRIMARY = { background: 'rgb(73,234,203)', color: '#04120e' };
 const QUIET = { color: '#ffffff' };
@@ -28,39 +29,42 @@ async function getJson(path) {
 }
 
 function useCreatorCovenants(address) {
-  const [state, setState] = useState({ loading: false, rows: [], error: '' });
+  // Scope the result to this visit, even after switching away and back.
+  const visit = useMemo(() => ({address}), [address]);
+  const [state, setState] = useState(null);
   useEffect(() => {
-    if (!address) { setState({ loading: false, rows: [], error: '' }); return undefined; }
+    if (!address) return;
     let live = true;
-    setState({ loading: true, rows: [], error: '' });
     (async () => {
       const payload = await getJson(`/covenants?network=mainnet&limit=50&creator=${encodeURIComponent(address)}`);
       if (!live) return;
-      if (!payload) { setState({ loading: false, rows: [], error: 'Covex could not read the covenants for this wallet. Paste an id below instead.' }); return; }
+      if (!payload) { setState({ visit, loading: false, rows: [], error: 'Covex could not read the covenants for this wallet. Paste an id below instead.' }); return; }
       const rows = creatorStudioRows(payload, 50);
-      setState({ loading: false, rows, error: '' });
+      setState({ visit, loading: false, rows, error: '' });
       const named = await Promise.all(rows.map(async (row) => {
         const d = await readStudioConfigByAlias(row.id, getJson);
         const title = d && configHasPage(d) && typeof d.config?.name === 'string' ? d.config.name.trim() : '';
         return { ...row, title, hasPage: row.hasPage || configHasPage(d) };
       }));
-      if (live) setState({ loading: false, rows: named, error: '' });
+      if (live) setState({ visit, loading: false, rows: named, error: '' });
     })();
     return () => { live = false; };
-  }, [address]);
-  return state;
+  }, [address, visit]);
+  return state?.visit === visit ? state : {loading:!!address,rows:[],error:''};
 }
 
 // /studio with nothing open. Every way in is on this screen: the wallet's own
 // covenants, a pasted id, or Build and Claim to make or claim one first.
 export default function StudioOpenGate({ lastLockId = '' }) {
   const navigate = useNavigate();
-  const { address } = useWallet();
+  const wallet = useWallet();
+  const { address } = wallet;
   const mine = useCreatorCovenants(address);
   const [raw, setRaw] = useState('');
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState(false);
-  const [drafts] = useState(() => listDrafts());
+  useDraftVisibility();
+  const drafts = draftList('workspace',listDrafts(),draftViewer(wallet)) ?? [];
   const link = 'inline-flex min-h-11 items-center rounded-xl border border-white/15 px-4 text-[14px] font-semibold text-white hover:border-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60';
   const onOpen = (event) => {
     event.preventDefault();

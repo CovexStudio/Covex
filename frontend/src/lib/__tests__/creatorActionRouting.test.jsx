@@ -312,3 +312,36 @@ describe('creator background selectors', () => {
     expect(valid).not.toContain('url(');
   });
 });
+
+it('requires a whole number of sompi before any creator transfer is displayed or approved', () => {
+  const who = 'kaspa:' + 'q'.repeat(60);
+  expect(creatorTransferReview(who, '0.00000001', who).message).toContain('0.00000001 KAS');
+  expect(creatorTransferReview(who, '90071992.54740991', who).message).toContain('90071992.54740991 KAS');
+  for (const bad of ['1e-8', '0.000000009', '0.000000010', '90071992.54740992', ['1'], 9e-9, true]) {
+    expect(creatorTransferReview(who, bad, who)).toBeNull();
+  }
+});
+
+describe('exact origin before resolving page spend sources', () => {
+  const tx = 'ab'.repeat(32);
+  const next = 'cd'.repeat(32);
+  const row = {tx_id:tx,outpoint_index:7,redeem_script_hex:'51'};
+  const linked = {...row,custom_ui_config:{theme:{live_lock:{tx_id:next,outpoint_index:3,redeem_script_hex:'52'}}}};
+
+  it('confines the wire transaction hash to the validated source output', () => {
+    expect(studioSpendTarget(row,tx+':7')).toBe(tx);
+    expect(studioSpendTarget(row,tx)).toBe(tx);
+    expect(studioSpendTarget(row,tx+':0')).toBeNull();
+    expect(studioSpendTarget(row,tx+':07')).toBeNull();
+    expect(studioSpendTarget({...row,tx_id:tx+':8'},tx+':7')).toBeNull();
+    expect(studioSpendTarget({...row,network:'testnet'},tx+':7')).toBeNull();
+  });
+
+  it('checks a linked or followed lock independently without allowing its sibling', () => {
+    expect(studioSpendTarget(linked,next+':3')).toBe(next);
+    expect(studioSpendTarget(linked,next+':0')).toBeNull();
+    expect(studioSpendTarget(row,next+':3',[next+':3'])).toBe(next);
+    expect(studioSpendTarget(row,next+':4',[next+':3'])).toBeNull();
+    expect(studioSpendTarget(row,next+':3',[next])).toBeNull();
+  });
+});

@@ -147,3 +147,41 @@ describe('Studio hydrates a claimed covenant only for its claimer', () => {
     expect(effect).toContain("if (claimed) { setEntry(claimed); setLiveLookup('done'); return; }");
   });
 });
+
+describe('the coin a claim hands to Build', () => {
+  const sibling = { tx_id: TX, index: 0, value_sompi: 100000000 };
+  const actual = { tx_id: TX, index: 7, value_sompi: '9007199254740993' };
+  const live = (coins, extra = {}) => claimBody({ latest_coin: { tx_id: TX, index: 7 } },
+    { live_status: 'node', node_error: null, coins, ...extra });
+  it('carries the newest exact outpoint and its own amount regardless of address order', () => {
+    for (const coins of [[sibling, actual], [actual, sibling]]) {
+      expect(mineFromClaim(live(coins), { me: CLAIMER, cid: CID }))
+        .toMatchObject({ txid: TX, index: 7, sompi: '9007199254740993' });
+    }
+  });
+  it('never creates a workspace alias from an unrelated deposit at the same address', () => {
+    const otherTx = 'ef'.repeat(32);
+    expect(mineFromClaim(live([actual, { ...sibling, tx_id: otherTx }]), { me: CLAIMER, cid: otherTx })).toBeNull();
+  });
+  it('stops on a missing, repeated, inconsistent or uncertain output', () => {
+    for (const body of [live([]), live([sibling]), live([actual, actual]),
+      live([actual], { live_status: 'unavailable' }), live([actual], { node_error: 'offline' }),
+      live([actual], { covenant_id: '55'.repeat(32) }), live([actual], { latest_script_hex: '51' }),
+      live([actual], { latest_script_hash: '55'.repeat(32) }), live([actual], { latest_address: 'kaspa:other' }),
+      live([actual], { balance_sompi: '9007199254740994' }),
+      live([{ ...actual, index: undefined }]), live([{ ...actual, outpoint_index: 0 }]),
+      live([{ ...actual, value_sompi: Number.MAX_SAFE_INTEGER + 2 }]),
+      live([{ ...actual, value_sompi: '18446744073709551616' }]),
+      live([{ ...actual, value_sompi: '1.0' }]), live([{ ...actual, value_sompi: '0' }])]) {
+      expect(mineFromClaim(body, { me: CLAIMER, cid: CID })).toBeNull();
+      expect(buildStateFromClaim(body).ok).toBe(false);
+    }
+  });
+  it('refuses to default absent, fractional or overflowing saved indices to an output', () => {
+    const h = buildStateFromClaim(claimBody()).handoff;
+    for (const index of [null, undefined, -1, 0.5, '0', 4294967296]) {
+      expect(mineFromClaimedHandoff({ ...h, claimer_address: CLAIMER, coin: { ...h.coin, index } },
+        { me: CLAIMER, cid: CID })).toBeNull();
+    }
+  });
+});

@@ -18,6 +18,18 @@ describe('CovenantActionPanel pins', () => {
     expect([...PANEL_KINDS].sort()).toEqual(Object.keys(registry).sort());
   });
 
+  it('matches every displayed branch condition to the generated decompiler roster', () => {
+    const registry = JSON.parse(readFileSync(at('../../../../shared/covenant-actions/registry.json'), 'utf8'));
+    const atlas = JSON.parse(readFileSync(at('../../generated/covenant-atlas.core.json'), 'utf8'));
+    const kinds = atlas.kind_roster.kinds;
+    expect(kinds.map(kind => kind.id).sort()).toEqual(Object.keys(registry).sort());
+    for (const { id, branches } of kinds) {
+      const expected = branches.map(branch => [branch.name, branch.condition]).sort();
+      const actual = registry[id].actions.map(action => [action.branch, action.condition_format]).sort();
+      expect(actual, id).toEqual(expected);
+    }
+  });
+
   it('ENGINE_PIN is the construction crate and the Atlas dependency is the oracle', () => {
     const atlas = JSON.parse(readFileSync(at('../../../../docs/covenant-lab/covenant-atlas.json'), 'utf8'));
     const generated = JSON.parse(readFileSync(at('../../generated/covenant-atlas.json'), 'utf8'));

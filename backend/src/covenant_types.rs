@@ -220,6 +220,10 @@ pub struct TierInfo {
     /// never as a number.
     pub price_kas: Option<f64>,
     pub price_sompi: Option<u64>,
+    /// Canonical decimal wire values. Numeric fields below the safe integer
+    /// limit are retained only for old clients.
+    pub price_kas_exact: Option<String>,
+    pub price_sompi_exact: Option<String>,
     /// Why this tier cannot be bought right now, in words a page can show, or null when it can.
     /// The page already refuses to open a payment sheet for a tier with no figure; this says
     /// WHY, so "unavailable" does not have to mean "we will not tell you".
@@ -246,8 +250,17 @@ fn price_tier(t: &mut TierInfo, q: &crate::pricing::Quoted) {
     t.currency = q.currency.as_str().to_string();
     t.unavailable_reason = crate::pricing::unavailable_reason(&t.name);
     let has_figure = q.has_kas_figure(&t.name);
-    t.price_sompi = has_figure.then(|| q.price_sompi(&t.name));
-    t.price_kas = has_figure.then(|| q.price_kas(&t.name));
+    let amount = has_figure.then(|| q.price_sompi(&t.name));
+    t.price_sompi_exact = amount.map(|s| s.to_string());
+    t.price_kas_exact = amount.map(crate::tier_intent::sompi_to_kas);
+    // Keep older clients off sale if a numeric representation could change
+    // the price. The intent service and new clients read the exact pair.
+    t.price_sompi = amount.filter(|s| *s <= 9_007_199_254_740_991);
+    t.price_kas = t.price_sompi.and_then(|_| {
+        let exact = t.price_kas_exact.as_deref()?;
+        let legacy = exact.parse::<f64>().ok()?;
+        (legacy.to_string() == exact).then_some(legacy)
+    });
     match q.currency {
         crate::pricing::Currency::Eur if q.configured => {
             t.price_eur = Some(q.price_eur_cents(&t.name) as f64 / 100.0);
@@ -313,6 +326,8 @@ pub fn tiers_for(q: &crate::pricing::Quoted) -> Vec<TierInfo> {
             list_eur: None,
             price_kas: None,
             price_sompi: None,
+            price_kas_exact: None,
+            price_sompi_exact: None,
             unavailable_reason: None,
             features: vec![
                 "5 MB reusable storage per wallet".into(),
@@ -332,6 +347,8 @@ pub fn tiers_for(q: &crate::pricing::Quoted) -> Vec<TierInfo> {
             list_eur: None,
             price_kas: None,
             price_sompi: None,
+            price_kas_exact: None,
+            price_sompi_exact: None,
             unavailable_reason: None,
             features: vec![
                 "25 MB reusable storage per wallet".into(),
@@ -352,6 +369,8 @@ pub fn tiers_for(q: &crate::pricing::Quoted) -> Vec<TierInfo> {
             list_eur: None,
             price_kas: None,
             price_sompi: None,
+            price_kas_exact: None,
+            price_sompi_exact: None,
             unavailable_reason: None,
             features: vec![
                 "125 MB reusable storage per wallet".into(),
@@ -372,6 +391,8 @@ pub fn tiers_for(q: &crate::pricing::Quoted) -> Vec<TierInfo> {
             list_eur: None,
             price_kas: None,
             price_sompi: None,
+            price_kas_exact: None,
+            price_sompi_exact: None,
             unavailable_reason: None,
             features: vec![
                 "500 MB reusable storage per wallet".into(),
@@ -684,6 +705,22 @@ mod tests {
             assert!(t["price_eur"].is_null(), "{name} has no euro price either");
             assert!(t["list_eur"].is_null());
         }
+    }
+
+    #[test]
+    fn exact_tier_wire_prices_survive_above_the_js_integer_limit() {
+        let file = crate::pricing::parse(
+            r#"{"tiers":{"EXPLORER":0,"BUILDER":0.00000001,"PRO":90071992.54740993,"MAX":1000000000}}"#,
+        )
+        .unwrap();
+        let body = payload_for(&crate::pricing::quote_for(&file, None, 1_700_000_000));
+        let pro = tier(&body, "PRO");
+        assert_eq!(pro["price_kas_exact"], "90071992.54740993");
+        assert_eq!(pro["price_sompi_exact"], "9007199254740993");
+        assert!(pro["price_kas"].is_null());
+        assert!(pro["price_sompi"].is_null());
+        assert_eq!(tier(&body, "BUILDER")["price_kas_exact"], "0.00000001");
+        assert_eq!(tier(&body, "BUILDER")["price_sompi"], 1);
     }
 
     #[test]

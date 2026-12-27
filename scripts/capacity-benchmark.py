@@ -121,10 +121,8 @@ def run_private():
                 raise RuntimeError('API did not start')
             if os.environ.get('LAB_TRANSITIONS') == '1':
                 suite = dict(os.environ, COVEX_FIXTURE_REPLAY_URL=f'http://{BIND}:{PORT}')
-                sp.run([suite['LAB_NODE'], 'node_modules/vitest/vitest.mjs', 'run',
-                        'src/lib/platform/__tests__/boundReplay.test.js',
-                        '--maxWorkers=1', '--no-cache'], cwd=ROOT/'frontend',
-                       env=suite, check=True, timeout=90)
+                sp.run([suite['LAB_NODE'], str(ROOT/'scripts/critical-execution.mjs'), 'transitions'],
+                       cwd=ROOT/'frontend', env=suite, check=True, timeout=90)
                 return
             if os.environ.get('LAB_AUTHOR') == '1':
                 suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}')
@@ -136,10 +134,7 @@ def run_private():
                 suite = dict(os.environ, COVEX_API=f'http://{BIND}:{PORT}',
                              COVEX_LIVE_COMPILE='1', RUN_LIVE_COMPILE='1',
                              COVEX_SILVERC=os.environ['SILVERC_PATH'])
-                sp.run([suite['LAB_NODE'], 'node_modules/vitest/vitest.mjs', 'run',
-                        'src/lib/__tests__/compilerGates.test.js',
-                        'src/lib/__tests__/opcodeButtons.live.test.js',
-                        'src/lib/kcc20Status.test.js', '--maxWorkers=1', '--bail=1', '--sequence.shuffle=false', '--no-cache'],
+                sp.run([suite['LAB_NODE'], str(ROOT/'scripts/critical-execution.mjs'), 'compiler'],
                        cwd=ROOT/'frontend', env=suite, check=True, timeout=360)
                 return
             if os.environ.get('LAB_STUDIO') == '1':
@@ -176,7 +171,7 @@ def main():
     parser.add_argument('--compiler', action='store_true', help='exercise HTTP compiler tests against an isolated API')
     parser.add_argument('--writes', action='store_true', help='bounded isolated SQL writes, feed reads and API restart')
     parser.add_argument('--legacy-activity', action='store_true', help='compare the previous activity SQL in --writes')
-    parser.add_argument('--transitions', action='store_true', help='check exact v1 transitions against the local replay engine')
+    parser.add_argument('--transitions', action='store_true', help='check v0 and v1 transitions against the local replay engines')
     parser.add_argument('--authoring', action='store_true', help='Drive Build against an isolated compiler and database')
     args = parser.parse_args()
     if args.authoring and sum(vars(args).values())!=1:
@@ -228,9 +223,13 @@ def main():
         if args.transitions:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_REPLAY2') or shutil.which('toccata-replay2')
-            if not node or not engine or not os.access(engine, os.X_OK):
-                parser.error('Install Node and configure COVEX_TOCCATA_REPLAY2 first')
-            env.update(LAB_TRANSITIONS='1', LAB_NODE=node, COVEX_TOCCATA_REPLAY2=str(Path(engine).resolve()))
+            legacy = os.environ.get('COVEX_TOCCATA_EXEC') or shutil.which('toccata-exec')
+            if not node or not all(path and Path(path).is_file() and os.access(path, os.X_OK)
+                                   for path in (engine, legacy)):
+                parser.error('Install Node and configure COVEX_TOCCATA_EXEC and COVEX_TOCCATA_REPLAY2 first')
+            env.update(LAB_TRANSITIONS='1', LAB_NODE=node,
+                       COVEX_TOCCATA_EXEC=str(Path(legacy).resolve()),
+                       COVEX_TOCCATA_REPLAY2=str(Path(engine).resolve()))
         if args.studio:
             node = shutil.which('node')
             engine = os.environ.get('COVEX_TOCCATA_EXEC') or shutil.which('toccata-exec')
@@ -241,6 +240,8 @@ def main():
             for key in ('ENGINES','WEBKIT_EXECUTABLE_PATH','COVEX_REPORTS'):
                 if key in os.environ:
                     env[key] = os.environ[key]
+        if (args.compiler or args.transitions) and 'COVEX_EXECUTION_DIR' in os.environ:
+            env['COVEX_EXECUTION_DIR'] = os.environ['COVEX_EXECUTION_DIR']
         def pgcmd(*cmd):
             sp.run(cmd, check=True, env=env, cwd=tmp, stdout=sp.DEVNULL)
         pgcmd('initdb', '-U', 'capacity_fixture', '-D', 'db', '-A', 'trust', '--locale=C', '-E', 'UTF8')
@@ -267,7 +268,13 @@ def main():
                 out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(Path(tmp)/'metrics.json', out)
         finally:
-            pgcmd('pg_ctl', '-D', 'db', '-m', 'fast', '-w', 'stop')
+            try:
+                pgcmd('pg_ctl', '-D', 'db', '-m', 'fast', '-w', 'stop')
+            except sp.CalledProcessError:
+                # The cluster is disposable. Preserve shutdown diagnostics before its directory disappears.
+                tail = (Path(tmp) / 'pg.log').read_text(errors='replace').splitlines()[-18:]
+                print('\n'.join(line for line in tail if 'LOG:' in line and 'statement:' not in line), file=sys.stderr)
+                raise
 
 
 # Connections are opened in small batches ahead of a timed request wave.

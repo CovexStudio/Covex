@@ -127,18 +127,18 @@ describe('in-browser parimutuel settlement stays closed', () => {
     const runBody = sliceBetween(recover, 'const run = async (mode', 'const actionsDisabled');
     const runGate = runBody.indexOf("if (kind === 'parimutuel_bid' && branch === 'settle')");
     expect(runGate).toBeGreaterThan(-1);
-    expect(runGate).toBeLessThan(runBody.indexOf('buildParimutuelTransaction'));
+    expect(recover).not.toMatch(/\b(?:buildParimutuelTransaction|parimutuelSettlementPlan)\b/);
+    expect(runGate).toBeLessThan(runBody.indexOf('resolvePrivKey()'));
+    expect(runGate).toBeLessThan(runBody.indexOf('signInput('));
+    expect(runGate).toBeLessThan(runBody.indexOf('exportSignedTxJson('));
     expect(runGate).toBeLessThan(runBody.indexOf('broadcast(tx'));
     expect(runBody.slice(runGate, runGate + 180)).toContain('throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON)');
 
     expect(recover).toContain("{ value: 'settle', label: 'Pay out every ticket' }");
     expect(recover).toContain("{ value: 'refund', label: 'Return this ticket after it ages' }");
     expect(recover).toContain('data-pari-settle="closed"');
-    const rosterClick = sliceBetween(
-      recover,
-      'setRosterNote(PARIMUTUEL_RECOVERY_ONLY_REASON);',
-      'setRosterTickets(found)',
-    );
-    expect(rosterClick.indexOf('return;')).toBeLessThan(rosterClick.indexOf('fetch('));
+    const closed = sliceBetween(recover,'data-pari-settle="closed"', '</div>');
+    expect(closed).toContain('{PARIMUTUEL_RECOVERY_ONLY_REASON}');
+    expect(closed).not.toMatch(/on[A-Z]\w*\s*=|<(?:input|textarea|button|form|a)\b|fetch\w*\(|sign\w*\(|broadcast\w*\(/i);
   });
 });

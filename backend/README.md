@@ -45,6 +45,23 @@ cargo build --locked
 cargo test --locked
 ```
 
-Database tests need `DATABASE_URL` pointing at a Postgres you run. Compiler tests need `silverc`. Some tests read fixtures that are not in this repository and compile only with `RUSTFLAGS="--cfg covex_private_sources"`.
+Use a disposable local PostgreSQL database for `DATABASE_URL` and an isolated network for tests. Set `SILVERC_PATH` to the absolute path of the pinned compiler. The lineage and winner payout fixtures verify the compiler digest before invoking it. Capability fixtures also require `COVEX_TOCCATA_EXEC` to point to a local test build of the engine.
+
+```bash
+cargo build --manifest-path toccata-engine/Cargo.toml --locked --bin toccata-exec
+export COVEX_TOCCATA_EXEC="$PWD/toccata-engine/target/debug/toccata-exec"
+cargo test --manifest-path toccata-engine/Cargo.toml --locked
+cargo test --locked --bin covex-backend capability_fixture::
+```
+
+Some tests read fixtures that are not in this repository and compile only with `RUSTFLAGS="--cfg covex_private_sources"`.
 
 Copy `.env.example` to `.env`. The example has names, not production passwords. Point `KASPA_WRPC_URL` at a mainnet node you run. The long runbook is [docs/HANDBOOK.md](../docs/HANDBOOK.md).
+
+## Local script checks and transaction review
+
+The source build includes `equal-inputs` and `joined-inputs` for unsigned examples. The legacy `estimate-compute` command measures a synthetic input. Use only invented public test values on its command line. The API uses the separate meter over standard input to measure an actual completed preview. See [runtime pairing](../docs/runtime-pair.md) for executable checks.
+
+A version 1 covenant plan for an external transaction requires a positive input and explicit outputs. This adapter supports output index zero only. The preview reports the input, total outputs and remaining fee as decimal strings in sompi. A zero-fee calculation is diagnostic only. Review the derived genesis ID before continuing. A conflicting explicit output binding stops the preview.
+
+The probe command `covenant-continue-plan` is socket-free. The separate continuation command requires an external approval over the exact plan. It reads a 32-byte x-only public key followed by a 64-byte signature from standard input and requires EOF. Missing or invalid approval stops the operation before a connection opens. Never supply a private key. The offline checks exercise refusal and use no real funds.

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+import { capturePath } from './operator-paths.mjs';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const ORIGIN = 'https://covex.studio';
-const OUT = '/mnt/c/Users/User/Desktop/Covex_Studio_Tour/shots';
+const OUT = capturePath('Covex_Studio_Tour/shots');
 mkdirSync(OUT, { recursive: true });
 const WELCOME = JSON.stringify({ terms: '1.3', risk: '1.3', privacyAck: '1.3', acceptedAt: Date.now() });
 const CREATOR = 'kaspa:qzy92k0zrazjjlahckaqlkt00xavrlr6kmms4fxtwm95adrsphmjv2wd2eszv';

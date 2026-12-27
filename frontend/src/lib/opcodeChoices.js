@@ -1,3 +1,4 @@
+import { opcodeReadiness } from './opcodePolicy.js';
 import { encodeDataPush } from './rawInstruction.js';
 import ATLAS from '../generated/covenant-atlas.json';
 import { opcodeCapabilities } from './opcodeCapabilities.js';
@@ -38,6 +39,9 @@ export function matchOpcode(row, query) {
 // A partial raw data push would otherwise consume the chosen opcode as data.
 export function opcodeSuffix(text, row) {
   const permitted = known.get(row?.hex);
+  if (permitted && !opcodeReadiness(permitted.byte,'author').allowed) {
+    return {error:opcodeReadiness(permitted.byte,'author').reason};
+  }
   if (!permitted || permitted.byte !== row.byte || permitted.name !== row.name) {
     return { error: 'This byte is for inspection only. Your script is unchanged.' };
   }

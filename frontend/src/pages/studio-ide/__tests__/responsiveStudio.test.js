@@ -57,6 +57,9 @@ it('preserves independent publication, funding and last edit details',()=>{
   expect(selectProjects(all,event.id,'Published','at',new Set())).toEqual(rows);
   expect(selectProjects(all,coin.txid,'Archived','at',new Set([id]))).toEqual(rows);
   expect(selectProjects(all,'','','at',new Set([id]))[0]).toBe(other);
+  expect(selectProjects(all,'','','at',new Set([id]))).toEqual([other]);
+  expect(selectProjects(rows,'','','at',new Set([id]))).toEqual([]);
+  expect(selectProjects(rows,'','Archived','at',new Set([id]))).toEqual(rows);
 });
 
 it('exports CSS conditions without leaving hidden links in keyboard order',()=>{

@@ -8,7 +8,7 @@ import {encodeKaspaAddress,schnorrXonlyHexFromAddress} from './multiparty/kaspaA
 import {cleanPlan,walletRequest,MIN_CHANGE_SOMPI} from './platform/txSign.js';
 import {buildPartial,readPartial} from './platform/partialSpend.js';
 import {inspectCosign} from './platform/cosignReview.js';
-import {reviewPartial} from './partialRecovery.js';
+import {inspectPartialStructure} from './partialRecovery.js';
 import {invalidatedCoin,pendingCoin} from './redeemer/coinStatus.js';
 import {requestJson} from './submitCovenantSpend.js';
 import {FUNDING_INPUT_COMPUTE_BUDGET} from './gamePlay.js';
@@ -240,7 +240,7 @@ export function planProjectBatch(config,records,now=Date.now()){
   // check using the node rows, never evidence of a separate confirmation.
   const coins=legs.map(l=>l.coin).concat(feeCoin?[feeCoin]:[]).map(({txid,index,amountSompi,version,scriptHex,isCoinbase,covenantId})=>
     ({txid,index,amountSompi,version,scriptHex,isCoinbase,covenantId}));
-  const offline=reviewPartial(JSON.stringify(file),JSON.stringify({network:config.network,spendId:file.id,coins}));
+  const offline=inspectPartialStructure(JSON.stringify(file),JSON.stringify({network:config.network,spendId:file.id,coins}));
   const expected=legs.flatMap(({input},index)=>input.sig_slots.map(slot=>({
     signer:slot.signer,input:index,offset:slot.witness_offset
   })));

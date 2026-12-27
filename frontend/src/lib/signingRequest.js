@@ -1,3 +1,4 @@
+import { requireCurrentSite } from './siteUpdate.js';
 import { boundedApproval } from './approvalWindow.js';
 import { walletReviewRequest } from './walletReviewRequest.js';
 import { isP2shSpk, markP2shInputs, requireFundingOutput } from './p2shSignInputs.js';
@@ -111,7 +112,7 @@ export function planInputGuard(txJsonString, signInputs) {
     const point = input?.previousOutpoint || input;
     return { transactionId: point?.transactionId, index: point?.index };
   });
-  return () => pendingChain.assertAvailable(points);
+  return accountAddress => pendingChain.assertAvailable(points, { accountAddress, reviewedTransaction:tx });
 }
 
 export async function requestPlanSignature(provider, txJsonString, signInputs, options, checkNetwork, signal, requireCurrent) {
@@ -154,6 +155,7 @@ export async function boundedPayment(active, check, submit, timeoutMs = 180000, 
   return withWalletApproval(active, async (signal, requireCurrent) => {
     await boundedApproval(() => check(signal), 12000, 'Network check timed out. No payment requested.', signal);
     requireCurrent();
+    requireCurrentSite();
     posted = true;
     return submit(signal);
   }, { timeoutMs, validate }).catch(error => {

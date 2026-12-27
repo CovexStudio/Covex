@@ -2,6 +2,7 @@
 // grid already shows. The grid is built from the live reads (templates, Studio events, the
 // /api/explore/events allowlist), so this filters those same rows and keeps no list of its own.
 // It reads each card's title, kind and description and nothing else.
+import { explorePageKey, exploreRowId, matchesExploreOutput } from './explorePageKey.js';
 import { SITE_COPY, kindLabel } from '../sites/siteKinds.js';
 
 const words = (v) => String(v ?? '').toLowerCase().replace(/[_-]+/g, ' ').replace(/[^a-z0-9.$ ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -28,7 +29,7 @@ const HEX_PREFIX = /^[0-9a-f]{4,64}$/;
 export function exploreCardIds(item) {
   if (!item) return [];
   const out = [];
-  const push = (v) => { const t = String(v ?? '').trim().toLowerCase().split(':')[0]; if (t) out.push(t); };
+  const push = (v) => { const key = explorePageKey(v)?.key; if (key) out.push(key); };
   if (item.kind === 'creator_event') {
     const p = item.project || {};
     push(p.id);
@@ -36,7 +37,7 @@ export function exploreCardIds(item) {
     for (const inst of item.instances || []) { push(inst?.covenant_id); push(inst?.genesis_covenant_id); push(inst?.tx_id); push(inst?.txid); push(inst?.current_coin?.tx_id); }
   } else if (item.kind === 'covenant') {
     const c = item.covenant || {};
-    push(c.tx_id); push(c.genesis_covenant_id); push(c.covenant_id);
+    push(exploreRowId(c)); push(c.genesis_covenant_id); push(c.covenant_id);
   } else if (item.kind === 'event_template') {
     for (const inst of [...(item.game?.waiting || []), ...(item.game?.active || []), ...(item.game?.finished || [])]) push(inst?.covenant_id);
   }
@@ -44,13 +45,17 @@ export function exploreCardIds(item) {
 }
 
 export function exploreIdPrefix(query) {
-  const t = String(query ?? '').trim().toLowerCase().replace(/^0x/, '').split(':')[0];
+  const t = String(query ?? '').trim().toLowerCase().replace(/^0x/, '');
   return HEX_PREFIX.test(t) ? t : '';
 }
 
 /** Every word the visitor typed must appear in the card's words, or the typed hex starts one of its ids. */
 export function exploreCardMatches(item, query, helpers) {
-  const prefix = exploreIdPrefix(query);
+  const raw = String(query ?? '').trim().toLowerCase().replace(/^0x/, '');
+  if (/^[0-9a-f]{64}:/.test(raw) || (item?.kind === 'covenant' && /^[0-9a-f]{64}$/.test(raw))) {
+    return matchesExploreOutput(item, raw);
+  }
+  const prefix = exploreIdPrefix(raw);
   if (prefix && exploreCardIds(item).some((id) => id.startsWith(prefix))) return true;
   const terms = words(query).split(' ').filter(Boolean);
   if (!terms.length) return false;
@@ -60,9 +65,8 @@ export function exploreCardMatches(item, query, helpers) {
 
 /** The shown cards that match, in grid order. Covenant cards the search already lists are left out. */
 export function exploreCardHits(items, query, helpers, skipIds = new Set()) {
-  const bare = (id) => String(id || '').toLowerCase().split(':')[0];
   return (Array.isArray(items) ? items : []).filter((item) => {
-    if (item?.kind === 'covenant' && skipIds.has(bare(item.covenant?.tx_id))) return false;
+    if (item?.kind === 'covenant' && skipIds.has(exploreRowId(item.covenant))) return false;
     return exploreCardMatches(item, query, helpers);
   });
 }

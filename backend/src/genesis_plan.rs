@@ -56,18 +56,29 @@ pub fn prepare_genesis_deploy(req: &GenesisDeployRequest) -> Value {
         })
     };
     let outpoint = clean_hex(&req.outpoint_hex);
-    if hex::decode(&outpoint).map(|b| b.len() == 32).unwrap_or(false) == false {
+    if !hex::decode(&outpoint)
+        .map(|b| b.len() == 32)
+        .unwrap_or(false)
+    {
         return refusal("The outpoint must be 32 bytes of hex.");
     }
     let redeem = clean_hex(&req.redeem_hex);
-    if redeem.is_empty() || hex::decode(&redeem).is_err() {
+    let Ok(bytes) = hex::decode(&redeem) else {
         return refusal("The redeem must be hex.");
+    };
+    if let Err(reason) = crate::disassembler::validate_deployable_redeem(&bytes) {
+        return refusal(&reason);
     }
     let spender = clean_hex(&req.spender_script_hex);
     if spender.is_empty() || hex::decode(&spender).is_err() {
         return refusal("The spender script must be hex.");
     }
-    let payload = match req.payload_hex.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let payload = match req
+        .payload_hex
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(hex) => {
             let cleaned = clean_hex(hex);
             if hex::decode(&cleaned).is_err() {
@@ -90,7 +101,8 @@ pub fn prepare_genesis_deploy(req: &GenesisDeployRequest) -> Value {
         payload,
         daa.to_string(),
     ];
-    if let (Some(pubkey), Some(signature)) = (req.pubkey_hex.as_deref(), req.signature_hex.as_deref())
+    if let (Some(pubkey), Some(signature)) =
+        (req.pubkey_hex.as_deref(), req.signature_hex.as_deref())
     {
         let pubkey = clean_hex(pubkey);
         let signature = clean_hex(signature);
@@ -118,8 +130,13 @@ pub fn prepare_genesis_deploy(req: &GenesisDeployRequest) -> Value {
                 if let Some(wire) = body.get("wire_hex").and_then(|v| v.as_str()) {
                     if let Ok(bytes) = hex::decode(wire) {
                         let id_bytes = hex::decode(&id).unwrap_or_default();
-                        if !bytes.windows(32).any(|window| window == id_bytes.as_slice()) {
-                            return refusal("The would-be submit bytes do not contain the returned id.");
+                        if !bytes
+                            .windows(32)
+                            .any(|window| window == id_bytes.as_slice())
+                        {
+                            return refusal(
+                                "The would-be submit bytes do not contain the returned id.",
+                            );
                         }
                     } else {
                         return refusal("The would-be submit bytes are not hex.");
@@ -142,9 +159,7 @@ pub fn prepare_genesis_deploy(req: &GenesisDeployRequest) -> Value {
     }
 }
 
-pub async fn prepare_genesis_deploy_handler(
-    Json(req): Json<GenesisDeployRequest>,
-) -> Json<Value> {
+pub async fn prepare_genesis_deploy_handler(Json(req): Json<GenesisDeployRequest>) -> Json<Value> {
     Json(prepare_genesis_deploy(&req))
 }
 
@@ -202,6 +217,33 @@ mod tests {
     }
 
     #[test]
+    fn op2_genesis_refuses_unavailable_programs_before_invoking_the_engine() {
+        for byte in [0xa6u8, 0xdc, 0xe5] {
+            let req = GenesisDeployRequest {
+                outpoint_hex: "21".repeat(32),
+                outpoint_index: 0,
+                input_amount: 10_000_000,
+                stake_sompi: 9_000_000,
+                change_sompi: 900_000,
+                lock_time: 0,
+                redeem_hex: format!("0063{byte:02x}6851"),
+                spender_script_hex: spender(&[0xdb; 32]),
+                payload_hex: Some("00".into()),
+                block_daa_score: None,
+                pubkey_hex: None,
+                signature_hex: None,
+            };
+            let plan = prepare_genesis_deploy(&req);
+            assert_eq!(plan["success"], false, "{plan}");
+            assert!(plan["reason"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("0x{byte:02x}")));
+            assert!(plan.get("sighash").is_none());
+        }
+    }
+
+    #[test]
     fn genesis_deploy_returns_the_bound_id_and_does_not_submit() {
         if !tools() {
             eprintln!("skipping: COVEX_TOCCATA_EXEC is not set");
@@ -236,7 +278,8 @@ mod tests {
         assert_eq!(id.len(), 64);
         let sighash = plan["sighash"].as_str().expect("sighash");
         assert_eq!(sighash.len(), 64);
-        let message = secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
+        let message =
+            secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
         let sig = kp.sign_schnorr(message);
         let mut signature = [0u8; 64];
         signature.copy_from_slice(sig.as_ref());

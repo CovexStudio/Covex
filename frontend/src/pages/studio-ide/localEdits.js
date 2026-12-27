@@ -1,0 +1,75 @@
+import { CSS_END, CSS_START, HTML_END, HTML_START, CANVAS_FILE, canvasHtml, canvasCss, canvasSvg, readCanvas } from './ideCanvas.js';
+import { familyFromFile } from './fontConvert.js';
+import { isFontFile } from './ideStyle.js';
+import { saveDesign } from '../../lib/platform/studioDraftProject.js';
+
+const markers = { 'index.html':[HTML_START,HTML_END], 'style.css':[CSS_START,CSS_END] };
+export function editableRegion(path, text) {
+  const pair = markers[path];
+  if (!pair) return text;
+  const [start,end] = pair;
+  const a=text.indexOf(start), b=text.indexOf(end);
+  if (a<0 && b<0) return '';
+  if (a<0 || b<a || a!==text.lastIndexOf(start) || b!==text.lastIndexOf(end)) return text;
+  return text.slice(a,b+end.length);
+}
+
+// If the previous canvas cannot reproduce a block exactly, do not overwrite it.
+// This also protects imported files made by a different version of Studio.
+export function protectedRegions(files) {
+  const {doc} = readCanvas(files[CANVAS_FILE]?.text);
+  const fonts=Object.keys(files).filter(path=>path.startsWith('assets/') && isFontFile(path)).sort()
+    .map(path=>({path,family:familyFromFile(path)}))
+    .filter(font=>doc.boards.page.items.some(item=>item.type==='text' && item.font.includes('"'+font.family+'"')));
+  const known = {
+    'index.html':canvasHtml(doc.boards.page),
+    'style.css':canvasCss(doc.boards.page,fonts),
+    'cover.svg':canvasSvg(doc.boards.cover).replace(/(<svg[^>]*>)/,'$1<!-- covex-canvas -->'),
+  };
+  return Object.keys(known).filter(path=>{
+    const current=editableRegion(path, files[path]?.text || '');
+    return current && current!==known[path];
+  });
+}
+
+export function changeFile(project,path,file) {
+  return {...project,files:{...project.files,[path]:file}};
+}
+
+// One canvas gesture can update the board, HTML and CSS in one call stack.
+// Starting a single transaction after the gesture keeps those files together.
+export function editQueue(id, initial, report, persist = saveDesign) {
+  let committed=initial.design, latest=committed, revision=initial.revision;
+  let running=null, interrupted=false;
+  async function drain() {
+    try {
+      while (latest!==committed) {
+        const snapshot=latest;
+        const result=await persist(id, revision, snapshot);
+        committed=snapshot;
+        revision=result.revision;
+      }
+      report('saved');
+      return true;
+    } catch (reason) {
+      interrupted=true;
+      report(reason.code==='conflict' ? 'conflict' : 'error');
+      return false;
+    } finally { running=null; }
+  }
+  function flush() {
+    if (!running) running=Promise.resolve().then(drain);
+    return running;
+  }
+  return {
+    change(snapshot) {
+      latest=snapshot;
+      if (interrupted) return;
+      report('saving');
+      flush();
+    },
+    retry() { interrupted=false; return flush(); },
+    unsaved:()=>latest!==committed,
+    revision:()=>revision,
+  };
+}

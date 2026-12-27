@@ -30,9 +30,36 @@ A covenant send must report both submission and acceptance, with a returned tran
 
 An explicit refusal releases the reservation. A contradictory receipt, an uncertain result or a refusal that also names a transaction ID keeps the inputs reserved after a send. A collision invalidates the remembered parent and descendants. A lost or ambiguous response stops fallback and retains the outpoint reservation. Check the reported ID against wallet history or the explorer before a new action. Reservation expiry does not establish failure.
 
-The mainnet journal in `wallet/core/pendingChain.js` reserves inputs before the POST. It keeps up to 64 recent entries and uses Web Locks for the reservation when available. It stores only transaction IDs, spent outpoints and expiry times in browser storage. Reservations last 90 seconds after acceptance or five minutes for an unknown result. Storage failures reduce protection to the current page. Different origins and devices do not share this journal.
+The browser journal in `frontend/src/wallet/core/pendingChain.js` reserves inputs under a Web Lock before dispatch. It keeps at most 64 entries, with the local transaction ID, spent outpoints, creation time, an optional check-only marker and an expiry only after acceptance. Missing coordination, an unreadable journal or an unconfirmed save prevents a new browser dispatch. A check-only response suggesting a possible submission also requires quarantine. A replay check cannot resolve that uncertainty.
+
+An unresolved v2 reservation has no clock expiry. A five-minute compatibility mirror for older tabs does not release the v2 inputs. Ambiguous legacy rows require a positive check too. Use the transaction status action for the original ID. The journal requires indexed acceptance of the same transaction spending every reserved input exactly once. A missing record, a changed ID or a conflicting observation leaves the reservation intact. An accepted or successfully reconciled reservation lasts another 90 seconds to let the index catch up.
+
+These checks apply within the same browser profile and origin while its local data survives. An older client cannot enforce the updated policy. Clearing browser storage removes local evidence without proving that a transaction failed. Before switching browsers or devices, keep the transaction ID and independently inspect the exact inputs.
 
 An accepted output is a short-lived, in-memory hint matched to the exact script. The direct P2SH path can spend such outputs and wallet change while the index catches up. Confirmed rows replace matching hints. A reload must obtain spendable outputs afresh. No witness, approval or signing material is restored from the reservation journal.
+
+## Script authorization at the wallet
+
+Wallet deployment and redemption, the hosted and extension recovery path and transaction review check the visible executable scripts against the released mainnet policy. Deployment review checks the disclosed script against the lock. An instruction byte inside a pushed data item is data. Unsupported instructions and malformed pushes outside data block the affected action. A historical record remains available for inspection. A bare script hash cannot disclose the original program. Inspect the corresponding program and the exact output before funding a lock. This policy cannot establish the capabilities of an undisclosed script.
+
+## Treasury rehearsal and independent inspection
+
+Open `/activity?rehearsal=treasury` for the fixed local example. Two fictional reviewers have approved grant 042. The participant reviews a 250-credit reservation against 1,000 available credits and then reviews delivery to River Workshop separately. A review covers one step for two minutes. Cancelling or changing the quote invalidates the review before submission. A missing receipt holds the original intent and maximum sponsor cost through a reload. Restoring the matching simulated receipt applies the original cost once. The replacement quote funds no earlier action. Removing the latest receipt unwinds the derived balance and dependent review while preserving the cost history.
+
+The local plan records the fictional network, grant, lane, history origin, opening balance, voters, threshold, recipient, outputs and separate fee and proof budgets. The saved history is bounded to 128 events. A write requires a Web Lock and a read-back against the exact prior history. If a second tab changes it, check the saved history before reviewing a new action. Save the kit and checker before leaving this browser. Public data stays local to the browser or exported file.
+
+Open `/recover?rehearsal=treasury` to inspect the exported JSON in a clean browser without overwriting local activity. To inspect without Covex, copy only the public kit and checker to an empty folder on a machine with Python 3. Review the checker source before execution. Run `python3 -I -S treasuryExit.py treasury-042.json` in that folder. No service, wallet, key or installed package is needed. The checker recomputes the receipt order, balances and sponsor costs. Missing opening inputs or inconsistent records cause a nonzero exit with no claimed path. The checksum detects accidental damage. It cannot authenticate the file or establish a real payment.
+
+| Last supported state | Model outcome |
+| --- | --- |
+| Opening balance | The treasury keeps 1,000 credits. |
+| Submission without a receipt | Wait for the matching ordered record before any exit. |
+| Ordered reservation | The treasury may reclaim 250, restoring 1,000 available. |
+| Ordered delivery | River Workshop holds 250, the treasury holds 750 and a new claim is blocked. |
+
+No native guest execution, proof, deposit, publication for value, settlement or withdrawal is available from this model. Real exits and proof verification remain unestablished. From the repository root, `node frontend/scripts/check-vprog-denials.mjs` checks the five denial decisions against the opening, reserved, unresolved, delivered and rolled-back histories. It also checks a provider success claim, scoped local comparison, missing inputs and an independent Python reconstruction. The report is local policy evidence only.
+
+From `frontend`, run `npm test -- src/lib/treasurySettlement.test.js`. For the browser exercise use `COVEX_SITE_DIST=/path/to/built/site node scripts/check-treasury-rehearsal.mjs chromium firefox webkit` with installed Playwright engines. The check intercepts all requests and exercises local storage, competing tabs, receipt loss, changed costs, independent imports, keyboard activation, ten viewport sizes and enlarged text. Set `COVEX_REVIEW_DIR` to retain local screenshots.
 
 ## Public explorer links
 

@@ -8,6 +8,7 @@ import { prepareTransition, replayTransition, transitionWire } from '../boundRep
 import { testKey, reasonText, runTest, newTest, testOutputs } from '../testBench.js';
 import { engineRun } from '../../../pages/studio-ide/ideTx.js';
 import fx from './covenantKit.fixtures.json';
+import { replayBytes, TX_CONTEXT, verifyTransaction } from '../../transactionScenario.js';
 
 const id = 'ab'.repeat(32);
 const key = '33'.repeat(32);
@@ -36,6 +37,117 @@ const receipt = req => ({
 const mock = fn => vi.fn(async (_url, init) => ({
   status: 200, ok: true, json: async () => fn(JSON.parse(init.body)),
 }));
+
+// Compare the two script versions under the same output constraint. The
+// previous outputs, script version 0 and transaction IDs are all synthetic.
+// No keys, RPC clients or submission paths are involved in this comparison.
+const constrained = '00c3240000' + pay + '87'; // 0 OpTxOutputSpk <version + P2PK> OpEqual
+const changedPay = '20' + '34' + key.slice(2) + 'ac';
+const destinationPlan = output => ({
+  ...plan, sequence: '17', lockTime: '777', payload: '12abcd', budget: '23',
+  coin: { ...plan.coin, redeem_hex: constrained },
+  outputs: [{ ...plan.outputs[0], script_public_key_hex: output }, plan.outputs[1]],
+});
+function legacyBody(output) {
+  const input = { amount: '50000000', daa: '1', sequence: '17', sigops: 0, items: [] };
+  return {
+    context: TX_CONTEXT,
+    transaction: {
+      lock: '777',
+      inputs: [{ ...input, redeem: '5253935587' }, { ...input, redeem: constrained }],
+      outputs: [{ value: '99900000', output }],
+    },
+  };
+}
+
+function offlineVerdict(engine, mode, wire) {
+  const r = spawnSync(engine, [mode, bytesToHex(wire)], { encoding: 'utf8', timeout: 5000 });
+  if (r.error) throw r.error;
+  // A malformed fixture, missing engine or process failure is never a
+  // negative script verdict. Only this fixture's failed comparison qualifies.
+  if (r.status === 0) {
+    expect(r.stderr.trim()).toBe('');
+    return 'accepted';
+  }
+  expect(r.status).toBe(1);
+  expect(r.stderr).toMatch(/EvalFalse/);
+  return 'rejected';
+}
+
+function scenarioEndpoint() {
+  const endpoint = new URL(process.env.COVEX_FIXTURE_REPLAY_URL);
+  if (endpoint.href !== 'http://127.0.0.1:58491/') throw new Error('Use the isolated fixture runner.');
+  return new URL('/script/scenario', endpoint);
+}
+const localRequest = body => fetch(scenarioEndpoint(), {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(6000),
+});
+
+describe('B3 synthetic destination and previous-output context', () => {
+  const native = !!(process.env.COVEX_TOCCATA_EXEC && process.env.COVEX_TOCCATA_REPLAY2);
+  it.skipIf(!native).each([[pay, 'accepted'], [changedPay, 'rejected']])(
+    'direct native v0 input 1 and v1 input 0 compare output 0 %s (%s)', (output, result) => {
+      const { transaction } = legacyBody(output);
+      const { req } = prepareTransition(destinationPlan(output));
+      const v0 = index => offlineVerdict(process.env.COVEX_TOCCATA_EXEC, 'replay', replayBytes(transaction, null, index));
+      expect(v0(0)).toBe('accepted');
+      expect(v0(1)).toBe(result);
+      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2', transitionWire(req))).toBe(result);
+    });
+
+  it.skipIf(!process.env.COVEX_FIXTURE_REPLAY_URL).each([[pay, 'accepted'], [changedPay, 'rejected']])(
+    'app and direct engines agree for v0 input 1 and v1 input 0 on output 0 %s (%s)', async (output, result) => {
+      expect(native).toBe(true);
+      const body = legacyBody(output);
+      const response = await localRequest(body);
+      expect(response.status).toBe(200);
+      const reply = verifyTransaction(body, null, await response.json());
+      expect(reply.inputs.map(({ index, result }) => [index, result])).toEqual([[0, 'accepted'], [1, result]]);
+      for (const input of reply.inputs) {
+        expect(input.result).toBe(offlineVerdict(process.env.COVEX_TOCCATA_EXEC, 'replay',
+          replayBytes(body.transaction, null, input.index)));
+      }
+      const current = destinationPlan(output);
+      const { req } = prepareTransition(current);
+      const v1 = await replayTransition(current, { fetchImpl: (_, init) => localRequest(JSON.parse(init.body)) });
+      expect(v1.accepted).toBe(result === 'accepted');
+      expect(v1.reason).toBe(result === 'accepted' ? null : 'EvalFalse');
+      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2', transitionWire(req))).toBe(result);
+    });
+
+  it.skipIf(!process.env.COVEX_FIXTURE_REPLAY_URL)('rejects every missing v1 wire field before giving a verdict', async () => {
+    const { req } = prepareTransition(destinationPlan(pay));
+    for (const field of Object.keys(req)) {
+      const incomplete = { ...req };
+      delete incomplete[field];
+      const response = await localRequest(incomplete);
+      expect([400, 422], field).toContain(response.status);
+      expect(await response.text(), field).not.toContain('"accepted"');
+    }
+  });
+
+  it('refuses missing previous-output context on an observed coin before any scenario request', async () => {
+    const transport = mock(receipt);
+    for (const field of ['value_sompi', 'covenant_id', 'daa_score', 'redeem_hex']) {
+      const current = destinationPlan(pay);
+      current.coin.observed = true;
+      delete current.coin[field];
+      await expect(replayTransition(current, { fetchImpl: transport }), field).rejects.toThrow();
+    }
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('requires explicit budget, block score and binding flags in the encoded request', () => {
+    const { req } = prepareTransition(destinationPlan(pay));
+    for (const field of ['budget','daa','amount','sequence']) {
+      expect(() => transitionWire({ ...req, [field]: null }), field).toThrow();
+    }
+    for (const bound of [undefined, null, 0, 'false']) {
+      expect(() => transitionWire({ ...req, outputs: [{ ...req.outputs[0], bound }] })).toThrow();
+    }
+  });
+});
 
 describe('Bound transaction editor', () => {
   it('passes the destination, exact order, payload, time, sequence and output binding through the editor', async () => {

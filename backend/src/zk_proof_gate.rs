@@ -51,7 +51,8 @@ pub fn is_empty_or_dummy_proof(value: &str) -> bool {
         return true;
     }
     let hex = lower.trim_start_matches("0x");
-    if hex.is_empty() || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if hex.is_empty() || !hex.len().is_multiple_of(2) || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return true;
     }
     if hex.chars().all(|c| c == '0') {
@@ -63,7 +64,7 @@ pub fn is_empty_or_dummy_proof(value: &str) -> bool {
     if hex.as_bytes().chunks(2).all(|c| c == b"aa" || c == b"ff") {
         return true;
     }
-    if hex.len() % 8 == 0 && hex.as_bytes().chunks(8).all(|c| c == b"deadbeef") {
+    if hex.len().is_multiple_of(8) && hex.as_bytes().chunks(8).all(|c| c == b"deadbeef") {
         return true;
     }
     false
@@ -135,7 +136,7 @@ pub fn script_hex_executes_op_zk(script_hex: &str) -> bool {
         .trim()
         .trim_start_matches("0x")
         .trim_start_matches("0X");
-    if trimmed.len() % 2 != 0 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !trimmed.len().is_multiple_of(2) || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
         return false;
     }
     match hex::decode(trimmed) {
@@ -173,7 +174,17 @@ mod tests {
     fn empty_and_dummy_proofs_are_classified() {
         let zeros = "00".repeat(40);
         let aas = "aa".repeat(40);
-        for sample in ["", "  ", "00", "0x00", "dummy", "aa", "deadbeef", zeros.as_str(), aas.as_str()] {
+        for sample in [
+            "",
+            "  ",
+            "00",
+            "0x00",
+            "dummy",
+            "aa",
+            "deadbeef",
+            zeros.as_str(),
+            aas.as_str(),
+        ] {
             assert!(is_empty_or_dummy_proof(sample), "{sample}");
         }
         let long = "ab".repeat(40);
@@ -186,10 +197,14 @@ mod tests {
 
     #[test]
     fn a_comment_only_proof_check_is_a_claim() {
-        assert!(source_has_proof_check("pragma silverscript ^0.1.0;\n// ZkKey: abcd\ncontract P() {}\n"));
+        assert!(source_has_proof_check(
+            "pragma silverscript ^0.1.0;\n// ZkKey: abcd\ncontract P() {}\n"
+        ));
         assert!(source_has_proof_check("Covenant P {\n  ;; ZkKey: ab\n}\n"));
         assert!(source_has_proof_check(";; Verifier: cafe\n"));
-        assert!(!source_has_proof_check("pragma silverscript ^0.1.0;\ncontract P() { entry spend() {} }\n"));
+        assert!(!source_has_proof_check(
+            "pragma silverscript ^0.1.0;\ncontract P() { entry spend() {} }\n"
+        ));
         assert_eq!(
             refusal_for_source("// ZkKey: 00\n"),
             Some(ZK_COMMENT_REFUSAL)

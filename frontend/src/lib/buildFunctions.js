@@ -724,7 +724,11 @@ export const BUILD_FUNCTIONS = Object.freeze([
     contractName: 'Known',
     entryName: 'spend',
     params: [{ type: 'byte[32]', name: 'shown' }],
-    fields: [HASH_FIELD],
+    fields: [{
+      ...HASH_FIELD,
+      label: 'Public bytes',
+      help: '64 hex characters. The spend must present these exact bytes. Use public data only.',
+    }],
     lines: ['require(shown == byte[32](0x{{image}}));'],
   },
   {

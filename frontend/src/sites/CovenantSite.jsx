@@ -15,6 +15,8 @@ import { useWallet } from '../components/WalletContext';
 import { siteGames, useTemplates } from '../components/ExploreCovenantGames.jsx';
 import CovexGamePlay from '../components/CovexGamePlay.jsx';
 import { CreatorFeePanel, EventDepositPanel, TicPlayPanel } from '../components/GamePlay.jsx';
+import { coinTotal, guessQuote, unitAmount } from '../lib/eventAmountDisplay.js';
+import { safeUint } from '../lib/exactUint.js';
 import { feePercent, kasText, shortId } from '../lib/covenantGames.js';
 import SiteHeroArt from './SiteHeroArt.jsx';
 import { openWallet } from './SiteCreateFlow.jsx';
@@ -191,7 +193,7 @@ function Hero({ kind, game, row, daa, onLive, counts }) {
         <dl className="cs-hero-facts">
           <div><dt>DAA score</dt><dd className="cs-mono"><Ticker value={daa} /></dd></div>
           {fee ? <div><dt>Creator fee</dt><dd>{fee}</dd></div> : null}
-          {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || '0 KAS'}</dd></div> : <><div><dt>Live</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
+          {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || 'Unavailable'}</dd></div> : <><div><dt>Live</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
         </dl>
         <div className="cs-hero-cta">
           {/* built-in kinds take no new events, so the hero only opens what exists. */}
@@ -286,17 +288,18 @@ function EventStats({ kind, row, points }) {
     return (
       <>
         {points.length > 0 && <PriceChart points={points} lines={line > 0 ? [line] : []} />}
-        {row ? <SideBar higher={Number(st.total_h || 0) * 1e6} lower={Number(st.total_b || 0) * 1e6} nHigh={Number(st.n_h || 0)} nLow={Number(st.n_b || 0)} /> : null}
+        {row ? <SideBar higher={unitAmount(st.total_h)} lower={unitAmount(st.total_b)} nHigh={safeUint(st.n_h)} nLow={safeUint(st.n_b)} /> : null}
       </>
     );
   }
   const isPips = row?.kind === 'guess_pips' || kind === 'guess_pips';
-  const best = Number(st.best_set) === 1 ? (isPips ? Number(st.best_pips) / 10000 : Number(st.best_cents) / 100) : null;
-  const fixed = isPips && cv.stake != null ? Number(cv.stake) * 1e6 : 0;
+  const bestSet = safeUint(st.best_set);
+  const best = bestSet === 1 ? guessQuote(isPips ? st.best_pips : st.best_cents, isPips) : null;
+  const fixed = isPips ? unitAmount(cv.stake) : null;
   return (
     <>
-      {points.length > 0 && <PriceChart points={points} lines={best ? [best] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />}
-      {row ? <div className="cs-guess"><span>Pool</span><strong className="cs-mono">{kasText(Number(st.pool || 0) * 1e6) || '0 KAS'}</strong>{fixed ? <span>{kasText(fixed)} / guess</span> : null}{best != null ? <span>closest guess ${best.toFixed(isPips ? 4 : 2)}</span> : <span>no closest guess yet</span>}</div> : null}
+      {points.length > 0 && <PriceChart points={points} lines={best ? [Number(best)] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />}
+      {row ? <div className="cs-guess"><span>Pool</span><strong className="cs-mono">{kasText(unitAmount(st.pool)) || 'Unavailable'}</strong>{isPips ? <span>{fixed ? kasText(fixed) : 'Unavailable'} / guess</span> : null}{best != null ? <span>closest guess ${best}</span> : <span>{bestSet === 0 ? 'no closest guess yet' : 'closest guess unavailable'}</span>}</div> : null}
     </>
   );
 }
@@ -331,7 +334,7 @@ function SwitchCheckIn({ game, daa }) {
             return (
               <li key={r.covenant_id}>
                 <span className="cs-sw-mine-main">
-                  <b>{kasText(r.current_coin?.value_sompi) || '0 KAS'} locked</b>
+                  <b>{kasText(r.current_coin?.value_sompi) || 'Unavailable'} locked</b>
                   <span className="cs-fine">{due ? `Heir can be paid from ${[due.daa, due.utc].filter(Boolean).join(', ')}` : 'Reading when the heir can be paid'}</span>
                 </span>
                 <Link to={sitePath('dead_switch', r.covenant_id)} className="cs-btn cs-btn-solid cs-btn-sm">Check in</Link>
@@ -350,7 +353,7 @@ function SwitchCheckIn({ game, daa }) {
 
 /** The Switches tab side panel: what is armed and the next moment an heir can be paid. */
 function SwitchSummary({ rows, daa }) {
-  const locked = rows.reduce((n, r) => n + Number(r.current_coin?.value_sompi || 0), 0);
+  const locked = coinTotal(rows);
   const next = rows.map((r) => nextDeadline('dead_switch', r, daa)).filter(Boolean).sort((x, y) => x[1] - y[1])[0];
   const due = next ? formatDaaDeadline(next[1], daa, Date.now()) : null;
   return (
@@ -358,7 +361,7 @@ function SwitchSummary({ rows, daa }) {
       <p className="cs-label">At a glance</p>
       <dl className="cs-stats">
         <div><dt>Armed</dt><dd className="cs-mono">{rows.length}</dd></div>
-        <div><dt>Locked</dt><dd className="cs-mono">{kasText(locked) || '0 KAS'}</dd></div>
+        <div><dt>Locked</dt><dd className="cs-mono">{kasText(locked) || 'Unavailable'}</dd></div>
       </dl>
       <p className="cs-fine">{due ? `The next heir can be paid from ${[due.daa, due.utc].filter(Boolean).join(', ')}, unless its holder checks in first.` : rows.length ? 'Reading when each heir can be paid.' : 'No switch is armed yet.'}</p>
 
@@ -414,15 +417,15 @@ function PlayTab({ kind, game, row, daa, history, onStart }) {
           {kind === 'dead_switch' ? <section className="cs-panel cs-center" aria-label="Countdown"><SwitchLive row={row} history={history} daa={daa} /></section> : null}
           <section className="cs-panel cs-actions-panel" aria-label="Your actions">
             <div className="cs-panel-head"><p className="cs-label">{actionSectionLabel(kind)}</p><WalletPill /></div>
-            {row.placement === 'waiting' && joinOffer(kind, row) && !ticBelowMinimum(kind, row) ? <JoinOffer offer={joinOffer(kind, row)} fee={feePercent(row.state?.fee_bps)} /> : null}
+            {kind !== 'tic_match' && row.placement === 'waiting' && joinOffer(kind, row) && !ticBelowMinimum(kind, row) ? <JoinOffer offer={joinOffer(kind, row)} fee={feePercent(row.state?.fee_bps)} /> : null}
             {ticBelowMinimum(kind, row) ? (
               <div className="cs-alert" role="status">
-                <b>This match cannot be joined.</b> It was opened with {kasText(Number(row.state.amount) * 1000000)}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. Open a new match from 1 KAS.
+                <b>This match cannot be joined.</b> It was opened with {kasText(unitAmount(row.state.amount)) || 'an unknown amount'}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. Open a new match from 1 KAS.
               </div>
             ) : null}
             {GAME_KIND_SET.has(kind) ? <CovexGamePlay game={game} row={row} /> : null}
-            {kind === 'tic_match' && !ticBelowMinimum(kind, row) ? <TicPlayPanel row={row} daa={daa} /> : null}
-            {EVENT_KIND_SET.has(kind) ? <EventDepositPanel kind={row.kind || kind} title={eventTitle(kind, row, game)} row={row} daa={daa} /> : null}
+            {kind === 'tic_match' && !ticBelowMinimum(kind, row) ? <TicPlayPanel entryClosed row={row} daa={daa} /> : null}
+            {EVENT_KIND_SET.has(kind) ? <EventDepositPanel entryClosed kind={row.kind || kind} title={eventTitle(kind, row, game)} row={row} daa={daa} /> : null}
             <p className="cs-fine">{GAME_KIND_SET.has(kind) ? 'Every action is signed in your wallet and checked against the covenant on Kaspa. Approving it in the wallet sends it.' : 'Every action is signed in your wallet, checked against the covenant on Kaspa, and only sent when you tap Send.'}</p>
           </section>
         </div>
@@ -536,7 +539,7 @@ function InstanceList({ kind, game, compact = false, current }) {
         <MiniBoard kind={kind} state={r.state} />
         <span className="cs-inst-main">
           <span className="cs-inst-phase"><span className={`cs-live-dot cs-dot-${r.placement}`} aria-hidden="true" />{phaseLabel(kind, r)}</span>
-          <span className="cs-inst-value">{kasText(r.current_coin?.value_sompi) || '0 KAS'}{feePercent(r.fee_bps) ? `, fee ${feePercent(r.fee_bps)}` : ''}</span>
+          <span className="cs-inst-value">{kasText(r.current_coin?.value_sompi) || 'Unavailable'}{feePercent(r.fee_bps) ? `, fee ${feePercent(r.fee_bps)}` : ''}</span>
           <span className="cs-inst-id"><ChainId value={r.covenant_id} kind="id" /></span>
         </span>
         <span className="cs-inst-go" aria-hidden="true">→</span>
@@ -590,7 +593,7 @@ function HistoryTab({ row, history }) {
               <span className="cs-history-n cs-mono">{history.hops.length - n}</span>
               <span className="cs-history-main">
                 <ExplorerLink kind="txid" value={h.tx_id} network={h.network ?? row?.network ?? 'mainnet'}><ChainId value={h.tx_id} kind="txid" copy={false} /></ExplorerLink>
-                <span>{h.tx_id === row.genesis_tx_id ? 'Created' : n === 0 ? 'Current coin' : 'Move'}, {kasText(h.value) || '0 KAS'}, {h.inputs} in, {h.outputs} out</span>
+                <span>{h.tx_id === row.genesis_tx_id ? 'Created' : n === 0 ? 'Current coin' : 'Move'}, {kasText(h.value) || 'Unavailable'}, {h.inputs} in, {h.outputs} out</span>
               </span>
               <span className="cs-history-time">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
             </li>

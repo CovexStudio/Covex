@@ -174,7 +174,7 @@ function creatorKit(creator) {
   catch { return { creator, kit: emptyKit() }; }
 }
 
-export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
+export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator, localOnly = false }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
   const [previous] = useState(() => resumeCanvas(memory?.current, files));
@@ -1208,7 +1208,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
             {one.type === 'image' ? (<>
               <p className="cvs-h6">Background</p>
               <div className="cvs-btnrow">
-                <button type="button" className="cvs-btn is-accent" data-testid="cvs-cutout" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('ai')}>{I.wand}<span>Remove background</span></button>
+                {!localOnly && <button type="button" className="cvs-btn is-accent" data-testid="cvs-cutout" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('ai')}>{I.wand}<span>Remove background</span></button>}
                 <button type="button" className="cvs-btn" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('key')}>Clear a flat color</button>
               </div>
               <p className="cvs-fine">{busy || 'Runs on this device, nothing is uploaded. The result is saved as a new PNG in assets, and Undo puts the original back.'}</p>

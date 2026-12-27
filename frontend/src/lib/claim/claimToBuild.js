@@ -4,7 +4,8 @@
 // script, address, covenant id, genesis), and the same Continue to deploy path. Pure, so the
 // equivalence is tested without a wallet or a node. Never a key, never a signature.
 import { extractSpec } from '../covenantSpec/extract.js';
-import { ctorValuesFromRecord } from './claimModel.js';
+import { ctorValuesFromRecord, p2shAddressOf, scriptHashOf } from './claimModel.js';
+import { claimOutput } from './claimOutput.js';
 import { handoffFrom } from './publishHandoff.js';
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -19,18 +20,31 @@ export function buildStateFromClaim(body, proved = null) {
   if (!c || !HEX64.test(low(c.script_hash))) return { ok: false, needSource: false, error: 'Covex did not return the claim.' };
   const source = typeof c.source === 'string' ? c.source : '';
   if (!source.trim()) return { ok: false, needSource: true, claim: c, error: '' };
-  let spec = null;
+  let spec;
   try { spec = extractSpec(source); } catch { spec = null; }
   const params = spec?.params || [];
   const args = Array.isArray(c.constructor_args) ? c.constructor_args : [];
   const values = ctorValuesFromRecord(params, args);
   const contract = String(c.source_compile?.contract || spec?.contract || '');
   const covenantId = HEX64.test(low(body?.covenant_id)) ? low(body.covenant_id) : HEX64.test(low(c.covenant_id)) ? low(c.covenant_id) : '';
-  // The open coin now: the node's first coin at the newest address, else the one Covex recorded.
-  const nodeCoin = Array.isArray(body?.coins) && body.coins.length ? body.coins[0] : null;
-  const rec = c.latest_coin || c.coin_at_claim || null;
-  const coinSrc = nodeCoin || rec;
-  const coin = coinSrc ? { tx_id: coinSrc.tx_id || coinSrc.txid, index: coinSrc.index ?? coinSrc.outpoint_index ?? 0, redeem_hex: body?.latest_script_hex || c.redeem_hex } : null;
+  const output = claimOutput(body, c);
+  if (!output) return {
+    ok: false, needSource: false,
+    error: 'The current claim output could not be verified. Reload the claim before opening it in Build.',
+  };
+  const currentHash = low(body?.latest_script_hash || c.latest_script_hash || c.script_hash);
+  const currentAddress = body?.latest_address || c.latest_address;
+  const redeem = low(body?.latest_script_hex || c.redeem_hex);
+  if (!HEX64.test(currentHash) || scriptHashOf(redeem) !== currentHash ||
+      (currentAddress && p2shAddressOf(currentHash) !== currentAddress) ||
+      (c.latest_script_hash && low(c.latest_script_hash) !== currentHash) ||
+      (c.latest_address && c.latest_address !== currentAddress) ||
+      (proved?.script_hash && low(proved.script_hash) !== low(c.script_hash)) ||
+      (proved?.claimer_address && proved.claimer_address !== c.claimer_address) ||
+      (proved?.covenant_id && low(proved.covenant_id) !== covenantId)) {
+    return { ok: false, needSource: false, error: 'The current lock does not match the claim. Refresh its details.' };
+  }
+  const coin = { ...output, redeem_hex: redeem };
   const handoff = handoffFrom({
     source,
     constructorArgs: args,
@@ -43,12 +57,15 @@ export function buildStateFromClaim(body, proved = null) {
     coin,
     claimed: true,
   });
-  return { ok: true, source, values, contract, handoff };
+  return { ok: true, source, values, contract, handoff, output };
 }
 
 /** The fields Build and Deploy read from a handoff, without the time it was saved. */
 export function handoffCore(h) {
   if (!h) return null;
-  const { saved_at: _t, coin: _c, claimed: _k, ...rest } = h;
+  const rest = { ...h };
+  delete rest.saved_at;
+  delete rest.coin;
+  delete rest.claimed;
   return rest;
 }

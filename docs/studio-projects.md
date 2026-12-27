@@ -1,6 +1,8 @@
 # Covex Studio projects
 
-The Studio library follows the connected account and network. A compiled project can return to Build for funding. An accepted matching output can open the editor. Use **Add covenant** for an external claim. [Inspecting an output](spend.md) grants no publication permission. In Data, `chain.output` exposes the unique observed output when available and `chain.activity` supplies activity. Neither feed authorizes a spend.
+Select **Start blank** or **Import project** to design before funding. Use the [Nightwalk sample](showcase/README.md) to try the canvas, static preview and export. These local designs are visible across accounts in the same browser profile. Export a copy before clearing site data or changing devices.
+
+The funded workspace library follows the connected account and network. A compiled project can return to Build for funding. An accepted matching output can open the editor. Use **Add covenant** for an external claim. [Inspecting an output](spend.md) grants no publication permission. In Data, `chain.output` exposes the unique observed output when available and `chain.activity` supplies activity. Neither feed authorizes a spend.
 
 [Open Build](https://covex.studio/build)&emsp;[Family vault example](examples/family-vault.application.json)&emsp;[Rule reference](logic-studio.md)&emsp;[Kaspa capability matrix](kaspa-capability-matrix.md)
 

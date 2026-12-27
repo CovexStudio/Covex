@@ -1,6 +1,6 @@
 import {exerciseCases} from '../lib/studioExercises.js';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Check, CircleAlert, Copy, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, CircleAlert, Copy, Play, RotateCcw, Trash2 } from '../lib/routeIcons.js';
 import { explanation, kasAmount } from '../lib/logicProject.js';
 import { CASE_LIMIT, pathCase, variants, boundaryCases, expectations, caseIssue, runCases, signerRoles, transactionFromCase } from '../lib/scenarioLab.js';
 import { quickChecks, scenarioFacts } from '../lib/logicChecks.js';

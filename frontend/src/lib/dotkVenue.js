@@ -1,7 +1,7 @@
 // Page-creator venue for a Studio.k names board.
 //
 // The live registry still receives the posted tier at destfund_spk. This hall
-// adds one extra 1 KAS output on the reveal (activate) transaction. That extra
+// adds the VENUE_SOMPI output on the reveal (activate) transaction. That extra
 // KAS is for the wallet that published this page, not for Covex.
 
 import { decodeKaspaAddress, ADDRESS_VERSION } from './multiparty/kaspaAddress.js';

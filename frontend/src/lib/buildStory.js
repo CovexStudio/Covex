@@ -83,23 +83,4 @@ export function opcodeStudioMap(source) {
     }));
 }
 
-export function encodeBuildShare(source) {
-  const raw = String(source || '').trim();
-  if (!raw) return '';
-  try {
-    return btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-  } catch {
-    return '';
-  }
-}
-
-export function decodeBuildShare(token) {
-  const packed = String(token || '').trim().replace(/-/g, '+').replace(/_/g, '/');
-  if (!packed) return '';
-  const pad = packed.length % 4 === 0 ? '' : '='.repeat(4 - (packed.length % 4));
-  try {
-    return decodeURIComponent(escape(atob(packed + pad)));
-  } catch {
-    return '';
-  }
-}
+export {encodeBuildShare,decodeBuildShare} from './sharedSource.js';

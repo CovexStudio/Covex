@@ -1,12 +1,13 @@
 //! Public covenant execution for one named entry.
-//! execute_replay is not used. Nothing is broadcast.
+//! Plans are local. Only a signed version-1 request to the paired node may submit.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 const HOLD_TAG: &str = "04c5350aa3";
 const SIM_ID: &str = "0707070707070707070707070707070707070707070707070707070707070707";
-const ACCEPTED_REDEEM_SHA256: &str = "d4a4694f5898e25bf35eeb1dff4725f922abb908dfb656acf7b415f5f1fbbd2c";
+const ACCEPTED_REDEEM_SHA256: &str =
+    "d4a4694f5898e25bf35eeb1dff4725f922abb908dfb656acf7b415f5f1fbbd2c";
 const KEEP_WITNESS: &str = "08e80300000000000004249d2ebf";
 const LOWER_WITNESS: &str = "08840300000000000004249d2ebf";
 const KEEP_SIGHASH: &str = "a545773b86944ddf787184738a3d76509112ad56180479af9c7eaac78d88b3ca";
@@ -28,7 +29,11 @@ pub struct CovenantPostRequest {
 }
 
 fn clean_hex(value: &str) -> String {
-    value.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase()
+    value
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_lowercase()
 }
 
 fn post_closed(reason: &str) -> Value {
@@ -48,7 +53,13 @@ pub fn covenant_post(req: &CovenantPostRequest) -> Value {
     if entry != "keep" && entry != "lower" {
         return post_closed("No engine accept for this entry. Not forwarded.");
     }
-    if req.signature.as_deref().map(str::trim).unwrap_or("").is_empty() {
+    if req
+        .signature
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .is_empty()
+    {
         return post_closed("A signature is required. Not forwarded.");
     }
     let script = clean_hex(req.script_hex.as_deref().unwrap_or(""));
@@ -58,7 +69,9 @@ pub fn covenant_post(req: &CovenantPostRequest) -> Value {
     };
     let digest = hex::encode(sha256_bytes(&bytes));
     if digest != ACCEPTED_REDEEM_SHA256 {
-        return post_closed("The script is not the engine-accepted amount-state redeem. Not forwarded.");
+        return post_closed(
+            "The script is not the engine-accepted amount-state redeem. Not forwarded.",
+        );
     }
     let witness = clean_hex(req.witness_hex.as_deref().unwrap_or(""));
     let sighash = clean_hex(req.sighash_hex.as_deref().unwrap_or(""));
@@ -89,6 +102,7 @@ fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CovenantExecRequest {
     #[serde(default)]
     pub source: Option<String>,
@@ -127,7 +141,7 @@ pub struct CovenantExecRequest {
     pub signature_hex: Option<String>,
     #[serde(default)]
     pub outpoint_hex: Option<String>,
-    /// Explicit websocket URL. Never read from the process environment.
+    /// Explicit websocket URL. Dispatch requires an exact match to the paired mainnet endpoint.
     #[serde(default)]
     pub node_url: Option<String>,
     /// 32-byte covenant id hex. Absent means the local simulation id.
@@ -138,6 +152,7 @@ pub struct CovenantExecRequest {
 }
 
 #[derive(serde::Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct CovenantOutputIn {
     /// Sompi. JSON may send a number or a decimal string.
     #[serde(deserialize_with = "sompi_from_json")]
@@ -161,18 +176,27 @@ fn sompi_from_json<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
         serde_json::Value::String(text) => {
             let text = text.trim();
             if text.is_empty() || !text.chars().all(|ch| ch.is_ascii_digit()) {
-                return Err(serde::de::Error::custom("the amount must be a decimal string of sompi"));
+                return Err(serde::de::Error::custom(
+                    "the amount must be a decimal string of sompi",
+                ));
             }
-            text.parse::<u64>()
-                .map_err(|_| serde::de::Error::custom("the amount must be a decimal string of sompi"))
+            text.parse::<u64>().map_err(|_| {
+                serde::de::Error::custom("the amount must be a decimal string of sompi")
+            })
         }
-        _ => Err(serde::de::Error::custom("the amount must be a decimal string of sompi")),
+        _ => Err(serde::de::Error::custom(
+            "the amount must be a decimal string of sompi",
+        )),
     }
 }
 
 // The legacy VM wraps every output in P2SH. A key script inside that
 // wrapper has different spending conditions from a plain key payment.
-fn output_script(output: &CovenantOutputIn, fallback: &str, binding: Option<&str>) -> Result<String, String> {
+fn output_script(
+    output: &CovenantOutputIn,
+    fallback: &str,
+    binding: Option<&str>,
+) -> Result<String, String> {
     if output.pubkey_hex.is_some() {
         return Err("This simulator only builds script-hash outputs. Use a transaction scenario for a plain payment.".into());
     }
@@ -189,7 +213,10 @@ fn output_script(output: &CovenantOutputIn, fallback: &str, binding: Option<&str
     Ok(script)
 }
 
-fn output_plan_rows(pairs: &[(u64, String)], outputs: &[CovenantOutputIn]) -> Vec<serde_json::Value> {
+fn output_plan_rows(
+    pairs: &[(u64, String)],
+    outputs: &[CovenantOutputIn],
+) -> Vec<serde_json::Value> {
     pairs
         .iter()
         .enumerate()
@@ -199,7 +226,7 @@ fn output_plan_rows(pairs: &[(u64, String)], outputs: &[CovenantOutputIn]) -> Ve
                 .map(|output| {
                     (
                         output.covenant_id.clone(),
-                        output.pubkey_hex.as_deref().map(|key| clean_hex(key)),
+                        output.pubkey_hex.as_deref().map(clean_hex),
                     )
                 })
                 .unwrap_or((None, None));
@@ -214,6 +241,7 @@ fn output_plan_rows(pairs: &[(u64, String)], outputs: &[CovenantOutputIn]) -> Ve
 }
 
 #[derive(serde::Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct CovenantInputIn {
     #[serde(default)]
     pub amount: Option<u64>,
@@ -243,12 +271,9 @@ pub fn refusal(reason: &str) -> Value {
 }
 
 fn first_tag(redeem: &[u8]) -> Result<[u8; 4], String> {
-    let last = redeem.len().saturating_sub(6);
-    for i in 0..=last {
-        if redeem[i] == 0x76 && redeem[i + 1] == 0x04 {
-            let mut tag = [0u8; 4];
-            tag.copy_from_slice(&redeem[i + 2..i + 6]);
-            return Ok(tag);
+    for window in redeem.windows(6) {
+        if let [0x76, 0x04, a, b, c, d] = *window {
+            return Ok([a, b, c, d]);
         }
     }
     Err("the redeem has no dispatch tag".to_string())
@@ -298,11 +323,16 @@ fn le16(value: u16) -> String {
 /// A covenant transaction may be submitted only when version 1 committed the
 /// covenant id, the signature matches that sighash, and the outpoint is not
 /// the local simulation id. This function does not connect to a node.
-pub fn may_submit_covenant(version: u16, signature_matches: bool, simulation_outpoint: bool) -> bool {
+pub fn may_submit_covenant(
+    version: u16,
+    signature_matches: bool,
+    simulation_outpoint: bool,
+) -> bool {
     version == 1 && signature_matches && !simulation_outpoint
 }
 
-/// Whether the backend may spawn `covenant-submit`.
+/// Signed transaction policy for `covenant-submit`. The dispatch site also
+/// requires a fresh paired node and an exact destination match.
 ///
 /// The node URL must be an argument. This function does not read the process
 /// environment. A false result means the caller must not spawn the mode.
@@ -319,7 +349,8 @@ pub fn submit_call_decision(
     may_submit_covenant(version, signature_matches, simulation_outpoint)
 }
 
-const SIMULATION_COVENANT_ID: &str = "0707070707070707070707070707070707070707070707070707070707070707";
+const SIMULATION_COVENANT_ID: &str =
+    "0707070707070707070707070707070707070707070707070707070707070707";
 
 /// Whether `covenant-submit` may be spawned.
 ///
@@ -356,30 +387,43 @@ pub fn resolve_covenant_id(raw: Option<&str>) -> Result<String, String> {
 /// The local simulation id is never an index record. This function does not
 /// write a database row.
 pub fn index_row_for_submit(tx_id: &str, covenant_id: &str) -> Result<(), String> {
-    let tx_id = tx_id.trim();
-    let covenant_id = covenant_id.trim().to_ascii_lowercase();
-    if covenant_id == SIMULATION_COVENANT_ID {
+    if covenant_id.len() != 64 || !covenant_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("the covenant id is not 32 bytes".into());
+    }
+    if covenant_id.eq_ignore_ascii_case(SIMULATION_COVENANT_ID) {
         return Err("the simulation id is not an index record".to_string());
     }
     if tx_id.len() != 64 || !tx_id.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("the transaction id is not 32 bytes".to_string());
     }
-    if tx_id.eq_ignore_ascii_case(&covenant_id) {
+    if tx_id.eq_ignore_ascii_case(covenant_id) {
         return Err("the transaction id is not a covenant id".to_string());
     }
     Ok(())
 }
 
 fn signature_matches(sighash_hex: &str, pubkey_hex: &str, signature_hex: &str) -> bool {
-    let Ok(message) = hex::decode(sighash_hex.trim()) else { return false };
-    let Ok(pubkey) = hex::decode(pubkey_hex.trim()) else { return false };
-    let Ok(signature) = hex::decode(signature_hex.trim()) else { return false };
+    let Ok(message) = hex::decode(sighash_hex.trim()) else {
+        return false;
+    };
+    let Ok(pubkey) = hex::decode(pubkey_hex.trim()) else {
+        return false;
+    };
+    let Ok(signature) = hex::decode(signature_hex.trim()) else {
+        return false;
+    };
     if message.len() != 32 || pubkey.len() != 32 || signature.len() != 64 {
         return false;
     }
-    let Ok(key) = secp256k1::XOnlyPublicKey::from_slice(&pubkey) else { return false };
-    let Ok(sig) = secp256k1::schnorr::Signature::from_slice(&signature) else { return false };
-    let Ok(msg) = secp256k1::Message::from_digest_slice(&message) else { return false };
+    let Ok(key) = secp256k1::XOnlyPublicKey::from_slice(&pubkey) else {
+        return false;
+    };
+    let Ok(sig) = secp256k1::schnorr::Signature::from_slice(&signature) else {
+        return false;
+    };
+    let Ok(msg) = secp256k1::Message::from_digest_slice(&message) else {
+        return false;
+    };
     sig.verify(&msg, &key).is_ok()
 }
 
@@ -410,6 +454,23 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
     if version > 1 {
         return refusal("Transaction version must be 0 or 1. Version 1 commits the covenant id.");
     }
+    // Only the historical local VM accepts a v0 simulation with a bound
+    // output. Never make a signing plan for an external coin from it.
+    if version == 0 {
+        let outpoint = clean_hex(req.outpoint_hex.as_deref().unwrap_or(""));
+        if (!outpoint.is_empty() && outpoint != "04".repeat(32))
+            || req
+                .node_url
+                .as_deref()
+                .is_some_and(|url| !url.trim().is_empty())
+        {
+            let mut denied = refusal("A version 0 transaction cannot carry a covenant output. Use version 1 for a covenant plan.");
+            denied["maySubmit"] = json!(false);
+            denied["indexAllowed"] = json!(false);
+            denied["covenantBound"] = json!(false);
+            return denied;
+        }
+    }
     let covenant_id = match resolve_covenant_id(req.covenant_id.as_deref()) {
         Ok(id) => id,
         Err(reason) => return refusal(&reason),
@@ -425,7 +486,77 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
             }
         }
     }
-    let mut args = vec![redeem.clone(), covenant_id.clone(), le64(input_amount), le64(lock_time), le16(version)];
+    let outpoint = clean_hex(req.outpoint_hex.as_deref().unwrap_or(""));
+    let simulation_outpoint = outpoint.is_empty() || outpoint == "04".repeat(32);
+    let node_url = req
+        .node_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty());
+    if outpoint_sighash_mode(simulation_outpoint, node_url) != "simulation" {
+        if req.input_amount.is_none() || outputs.is_empty() {
+            return refusal("Enter the input amount and each output for this outpoint.");
+        }
+        let Some(fee) = covenant_fee(input_amount, &pairs) else {
+            return refusal("Check the input and outputs. Amounts must be positive and outputs cannot exceed the input.");
+        };
+        if fee == 0 && node_url.is_some() {
+            return refusal(
+                "This request leaves no transaction fee. No transaction was submitted.",
+            );
+        }
+        let spend = SpendTemplate {
+            redeem: &redeem,
+            version,
+            input_amount,
+            lock_time,
+            outpoint_hex: &outpoint,
+            covenant_id: &covenant_id,
+            pairs: &pairs,
+        };
+        let pubkey = req.pubkey_hex.as_deref().unwrap_or("");
+        let signature = req.signature_hex.as_deref().unwrap_or("");
+        let mut result = if let Some(node) = node_url {
+            plan_then_maybe_submit(entry, spend, node, pubkey, signature, &witness)
+        } else {
+            if !witness.is_empty() {
+                return refusal("This preview cannot verify a witness for an external coin. Review the unsigned plan without a witness.");
+            }
+            let plan = plan_outpoint_sighash(entry, spend, pubkey, signature);
+            if plan["success"] == true
+                && outputs.iter().any(|o| {
+                    o.covenant_id
+                        .as_deref()
+                        .is_some_and(|id| plan["covenantId"] != clean_hex(id))
+                })
+            {
+                return refusal("The specified output covenant ID differs from the ID derived for this outpoint.");
+            }
+            plan
+        };
+        if result["success"] == true {
+            result["inputSompi"] = json!(input_amount.to_string());
+            result["outputSompi"] = json!((input_amount - fee).to_string());
+            result["feeSompi"] = json!(fee.to_string());
+            result["outpointIndex"] = json!(0);
+            if fee == 0 {
+                result["simulationOnly"] = json!(true);
+                result["reason"] = json!("This hash is for this outpoint and this covenant id. No fee remains. This preview cannot be submitted.");
+            }
+            if let Some(requested) = &req.covenant_id {
+                result["requestedCovenantId"] = json!(clean_hex(requested));
+                result["covenantIdChanged"] = json!(result["covenantId"] != clean_hex(requested));
+            }
+        }
+        return result;
+    }
+    let mut args = vec![
+        redeem.clone(),
+        covenant_id.clone(),
+        le64(input_amount),
+        le64(lock_time),
+        le16(version),
+    ];
     if witness.is_empty() {
         for (amount, script) in &pairs {
             args.push(le64(*amount));
@@ -435,55 +566,16 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
         return match run_engine_mode("covenant-sighash", &refs) {
             Ok(hash) => {
                 let sighash = hash.trim();
-                let signed = match (
-                    req.pubkey_hex.as_deref(),
-                    req.signature_hex.as_deref(),
-                ) {
-                    (Some(pubkey), Some(signature)) if !pubkey.trim().is_empty() && !signature.trim().is_empty() => {
+                let signed = match (req.pubkey_hex.as_deref(), req.signature_hex.as_deref()) {
+                    (Some(pubkey), Some(signature))
+                        if !pubkey.trim().is_empty() && !signature.trim().is_empty() =>
+                    {
                         signature_matches(sighash, pubkey, signature)
                     }
                     _ => false,
                 };
-                let outpoint = clean_hex(req.outpoint_hex.as_deref().unwrap_or(""));
-                let simulation_outpoint = outpoint.is_empty() || outpoint == "04".repeat(32);
-                let node_url = req.node_url.as_deref().map(str::trim).filter(|url| !url.is_empty());
-                match outpoint_sighash_mode(simulation_outpoint, node_url) {
-                    "plan-then-submit" => {
-                        return plan_then_maybe_submit(
-                            entry,
-                            &redeem,
-                            version,
-                            input_amount,
-                            lock_time,
-                            node_url.unwrap_or(""),
-                            req.pubkey_hex.as_deref().unwrap_or(""),
-                            req.signature_hex.as_deref().unwrap_or(""),
-                            &outpoint,
-                            &pairs,
-                            &covenant_id,
-                            sighash,
-                            "",
-                        );
-                    }
-                    // covenant-plan does not open a socket. This arm does not
-                    // call covenant-submit.
-                    "plan" => {
-                        return plan_outpoint_sighash(
-                            entry,
-                            &redeem,
-                            version,
-                            input_amount,
-                            lock_time,
-                            req.pubkey_hex.as_deref().unwrap_or(""),
-                            req.signature_hex.as_deref().unwrap_or(""),
-                            &outpoint,
-                            &pairs,
-                            &covenant_id,
-                        );
-                    }
-                    _ => {}
-                }
-                let may_submit = submit_call_decision(version, signed, simulation_outpoint, node_url);
+                let may_submit =
+                    submit_call_decision(version, signed, simulation_outpoint, node_url);
                 json!({
                     "success": true,
                     "entry": entry,
@@ -493,6 +585,7 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
                     "submitted": false,
                     "indexed": false,
                     "covenantBound": version == 1,
+                    "simulationOnly": true,
                     "authorizingInput": 0,
                     "simulationOutpoint": simulation_outpoint,
                     "signatureMatches": signed,
@@ -505,7 +598,9 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
                     "sighashHex": sighash,
                     "lockTime": lock_time,
                     "txVersion": version,
-                    "reason": if simulation_outpoint && covenant_id.eq_ignore_ascii_case(SIMULATION_COVENANT_ID) {
+                    "reason": if version == 0 {
+                        "Local simulation only. A version 0 transaction cannot carry a covenant output. This hash is for the historical example. Nothing was submitted."
+                    } else if simulation_outpoint && covenant_id.eq_ignore_ascii_case(SIMULATION_COVENANT_ID) {
                         "The output carries the covenant id on authorizing input 0. The outpoint is the local simulation id, 32 bytes of 04. This route does not submit. Version 1 commits the covenant id. The covenant id is the local simulation id and is not an index record."
                     } else if simulation_outpoint {
                         "The output carries the covenant id on authorizing input 0. The outpoint is the local simulation id, 32 bytes of 04. This route does not submit. This covenant id is not the local simulation id. No node url was sent."
@@ -522,7 +617,14 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
             }
         };
     }
-    let mut spend = vec![redeem.clone(), witness.clone(), covenant_id.clone(), le64(input_amount), le64(lock_time), le16(version)];
+    let mut spend = vec![
+        redeem.clone(),
+        witness.clone(),
+        covenant_id.clone(),
+        le64(input_amount),
+        le64(lock_time),
+        le16(version),
+    ];
     for (amount, script) in &pairs {
         spend.push(le64(*amount));
         spend.push(script.clone());
@@ -530,31 +632,15 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
     let refs: Vec<&str> = spend.iter().map(String::as_str).collect();
     match run_engine_mode("covenant-spend", &refs) {
         Ok(_) => {
-            let outpoint = clean_hex(req.outpoint_hex.as_deref().unwrap_or(""));
-            let simulation_outpoint = outpoint.is_empty() || outpoint == "04".repeat(32);
-            let node_url = req.node_url.as_deref().map(str::trim).filter(|url| !url.is_empty());
-            if outpoint_sighash_mode(simulation_outpoint, node_url) == "plan-then-submit" {
-                return plan_then_maybe_submit(
-                    entry,
-                    &redeem,
-                    version,
-                    input_amount,
-                    lock_time,
-                    node_url.unwrap_or(""),
-                    req.pubkey_hex.as_deref().unwrap_or(""),
-                    req.signature_hex.as_deref().unwrap_or(""),
-                    &outpoint,
-                    &pairs,
-                    &covenant_id,
-                    "",
-                    &witness,
-                );
-            }
             let simulation = covenant_id.eq_ignore_ascii_case(SIM_ID);
             json!({
             "success": true,
             "entry": entry,
             "engineAccepted": true,
+            "txVersion": version,
+            "simulationOnly": true,
+            "maySubmit": false,
+            "covenantBound": version == 1,
             "exec_verified": false,
             "broadcast": false,
             "submitted": false,
@@ -565,7 +651,9 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
             "redeemBytes": redeem.len() / 2,
             "witnessHex": witness,
             "lockTime": lock_time,
-            "reason": if simulation {
+            "reason": if version == 0 {
+                "The local engine accepted the historical example. A version 0 transaction cannot carry a covenant output. This simulation does not submit."
+            } else if simulation {
                 "The local engine accepted the supplied witness. This call does not broadcast it. The covenant id is the local simulation id and is not an index record."
             } else {
                 "The local engine accepted this witness for this covenant id. This call does not submit. This id is not the local simulation id."
@@ -585,23 +673,88 @@ fn supplied_witness(req: &CovenantExecRequest, entry: &str, source: &str) -> Val
     }
 }
 
-fn plan_then_maybe_submit(
-    entry: &str,
-    redeem: &str,
+fn covenant_fee(input: u64, pairs: &[(u64, String)]) -> Option<u64> {
+    if input == 0
+        || input > kaspa_consensus_core::constants::MAX_SOMPI
+        || !(1..=8).contains(&pairs.len())
+    {
+        return None;
+    }
+    pairs.iter().try_fold(input, |remaining, (amount, _)| {
+        if *amount == 0 {
+            None
+        } else {
+            remaining.checked_sub(*amount)
+        }
+    })
+}
+
+// Every value that can influence the signing preview must be present
+// exactly once in the socket-free engine response.
+struct ExternalPlan {
+    sighash: String,
+    covenant_id: String,
+    signature_matches: bool,
+    may_submit: bool,
+}
+
+fn external_plan(text: &str) -> Option<ExternalPlan> {
+    let field = |key: &str| {
+        let mut fields = text
+            .lines()
+            .filter_map(|line| line.trim().split_once('='))
+            .filter(|(k, _)| *k == key);
+        let value = fields.next()?.1;
+        fields.next().is_none().then_some(value)
+    };
+    let digest = |key| {
+        let value = field(key)?;
+        (value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| value.to_ascii_lowercase())
+    };
+    let signature_matches = field("signature_matches")?.parse::<bool>().ok()?;
+    let may_submit = field("may_submit")?.parse::<bool>().ok()?;
+    if field("simulation_outpoint")? != "false" || (may_submit && !signature_matches) {
+        return None;
+    }
+    Some(ExternalPlan {
+        sighash: digest("sighash")?,
+        covenant_id: digest("covenant_id")?,
+        signature_matches,
+        may_submit,
+    })
+}
+
+#[derive(Clone, Copy)]
+struct SpendTemplate<'a> {
+    redeem: &'a str,
     version: u16,
     input_amount: u64,
     lock_time: u64,
+    outpoint_hex: &'a str,
+    covenant_id: &'a str,
+    pairs: &'a [(u64, String)],
+}
+
+fn plan_then_maybe_submit(
+    entry: &str,
+    spend: SpendTemplate<'_>,
     node_url: &str,
     pubkey_hex: &str,
     signature_hex: &str,
-    outpoint_hex: &str,
-    pairs: &[(u64, String)],
-    covenant_id: &str,
-    fallback_sighash: &str,
     witness_hex: &str,
 ) -> Value {
+    let SpendTemplate {
+        redeem,
+        version,
+        input_amount,
+        covenant_id,
+        pairs,
+        ..
+    } = spend;
     let (plan_pubkey, plan_signature) = plan_material(pubkey_hex, signature_hex);
-    let mut args = submit_args(redeem, node_url, version, input_amount, lock_time, &plan_pubkey, &plan_signature, outpoint_hex, covenant_id, pairs, witness_hex);
+    // Planning never needs a destination, including when a later submit was requested.
+    let mut args = submit_args(spend, "", &plan_pubkey, &plan_signature, witness_hex);
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let plan = match run_engine_mode("covenant-plan", &refs) {
         Ok(text) => text,
@@ -615,11 +768,28 @@ fn plan_then_maybe_submit(
             return body;
         }
     };
-    let signature_matches = plan.lines().any(|line| line.trim() == "signature_matches=true");
-    let may_submit = plan.lines().any(|line| line.trim() == "may_submit=true");
-    let covenant_id = plan_field(&plan, "covenant_id").unwrap_or_else(|| covenant_id.to_string());
-    let covenant_id = covenant_id.as_str();
-    let spawn = may_submit && may_spawn_covenant_submit(covenant_id, version, signature_matches, false, Some(node_url));
+    let Some(ExternalPlan {
+        sighash,
+        covenant_id: derived,
+        signature_matches,
+        may_submit,
+    }) = external_plan(&plan)
+    else {
+        return refusal("The engine returned an incomplete external plan. Nothing was submitted.");
+    };
+    if derived != covenant_id {
+        return refusal(
+            "The plan did not confirm the requested covenant ID. No transaction was submitted.",
+        );
+    }
+    let spawn = may_submit
+        && may_spawn_covenant_submit(
+            covenant_id,
+            version,
+            signature_matches,
+            false,
+            Some(node_url),
+        );
     if !spawn {
         let simulation_id = covenant_id.eq_ignore_ascii_case(SIMULATION_COVENANT_ID);
         return json!({
@@ -635,7 +805,7 @@ fn plan_then_maybe_submit(
             "simulationOutpoint": false,
             "covenantId": covenant_id,
             "indexAllowed": false,
-            "sighashHex": plan_field(&plan, "sighash").unwrap_or_else(|| fallback_sighash.to_string()),
+            "sighashHex": sighash,
             "reason": if simulation_id {
                 "The covenant id is the local simulation id. This route does not submit it."
             } else {
@@ -643,18 +813,46 @@ fn plan_then_maybe_submit(
             },
         });
     }
-    args = submit_args(redeem, node_url, version, input_amount, lock_time, pubkey_hex, signature_hex, outpoint_hex, covenant_id, pairs, witness_hex);
+    // The plan is socket-free. At dispatch, never pass caller-controlled
+    // destinations to the engine or silently redirect a signed request.
+    let configured = crate::wrpc::url_for_network("mainnet").ok();
+    let Some(target) = pinned_submit_target(
+        node_url,
+        configured.as_deref(),
+        crate::node_status::submission_ready(),
+    ) else {
+        return refusal("A verified connection to the configured mainnet node is required. No transaction was submitted.");
+    };
+    args = submit_args(spend, target, pubkey_hex, signature_hex, witness_hex);
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     match run_engine_mode("covenant-submit", &refs) {
-        Ok(tx_id) => finish_submit(entry, tx_id.trim(), covenant_id, redeem, input_amount),
-        Err(err) => {
-            let mut body = refusal(&err);
+        Ok(id) if id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            finish_submit(entry, &id, covenant_id, redeem, input_amount, pairs)
+        }
+        _ => {
+            // The engine may have dispatched before a timeout or transport failure.
+            // Raw node errors can include the operator's endpoint.
+            let mut body = refusal(
+                "The submission outcome is unknown. Check the original outpoint before retrying.",
+            );
             body["entry"] = json!(entry);
-            body["submitted"] = json!(false);
-            body["indexed"] = json!(false);
+            body["submitted"] = Value::Null;
+            body["broadcast"] = Value::Null;
+            body["outcomeUnknown"] = json!(true);
+            body["indexAllowed"] = json!(false);
             body
         }
     }
+}
+
+fn pinned_submit_target<'a>(
+    requested: &str,
+    configured: Option<&'a str>,
+    ready: bool,
+) -> Option<&'a str> {
+    configured.filter(|url| {
+        ready && *url == requested && (url.starts_with("ws://") || url.starts_with("wss://"))
+    })
 }
 
 /// Which sighash path a caller gets. `plan` never opens a socket.
@@ -693,30 +891,18 @@ fn plan_material(pubkey_hex: &str, signature_hex: &str) -> (String, String) {
 /// `covenant-submit`.
 fn plan_outpoint_sighash(
     entry: &str,
-    redeem: &str,
-    version: u16,
-    input_amount: u64,
-    lock_time: u64,
+    spend: SpendTemplate<'_>,
     pubkey_hex: &str,
     signature_hex: &str,
-    outpoint_hex: &str,
-    pairs: &[(u64, String)],
-    covenant_id: &str,
 ) -> Value {
-    let (pubkey, signature) = plan_material(pubkey_hex, signature_hex);
-    let args = submit_args(
+    let SpendTemplate {
         redeem,
-        "",
         version,
-        input_amount,
         lock_time,
-        &pubkey,
-        &signature,
-        outpoint_hex,
-        covenant_id,
-        pairs,
-        "",
-    );
+        ..
+    } = spend;
+    let (pubkey, signature) = plan_material(pubkey_hex, signature_hex);
+    let args = submit_args(spend, "", &pubkey, &signature, "");
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let plan = match run_engine_mode("covenant-plan", &refs) {
         Ok(text) => text,
@@ -730,10 +916,16 @@ fn plan_outpoint_sighash(
             return body;
         }
     };
-    let signature_matches = plan.lines().any(|line| line.trim() == "signature_matches=true");
-    let simulation_outpoint = plan.lines().any(|line| line.trim() == "simulation_outpoint=true");
-    let sighash = plan_field(&plan, "sighash").unwrap_or_default();
-    let covenant_id = plan_field(&plan, "covenant_id").unwrap_or_else(|| covenant_id.to_string());
+    let Some(ExternalPlan {
+        sighash,
+        covenant_id,
+        signature_matches,
+        ..
+    }) = external_plan(&plan)
+    else {
+        return refusal("The engine returned an incomplete external plan. Nothing was submitted.");
+    };
+    let simulation_outpoint = false;
     let may_submit = submit_call_decision(version, signature_matches, simulation_outpoint, None);
     json!({
         "success": true,
@@ -765,14 +957,101 @@ fn plan_outpoint_sighash(
     })
 }
 
-fn plan_field(plan: &str, key: &str) -> Option<String> {
-    let prefix = format!("{key}=");
-    plan.lines().find_map(|line| line.trim().strip_prefix(&prefix).map(|value| value.to_string()))
+/// The typed candidate is derived from the exact output vector sent to
+/// covenant-submit. The handler must still observe this outpoint on its node.
+#[derive(Debug)]
+pub struct SubmittedSuccessor {
+    pub tx_id: String,
+    pub covenant_id: String,
+    pub outpoint_index: u32,
+    pub amount_sompi: u64,
+    pub address: String,
+    pub script_hex: String,
 }
 
-fn finish_submit(entry: &str, tx_id: &str, covenant_id: &str, redeem: &str, input_amount: u64) -> Value {
-    let index_allowed = index_row_for_submit(tx_id, covenant_id).is_ok();
-    json!({
+/// Toccata's covenant_tx wraps each output redeem in P2SH in vector order.
+/// Every output has the same covenant ID, so that ID alone cannot distinguish
+/// an unchanged lock from a different branch or two identical successors.
+fn successor_output(
+    redeem: &str,
+    input_amount: u64,
+    pairs: &[(u64, String)],
+) -> Option<(u32, u64)> {
+    if !(1..=8).contains(&pairs.len())
+        || input_amount > kaspa_consensus_core::constants::MAX_SOMPI
+        || redeem.is_empty()
+        || hex::decode(redeem).is_err()
+    {
+        return None;
+    }
+    let mut remaining = input_amount;
+    let mut found = None;
+    for (index, (amount, script)) in pairs.iter().enumerate() {
+        if *amount == 0 || script.is_empty() || hex::decode(script).is_err() {
+            return None;
+        }
+        remaining = remaining.checked_sub(*amount)?;
+        if script.eq_ignore_ascii_case(redeem) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some((index as u32, *amount));
+        }
+    }
+    found
+}
+
+pub fn submitted_successor(body: &Value) -> Result<SubmittedSuccessor, String> {
+    const INVALID: &str = "The submission did not identify one exact successor output.";
+    if body["success"] != true || body["submitted"] != true || body["indexAllowed"] != true {
+        return Err(INVALID.into());
+    }
+    let tx_id = body["transactionId"]
+        .as_str()
+        .ok_or(INVALID)?
+        .to_ascii_lowercase();
+    let covenant_id = body["covenantId"]
+        .as_str()
+        .ok_or(INVALID)?
+        .to_ascii_lowercase();
+    index_row_for_submit(&tx_id, &covenant_id)?;
+    let output = &body["indexOutput"];
+    let outpoint_index = output["index"].as_u64().filter(|n| *n < 8).ok_or(INVALID)? as u32;
+    let text = output["amountSompi"].as_str().ok_or(INVALID)?;
+    let amount_sompi = text
+        .parse::<u64>()
+        .ok()
+        .filter(|n| {
+            *n > 0 && *n <= kaspa_consensus_core::constants::MAX_SOMPI && n.to_string() == text
+        })
+        .ok_or(INVALID)?;
+    let redeem = hex::decode(body["redeemHex"].as_str().ok_or(INVALID)?)
+        .ok()
+        .filter(|script| !script.is_empty())
+        .ok_or(INVALID)?;
+    let lock = crate::covenant_builder::p2sh_script_pubkey(&redeem);
+    let address = crate::covenant_builder::p2sh_address(&redeem, kaspa_addresses::Prefix::Mainnet)?;
+    Ok(SubmittedSuccessor {
+        tx_id,
+        covenant_id,
+        outpoint_index,
+        amount_sompi,
+        address: address.to_string(),
+        script_hex: hex::encode(lock.script()),
+    })
+}
+
+fn finish_submit(
+    entry: &str,
+    tx_id: &str,
+    covenant_id: &str,
+    redeem: &str,
+    input_amount: u64,
+    pairs: &[(u64, String)],
+) -> Value {
+    let output = successor_output(redeem, input_amount, pairs);
+    let index_allowed = index_row_for_submit(tx_id, covenant_id).is_ok() && output.is_some();
+    let mut body = json!({
         "success": true,
         "entry": entry,
         "engineAccepted": false,
@@ -784,28 +1063,33 @@ fn finish_submit(entry: &str, tx_id: &str, covenant_id: &str, redeem: &str, inpu
         "transactionId": tx_id,
         "covenantId": covenant_id,
         "redeemHex": redeem,
-        "inputAmount": input_amount,
-        "reason": if index_allowed {
-            "The node accepted the transaction. The index row is allowed and has not been written yet."
-        } else {
-            "The node accepted the transaction. The simulation id is not an index record, so no index row was written."
-        },
-    })
+        "inputAmount": (input_amount <= 9_007_199_254_740_991).then_some(input_amount),
+        "inputAmountSompi": input_amount.to_string(),
+        "reason": "The node returned a transaction ID. No unique unchanged covenant output was identified for indexing.",
+    });
+    if let Some((index, amount)) = output.filter(|_| index_allowed) {
+        body["indexOutput"] = json!({ "index": index, "amountSompi": amount.to_string() });
+        body["reason"] = json!("The node returned a transaction ID. The successor requires independent verification before indexing.");
+    }
+    body
 }
 
 fn submit_args(
-    redeem: &str,
+    spend: SpendTemplate<'_>,
     node_url: &str,
-    version: u16,
-    input_amount: u64,
-    lock_time: u64,
     pubkey_hex: &str,
     signature_hex: &str,
-    outpoint_hex: &str,
-    covenant_id: &str,
-    pairs: &[(u64, String)],
     witness_hex: &str,
 ) -> Vec<String> {
+    let SpendTemplate {
+        redeem,
+        version,
+        input_amount,
+        lock_time,
+        outpoint_hex,
+        covenant_id,
+        pairs,
+    } = spend;
     let mut args = vec![
         redeem.to_string(),
         node_url.to_string(),
@@ -836,7 +1120,10 @@ fn run_engine_mode(mode: &str, args: &[&str]) -> Result<String, String> {
         }
         crate::toccata_oracle::ToccataExecOutcome::Finished(output) => {
             let err = String::from_utf8_lossy(&output.stderr);
-            let line = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("engine rejected");
+            let line = err
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("engine rejected");
             Err(line.trim().to_string())
         }
         crate::toccata_oracle::ToccataExecOutcome::TimedOut => Err("engine timed out".to_string()),
@@ -852,7 +1139,10 @@ fn run_joined_mode(mode: &str, args: &[&str]) -> Result<String, String> {
         }
         crate::toccata_oracle::ToccataExecOutcome::Finished(output) => {
             let err = String::from_utf8_lossy(&output.stderr);
-            let line = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("engine rejected");
+            let line = err
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("engine rejected");
             Err(line.trim().to_string())
         }
         crate::toccata_oracle::ToccataExecOutcome::TimedOut => Err("engine timed out".to_string()),
@@ -860,16 +1150,31 @@ fn run_joined_mode(mode: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn run_engine(input: &[u8], witness: &[u8], output: &[u8], covenant_id: &str) -> Result<(), String> {
+fn run_engine(
+    input: &[u8],
+    witness: &[u8],
+    output: &[u8],
+    covenant_id: &str,
+) -> Result<(), String> {
     let outcome = crate::toccata_oracle::run_toccata_exec(
         "covenant",
-        &[&hex_of(input), &hex_of(witness), &hex_of(output), covenant_id],
+        &[
+            &hex_of(input),
+            &hex_of(witness),
+            &hex_of(output),
+            covenant_id,
+        ],
     );
     match outcome {
-        crate::toccata_oracle::ToccataExecOutcome::Finished(output) if output.status.success() => Ok(()),
+        crate::toccata_oracle::ToccataExecOutcome::Finished(output) if output.status.success() => {
+            Ok(())
+        }
         crate::toccata_oracle::ToccataExecOutcome::Finished(output) => {
             let err = String::from_utf8_lossy(&output.stderr);
-            let line = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("engine rejected");
+            let line = err
+                .lines()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("engine rejected");
             Err(line.trim().to_string())
         }
         crate::toccata_oracle::ToccataExecOutcome::TimedOut => Err("engine timed out".to_string()),
@@ -878,14 +1183,24 @@ fn run_engine(input: &[u8], witness: &[u8], output: &[u8], covenant_id: &str) ->
 }
 
 pub fn covenant_exec(req: &CovenantExecRequest) -> Value {
-    if req.proof_hex.as_deref().map(str::trim).is_some_and(|p| !p.is_empty()) {
+    if req
+        .proof_hex
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|p| !p.is_empty())
+    {
         return refusal(crate::zk_proof_gate::refusal_for_submitted_proof(
             req.proof_hex.as_deref().unwrap_or(""),
         ));
     }
     let source = req.source.clone().unwrap_or_default();
     if source.trim().is_empty() {
-        if req.script_hex.as_deref().map(str::trim).is_some_and(|s| !s.is_empty()) {
+        if req
+            .script_hex
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+        {
             return refusal("hand-edited bytes are not accepted. Send the source.");
         }
         return refusal("missing source");
@@ -895,6 +1210,27 @@ pub fn covenant_exec(req: &CovenantExecRequest) -> Value {
     }
     let entry = req.entry.clone().unwrap_or_default();
     let entry = entry.trim();
+    let outpoint = clean_hex(req.outpoint_hex.as_deref().unwrap_or(""));
+    let external = !outpoint.is_empty() && outpoint != "04".repeat(32);
+    let node = req
+        .node_url
+        .as_deref()
+        .is_some_and(|url| !url.trim().is_empty());
+    if external && (outpoint.len() != 64 || hex::decode(&outpoint).is_err()) {
+        return refusal("An external outpoint needs a 32-byte transaction ID.");
+    }
+    if (external || node)
+        && (matches!(entry, "hold" | "keep" | "lower" | "fanout")
+            || req.amount_pair == Some(true)
+            || req.extra_inputs == Some(true)
+            || req.inputs.is_some()
+            || req.joined_sighash == Some(true))
+    {
+        return refusal("This example runs only with its own local inputs. Remove the external outpoint and node.");
+    }
+    if req.tx_version.is_some_and(|version| version > 1) {
+        return refusal("Unsupported transaction version.");
+    }
     if entry == "hold" {
         return json!({
             "success": true,
@@ -1043,10 +1379,11 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
         if hex::decode(&w).is_err() {
             return refusal("The witness is not hex. Covex does not invent one.");
         }
-        let id = match resolve_covenant_id(inp.covenant_id.as_deref().or(req.covenant_id.as_deref())) {
-            Ok(id) => id,
-            Err(err) => return refusal(&err),
-        };
+        let id =
+            match resolve_covenant_id(inp.covenant_id.as_deref().or(req.covenant_id.as_deref())) {
+                Ok(id) => id,
+                Err(err) => return refusal(&err),
+            };
         legs.push(Leg {
             redeem: r,
             witness: w,
@@ -1062,7 +1399,10 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
     if outputs.len() > 8 {
         return refusal("The witness or the output list is too large.");
     }
-    let Some(sum) = legs.iter().try_fold(0u64, |sum, leg| sum.checked_add(leg.amount)) else {
+    let Some(sum) = legs
+        .iter()
+        .try_fold(0u64, |sum, leg| sum.checked_add(leg.amount))
+    else {
         return refusal("The input total exceeds the supported sompi range.");
     };
     let mut pairs: Vec<(u64, String)> = Vec::new();
@@ -1070,7 +1410,11 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
         pairs.push((sum, redeem.clone()));
     } else {
         for output in outputs {
-            match output_script(output, &redeem, (legs.len() == 1).then_some(default_id.as_str())) {
+            match output_script(
+                output,
+                &redeem,
+                (legs.len() == 1).then_some(default_id.as_str()),
+            ) {
                 Ok(script) => pairs.push((output.amount, script)),
                 Err(err) => return refusal(&err),
             }
@@ -1102,8 +1446,16 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         return match run_joined_mode("joined-sighash", &refs) {
             Ok(text) => {
-                let hashes: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
-                if hashes.len() != legs.len() || hashes.iter().any(|h| h.len() != 64 || hex::decode(h).is_err()) {
+                let hashes: Vec<String> = text
+                    .lines()
+                    .map(|l| l.trim().to_string())
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                if hashes.len() != legs.len()
+                    || hashes
+                        .iter()
+                        .any(|h| h.len() != 64 || hex::decode(h).is_err())
+                {
                     return refusal("The engine did not return one sighash per input.");
                 }
                 json!({
@@ -1223,7 +1575,9 @@ fn multi_input_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
 /// amount_pair is not a general second input. This does not submit.
 fn amount_pair_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Value {
     if entry != "touch" && entry != "see" {
-        return refusal("This pair is only the touch entry or the see entry. This route does not submit.");
+        return refusal(
+            "This pair is only the touch entry or the see entry. This route does not submit.",
+        );
     }
     let witness_hex = clean_hex(req.witness_hex.as_deref().unwrap_or(""));
     if witness_hex.is_empty() {
@@ -1256,7 +1610,11 @@ fn amount_pair_spend(req: &CovenantExecRequest, entry: &str, source: &str) -> Va
     };
     match run_engine_mode("amount-pair", &[&program_hex, &witness_hex, &amount]) {
         Ok(_) => {
-            let label = if entry == "touch" { "Touch" } else { "Named see" };
+            let label = if entry == "touch" {
+                "Touch"
+            } else {
+                "Named see"
+            };
             json!({
                 "success": true,
                 "entry": entry,
@@ -1371,18 +1729,137 @@ fn fanout_spend(req: &CovenantExecRequest, source: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{
-        catalog_source, compiler_busy_refusal, covenant_exec, covenant_post, index_row_for_submit, may_spawn_covenant_submit, may_submit_covenant,
-        outpoint_sighash_mode, resolve_covenant_id, submit_call_decision,
-        CovenantExecRequest,
-        CovenantOutputIn,
-        CovenantPostRequest,
+        catalog_source, compiler_busy_refusal, covenant_exec, covenant_post, index_row_for_submit,
+        may_spawn_covenant_submit, may_submit_covenant, outpoint_sighash_mode, resolve_covenant_id,
+        submit_call_decision, CovenantExecRequest, CovenantOutputIn, CovenantPostRequest,
         KEEP_SIGHASH, KEEP_WITNESS,
     };
 
     #[test]
+    fn submitted_successor_uses_one_matching_output_after_other_payments_and_fees() {
+        let amount = 9_007_199_254_740_993;
+        let txid = "bb".repeat(32);
+        let id = "aa".repeat(32);
+        let outputs = [(100, "52".to_string()), (amount, "51ab".to_string())];
+        let body = super::finish_submit("move", &txid, &id, "51AB", amount + 300, &outputs);
+        assert_eq!(body["submitted"], true);
+        assert_eq!(body["indexed"], false, "still needs a live verification");
+        assert_eq!(body["indexAllowed"], true);
+        assert!(body["inputAmount"].is_null());
+        assert_eq!(body["inputAmountSompi"], (amount + 300).to_string());
+        assert_eq!(body["indexOutput"]["amountSompi"], amount.to_string());
+        let next = super::submitted_successor(&body).unwrap();
+        assert_eq!(next.tx_id, txid);
+        assert_eq!(next.covenant_id, id);
+        assert_eq!(next.outpoint_index, 1);
+        assert_eq!(next.amount_sompi, amount);
+        let lock = kaspa_txscript::pay_to_script_hash_script(&[0x51, 0xab]);
+        assert_eq!(next.script_hex, hex::encode(lock.script()));
+        assert_eq!(next.address, kaspa_txscript::extract_script_pub_key_address(
+            &lock, kaspa_addresses::Prefix::Mainnet,
+        ).unwrap().to_string());
+    }
+
+    #[test]
+    fn submitted_successor_rejects_ambiguous_unrelated_invalid_or_simulated_outputs() {
+        let txid = "bb".repeat(32);
+        let id = "aa".repeat(32);
+        for pairs in [
+            vec![],
+            vec![(900, "52".into())],
+            vec![(200, "51".into()), (700, "51".into())],
+            vec![(0, "51".into())],
+            vec![(900, "51".into()), (101, "52".into())],
+            vec![(u64::MAX, "51".into())],
+            vec![(100, "51".into()), (200, "ZZ".into())],
+            vec![(1, "51".into()); 9],
+        ] {
+            let body = super::finish_submit("move", &txid, &id, "51", 1000, &pairs);
+            assert_eq!(body["indexAllowed"], false, "{body}");
+            assert_eq!(body["submitted"], true);
+            assert!(body.get("indexOutput").is_none());
+            assert!(super::submitted_successor(&body).is_err());
+        }
+        let pairs = [(990, "51".to_string())];
+        for bad in ["07".repeat(32), txid.clone(), "ab".to_string()] {
+            let body = super::finish_submit("move", &txid, &bad, "51", 1000, &pairs);
+            assert_eq!(body["indexAllowed"], false);
+            assert!(super::submitted_successor(&body).is_err());
+        }
+        let body = super::finish_submit("move", &txid, &id, "51", 1000, &pairs);
+        assert_eq!(body["inputAmount"], 1000);
+        let next = super::submitted_successor(&body).unwrap();
+        assert_eq!((next.outpoint_index, next.amount_sompi), (0, 990));
+        for (field, invalid) in [
+            ("success", serde_json::json!(false)),
+            ("submitted", serde_json::Value::Null),
+            ("transactionId", serde_json::json!("unconfirmed")),
+            ("indexAllowed", serde_json::json!(false)),
+            (
+                "indexOutput",
+                serde_json::json!({"index":8,"amountSompi":"990"}),
+            ),
+            (
+                "indexOutput",
+                serde_json::json!({"index":0,"amountSompi":990}),
+            ),
+            (
+                "indexOutput",
+                serde_json::json!({"index":0,"amountSompi":"1.0"}),
+            ),
+            (
+                "indexOutput",
+                serde_json::json!({"index":0,"amountSompi":"-990"}),
+            ),
+            (
+                "indexOutput",
+                serde_json::json!({"index":0,"amountSompi":"18446744073709551615"}),
+            ),
+        ] {
+            let mut changed = body.clone();
+            changed[field] = invalid;
+            assert!(super::submitted_successor(&changed).is_err(), "{changed}");
+        }
+    }
+
+    #[test]
+    fn submitted_successor_dispatch_requires_the_paired_configured_target() {
+        let pinned = "wss://paired.example";
+        assert_eq!(
+            super::pinned_submit_target(pinned, Some(pinned), true),
+            Some(pinned)
+        );
+        assert_eq!(
+            super::pinned_submit_target(pinned, Some(pinned), false),
+            None
+        );
+        assert_eq!(super::pinned_submit_target(pinned, None, true), None);
+        assert_eq!(
+            super::pinned_submit_target("https://a.example", Some("https://a.example"), true),
+            None
+        );
+        for requested in [
+            "",
+            "wss://other.example",
+            "wss://paired.example/path",
+            "ws://paired.example",
+        ] {
+            assert_eq!(
+                super::pinned_submit_target(requested, Some(pinned), true),
+                None
+            );
+        }
+    }
+
+    #[test]
     fn legacy_outputs_never_substitute_a_key_or_binding() {
         let id = "11".repeat(32);
-        let mut out = CovenantOutputIn { amount: 1, redeem_hex: None, covenant_id: Some(id.clone()), pubkey_hex: None };
+        let mut out = CovenantOutputIn {
+            amount: 1,
+            redeem_hex: None,
+            covenant_id: Some(id.clone()),
+            pubkey_hex: None,
+        };
         assert_eq!(super::output_script(&out, "51", Some(&id)).unwrap(), "51");
         assert!(super::output_script(&out, "51", Some(&"22".repeat(32))).is_err());
         assert!(super::output_script(&out, "51", None).is_err());
@@ -1406,7 +1883,8 @@ mod tests {
     }
 
     fn req(entry: &str, source: &str) -> CovenantExecRequest {
-        CovenantExecRequest { joined_sighash: None,
+        CovenantExecRequest {
+            joined_sighash: None,
             source: Some(source.to_string()),
             entry: Some(entry.to_string()),
             constructor_args: None,
@@ -1451,7 +1929,10 @@ mod tests {
         assert_eq!(body["outputCount"], 2);
         assert_eq!(body["covenantId"], "c5".repeat(32));
         assert_eq!(body["simulationCovenantId"], false);
-        assert_eq!(body["witnessHex"], "109001000000000000580200000000000004249d2ebf");
+        assert_eq!(
+            body["witnessHex"],
+            "109001000000000000580200000000000004249d2ebf"
+        );
         assert!(body["reason"].as_str().unwrap().contains("does not submit"));
         assert!(body.get("node_url").is_none());
     }
@@ -1501,13 +1982,24 @@ mod tests {
             {"kind":"bytes","value":fee_key,"data":fee_key}
         ]));
         request.witness_hex = Some("41db6001a1d0d94ff753b72d23e5fc85f534d255c1c32da46a6dc54ba6d306e8636a92b3552667a41818b26e21abdb02eaa71dfe71b1b55a746be8f1779e2021c40104dd9ab092".into());
-        request.covenant_id = Some("c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8".into());
+        request.covenant_id =
+            Some("c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8".into());
         request.tx_version = Some(0);
         request.lock_time = Some(474_165_565);
         request.input_amount = Some(1000);
         request.outputs = Some(vec![
-            CovenantOutputIn { amount: 900, redeem_hex: None, covenant_id: None, pubkey_hex: None },
-            CovenantOutputIn { amount: 100, redeem_hex: Some("51".into()), covenant_id: None, pubkey_hex: None },
+            CovenantOutputIn {
+                amount: 900,
+                redeem_hex: None,
+                covenant_id: None,
+                pubkey_hex: None,
+            },
+            CovenantOutputIn {
+                amount: 100,
+                redeem_hex: Some("51".into()),
+                covenant_id: None,
+                pubkey_hex: None,
+            },
         ]);
         let body = covenant_exec(&request);
         assert_eq!(body["engineAccepted"], true, "{body}");
@@ -1516,7 +2008,14 @@ mod tests {
         assert_eq!(body["indexed"], false);
         assert_eq!(body["exec_verified"], false);
         assert_eq!(body["redeemBytes"], 82);
-        assert_eq!(body["covenantId"], "c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8");
+        assert_eq!(body["txVersion"], 0);
+        assert_eq!(body["covenantBound"], false);
+        assert_eq!(body["simulationOnly"], true);
+        assert_eq!(body["maySubmit"], false);
+        assert_eq!(
+            body["covenantId"],
+            "c529b877249a830b9c93b1ba0104e994e39c65302085dd2ae85b127b3026f8f8"
+        );
         assert_eq!(body["simulationCovenantId"], false);
         assert!(body["reason"].as_str().unwrap().contains("does not submit"));
         assert!(body.get("node_url").is_none());
@@ -1543,7 +2042,10 @@ mod tests {
         assert_eq!(body["covenantId"], id);
         assert_eq!(body["simulationCovenantId"], false);
         assert_eq!(body["witnessHex"], "");
-        assert!(body["reason"].as_str().unwrap().contains("VerifyError"), "{body}");
+        assert!(
+            body["reason"].as_str().unwrap().contains("VerifyError"),
+            "{body}"
+        );
         assert!(body.get("node_url").is_none());
         assert!(body.get("indexAllowed").is_none());
     }
@@ -1576,13 +2078,19 @@ mod tests {
         assert_eq!(body["covenantId"], "07".repeat(32));
         assert_eq!(body["witnessHex"], "04e84db6b0");
         assert!(body["reason"].as_str().unwrap().contains("does not submit"));
-        assert!(body["reason"].as_str().unwrap().contains("amount-state lock"));
+        assert!(body["reason"]
+            .as_str()
+            .unwrap()
+            .contains("amount-state lock"));
         assert!(body.get("node_url").is_none());
     }
 
     #[test]
     fn see_amount_pair_accepts_without_submitting() {
-        let lock = hex::decode("0000aa20be1d559d79f2df9040597055373c1ce8a70f0e2ad721d2985b36b60f732ce6db87").unwrap();
+        let lock = hex::decode(
+            "0000aa20be1d559d79f2df9040597055373c1ce8a70f0e2ad721d2985b36b60f732ce6db87",
+        )
+        .unwrap();
         let mut request = req("see", &named_source());
         request.witness_hex = Some("045374353e".into());
         request.constructor_args = Some(serde_json::json!([
@@ -1599,7 +2107,10 @@ mod tests {
         assert_eq!(body["amountPair"], true);
         assert_eq!(body["simulationCovenantId"], true);
         assert_eq!(body["redeemBytes"], 65);
-        assert!(body["reason"].as_str().unwrap().contains("Named see accepted"));
+        assert!(body["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Named see accepted"));
         assert!(body["reason"].as_str().unwrap().contains("does not submit"));
     }
 
@@ -1614,7 +2125,10 @@ mod tests {
         assert_eq!(refused["engineAccepted"], false, "{refused}");
         assert_eq!(refused["submitted"], false);
         assert_eq!(refused["broadcast"], false);
-        assert!(refused["reason"].as_str().unwrap().contains("Extra covenant inputs are refused"));
+        assert!(refused["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Extra covenant inputs are refused"));
         let mut alone = req("alone", &sibling_source());
         alone.witness_hex = Some("04bbff5f2b".into());
         alone.constructor_args = Some(serde_json::json!([{"kind":"int","value":1,"data":1}]));
@@ -1624,7 +2138,13 @@ mod tests {
         assert_eq!(paired["submitted"], false);
         assert_eq!(paired["broadcast"], false);
         assert_eq!(paired["exec_verified"], false);
-        assert!(paired["reason"].as_str().unwrap().contains("only the touch entry or the see entry"), "{paired}");
+        assert!(
+            paired["reason"]
+                .as_str()
+                .unwrap()
+                .contains("only the touch entry or the see entry"),
+            "{paired}"
+        );
     }
 
     #[test]
@@ -1646,11 +2166,18 @@ mod tests {
 
     #[test]
     fn refuses_unknown_entries_and_hand_edited_bytes() {
-        let missing = covenant_exec(&req("move", "contract X() { entry move() { require(true); } }"));
+        let missing = covenant_exec(&req(
+            "move",
+            "contract X() { entry move() { require(true); } }",
+        ));
         assert_eq!(missing["engineAccepted"], false);
         assert_eq!(missing["witnessHex"], "");
-        assert!(missing["reason"].as_str().unwrap().contains("does not invent"));
-        let bare = CovenantExecRequest { joined_sighash: None,
+        assert!(missing["reason"]
+            .as_str()
+            .unwrap()
+            .contains("does not invent"));
+        let bare = CovenantExecRequest {
+            joined_sighash: None,
             source: None,
             entry: Some("keep".into()),
             constructor_args: None,
@@ -1672,7 +2199,10 @@ mod tests {
         };
         let edited = covenant_exec(&bare);
         assert!(edited["reason"].as_str().unwrap().contains("hand-edited"));
-        let hold = covenant_exec(&req("hold", "contract H() { entry hold() { require(true); } }"));
+        let hold = covenant_exec(&req(
+            "hold",
+            "contract H() { entry hold() { require(true); } }",
+        ));
         assert_eq!(hold["engineAccepted"], false);
         assert_eq!(hold["witnessHex"], "04c5350aa3");
         let mut bad = req("move", "contract X() { entry move() { require(true); } }");
@@ -1688,18 +2218,44 @@ mod tests {
         assert!(index_row_for_submit(&"bb".repeat(32), &"07".repeat(32)).is_err());
         assert!(index_row_for_submit("abcd", &"aa".repeat(32)).is_err());
         assert!(index_row_for_submit(&"bb".repeat(32), &"aa".repeat(32)).is_ok());
-        assert!(!submit_call_decision(1, true, true, Some("wss://node.example")));
+        assert!(!submit_call_decision(
+            1,
+            true,
+            true,
+            Some("wss://node.example")
+        ));
         assert!(!submit_call_decision(1, true, false, None));
-        assert!(!submit_call_decision(1, false, false, Some("wss://node.example")));
-        assert!(submit_call_decision(1, true, false, Some("wss://node.example")));
-        assert!(!submit_call_decision(1, true, false, Some("http://node.example")));
+        assert!(!submit_call_decision(
+            1,
+            false,
+            false,
+            Some("wss://node.example")
+        ));
+        assert!(submit_call_decision(
+            1,
+            true,
+            false,
+            Some("wss://node.example")
+        ));
+        assert!(!submit_call_decision(
+            1,
+            true,
+            false,
+            Some("http://node.example")
+        ));
         assert_eq!(resolve_covenant_id(None).unwrap(), "07".repeat(32));
         assert!(resolve_covenant_id(Some("zz")).is_err());
-        assert_eq!(resolve_covenant_id(Some(&"aa".repeat(32))).unwrap(), "aa".repeat(32));
+        assert_eq!(
+            resolve_covenant_id(Some(&"aa".repeat(32))).unwrap(),
+            "aa".repeat(32)
+        );
         assert_eq!(outpoint_sighash_mode(true, None), "simulation");
         assert_eq!(outpoint_sighash_mode(false, None), "plan");
         assert_eq!(outpoint_sighash_mode(false, Some("")), "plan");
-        assert_eq!(outpoint_sighash_mode(false, Some("wss://node.example")), "plan-then-submit");
+        assert_eq!(
+            outpoint_sighash_mode(false, Some("wss://node.example")),
+            "plan-then-submit"
+        );
         assert!(!may_spawn_covenant_submit(
             &"07".repeat(32),
             1,
@@ -1707,7 +2263,13 @@ mod tests {
             false,
             Some("wss://node.example"),
         ));
-        assert!(!may_spawn_covenant_submit(&"aa".repeat(32), 1, true, false, None));
+        assert!(!may_spawn_covenant_submit(
+            &"aa".repeat(32),
+            1,
+            true,
+            false,
+            None
+        ));
         assert!(!may_spawn_covenant_submit(
             &"aa".repeat(32),
             1,
@@ -1739,17 +2301,176 @@ mod tests {
     }
 
     #[test]
+    fn short_dispatch_fragments_are_rejected_without_panicking() {
+        for size in 0..6 {
+            assert!(super::first_tag(&[0x76, 0x04, 1, 2, 3, 4][..size]).is_err());
+        }
+        assert_eq!(
+            super::first_tag(&[0x76, 0x04, 1, 2, 3, 4]).unwrap(),
+            [1, 2, 3, 4]
+        );
+    }
+
+    #[test]
+    fn external_engine_fields_must_be_complete_consistent_and_unique() {
+        let text = format!("sighash={}\ncovenant_id={}\nsignature_matches=false\nmay_submit=false\nsimulation_outpoint=false", "01".repeat(32), "02".repeat(32));
+        assert!(super::external_plan(&text).is_some());
+        for malformed in [
+            text.replace("sighash=", "missing="),
+            text.replace("covenant_id=", "covenant_id=0"),
+            text.replace("may_submit=false", "may_submit=true"),
+            text.replace("simulation_outpoint=false", "simulation_outpoint=true"),
+            format!("{text}\nsignature_matches=true"),
+            format!("{text}\nsighash={}", "ab".repeat(32)),
+        ] {
+            assert!(super::external_plan(&malformed).is_none());
+        }
+    }
+
+    #[test]
+    fn external_covenant_plans_require_exact_amounts_and_reproducible_outputs() {
+        let source =
+            "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
+        let base = serde_json::json!({
+            "source":source, "entry":"move", "outpoint_hex":"05".repeat(32),
+            "input_amount":12_345_678, "tx_version":1,
+            "outputs":[{"amount":12_341_678}],
+        });
+        let run = |body: serde_json::Value| covenant_exec(&serde_json::from_value(body).unwrap());
+        let mut missed = vec![];
+        for (field, value) in [
+            ("input_amount", serde_json::Value::Null),
+            ("input_amount", serde_json::json!(0)),
+            ("input_amount", serde_json::json!(u64::MAX)),
+            ("outputs", serde_json::json!([{"amount":0}])),
+            (
+                "outputs",
+                serde_json::json!([{"amount":12345678},{"amount":1}]),
+            ),
+            (
+                "outputs",
+                serde_json::json!([{"amount":1},{"amount":u64::MAX}]),
+            ),
+            (
+                "outputs",
+                serde_json::json!([{"amount":12341678,"covenant_id":"07".repeat(32)}]),
+            ),
+            ("entry", serde_json::json!("hold")),
+            ("outpoint_hex", serde_json::json!("abc")),
+            ("extra_inputs", serde_json::json!(true)),
+            ("node_url", serde_json::json!("wss://node.invalid/")),
+        ] {
+            let mut other = base.clone();
+            other[field] = value;
+            if field == "node_url" {
+                other["outputs"][0]["amount"] = serde_json::json!(12_345_678);
+            }
+            let response = run(other);
+            if response["success"] != false
+                || response.get("sighashHex").is_some()
+                || response["broadcast"] != false
+            {
+                missed.push(field);
+            }
+        }
+        for (field, value) in [
+            ("outpoint_index", serde_json::json!(7)),
+            ("fee", serde_json::json!(1)),
+        ] {
+            let mut unsupported = base.clone();
+            unsupported[field] = value;
+            if serde_json::from_value::<CovenantExecRequest>(unsupported).is_ok() {
+                missed.push(field);
+            }
+        }
+        assert!(
+            missed.is_empty(),
+            "ambiguous or unbalanced external plan: {missed:?}"
+        );
+        let valid = run(base.clone());
+        assert_eq!(valid["success"], true, "{valid}");
+        assert_eq!(valid["feeSompi"], "4000");
+        assert_eq!(valid["inputSompi"], "12345678");
+        assert_eq!(valid["outputSompi"], "12341678");
+        assert_eq!(valid["maySubmit"], false);
+        assert_eq!(valid["submitted"], false);
+        let mut zero_fee = base;
+        zero_fee["outputs"][0]["amount"] = serde_json::json!(12_345_678);
+        let diagnostic = run(zero_fee);
+        assert_eq!(diagnostic["feeSompi"], "0");
+        assert_eq!(diagnostic["simulationOnly"], true);
+        assert_eq!(diagnostic["maySubmit"], false);
+    }
+
+    #[test]
+    fn version_zero_covenant_outputs_are_only_historical_simulations() {
+        let source =
+            "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
+        let mut plan = req("move", source);
+        plan.tx_version = Some(0);
+        plan.input_amount = Some(12_345_678);
+        plan.outputs = Some(vec![CovenantOutputIn {
+            amount: 12_341_678,
+            redeem_hex: None,
+            covenant_id: None,
+            pubkey_hex: None,
+        }]);
+        plan.outpoint_hex = Some("05".repeat(32));
+        let blocked = covenant_exec(&plan);
+        assert_eq!(blocked["success"], false, "{blocked}");
+        assert!(blocked.get("sighashHex").is_none());
+        assert_eq!(blocked["maySubmit"], false);
+        assert_eq!(blocked["broadcast"], false);
+        plan.outpoint_hex = None;
+        plan.node_url = Some("wss://node.invalid".into());
+        assert_eq!(covenant_exec(&plan)["success"], false);
+        plan.node_url = None;
+        let simulation = covenant_exec(&plan);
+        assert_eq!(simulation["success"], true);
+        assert_eq!(simulation["simulationOnly"], true);
+        assert_eq!(simulation["covenantBound"], false);
+        assert_eq!(simulation["maySubmit"], false);
+        assert_eq!(simulation["submitted"], false);
+        assert!(simulation["reason"].as_str().unwrap().contains("version 0"));
+        let redeem = hex::decode(simulation["redeemHex"].as_str().unwrap()).unwrap();
+        let tag = super::first_tag(&redeem).unwrap();
+        plan.witness_hex = Some(format!("04{}", hex::encode(tag)));
+        let historical = covenant_exec(&plan);
+        assert_eq!(historical["engineAccepted"], true, "{historical}");
+        assert_eq!(historical["simulationOnly"], true);
+        assert_eq!(historical["covenantBound"], false);
+        assert_eq!(historical["maySubmit"], false);
+        assert_eq!(historical["txVersion"], 0);
+        plan.witness_hex = None;
+        plan.tx_version = Some(1);
+        let valid = covenant_exec(&plan);
+        assert_eq!(valid["success"], true);
+        assert_eq!(valid["txVersion"], 1);
+        assert_eq!(valid["covenantBound"], true);
+        assert_eq!(valid["submitted"], false);
+    }
+
+    #[test]
     fn a_different_outpoint_uses_the_plan_sighash_and_does_not_submit() {
-        let source = "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
+        let source =
+            "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
         let mut same = req("move", source);
         same.tx_version = Some(1);
         same.input_amount = Some(1000);
         same.lock_time = Some(0);
-        same.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None, covenant_id: None, pubkey_hex: None }]);
+        same.outputs = Some(vec![CovenantOutputIn {
+            amount: 1000,
+            redeem_hex: None,
+            covenant_id: None,
+            pubkey_hex: None,
+        }]);
         same.node_url = None;
         let simulation = covenant_exec(&same);
         assert_eq!(simulation["submitted"], false);
-        assert_eq!(simulation["sighashHex"], "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6");
+        assert_eq!(
+            simulation["sighashHex"],
+            "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6"
+        );
         let mut moved = same;
         moved.outpoint_hex = Some("05".repeat(32));
         moved.node_url = None;
@@ -1765,12 +2486,22 @@ mod tests {
         assert_ne!(planned["covenantId"], "07".repeat(32));
         let sighash = planned["sighashHex"].as_str().unwrap();
         assert_eq!(sighash.len(), 64);
-        assert_ne!(sighash, "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6");
-        assert!(planned["reason"].as_str().unwrap().contains("this outpoint"));
-        assert!(!planned["reason"].as_str().unwrap().contains("covenant-submit"));
+        assert_ne!(
+            sighash,
+            "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6"
+        );
+        assert!(planned["reason"]
+            .as_str()
+            .unwrap()
+            .contains("this outpoint"));
+        assert!(!planned["reason"]
+            .as_str()
+            .unwrap()
+            .contains("covenant-submit"));
         let secret = secp256k1::SecretKey::from_slice(&[0x11u8; 32]).unwrap();
         let keypair = secp256k1::Keypair::from_secret_key(secp256k1::SECP256K1, &secret);
-        let message = secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
+        let message =
+            secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
         let signature = keypair.sign_schnorr(message);
         moved.pubkey_hex = Some(hex::encode(keypair.x_only_public_key().0.serialize()));
         moved.signature_hex = Some(hex::encode(signature.as_ref()));
@@ -1788,12 +2519,18 @@ mod tests {
 
     #[test]
     fn a_named_covenant_id_matches_its_outpoint_sighash_and_does_not_submit() {
-        let source = "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
+        let source =
+            "pragma silverscript ^0.1.0;\ncontract Probe(){ entry main(){ require(true); } }\n";
         let mut named = req("move", source);
         named.tx_version = Some(1);
         named.input_amount = Some(1000);
         named.lock_time = Some(0);
-        named.outputs = Some(vec![CovenantOutputIn { amount: 1000, redeem_hex: None, covenant_id: None, pubkey_hex: None }]);
+        named.outputs = Some(vec![CovenantOutputIn {
+            amount: 1000,
+            redeem_hex: None,
+            covenant_id: None,
+            pubkey_hex: None,
+        }]);
         named.outpoint_hex = Some("05".repeat(32));
         named.covenant_id = Some("aa".repeat(32));
         named.node_url = None;
@@ -1809,12 +2546,22 @@ mod tests {
         assert_eq!(planned["signatureMatches"], false);
         let sighash = planned["sighashHex"].as_str().unwrap();
         assert_eq!(sighash.len(), 64);
-        assert_ne!(sighash, "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6");
-        assert!(planned["reason"].as_str().unwrap().contains("this covenant id"));
-        assert!(!planned["reason"].as_str().unwrap().contains("covenant-submit"));
+        assert_ne!(
+            sighash,
+            "71a65dafe2a2bb2fd56c8bf95e974b33f27c1bb21dc32e7e8eca80d2cf7a6ba6"
+        );
+        assert!(planned["reason"]
+            .as_str()
+            .unwrap()
+            .contains("this covenant id"));
+        assert!(!planned["reason"]
+            .as_str()
+            .unwrap()
+            .contains("covenant-submit"));
         let secret = secp256k1::SecretKey::from_slice(&[0x11u8; 32]).unwrap();
         let keypair = secp256k1::Keypair::from_secret_key(secp256k1::SECP256K1, &secret);
-        let message = secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
+        let message =
+            secp256k1::Message::from_digest_slice(&hex::decode(sighash).unwrap()).unwrap();
         let signature = keypair.sign_schnorr(message);
         named.pubkey_hex = Some(hex::encode(keypair.x_only_public_key().0.serialize()));
         named.signature_hex = Some(hex::encode(signature.as_ref()));
@@ -1840,7 +2587,10 @@ mod tests {
         });
         assert_eq!(missing["submitted"], false);
         assert!(missing["transactionId"].is_null());
-        assert!(missing["reason"].as_str().unwrap().contains("Not forwarded"));
+        assert!(missing["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Not forwarded"));
         let unsigned = covenant_post(&CovenantPostRequest {
             entry: Some("keep".into()),
             script_hex: None,
@@ -1848,14 +2598,20 @@ mod tests {
             witness_hex: None,
             sighash_hex: None,
         });
-        assert!(unsigned["reason"].as_str().unwrap().contains("signature is required"));
+        assert!(unsigned["reason"]
+            .as_str()
+            .unwrap()
+            .contains("signature is required"));
         assert_eq!(unsigned["indexed"], false);
         let other = covenant_post(&CovenantPostRequest {
             entry: Some("move".into()),
             signature: Some("aa".into()),
             ..CovenantPostRequest::default()
         });
-        assert!(other["reason"].as_str().unwrap().contains("No engine accept"));
+        assert!(other["reason"]
+            .as_str()
+            .unwrap()
+            .contains("No engine accept"));
     }
 
     // The multi-coin engine ships as its own binary. These tests run it when the
@@ -1864,7 +2620,9 @@ mod tests {
     use serde_json::{json, Value};
 
     fn joined_engine() -> Option<String> {
-        std::env::var("COVEX_TEST_JOINED").ok().filter(|p| std::path::Path::new(p).is_file())
+        std::env::var("COVEX_TEST_JOINED")
+            .ok()
+            .filter(|p| std::path::Path::new(p).is_file())
     }
 
     const PAIR_SOURCE: &str = "pragma silverscript ^0.1.0;\ncontract Pair(pubkey owner) {\n    entry spend(sig s) {\n        require(checkSig(s, owner));\n    }\n}\n";
@@ -1893,7 +2651,11 @@ mod tests {
         std::env::set_var("COVEX_TOCCATA_JOINED", &bin);
         let (ka, xa) = key_pair(1);
         let (kb, xb) = key_pair(2);
-        let redeem_b = crate::compiler::compile_silverscript(PAIR_SOURCE, Some(&pair_ctor(&xb))).unwrap().script_hex.trim().to_string();
+        let redeem_b = crate::compiler::compile_silverscript(PAIR_SOURCE, Some(&pair_ctor(&xb)))
+            .unwrap()
+            .script_hex
+            .trim()
+            .to_string();
         let build = |wit_a: &str, wit_b: &str, sighash: bool, lock: Option<u64>| {
             let mut r = req("spend", PAIR_SOURCE);
             r.constructor_args = Some(pair_ctor(&xa));
@@ -1913,25 +2675,55 @@ mod tests {
         // pass 1: placeholder witnesses, one sighash per input
         let pre = covenant_exec(&build("", "", true, Some(0)));
         assert_eq!(pre["joinedSighash"], true, "{pre}");
-        let hashes: Vec<String> = pre["inputSighashes"].as_array().unwrap().iter().map(|h| h.as_str().unwrap().to_string()).collect();
+        let hashes: Vec<String> = pre["inputSighashes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h.as_str().unwrap().to_string())
+            .collect();
         assert_eq!(hashes.len(), 2);
         assert_ne!(hashes[0], hashes[1]);
         assert_eq!(pre["submitted"], false);
         // pass 2: each input signs its own hash
-        let good = covenant_exec(&build(&sign_witness(&ka, &hashes[0]), &sign_witness(&kb, &hashes[1]), false, Some(0)));
+        let good = covenant_exec(&build(
+            &sign_witness(&ka, &hashes[0]),
+            &sign_witness(&kb, &hashes[1]),
+            false,
+            Some(0),
+        ));
         assert_eq!(good["engineAccepted"], true, "{good}");
         assert_eq!(good["inputCount"], 2);
         // the hashes swapped must fail
-        let bad = covenant_exec(&build(&sign_witness(&ka, &hashes[1]), &sign_witness(&kb, &hashes[0]), false, Some(0)));
+        let bad = covenant_exec(&build(
+            &sign_witness(&ka, &hashes[1]),
+            &sign_witness(&kb, &hashes[0]),
+            false,
+            Some(0),
+        ));
         assert_eq!(bad["engineAccepted"], false, "{bad}");
         // the lock time is part of what is signed
         let timed = covenant_exec(&build("", "", true, Some(700)));
-        let timed_hashes: Vec<String> = timed["inputSighashes"].as_array().unwrap().iter().map(|h| h.as_str().unwrap().to_string()).collect();
+        let timed_hashes: Vec<String> = timed["inputSighashes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h.as_str().unwrap().to_string())
+            .collect();
         assert_ne!(timed_hashes[0], hashes[0]);
         assert_eq!(timed["lockTime"], 700);
-        let stale = covenant_exec(&build(&sign_witness(&ka, &hashes[0]), &sign_witness(&kb, &hashes[1]), false, Some(700)));
+        let stale = covenant_exec(&build(
+            &sign_witness(&ka, &hashes[0]),
+            &sign_witness(&kb, &hashes[1]),
+            false,
+            Some(700),
+        ));
         assert_eq!(stale["engineAccepted"], false, "{stale}");
-        let fresh = covenant_exec(&build(&sign_witness(&ka, &timed_hashes[0]), &sign_witness(&kb, &timed_hashes[1]), false, Some(700)));
+        let fresh = covenant_exec(&build(
+            &sign_witness(&ka, &timed_hashes[0]),
+            &sign_witness(&kb, &timed_hashes[1]),
+            false,
+            Some(700),
+        ));
         assert_eq!(fresh["engineAccepted"], true, "{fresh}");
         assert_eq!(fresh["lockTime"], 700);
     }
@@ -1947,7 +2739,12 @@ mod tests {
             r.extra_inputs = Some(true);
             r.covenant_id = Some("c5".repeat(32));
             r.witness_hex = Some("0418fef14c".to_string());
-            r.inputs = Some(vec![CovenantInputIn { amount: Some(1_000), redeem_hex: None, witness_hex: Some("0418fef14c".to_string()), covenant_id: None }]);
+            r.inputs = Some(vec![CovenantInputIn {
+                amount: Some(1_000),
+                redeem_hex: None,
+                witness_hex: Some("0418fef14c".to_string()),
+                covenant_id: None,
+            }]);
             r.lock_time = lock;
             r
         };

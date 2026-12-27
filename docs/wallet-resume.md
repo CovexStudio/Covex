@@ -44,3 +44,11 @@ The [reload test](../frontend/src/wallet/hosted/__tests__/resume.browser.mjs) in
 The [app lifecycle check](../frontend/scripts/check-app-wallet-lifecycle.mjs) mounts the React wallet context in an isolated 390 px touch viewport. It builds the fixture in memory. All requests are intercepted. A simulated injected provider delays responses and changes account, network and identity. The real hosted approval UI uses a marker-only keyring on a separate local origin. The test blocks the first popup, requires a new gesture, reloads the requesting page, checks that only one card is pending and exercises approval, refusal and cancellation.
 
 See [wallet signing](wallet-signing.md) and [the transaction lifecycle](transaction-lifecycle.md).
+
+## Local reminders
+
+My activity shows expiring requests after verifying the current account and its missing signing slots. Set a lead time and choose **Enable browser alerts for this view** if you want a generic prompt while it stays visible. Permission alone does not start alerts on a later visit. Declining keeps the reminder on the page. A dismissed reminder leaves the underlying review and its original deadline intact.
+
+There is no background delivery guarantee. Refresh after changing wallets, returning from sleep or restoring a tab. Check the original input, recipient and fee again. An alert cannot approve a request or establish that a payment completed.
+
+See [data and recovery controls](local-data.md) before clearing a browser or removing a project.

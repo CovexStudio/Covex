@@ -19,6 +19,8 @@ import {
   POSTED_TIERS,
   venueLine,
 } from '../lib/dotkVenue.js';
+import { VENUE_SOMPI } from '../lib/dotkVenue.js';
+import { kasText as displayKas } from '../lib/covenantGames.js';
 import {
   accountFromAddress,
   createRegistrar,
@@ -572,7 +574,7 @@ function DevelopersPage() {
       <h1>For developers</h1>
       <p className="nh-lede">What the covenants enforce.</p>
       <p>Every possible name hashes with blake3 to a 256-bit key. The registry holds two kinds of covenant UTXO. Between them they account for that keyspace completely: gaps cover free ranges, deeds hold taken names.</p>
-      <p>A registration is two transactions. split spends a gap and writes a PENDING deed. activate spends that deed, publishes the name, pays the destfund address for the tier, and leaves an ACTIVE deed. This hall adds one extra 1 KAS output on activate, after those protocol seats.</p>
+      <p>A registration is two transactions. split spends a gap and writes a PENDING deed. activate spends that deed, publishes the name, pays the destfund address for the tier, and leaves an ACTIVE deed. This hall adds a separate {displayKas(VENUE_SOMPI)} output on activate, after those protocol seats.</p>
       <p>Owner schemes follow KCC-2. A schnorr kaspa:q address is owner type {OwnerType.Pubkey}.</p>
       <p>The compiler bakes destfund_spk into the gap and deed templates. A different fee address is a different registry and a different covenant id. This hall does not change that address.</p>
     </article>

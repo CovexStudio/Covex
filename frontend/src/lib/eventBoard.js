@@ -2,6 +2,7 @@
 // One coin is one match. The same script can be published again as another coin.
 // Nothing here signs, fetches, or sends KAS.
 
+import { RECEIPT_VALUE_SOMPI } from './eventReceipt.js';
 import { SHAPE_ART } from './exploreCardFace.js';
 export { cardCoverOf } from './exploreCardFace.js';
 import { priceTextE8 } from './eventNumbers.js';
@@ -76,7 +77,7 @@ export function ownerClaimSompi(balance) {
 
 
 export const DEPOSIT_UNIT_SOMPI = 1000000n;
-export const DEPOSIT_RECEIPT_SOMPI = 50000000n;
+export const DEPOSIT_RECEIPT_SOMPI = BigInt(RECEIPT_VALUE_SOMPI);
 export const DEPOSIT_MIN_UNITS = 100n;
 export const DEPOSIT_MAX_UNITS = 10000000n;
 
@@ -93,7 +94,7 @@ function asSompi(raw) {
   return asUnits(raw);
 }
 
-/** Quote the coin growth a deposit entry checks. A nearest cent amount above 10000000 units is left off. A price line amount is left off only when it is below 1 KAS or the next coin does not fit. A supplied fee outside 0 through 5000 is left off. A written percent that does not resolve is left off. A missing fee stays quoted. This does not build a transaction. */
+/** Quote the coin growth a deposit entry checks. A nearest cent amount above 10000000 units is left off. A line deposit is left off only when it is below DEPOSIT_MIN_UNITS or the next coin does not fit. A supplied fee outside 0 through 5000 is left off. A written percent that does not resolve is left off. A missing fee stays quoted. This does not build a transaction. */
 export function eventDeposit(raw = {}) {
   if (!raw || typeof raw !== 'object') return null;
   const shape = raw.shape;

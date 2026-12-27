@@ -8,18 +8,8 @@ import { dropExternalCssImports } from './vite-plugin-drop-external-css-imports.
 import { dagRelay } from './vite-plugin-dag-relay.js';
 import { HOSTED_VERSION } from './src/wallet/hosted/protocol.js';
 
-// Stamp every bundle with the commit it was built from. `dist/build-info.json` is what the
-// promote gate and the staleness watchdog assert against, so it must exist for every build,
-// local ones included.
-//
-// This plugin used to also apply a noindex meta tag and overwrite robots.txt for non-production
-// builds, gated on a build-environment variable the third-party static host set. Both halves
-// are gone with that host (2026-08-10): nothing sets the variable any more, so the branch was
-// dead and the plugin was always taking the production
-// path. Staging is not left exposed by removing it, because staging was never relying on this:
-// deploy/nginx-covex-staging.conf carries X-Robots-Tag "noindex, nofollow, noarchive" on every
-// response AND serves its own robots.txt that disallows everything, deliberately independent of
-// what the bundle ships. deploy/install-frontend.sh asserts both after every staging install.
+import { buildStamp } from './scripts/generate-release.mjs';
+
 // Backup copies (name.bak-*,.orig, ~,.old,.backup) that sit next to files in public/ must never
 // reach the web root, where anyone could download them. Removed from the build output only.
 const BACKUP_FILE = /(\.bak([-_.]|$)|\.orig([-_.]|$)|~$|\.old$|\.backup$)/i
@@ -38,26 +28,6 @@ function dropBackupFiles() {
         }
       }
       if (fs.existsSync(outDir)) walk(outDir)
-    },
-  }
-}
-
-function buildStamp() {
-  return {
-    name: 'covex-build-stamp',
-    closeBundle() {
-      // COVEX_COMMIT_SHA first, because GITHUB_SHA is the wrong answer inside a workflow_run
-      // job: it is the default branch's head at trigger time, not the commit that was checked
-      // out and gated. The deploy workflow therefore passes the commit explicitly.
-      const sha = process.env.COVEX_COMMIT_SHA || process.env.GITHUB_SHA || 'unknown'
-      fs.writeFileSync(
-        path.resolve(__dirname, 'dist/build-info.json'),
-        JSON.stringify({
-          commit: sha,
-          protocol_version: HOSTED_VERSION,
-          builtAt: new Date().toISOString(),
-        }) + '\n',
-      )
     },
   }
 }
@@ -108,7 +78,7 @@ function pxToRem() {
 }
 
 export default defineConfig({
-  plugins: [kaspaWasmBrowserInit(), react(), tailwindcss(), siteOriginHtml(), buildStamp(), dropExternalCssImports(), dagRelay(), pxToRem(), dropBackupFiles()],
+  plugins: [kaspaWasmBrowserInit(), react(), tailwindcss(), siteOriginHtml(), buildStamp(HOSTED_VERSION), dropExternalCssImports(), dagRelay(), pxToRem(), dropBackupFiles()],
   build: {
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
@@ -203,7 +173,7 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@', replacement: path.resolve(import.meta.dirname, './src') },
       // Dedup the kaspa-wasm double-ship: the package's kaspa_bg.wasm.js glue embeds the entire
       // ~11.5MB wasm AGAIN as base64 (only reachable via default()/__wbg_init, a CJS require that
       // already fails in the browser and is never used by our initSync path). The require is a
@@ -213,7 +183,7 @@ export default defineConfig({
       // served kaspa_bg.wasm.bin asset that loadKaspaWasm() fetches + compiles. The regex matches
       // the WHOLE specifier (relative "./kaspa_bg.wasm.js" or any absolute path ending in it) and
       // replaces it wholesale with the stub.
-      { find: /^.*[\\/]kaspa_bg\.wasm\.js$/, replacement: path.resolve(__dirname, './src/lib/kaspaWasmGlueStub.js') },
+      { find: /^.*[\\/]kaspa_bg\.wasm\.js$/, replacement: path.resolve(import.meta.dirname, './src/lib/kaspaWasmGlueStub.js') },
     ],
   },
 })

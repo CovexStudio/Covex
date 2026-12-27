@@ -28,7 +28,7 @@ export const receiptBody = (r) => ({ tx_id: r.tx_id, index: Number(r.index ?? 1)
 /** Receipts saved in this browser for an instance that the server row does not list yet. */
 export function unlistedReceipts(row, saved = loadReceipts(row?.covenant_id)) {
   const listed = new Set((row?.receipts || []).map((r) => `${r.tx_id}:${Number(r.index ?? 1)}`));
-  return saved.filter((r) => r?.tx_id && r?.redeem_hex && !listed.has(`${r.tx_id}:${Number(r.index ?? 1)}`));
+  return saved.filter((r) => r?.tx_id && r?.redeem_hex && !r.submitted_tx_id && !listed.has(`${r.tx_id}:${Number(r.index ?? 1)}`));
 }
 
 /** Register each unlisted saved receipt once (one try each); returns how many the server took. */

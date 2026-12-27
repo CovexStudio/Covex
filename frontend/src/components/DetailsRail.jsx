@@ -17,7 +17,7 @@ export default function DetailsRail({ headerHidden = false }) {
     >
       <div className="pointer-events-none flex h-14 items-center justify-end pr-4 sm:pr-6">
         <div className="pointer-events-auto">
-          <SiteTerminalInspectButton open={!!siteDetails.open} onClick={siteDetails.onOpen} />
+          <SiteTerminalInspectButton inline={siteDetails.inline} open={!!siteDetails.open} onClick={siteDetails.onOpen} />
         </div>
       </div>
     </div>

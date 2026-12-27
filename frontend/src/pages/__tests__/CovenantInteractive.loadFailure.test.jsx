@@ -56,10 +56,30 @@ describe('a covenant that could not be READ is not reported as nonexistent', () 
     // A 404 IS a real answer, and retrying it would be a button that cannot succeed.
     const html = render(<CovenantUnavailable reason="missing" onRetry={() => {}} />);
     expect(html.replace(/<[^>]+>/g, '')).toContain('Covenant not found');
-    expect(html).toContain('does not exist on the BlockDAG');
+    expect(html).not.toContain('does not exist on the BlockDAG');
+    expect(html).toContain('index');
     expect(html).not.toContain('Try again');
     expect(html).not.toContain('Return to Explorer');
     expect(html).not.toContain('Registry');
+  });
+
+  it('announces outages and leaves a keyboard retry and an exit on the Studio route', () => {
+    const html = render(<CovenantUnavailable reason="unreadable" studio onRetry={() => {}} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('min-h-11');
+    expect(html).toContain('Try again');
+    expect(html).toContain('href="/"');
+    expect(html).toContain('Back to Explorer');
+    expect(html).not.toContain('not found');
+  });
+
+  it('allows a creator to retry a just-deployed covenant while the index catches up', () => {
+    const html = render(<CovenantUnavailable reason="missing" studio onRetry={() => {}} />);
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Covenant not found');
+    expect(html).toContain('Try again');
+    expect(html).toContain('index');
+    expect(html).not.toContain('does not exist on the BlockDAG');
   });
 
   it('does not invent its own way back; the app shell owns that button', () => {
@@ -73,7 +93,7 @@ describe('a covenant that could not be READ is not reported as nonexistent', () 
 
 describe('the wiring behind that screen', () => {
   it('only lets a 404 mean "missing"', () => {
-    expect(SRC).toMatch(/err\.httpStatus = r\.status/);
+    expect(SRC).toContain('.then(readCovenantDetail)');
     expect(SRC).toMatch(/setLoadFailure\(e && e\.httpStatus === 404 \? 'missing' : 'unreadable'\)/);
     // The line that collapsed every rejection into the same false claim.
     expect(SRC).not.toMatch(/\.catch\(\(\) => setCovenant\(null\)\)/);
@@ -91,6 +111,6 @@ describe('the wiring behind that screen', () => {
     // The merge was `c ? {...c, volatile} : c`, so a null covenant stayed null
     // however many successful polls followed it.
     expect(SRC).not.toMatch(/timestamp: f\.timestamp \} : c\)\)/);
-    expect(SRC).toMatch(/timestamp: f\.timestamp,\s*\} : f\)\)/);
+    expect(SRC).toContain('setCovenant((c) => (c ? { ...c, ...refreshedFunding(f) } : f))');
   });
 });

@@ -7,7 +7,7 @@ import { transactionIdFor } from '../wallet/core/broadcast.js';
 import { assertStorageMass } from './storageMass.js';
 import { schnorrXonlyHexFromAddress } from './multiparty/kaspaAddress.js';
 import { uint64 } from './exactUint.js';
-import { buildGenesisPlan, genesisBroadcastBodyFor, genesisSignRequest } from './claim/genesisPlan.js';
+import { assertGenesisReview, buildGenesisPlan, genesisBroadcastBodyFor, genesisSignRequest } from './claim/genesisPlan.js';
 import { readIndexedTx } from './platform/api.js';
 import { boundedApproval } from './signingRequest.js';
 import { submitCovenantSpend } from './submitCovenantSpend.js';
@@ -49,6 +49,14 @@ export function fundingReceipt(address, hash, storage = globalThis.localStorage)
   if (!ID.test(record?.txid) || !/^[1-9]\d*$/.test(record?.amount) || !(record?.binding === '' || ID.test(record?.binding))) {
     throw new Error('A funding receipt cannot be read. Check your wallet history before funding again.');
   }
+  // Receipts written before the amount breakdown contain the lock only.
+  const totals = [record.feeSompi, record.changeSompi, record.platformSompi, record.debitSompi];
+  if (!uint64(record.amount) || (totals.some(v => v !== undefined) &&
+      (totals.some(v => typeof v !== 'string' || uint64(v) === null) ||
+       uint64(record.platformSompi) !== 0n || !uint64(record.feeSompi) ||
+       uint64(record.debitSompi) !== uint64(record.amount) + uint64(record.feeSompi)))) {
+    throw new Error('A funding receipt has inconsistent totals. Check your wallet history before funding again.');
+  }
   return record;
 }
 
@@ -71,9 +79,13 @@ function checkReviewedPlan(plan, address, workspace) {
     source:workspace?.source, bind:workspace ? 'auto' : plan.bound ? 'bound' : 'plain',
     coins:plan.coins, amountSompi:plan.amountSompi, xonly,
   });
-  const fields = ['scriptHash','redeemHex','p2shHex','p2shAddress','covenantId','feeSompi','changeSompi','txJsonString'];
+  const fields = ['scriptHash','redeemHex','p2shHex','p2shAddress','covenantId','feeSompi','changeSompi','platformSompi','debitSompi','txJsonString'];
   if (fields.some(k => plan[k] !== rebuilt[k]) || JSON.stringify(plan.tx) !== plan.txJsonString) {
     throw new Error('The funding inputs, lock, change or fee changed. Review again.');
+  }
+  assertGenesisReview(plan);
+  if (workspace && rebuilt.compilerIdentity !== plan.compilerIdentity) {
+    throw new Error('Review the current compiler and program again before funding.');
   }
   assertStorageMass(plan.tx);
 }
@@ -115,7 +127,9 @@ export async function fundGenesis({ plan, address, name, sign, signal, current, 
       throw new Error('The first coin changed after the review. Nothing was sent.');
     }
     const txid = transactionIdFor(check);
-    const receipt = { txid, amount:String(plan.amountSompi), binding:plan.covenantId };
+    const receipt = { txid, amount:String(plan.amountSompi), binding:plan.covenantId,
+      feeSompi:String(plan.feeSompi), changeSompi:String(plan.changeSompi),
+      platformSompi:String(plan.platformSompi), debitSompi:String(plan.debitSompi) };
     const persist = () => {
       const protectIds = [receipt.txid, receipt.binding, workspace?.draft_id].filter(Boolean);
       if (workspace) reserveWorkspace({ snapshot:workspace, receipt, plan, owner:address }, storage);
@@ -128,7 +142,7 @@ export async function fundGenesis({ plan, address, name, sign, signal, current, 
     };
     onStage('checking');
     try {
-      await submitCovenantSpend(check, { signal, fetchImpl:guardedFetch, timeoutMs });
+      await submitCovenantSpend(check, { signal, accountAddress:address, fetchImpl:guardedFetch, timeoutMs });
     } catch (e) {
       // A server claiming submission during preflight is never authorization
       // to send again. Preserve the local ID even if its answer was malformed.
@@ -160,7 +174,7 @@ export async function fundGenesis({ plan, address, name, sign, signal, current, 
     }
     onStage('sending');
     try {
-      await submitCovenantSpend({ ...check, check_only:false }, { signal, fetchImpl:guardedFetch, timeoutMs });
+      await submitCovenantSpend({ ...check, check_only:false }, { signal, accountAddress:address, fetchImpl:guardedFetch, timeoutMs });
       // A failure in a local write after node acceptance can never remove
       // the duplicate-send guard. The original snapshot remains recoverable.
       if (workspace) {

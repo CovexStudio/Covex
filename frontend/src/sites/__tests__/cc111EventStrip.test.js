@@ -16,8 +16,8 @@ describe('CC-111: no shared strip above event sites, Details and Back through th
     expect(page).not.toContain('ps-int-by');
   });
 
-  it('keeps one compact 44 px Details icon that steps aside when the event has its own trigger', () => {
-    expect(page).toContain('<DetailsSheet icon hideTrigger={ownDetails}>');
+  it('keeps one compact 44 px Details icon even when the event has its own trigger', () => {
+    expect(page).toContain('<DetailsSheet icon>');
     const css = read('src/components/details/detailsSheet.css');
     expect(css).toMatch(/\.ps-details-float \{[^}]*position: absolute;/);
     expect(css).toMatch(/\.ps-details-float \.cxd-btn-icon \{[^}]*width: 44px;/);

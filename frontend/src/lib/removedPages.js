@@ -14,46 +14,68 @@
 import { useEffect, useState } from 'react';
 import { apiUrl } from './apiBase.js';
 import { REMOVED_FLOOR } from './removedPagesFloor.js';
+import { explorePageKey } from './explorePageKey.js';
 
-const HEX = /^[0-9a-f]{64}$/;
-const STORE_KEY = 'covex.removedPages.v2';
+const STORE_KEY = 'covex.removedPages.v3';
+const LEGACY_KEY = 'covex.removedPages.v2';
 
-export const bareId = (id) => String(id || '').trim().toLowerCase().split(':')[0];
+function noteMatches(key, prefix) {
+  const [hash, output] = key.split(':');
+  const [start, expected] = prefix.split(':');
+  return output === expected && hash.startsWith(start);
+}
 
-/** { removed: Set of ids, notes: [{ id, note }], complete } or null when the server did not answer. */
 export function parseRemovedPages(body) {
-  if (!body || body.success === false || !Array.isArray(body.removed)) return null;
+  if (!body || body.success === false || !Array.isArray(body.removed) ||
+      (body.network !== undefined && body.network !== 'mainnet')) return null;
   const removed = new Set();
+  let valid = true;
   for (const row of body.removed) {
-    const ids = Array.isArray(row?.ids) ? row.ids : [row?.id];
+    if (row?.network !== undefined && row.network !== 'mainnet') { valid = false; continue; }
+    const ids = Array.isArray(row?.ids) && row.ids.length ? row.ids : [row?.id];
     for (const id of ids) {
-      const b = bareId(id);
-      if (HEX.test(b)) removed.add(b);
+      const point = explorePageKey(id);
+      if (point) removed.add(point.key);
+      else valid = false;
     }
   }
   const notes = [];
   for (const n of Array.isArray(body.notes) ? body.notes : []) {
-    const b = bareId(n?.id);
-    if (/^[0-9a-f]{8,64}$/.test(b) && typeof n?.note === 'string' && n.note.trim()) notes.push({ id: b, note: n.note.trim() });
+    if (n?.network !== undefined && n.network !== 'mainnet') continue;
+    const point = explorePageKey(n?.id, undefined, true);
+    if (point && typeof n.note === 'string' && n.note.trim()) notes.push({ id:point.key, note:n.note.trim() });
   }
-  // A server that says it could not read every coin (complete: false) gives a partial list.
-  // authoritative: the server explicitly says it read every coin, Studio publishes included.
-  const authoritative = body.complete === true && body.studio_complete !== false && removed.size > 0;
-  return { removed, notes, complete: body.complete !== false && body.studio_complete !== false && removed.size > 0, authoritative };
+  // Invalid entries cannot make an incomplete answer replace known removals.
+  const complete = valid && body.complete !== false && body.studio_complete !== false && removed.size > 0;
+  return { removed, notes, complete, authoritative:complete && body.complete === true };
 }
 
 function readStored() {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORE_KEY) : null;
-    const v = raw ? JSON.parse(raw) : null;
-    if (!v || !Array.isArray(v.ids)) return null;
-    return new Set(v.ids.map(bareId).filter((b) => HEX.test(b)));
-  } catch { return null; }
+  // v2 discarded every suffix. It and the bundled historical floor can
+  // establish only the original bare IDs and their :0 aliases.
+  for (const key of [STORE_KEY, LEGACY_KEY]) {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      const v = raw ? JSON.parse(raw) : null;
+      if (!Array.isArray(v?.ids) || (v.network !== undefined && v.network !== 'mainnet')) continue;
+      const ids = new Set();
+      for (const id of v.ids) {
+        const point = explorePageKey(id);
+        if (point && (key === STORE_KEY || point.key === point.hash)) ids.add(point.key);
+      }
+      if (ids.size) return ids;
+    } catch { /* try the previous format */ }
+  }
+  return null;
 }
 
 function writeStored(set) {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORE_KEY, JSON.stringify({ ids: [...set], at: Date.now() }));
+    if (typeof localStorage === 'undefined') return;
+    const ids = [...set], at = Date.now();
+    localStorage.setItem(STORE_KEY, JSON.stringify({network:'mainnet', ids, at}));
+    // Do not hand nonzero keys to an older tab that strips their suffix.
+    localStorage.setItem(LEGACY_KEY, JSON.stringify({ids:ids.filter(id => !id.includes(':')), at}));
   } catch { /* private mode or full storage: the floor still applies */ }
 }
 
@@ -63,28 +85,33 @@ function writeStored(set) {
  * become the new `known`.
  */
 export function mergeRemovedPages(fresh, known, floor = REMOVED_FLOOR) {
-  const removed = new Set(floor);
+  const removed = new Set();
+  for (const id of floor) {
+    const point = explorePageKey(id);
+    if (point) removed.add(point.key);
+  }
   const knownSize = known ? known.size : 0;
   // A fully read answer replaces `known` even when shorter: a Studio coin newly indexed as
   // continuing leaves the list. Anything less is merged with `known` (node restart protection).
   const good = !!fresh && fresh.complete && (fresh.authoritative === true || fresh.removed.size >= knownSize);
   if (fresh) for (const id of fresh.removed) removed.add(id);
   if (!good && known) for (const id of known) removed.add(id);
-  const notes = (fresh ? fresh.notes : []).filter((n) => ![...removed].some((id) => id.startsWith(n.id)));
+  const keys = [...removed];
+  const notes = (fresh ? fresh.notes : []).filter(n => !keys.some(id => noteMatches(id, n.id)));
   return { state: { removed, notes, partial: !good }, good };
 }
 
 export function isRemovedPage(state, ids) {
   if (!state) return false;
-  return (Array.isArray(ids) ? ids : [ids]).some((id) => state.removed.has(bareId(id)));
+  return (Array.isArray(ids) ? ids : [ids]).some((id) => state.removed.has(explorePageKey(id)?.key));
 }
 
 export function noteFor(state, ids) {
   if (!state) return '';
   for (const id of Array.isArray(ids) ? ids : [ids]) {
-    const b = bareId(id);
+    const b = explorePageKey(id)?.key;
     if (!b) continue;
-    const hit = state.notes.find((n) => b.startsWith(n.id));
+    const hit = state.notes.find((n) => noteMatches(b, n.id));
     if (hit) return hit.note;
   }
   return '';

@@ -159,3 +159,26 @@ describe('public reads during a second navigation', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+it.each(['/api/platform/pending?signer=fixture&limit=4', '/api/platform/pending/'+'a'.repeat(64), '/api/events?network=mainnet'])(
+  'ends in-flight account reads on document unload at %s', async path => {
+    const host = new EventTarget();
+    vi.stubGlobal('window',host);
+    try {
+      let started;
+      const ready = new Promise(resolve=>{started=resolve;});
+      const {pacedFetch}=createEdgeReadPacer({fetchImpl:(_,init)=>new Promise((resolve,reject)=>{
+        started(init.signal);
+        init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+      })});
+      const controller = new AbortController();
+      const request = pacedFetch(path,{signal:controller.signal});
+      const pending = expect(request).rejects.toHaveProperty('name','AbortError');
+      const signal = await ready;
+      host.dispatchEvent(new Event('beforeunload'));
+      const cancelled = signal.aborted;
+      controller.abort();
+      await pending;
+      expect(cancelled).toBe(true);
+    } finally {vi.unstubAllGlobals();}
+  });

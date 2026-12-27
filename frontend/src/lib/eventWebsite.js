@@ -1,5 +1,6 @@
 // Event websites may start a supported action. A click that cannot enforce a
 // payout must stay on the page as a sentence, and must not create a lock.
+import { indexedCovenantId } from './covenantDetailRead.js';
 import { recoveryIntentUrl, recoveryKind } from './recoveryIntent.js';
 
 export const CHESS_EVENT_TX = '6fedfc58cd64d7147af887cd481958bd3f97c4be5d4f0d965ac944936e2f3779';
@@ -104,7 +105,8 @@ export function iframeSpendRecoveryUrl(covenant, request) {
   if (!covenant?.redeem_script_hex || !covenant?.redeem_kind) return '';
   const kind = recoveryKind(covenant.redeem_kind);
   if (kind !== 'timelock' && kind !== 'rcsv' && kind !== 'deadman' && kind !== 'htlc') return '';
-  const id = String(covenant.tx_id || '').split(':')[0];
+  const id = indexedCovenantId(covenant, request?.deployTxId);
+  if (!id) return '';
   let action = typeof request?.branch === 'string' ? request.branch : '';
   if (!action && (kind === 'timelock' || kind === 'rcsv')) action = 'spend';
   if (!action) return '';

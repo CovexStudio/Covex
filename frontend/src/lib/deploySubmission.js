@@ -1,9 +1,10 @@
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { inRequestWindow } from './approvalWindow.js';
+import { readP2shReply } from './p2shReply.js';
 // Bind the acknowledgement to the same locally rebuilt transaction that the wallet reviewed.
 import { transactionIdFor } from '../wallet/core/broadcast.js';
-import { pendingChain } from '../wallet/core/pendingChain.js';
+import { beforeDispatchError, consistentSubmission, pendingChain } from '../wallet/core/pendingChain.js';
 import { lockedSompiFromKas } from './deployQuote.js';
 import { uint64 } from './exactUint.js';
 import { reviewedDeployTransaction, outputScriptForAddress } from './redeemer/spendSighash.js';
@@ -53,9 +54,7 @@ function creatorReceipt(intent, review) {
 
 function reconcile(reply, review) {
   const { address, amount, redeem, txid } = review;
-  if (reply?.success !== true || reply.accepted === false || reply.submitted === false ||
-      reply.outcomeUnknown || reply.outcome_unknown || reply.error || reply.deploy_tx_id !== txid ||
-      ['txid', 'transactionId', 'transaction_id'].some(key => !absent(reply[key]) && reply[key] !== txid) ||
+  if (reply?.success !== true || !consistentSubmission(reply, txid) || reply.deploy_tx_id !== txid ||
       reply.p2sh_address !== address || reply.redeem_script_hex !== redeem ||
       reply.outpoint !== txid + ':0' || uint64(reply.locked_sompi) !== amount ||
       (!absent(reply.locked_kas_exact) && lockedSompiFromKas(reply.locked_kas_exact) !== amount)) {
@@ -77,21 +76,24 @@ export async function submitPreparedDeploy(url, prep, intent, signatures, {
   const { txid, transaction } = reviewed;
   const journal = creatorReceipt(snapshot, reviewed);
   const submit = () => chain.submit(txid, transaction, async () => {
-    requireCurrent?.();
-    if (signal?.aborted || sessionId !== prep.session_id || reviewedFunding(prep, snapshot).txid !== txid) {
-      throw new Error('The funding request changed or was cancelled. Nothing was submitted.');
-    }
-    if (journal) {
-      creatorReceipt(snapshot, reviewed);
-      journal.storage.setItem(journal.key, txid);
-      if (journal.storage.getItem(journal.key) !== txid) throw new Error('Could not retain the transaction ID. Nothing was sent.');
-    }
+    try {
+      requireCurrent?.();
+      if (signal?.aborted || sessionId !== prep.session_id || reviewedFunding(prep, snapshot).txid !== txid) {
+        throw new Error('The funding request changed or was cancelled. Nothing was submitted.');
+      }
+      if (journal) {
+        creatorReceipt(snapshot, reviewed);
+        journal.storage.setItem(journal.key, txid);
+        if (journal.storage.getItem(journal.key) !== txid) throw new Error('Could not retain the transaction ID. Nothing was sent.');
+      }
+    } catch (error) { throw beforeDispatchError(error); }
     const controller = new AbortController();
     let fail;
     const timeout = new Promise((_, reject) => { fail = reject; });
     const abort = () => { fail(unknown(txid)); controller.abort(); };
     signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, TIMEOUT_MS);
+    let result;
     try {
       const send = async () => {
         const res = await fetchImpl(url, {
@@ -100,21 +102,23 @@ export async function submitPreparedDeploy(url, prep, intent, signatures, {
           body: JSON.stringify({ session_id: sessionId, signatures: signed }),
         });
         if (!res.ok) throw unknown(txid);
-        return reconcile(await res.json(), reviewed);
+        return readP2shReply(res);
       };
-      const response = await Promise.race([send(), timeout]);
-      if (journal && response.local_record !== 'unsaved') {
+      result = await Promise.race([send(), timeout]);
+      const response = result.refusal ? null : reconcile(result.body, reviewed);
+      if (journal && response?.local_record !== 'unsaved') {
         try {
           if (journal.storage.getItem(journal.key) === txid) journal.storage.removeItem(journal.key);
         } catch { /* A retained receipt still blocks another send. */ }
       }
-      return response;
+      if (response) return response;
     } catch {
       throw unknown(txid);
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
     }
+    throw result.refusal;
   });
   const locks = globalThis.navigator?.locks;
   return journal && locks?.request ? locks.request(journal.key, { ifAvailable:true }, lock => {

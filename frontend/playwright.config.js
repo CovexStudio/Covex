@@ -1,0 +1,17 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './e2e',
+  outputDir: './test-results',
+  workers: 2,
+  retries: 0,
+  forbidOnly: true,
+  reporter: [['list'], ['html', { outputFolder: 'e2e-report', open: 'never' }]],
+  use: {
+    browserName: 'chromium', serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' },
+    screenshot: 'only-on-failure', trace: 'off',
+  },
+  projects: ['smoke', 'overflow', 'hosted', 'extension', 'studio-local', 'public-pages', 'shell-mobile', 'activity'].map(name => ({
+    name, testMatch: '**/' + name + '.spec.js',
+  })),
+});

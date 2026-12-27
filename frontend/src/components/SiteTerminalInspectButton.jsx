@@ -3,13 +3,13 @@ import { TerminalSquare } from '../lib/icons.js';
 // Tiny always-mounted Details control. Lives in its own file so App.jsx -> DetailsRail
 // does not statically import SiteTerminal.jsx (covenantProfile, atlas, spend parsers)
 // onto every homepage visit. Sits on the right of the Explore bar.
-export function SiteTerminalInspectButton({ open, onClick }) {
+export function SiteTerminalInspectButton({ open, onClick, inline = false }) {
   return (
     <button
       type="button"
       data-site-terminal={open ? 'close' : 'open'}
-      aria-expanded={open}
-      aria-controls="site-terminal-sheet"
+      aria-expanded={inline ? undefined : open}
+      aria-controls={inline ? 'covenant-terminal' : 'site-terminal-sheet'}
       aria-label={open ? 'Close details' : 'Open details'}
       onClick={onClick}
       className={open

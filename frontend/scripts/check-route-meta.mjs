@@ -43,7 +43,7 @@ try {
     files.set(file, html);
     const hints = [...html.matchAll(/<link data-route-entry .*?href="(\/assets\/[\w-]+\.(?:js|css))"/g)].map(m => m[1]);
     if (p === '/' || p === '/explore') assert.deepEqual(hints, []);
-    if (['/about','/developers','/kaspa','/pricing','/privacy','/readme','/recover','/risk',
+    if (['/about','/developers','/roadmap','/kaspa','/pricing','/privacy','/readme','/recover','/risk',
          '/terms','/treasury','/whitepaper','/build'].includes(p)) {
       assert.equal(hints.filter(h => h.endsWith('.js')).length, 1, p);
       assert.ok(hints.every(h => existsSync(join(dir, h))), p);

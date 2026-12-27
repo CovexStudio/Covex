@@ -1,6 +1,8 @@
+import './docsReading.css';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LearnHero } from '../components/LearnShell.jsx';
+import CodeViewport from '../components/CodeViewport.jsx';
 import CopyButton from '../components/CopyButton';
 import { apiUrl } from '../lib/apiBase';
 import {
@@ -170,7 +172,7 @@ export default function Developers() {
   }, [busy, selected, source, values]);
 
   return (
-    <div className="pb-24 dev-page">
+    <div data-covex-document="developers" className="pb-24 dev-page">
       <LearnHero
         scrim={false}
         titleClass="text-white light:text-slate-900"
@@ -179,6 +181,7 @@ export default function Developers() {
         lede="Public reads need no key. Run them below against the live indexer. Writes that change a name need a signature from its owner. This page never broadcasts a transaction."
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <Link className="inline-flex min-h-11 items-center text-sm text-kaspa-green" to="/roadmap">Covex roadmap</Link>
           <a
             href={apiUrl('/openapi.json')}
             className="inline-flex min-h-11 items-center text-[13px] font-semibold text-[#49eacb] hover:underline"
@@ -204,7 +207,7 @@ export default function Developers() {
             <div className="dev-agent-head">
               <div>
                 <h2 className="dev-agent-title">How a covenant is built</h2>
-                <p className="dev-agent-lede">Compile, test and fund in Build. After the node accepts funding, design and publish in Studio. Review each wallet request before approving it.</p>
+                <p className="dev-agent-lede">Draft the interface locally in Studio. Compile, test and fund in Build. Publication requires verified funding and a separate signature. Review each wallet request before approving it.</p>
               </div>
             </div>
             <ol className="dev-agent-steps">
@@ -362,7 +365,7 @@ export default function Developers() {
                   </div>
                   <CopyButton value={snippet === 'fetch' ? fetchSnippet : curl} label={snippet === 'fetch' ? 'Copy fetch' : 'Copy curl'} text="Copy" />
                 </div>
-                <pre className="api-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-relaxed text-[#c5cad3]">{snippet === 'fetch' ? fetchSnippet : curl}</pre>
+                <CodeViewport label="Request example" className="api-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-relaxed text-[#c5cad3]">{snippet === 'fetch' ? fetchSnippet : curl}</CodeViewport>
               </div>
 
               <div className="mt-6">
@@ -376,12 +379,12 @@ export default function Developers() {
                     <p className="font-mono text-[12px] text-[#f7f8fa]">{busy ? 'waiting' : 'idle'}</p>
                   )}
                 </div>
-                <pre
+                <CodeViewport label="API response"
                   data-api-response="1"
                   className="api-code max-h-[22rem] overflow-auto whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-[#f7f8fa]"
                 >
                   {result ? result.body : 'Run a GET to see the live body.'}
-                </pre>
+                </CodeViewport>
                 {result?.body ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
               </div>
             </div>
@@ -408,10 +411,10 @@ export default function Developers() {
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
             Every wallet method an integration requests must be shown for explicit review in Covex Wallet before signing. An API token cannot satisfy a covenant. Other https pages can load the wallet SDK from the wallet origin and call the same methods.
           </p>
-          <pre className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`import { installCovexWallet } from "https://wallet.covex.studio/sdk.js";
+          <CodeViewport label="Wallet integration example" className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`import { installCovexWallet } from "https://wallet.covex.studio/sdk.js";
 const covex = installCovexWallet();
 const accounts = await covex.requestAccounts();
-const receive = await covex.getReceiveAddress();`}</code></pre>
+const receive = await covex.getReceiveAddress();`}</code></CodeViewport>
           <ul className="mt-4">
             {WALLET_PROVIDER_METHODS.map((method) => (
               <li

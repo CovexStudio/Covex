@@ -1,4 +1,6 @@
-# Session A runbook: shipping the backend, verifying a ship, rolling one back
+# Historical single-source operator runbook
+
+> **Archived instructions for older installations only.** Use the [paired release procedure](../docs/deployment.md) for current releases. Keep the old timer inactive. Do not follow the installation, trigger or rollback commands below on paired systems.
 
 This is the owner's keyboard-time procedure. Every command is run by a human: from the
 workstation that holds the box key, or, where marked **on the box**, inside an ssh session.

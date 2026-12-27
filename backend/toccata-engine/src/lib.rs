@@ -94,6 +94,23 @@ pub fn execute_standalone(script: &[u8], flags: EngineFlags) -> Result<(), Strin
 /// needs no signature). The engine is v2.0.1 with the caller's flags. This is
 /// a simulation: nothing is broadcast.
 pub fn execute_p2sh(redeem: &[u8], satisfier: &[u8], flags: EngineFlags) -> Result<(), String> {
+    let (tx, entry) = simulation_p2sh(redeem, satisfier, flags)?;
+    let populated = PopulatedTransaction::new(&tx, vec![entry]);
+    let cache = Cache::new(16);
+    let reused = SigHashReusedValuesUnsync::new();
+    let ctx = EngineCtx::new(&cache).with_reused(&reused);
+    let mut vm = TxScriptEngine::from_transaction_input(
+        &populated,
+        &populated.tx.inputs[0],
+        0,
+        &populated.entries[0],
+        ctx,
+        flags,
+    );
+    vm.execute().map_err(|e| format!("{e:?}"))
+}
+
+fn simulation_p2sh(redeem: &[u8], satisfier: &[u8], flags: EngineFlags) -> Result<(Transaction, UtxoEntry), String> {
     let spk = pay_to_script_hash_script(redeem);
     let sig_script = pay_to_script_hash_signature_script_with_flags(
         redeem.to_vec(),
@@ -119,19 +136,49 @@ pub fn execute_p2sh(redeem: &[u8], satisfier: &[u8], flags: EngineFlags) -> Resu
     // and are not invented for this simulation.
     let tx = Transaction::new(0, vec![input], vec![output], 0, Default::default(), 0, vec![]);
     let entry = UtxoEntry::new(SIM_UTXO_SOMPI, spk, SIM_DAA, false, None);
+    Ok((tx, entry))
+}
+
+/// Legacy command-line measurements use only synthetic, unsigned fixtures.
+/// API plans use measured_replay with their actual input and committed limit.
+pub struct ScriptEstimate {
+    pub script_units: u64,
+    pub compute_budget: u16,
+    pub used_sig_ops: u16,
+    pub scanned_sig_ops: u64,
+}
+
+pub fn estimate_simulation(redeem: &[u8], satisfier: &[u8]) -> Result<ScriptEstimate, String> {
+    let flags = post_toccata_flags();
+    let (tx, entry) = simulation_p2sh(redeem, satisfier, flags)?;
     let populated = PopulatedTransaction::new(&tx, vec![entry]);
+    let limit = kaspa_consensus_core::tx::ComputeCommit::from(ComputeBudget(u16::MAX)).allowed_script_units();
     let cache = Cache::new(16);
     let reused = SigHashReusedValuesUnsync::new();
     let ctx = EngineCtx::new(&cache).with_reused(&reused);
-    let mut vm = TxScriptEngine::from_transaction_input(
+    let mut vm = TxScriptEngine::from_transaction_input_with_script_units_limit(
         &populated,
         &populated.tx.inputs[0],
         0,
         &populated.entries[0],
         ctx,
         flags,
+        limit,
     );
-    vm.execute().map_err(|e| format!("{e:?}"))
+    vm.execute().map_err(|e| format!("{e:?}"))?;
+    let used = vm.used_script_units();
+    let budget = ComputeBudget::checked_covering_script_units(used)
+        .ok_or("script cost exceeds the maximum compute budget")?;
+    let scanned = kaspa_txscript::get_sig_op_count_upper_bound::<PopulatedTransaction<'_>, SigHashReusedValuesUnsync>(
+        &populated.tx.inputs[0].signature_script,
+        &populated.entries[0].script_public_key,
+    );
+    Ok(ScriptEstimate {
+        script_units: used.0,
+        compute_budget: budget.value(),
+        used_sig_ops: vm.used_sig_ops(),
+        scanned_sig_ops: scanned,
+    })
 }
 
 /// Schnorr witness prefix for [`execute_p2sh`]. The signature commits to that
@@ -1186,6 +1233,11 @@ fn covenant_tx(
     outpoint: [u8; 32],
     outputs: &[CovenantOutput],
 ) -> Result<(Transaction, Vec<UtxoEntry>), String> {
+    // The historical engine can execute a synthetic v0 script against
+    // bound outputs. A real v0 transaction cannot carry that binding.
+    if version != 1 && !(version == 0 && outpoint == COVENANT_OUTPOINT) {
+        return Err("a covenant output requires transaction version 1".to_string());
+    }
     if outputs.is_empty() || outputs.len() > 8 {
         return Err("covenant execution needs 1 to 8 outputs".to_string());
     }
@@ -1887,8 +1939,39 @@ pub fn execute_amount_pair(
 /// script version u16, script length u32, script. Then the executed input
 /// index as u16. No trailing bytes.
 pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
+    replay(blob, ReplayScope::General).map(|_| ())
+}
+
+/// Maximum binary stdin length for a compiled one-input preview.
+pub const METER_INPUT_LIMIT: usize = 512 * 1024;
+
+/// Consumption recorded by the native engine after a successful replay.
+pub struct ReplayUsage {
+    pub used_script_units: u64,
+    pub allowed_script_units: u64,
+    pub used_sig_ops: u16,
+}
+
+/// Run a v0 one-input, one-output preview with the original input limit.
+pub fn measured_replay(blob: &[u8]) -> Result<ReplayUsage, String> {
+    if blob.len() > METER_INPUT_LIMIT {
+        return Err("meter input is too large".to_string());
+    }
+    replay(blob, ReplayScope::Preview)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ReplayScope {
+    General,
+    Preview,
+}
+
+fn replay(blob: &[u8], scope: ReplayScope) -> Result<ReplayUsage, String> {
     let mut cur = ReplayCursor { raw: blob, at: 0 };
     let version = cur.u16("version")?;
+    if scope == ReplayScope::Preview && version != 0 {
+        return Err("meter requires a version 0 transaction".to_string());
+    }
     let lock_time = cur.u64("lock time")?;
     let payload_len = cur.u32("payload length")? as usize;
     if payload_len > 100_000 {
@@ -1896,6 +1979,9 @@ pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
     }
     let payload = cur.vec(payload_len, "payload")?;
     let input_count = cur.u16("input count")? as usize;
+    if scope == ReplayScope::Preview && input_count != 1 {
+        return Err("meter requires one input".to_string());
+    }
     if input_count == 0 || input_count > 16 {
         return Err("replay needs 1 to 16 inputs".to_string());
     }
@@ -1914,6 +2000,9 @@ pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
         let sig_script = cur.vec(sig_len, "signature script")?;
         let amount = cur.u64("utxo amount")?;
         let spk_version = cur.u16("utxo script version")?;
+        if scope == ReplayScope::Preview && spk_version != 0 {
+            return Err("meter requires a version 0 utxo script".to_string());
+        }
         let spk_len = cur.u32("utxo script length")? as usize;
         if spk_len > 10_000 {
             return Err("replay locking script is too large".to_string());
@@ -1942,6 +2031,9 @@ pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
         ));
     }
     let output_count = cur.u16("output count")? as usize;
+    if scope == ReplayScope::Preview && output_count != 1 {
+        return Err("meter requires one output".to_string());
+    }
     if output_count == 0 || output_count > 16 {
         return Err("replay needs 1 to 16 outputs".to_string());
     }
@@ -1949,6 +2041,9 @@ pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
     for _ in 0..output_count {
         let value = cur.u64("output value")?;
         let spk_version = cur.u16("output script version")?;
+        if scope == ReplayScope::Preview && spk_version != 0 {
+            return Err("meter requires a version 0 output script".to_string());
+        }
         let spk_len = cur.u32("output script length")? as usize;
         if spk_len > 10_000 {
             return Err("replay output script is too large".to_string());
@@ -1983,7 +2078,12 @@ pub fn execute_replay(blob: &[u8]) -> Result<(), String> {
         flags,
         script_units,
     );
-    vm.execute().map_err(|e| format!("{e:?}"))
+    vm.execute().map_err(|e| format!("{e:?}"))?;
+    Ok(ReplayUsage {
+        used_script_units: vm.used_script_units().0,
+        allowed_script_units: script_units.0,
+        used_sig_ops: vm.used_sig_ops(),
+    })
 }
 
 struct ReplayCursor<'a> {
@@ -2109,6 +2209,26 @@ fn classifier_bytes(src: &str, fn_name: &str) -> Vec<u8> {
     out.dedup();
     assert!(!out.is_empty(), "classifier {fn_name} parsed empty");
     out
+}
+
+// Both fixture families must compile with the same audited binary, even
+// when the configured tool directory is outside the operator's home.
+#[cfg(test)]
+fn pinned_test_compiler() -> std::path::PathBuf {
+    const PIN: &str = "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
+    let compiler = std::env::var_os("SILVERC_PATH")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.is_file())
+        .expect("Set SILVERC_PATH to the absolute path of the pinned silverc binary");
+    let out = std::process::Command::new("sha256sum")
+        .arg("--")
+        .arg(&compiler)
+        .output()
+        .expect("sha256sum silverc");
+    assert!(out.status.success(), "sha256sum failed");
+    let result = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(result.split_whitespace().next(), Some(PIN), "silverc pin moved");
+    compiler
 }
 
 #[cfg(test)]

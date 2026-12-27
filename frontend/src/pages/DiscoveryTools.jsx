@@ -1,7 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { addressHint } from '../lib/addressHint.js';
 import { Link } from 'react-router-dom';
 import { listingCount } from '../lib/eventDiscovery.js';
+import { activePlacementRank } from '../lib/explorerSort.js';
+import { uint64 } from '../lib/exactUint.js';
 import './discoveryTools.css';
 
 function MutedList({mutes,display}) {
@@ -54,11 +56,29 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
   const {creator,query,ended=false}=filters;
   const filtered=!!(query.trim()||creator||filters.saved||hiddenHere);
   const activeButton=useRef(null);
+  const restored=useRef(null);
+  const position=directory.position;
+  useEffect(()=>{
+    if (!ready || failed || lookup || !position || restored.current===position) return;
+    const frame=requestAnimationFrame(()=>{
+      restored.current=position;
+      const card=document.querySelector('[data-event-id="'+position.id+'"]');
+      const link=card?.querySelectorAll('a[href]')[position.link];
+      if (!link) return;
+      link.focus({preventScroll:true});
+      window.scrollBy({top:link.getBoundingClientRect().top-position.top,behavior:'instant'});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[position,ready,failed,lookup]);
   function showActive() {
     edit({ended:false});
     activeButton.current?.focus();
   }
   const Heading=home?'h2':'h1';
+  const unit=ended ? 'ended event' : 'listing';
+  const count=ended || directory.uncertain
+    ? (filtered ? display.count(matches)+' of ' : '') + display.count(total)+' '+unit+(total===1?'':'s')
+    : listingCount(total,matches,filtered,display.count);
   return <section className="ev-directory ev-discovery" aria-label="Public listings">
     <Heading className="sr-only" data-title-plain>Explore listings</Heading>
     <div className="ev-dir-controls">
@@ -69,11 +89,16 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
           <button type="button" aria-pressed={ended} onClick={()=>edit({ended:true})}>Ended</button>
         </div>
         <p className="ev-count" role="status" aria-atomic="true" data-listed-count={ready&&!failed?total:undefined}>
-          {ready&&!failed?listingCount(total,matches,filtered,display.count):failed?'Count unavailable':'Loading listings'}
+          {ready&&!failed?count:failed?'Count unavailable':'Loading listings'}
         </p>
       </div>}
     </div>
     {!lookup&&<>
+      <details className="ev-dir-order">
+        <summary>Listing status and ranking</summary>
+        <p>Active includes listings with unknown schedules. Ended includes events waiting for a close transaction or a result. Open an event to check its rules.</p>
+        <p>Sponsored listings come first in Max, Pro and Builder order. Within each tier and the free listings, higher estimated balances come first, then newer listings. A paid position does not verify an event.</p>
+      </details>
       {creator&&<div className="ev-dir-info">
         <Link to={'/address/'+encodeURIComponent(creator)}>Creator portfolio {addressHint(creator)}</Link>
         <button type="button" onClick={()=>edit({creator:''})}>All creators</button>
@@ -115,9 +140,22 @@ export function DiscoveryCard({directory,item,children}) {
   const name=String(item.project.record?.name||id).slice(0,80);
   const active=!!saved?.has(id);
   const phase=directory.phases?.get(id);
-  return <div className="ev-dir-card">
-    {phase?.label&&<p className="ev-event-phase" data-ended={phase.ended}>{phase.label}</p>}
+  const sponsored=!!activePlacementRank(item,directory.placementNow);
+  const stale=item.coinsUnread || item.snapshot?.problem;
+  const reading=stale ? item.prior : {sompi:item.sompi,received:item.snapshot?.received};
+  const amount=uint64(reading?.sompi);
+  const at=directory.display?.date(reading?.received);
+  return <div className="ev-dir-card" onClickCapture={event=>directory.leaving?.(id,event)}>
+    {(phase?.label || sponsored)&&<p className="ev-event-phase" data-ended={phase?.ended}>
+      {sponsored && 'Sponsored'}{sponsored && phase?.label && ' · '}{phase?.label}
+      {phase?.label==='Awaiting closure' && '. A close transaction is still required.'}
+    </p>}
     {children(saved&&<button type="button" className="ev-bookmark" aria-pressed={active} aria-label={'Save '+name}
       title={active?'Remove from saved listings':'Save listing'} onClick={()=>toggle(id)}><Bookmark active={active}/></button>)}
+    {amount!==null && at && <details className="ev-balance-detail">
+      <summary>{stale ? 'Stale balance · Last estimate' : 'Balance details'}</summary>
+      <p>Covex index estimate at {at}</p>
+      <p dir="ltr"><bdi lang={directory.display.lang}>{directory.display.kas(amount)}</bdi> KAS · {String(amount)} sompi</p>
+    </details>}
   </div>;
 }

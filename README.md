@@ -3,11 +3,23 @@
   <img src="assets/guide/hero.svg" alt="Covex. The script is the rule. A studio for Kaspa covenants." width="1200">
 </picture>
 
-**[Open Build](https://covex.studio/build)**&emsp;[Explore events](https://covex.studio/)&emsp;[Studio](https://covex.studio/studio)&emsp;[Wallet](https://wallet.covex.studio)&emsp;**[Save recovery files](https://github.com/CovexStudio/covex-recovery)**&emsp;[Report a security concern](SECURITY.md)
+# Covex Studio
 
-# Covex
+**Design a page, write its spending rules and test what happens when someone tries to spend.** Covex brings a visual editor, a Kaspa script workbench and an event explorer together. Start with a local project, inspect an existing output or follow a transaction all the way to its recovery files.
 
-Write a spending rule in Build. Test a valid spend and a failure before committing funds. After the node accepts the funding transaction, Studio opens the workspace for that output. Design the interface, preview it and review the public files before publishing.
+[Open Studio](https://covex.studio/studio) · [Build a rule](https://covex.studio/build) · [Explore events](https://covex.studio/explore) · [Review a spend](https://covex.studio/build?mode=spend) · [Save recovery files](https://github.com/CovexStudio/covex-recovery#save-and-verify)
+
+## Try the editor with Nightwalk
+
+[![Nightwalk in Studio. A moonlit alpine landscape, eleven editable layers, a text headline and canvas controls.](assets/guide/nightwalk.png)](docs/showcase/README.md)
+
+[**Download the project**](docs/showcase/nightwalk.studio.json?raw=true) · [Import in Studio](https://covex.studio/studio?import=1) · [Follow the walkthrough](docs/showcase/README.md) · [View the full canvas](assets/guide/nightwalk.png)
+
+In **Studio → Import project**, choose the file and select **Import copy**. Change the **Title** layer, open **Preview**, then **Export** your version. The design stays in this browser profile. You can do this without a wallet, funding or publishing.
+
+## Test a spending rule
+
+A covenant limits how a particular output can be spent. In Build, change one condition and try the same spend twice. Compare the script bytes and the verdict. The [time-locked savings exercise](docs/studio-examples/README.md#first-exercise) shows what changes when the lock time is one unit too early.
 
 [![Build with SilverScript, a compiler and the searchable opcode panel](assets/guide/build-source.png)](https://covex.studio/build)
 
@@ -31,6 +43,14 @@ Write a spending rule in Build. Test a valid spend and a failure before committi
 [![Explore with a ranked row of public listings and their actions](assets/guide/explore.jpg)](https://covex.studio/explore)
 
 [Homepage and live DAG](assets/guide/home.jpg)&emsp;[Oracle tools in the opcode panel](assets/guide/oracle.png)
+
+**Paid placement has a fixed validity period.** When its benefits lapse, the covenant and its funds remain unchanged. Review [pricing](https://covex.studio/pricing) separately from network fees.
+
+## Can the same grant be approved twice?
+
+Try the [community treasury in Studio](https://covex.studio/studio?vprog=treasury). Open **Simulator**, select Mira and Leo and choose **Run request**. Grant 042 reserves 250 of the 1,000 fictional credits. Run the same request again. **Replay blocked** leaves 750 available and 250 reserved.
+
+Compare the [local interpreter](frontend/src/lib/vprogModel.js) with its [test cases](frontend/src/lib/vprogModel.test.js), or try the [shorter roadmap example](https://covex.studio/roadmap#treasury). Both run locally. Neither creates a proof or moves KAS. The [protocol review](docs/protocol-readiness.md) explains what a real settlement would require.
 
 ## From funding to publication
 
@@ -57,7 +77,7 @@ sequenceDiagram
 
 If submission is uncertain, check the transaction before trying again. An accepted output can be pending confirmation. A workspace can preserve your edits while its identity is being verified. Publishing and spending have separate checks.
 
-Studio appears for the connected account when a compiled project or suitable workspace is available. Unfunded projects return to Build. A funded external project needs its own ownership check for editing.
+Open Studio directly to design locally. Funded workspaces are scoped to an account and network. Editing an external project requires a separate ownership check. For uncertain site submissions, look under [My activity](https://covex.studio/activity). Checking a saved ID sends it to the public indexer. A missing result leaves the payment unresolved.
 
 [![Studio library with one synthetic funded project](assets/guide/studio-library.png)](https://covex.studio/studio)
 
@@ -75,23 +95,15 @@ Studio appears for the connected account when a compiled project or suitable wor
 | Inspect a proposed spend | [My activity](https://covex.studio/activity)&emsp;[Co-sign format](docs/partial-recovery.md) |
 | Prepare for an outage | [Offline project and Co-sign tools](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) |
 
-## Release notes, December 20, 2026
+## What a result tells you
 
-**Explore** returns to the homepage. Scroll to the listings or [open events directly](https://covex.studio/explore). Filter by title, description, creator or identifier. Select the bookmark on an event to save it in this browser.
-
-**Build** keeps the site navigation until you expand the editor. Escape restores the workspace. Use **File** to rename a draft, open another source, download a file or try a verified example separately. Choose **Opcodes → Add Oracle** to configure a signed outcome. Review the exact message, provider keys and threshold. **Preview** shows the generated code. **Insert into terminal** makes one undoable edit. A legacy DSL declaration alone adds no signature checks. Funding stays blocked for DSL previews.
-
-**Studio** groups projects by account and network. In Design, select a layer and choose **Zoom to selection**. Hold Space and drag to pan. Plus and minus zoom. Shift 2 frames a selection and Shift 1 fits the board when the canvas has focus. Unlocked text supports **Fit height to text**. A project can be archived locally without taking its event offline. Set layer visibility for compact or wide screens and check both in Preview.
-
-**Spend** preserves explicit positions for mixed ordinary and contract inputs, ordered outputs and a public payload. [Check supported layouts](docs/spend.md) before exchanging signatures. You can change the wrapper of a supported single PSKT v2 record. Signing converted transactions remains unavailable because the SDK can drop required fields.
-
-**Recovery** has a [dated local signer and a separate offline ZIP](https://github.com/CovexStudio/covex-recovery). Save both signer files for supported kit signing. The ZIP checks Logic and Co-sign records without using a private key.
-
-The count covers distinct public projects, including matches beyond the visible page. Search and saved views keep the same order. Active placement comes first by tier, followed within each tier by verified locked value and then project creation time. Equal results keep their original order. Paid placement benefits run for a fixed validity period. When they lapse, the covenant and its funds are unchanged.
-
-The server checks a creator’s signature against the project target, owner and exact record digest on publication. It rechecks the record binding when reading cached verification results. Keep your own signed record, source and file hashes to check a hosted revision independently. The operator still controls the server and the code it delivers.
-
-The [read lab](docs/capacity-read-lab.md) recorded 720,000 validated HTTP reads in 30 minutes on a prior candidate with 10,000 open sockets and 2,000 active readers. This measures a synthetic read workload. See the [write and restart experiment](docs/capacity-writes.md) for a separate workload.
+| Evidence | What it establishes | What to check next |
+| --- | --- | --- |
+| Local design export | A copy of the page and its project files | Import it separately and compare the preview |
+| Compiled script | The bytes produced for a particular source and arguments | Exercise both accepted and rejected paths |
+| Simulation | The verdict for one set of inputs | Verify current outputs, fees and required witnesses |
+| Node acceptance | A submission result for a matching transaction ID | Check inclusion and the exact output before relying on it |
+| Published page | The interface a visitor receives | Inspect the [public files](docs/event-inspection.md) and compare the on-chain rule independently |
 
 ## What the node checks
 
@@ -144,11 +156,11 @@ git clone https://github.com/CovexStudio/Covex.git
 cd Covex/frontend
 npm ci
 npm test -- --maxWorkers=4 src/lib/verifyPlanSignatures.test.js
-npm run build
+npm run build:preview
 npm run dev -- --host 127.0.0.1
 ```
 
-Open the local address printed by Vite. The production build writes `frontend/dist/`. Development mode forwards most `/api` calls to a separate backend on port 3006. Some features also use public services. A local page can still request real wallet actions. Use the [isolated tests](docs/testing.md) for transaction work.
+Open the local address printed by Vite. The preview in `frontend/dist/` is labeled for local use. A [release build](docs/testing.md) requires clean checkouts and explicit site and wallet revisions. Development mode forwards most `/api` calls to a separate backend on port 3006. Some features also use public services. A local page can still request real wallet actions. Use the [isolated tests](docs/testing.md) for transaction work.
 
 See the [local setup notes and glossary](docs/index.md) for the Rust API, PostgreSQL, compiler dependencies and troubleshooting.
 

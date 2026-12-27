@@ -126,7 +126,8 @@ pub fn parse(b: &[u8]) -> Result<Head, String> {
             if l == 0 || l > MAX_TEXT {
                 return Err("text length not valid".into());
             }
-            std::str::from_utf8(take(b, &mut o, l)?).map_err(|_| "text is not UTF-8".to_string())?;
+            std::str::from_utf8(take(b, &mut o, l)?)
+                .map_err(|_| "text is not UTF-8".to_string())?;
         }
     }
     let unsigned_end = o;
@@ -134,20 +135,40 @@ pub fn parse(b: &[u8]) -> Result<Head, String> {
     if o != b.len() {
         return Err("bytes after the signature".into());
     }
-    let digest = blake2b_simd::Params::new().hash_length(32).key(SIG_DOMAIN).hash(&b[..unsigned_end]);
+    let digest = blake2b_simd::Params::new()
+        .hash_length(32)
+        .key(SIG_DOMAIN)
+        .hash(&b[..unsigned_end]);
     let secp = secp256k1::Secp256k1::verification_only();
-    let key = secp256k1::XOnlyPublicKey::from_slice(&from).map_err(|_| "the chat key is not a valid key".to_string())?;
-    let sig = secp256k1::schnorr::Signature::from_slice(sig).map_err(|_| "the signature is not valid".to_string())?;
-    let msg = secp256k1::Message::from_digest_slice(digest.as_bytes()).map_err(|e| e.to_string())?;
-    secp.verify_schnorr(&sig, &msg, &key).map_err(|_| "the chat key signature does not verify".to_string())?;
-    Ok(Head { kind, event, room, from, sent_at, peer })
+    let key = secp256k1::XOnlyPublicKey::from_slice(&from)
+        .map_err(|_| "the chat key is not a valid key".to_string())?;
+    let sig = secp256k1::schnorr::Signature::from_slice(sig)
+        .map_err(|_| "the signature is not valid".to_string())?;
+    let msg =
+        secp256k1::Message::from_digest_slice(digest.as_bytes()).map_err(|e| e.to_string())?;
+    secp.verify_schnorr(&sig, &msg, &key)
+        .map_err(|_| "the chat key signature does not verify".to_string())?;
+    Ok(Head {
+        kind,
+        event,
+        room,
+        from,
+        sent_at,
+        peer,
+    })
 }
 
 /// The transaction must be the chat key's own: a message pays only back to the chat key; a bind
 /// (the player's one time funding) pays the chat key in one of its outputs.
 pub fn shape_ok(head: &Head, outputs: &[Value]) -> Result<(), String> {
     let mine = format!("20{}ac", hex::encode(head.from));
-    let spk = |o: &Value| o["scriptPublicKey"]["scriptPublicKey"].as_str().or_else(|| o["scriptPublicKey"].as_str()).unwrap_or("").to_ascii_lowercase();
+    let spk = |o: &Value| {
+        o["scriptPublicKey"]["scriptPublicKey"]
+            .as_str()
+            .or_else(|| o["scriptPublicKey"].as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
     if outputs.is_empty() || outputs.len() > 4 {
         return Err("a chat transaction has 1 to 4 outputs".into());
     }
@@ -168,17 +189,26 @@ struct Limits {
 }
 fn limits() -> &'static Mutex<Limits> {
     static L: OnceLock<Mutex<Limits>> = OnceLock::new();
-    L.get_or_init(|| Mutex::new(Limits { by_key: HashMap::new(), by_event: HashMap::new() }))
+    L.get_or_init(|| {
+        Mutex::new(Limits {
+            by_key: HashMap::new(),
+            by_event: HashMap::new(),
+        })
+    })
 }
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// Err with a plain reason when this key or event is sending too fast. Records the send when Ok.
 pub fn admit_rate(key: [u8; 32], event: &str, at: i64) -> Result<(), String> {
     let mut l = limits().lock().unwrap_or_else(|e| e.into_inner());
     if l.by_key.len() > 50_000 {
-        l.by_key.retain(|_, q| q.back().map(|t| at - *t < 600_000).unwrap_or(false));
+        l.by_key
+            .retain(|_, q| q.back().map(|t| at - *t < 600_000).unwrap_or(false));
     }
     let q = l.by_key.entry(key).or_default();
     while q.front().map(|t| at - *t >= 600_000).unwrap_or(false) {
@@ -201,31 +231,50 @@ pub fn admit_rate(key: [u8; 32], event: &str, at: i64) -> Result<(), String> {
         return Err("this event's chat is busy, try again in a minute".into());
     }
     l.by_key.entry(key).or_default().push_back(at);
-    l.by_event.entry(event.to_string()).or_default().push_back(at);
+    l.by_event
+        .entry(event.to_string())
+        .or_default()
+        .push_back(at);
     Ok(())
 }
 
 // ── storage: one JSON file per event under COVEX_PLATFORM_DIR/chat ───────────────
 fn dir() -> String {
-    format!("{}/chat", std::env::var("COVEX_PLATFORM_DIR").unwrap_or_else(|_| "/srv/covex/data/platform".to_string()))
+    format!(
+        "{}/chat",
+        std::env::var("COVEX_PLATFORM_DIR")
+            .unwrap_or_else(|_| "/srv/covex/data/platform".to_string())
+    )
 }
 fn store_lock() -> &'static tokio::sync::Mutex<()> {
     static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     L.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 fn load(event: &str) -> Value {
-    std::fs::read(format!("{}/{event}.json", dir())).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| json!({ "seq": 0, "items": [], "binds": [] }))
+    std::fs::read(format!("{}/{event}.json", dir()))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_else(|| json!({ "seq": 0, "items": [], "binds": [] }))
 }
 fn save(event: &str, v: &Value) -> Result<(), String> {
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("chat store: {e}"))?;
     let tmp = format!("{d}/{event}.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(v).map_err(|e| e.to_string())?).map_err(|e| format!("chat store: {e}"))?;
+    std::fs::write(&tmp, serde_json::to_vec(v).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("chat store: {e}"))?;
     std::fs::rename(&tmp, format!("{d}/{event}.json")).map_err(|e| format!("chat store: {e}"))
 }
 fn project_exists(event: &str) -> bool {
-    let p = format!("{}/projects.json", std::env::var("COVEX_PLATFORM_DIR").unwrap_or_else(|_| "/srv/covex/data/platform".to_string()));
-    std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, Value>>(&b).ok()).map(|m| m.contains_key(event)).unwrap_or(false)
+    let p = format!(
+        "{}/projects.json",
+        std::env::var("COVEX_PLATFORM_DIR")
+            .unwrap_or_else(|_| "/srv/covex/data/platform".to_string())
+    );
+    std::fs::read(p)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<BTreeMap<String, Value>>(&b).ok())
+        .map(|m| m.contains_key(event))
+        .unwrap_or(false)
 }
 
 /// Adds one accepted message to the event's store. Returns its sequence number.
@@ -234,7 +283,11 @@ pub fn append(store: &mut Value, head: &Head, txid: &str, payload_hex: &str, at:
     store["seq"] = json!(seq);
     let row = json!({ "seq": seq, "txid": txid, "room": head.room, "kind": head.kind, "payload_hex": payload_hex, "at": at });
     let list = if head.kind == 1 { "binds" } else { "items" };
-    let keep = if head.kind == 1 { KEEP_BINDS } else { KEEP_ITEMS };
+    let keep = if head.kind == 1 {
+        KEEP_BINDS
+    } else {
+        KEEP_ITEMS
+    };
     if !store[list].is_array() {
         store[list] = json!([]);
     }
@@ -252,16 +305,35 @@ pub fn append(store: &mut Value, head: &Head, txid: &str, payload_hex: &str, at:
 /// The rows of one room after a sequence number, and every link of that room.
 pub fn read(store: &Value, room: &str, after: u64, limit: usize) -> Value {
     let pick = |name: &str| -> Vec<Value> {
-        store[name].as_array().map(|a| a.iter().filter(|r| r["room"].as_str() == Some(room)).cloned().collect()).unwrap_or_default()
+        store[name]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|r| r["room"].as_str() == Some(room))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
     };
     let binds = pick("binds");
-    let items: Vec<Value> = pick("items").into_iter().filter(|r| r["seq"].as_u64().unwrap_or(0) > after).take(limit).collect();
-    let next = items.last().and_then(|r| r["seq"].as_u64()).unwrap_or(after);
+    let items: Vec<Value> = pick("items")
+        .into_iter()
+        .filter(|r| r["seq"].as_u64().unwrap_or(0) > after)
+        .take(limit)
+        .collect();
+    let next = items
+        .last()
+        .and_then(|r| r["seq"].as_u64())
+        .unwrap_or(after);
     json!({ "ok": true, "room": room, "binds": binds, "items": items, "next": next })
 }
 
 fn bad(code: StatusCode, err: &str, msg: impl Into<String>) -> Response {
-    (code, Json(json!({ "ok": false, "error": err, "message": msg.into() }))).into_response()
+    (
+        code,
+        Json(json!({ "ok": false, "error": err, "message": msg.into() })),
+    )
+        .into_response()
 }
 fn clean_id(s: &str) -> Option<String> {
     let s = s.trim().to_ascii_lowercase();
@@ -273,21 +345,58 @@ pub struct SendBody {
     transaction: Value,
 }
 
-async fn send_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id): Path<String>, Json(b): Json<SendBody>) -> Response {
-    let Some(event) = clean_id(&id) else { return bad(StatusCode::BAD_REQUEST, "bad_event", "The event id is 64 hex characters.") };
+async fn send_handler(
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(id): Path<String>,
+    Json(b): Json<SendBody>,
+) -> Response {
+    let Some(event) = clean_id(&id) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_event",
+            "The event id is 64 hex characters.",
+        );
+    };
     if !project_exists(&event) {
-        return bad(StatusCode::NOT_FOUND, "no_project", "No event with this id.");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "no_project",
+            "No event with this id.",
+        );
     }
-    let payload_hex = b.transaction["payload"].as_str().unwrap_or("").trim().to_ascii_lowercase();
-    let Ok(payload) = hex::decode(&payload_hex) else { return bad(StatusCode::BAD_REQUEST, "bad_payload", "The payload is not hex.") };
+    let payload_hex = b.transaction["payload"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let Ok(payload) = hex::decode(&payload_hex) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_payload",
+            "The payload is not hex.",
+        );
+    };
     let head = match parse(&payload) {
         Ok(h) => h,
-        Err(e) => return bad(StatusCode::BAD_REQUEST, "not_chat", format!("This is not a Covex chat message: {e}.")),
+        Err(e) => {
+            return bad(
+                StatusCode::BAD_REQUEST,
+                "not_chat",
+                format!("This is not a Covex chat message: {e}."),
+            )
+        }
     };
     if head.event != event {
-        return bad(StatusCode::BAD_REQUEST, "other_event", "This message is tagged for another event.");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "other_event",
+            "This message is tagged for another event.",
+        );
     }
-    let outs = b.transaction["outputs"].as_array().cloned().unwrap_or_default();
+    let outs = b.transaction["outputs"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     if let Err(e) = shape_ok(&head, &outs) {
         return bad(StatusCode::BAD_REQUEST, "shape", e);
     }
@@ -295,12 +404,24 @@ async fn send_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id
     if let Err(e) = admit_rate(head.from, &event, at) {
         return bad(StatusCode::TOO_MANY_REQUESTS, "rate", e);
     }
-    let req: crate::broadcast::BroadcastRequest = match serde_json::from_value(json!({ "transaction": b.transaction, "network": "mainnet" })) {
-        Ok(r) => r,
-        Err(e) => return bad(StatusCode::BAD_REQUEST, "bad_tx", format!("The transaction is not in the submit shape: {e}")),
-    };
+    let req: crate::broadcast::BroadcastRequest =
+        match serde_json::from_value(json!({ "transaction": b.transaction, "network": "mainnet" }))
+        {
+            Ok(r) => r,
+            Err(e) => {
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_tx",
+                    format!("The transaction is not in the submit shape: {e}"),
+                )
+            }
+        };
     let (status, reply) = crate::broadcast::relay_broadcast(client.as_ref(), &req).await;
-    let Some(txid) = reply["tx_id"].as_str().filter(|_| status == StatusCode::OK).map(str::to_string) else {
+    let Some(txid) = reply["tx_id"]
+        .as_str()
+        .filter(|_| status == StatusCode::OK)
+        .map(str::to_string)
+    else {
         return (status, Json(json!({ "ok": false, "error": "node", "message": reply["error"].as_str().unwrap_or("Kaspa did not take the message."), "reply": reply }))).into_response();
     };
     let _g = store_lock().lock().await;
@@ -309,8 +430,15 @@ async fn send_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Path(id
     if let Err(e) = save(&event, &store) {
         tracing::warn!("chat store write failed for {event}: {e}");
     }
-    crate::live::publish("site_chat", json!({ "project_id": event, "room": head.room, "seq": seq, "txid": txid }));
-    crate::site_live::push(&event, "chat", json!({ "room": head.room, "seq": seq, "txid": txid }));
+    crate::live::publish(
+        "site_chat",
+        json!({ "project_id": event, "room": head.room, "seq": seq, "txid": txid }),
+    );
+    crate::site_live::push(
+        &event,
+        "chat",
+        json!({ "room": head.room, "seq": seq, "txid": txid }),
+    );
     Json(json!({ "ok": true, "txid": txid, "tx_id": txid, "seq": seq })).into_response()
 }
 
@@ -322,20 +450,45 @@ pub struct ReadQuery {
 }
 
 async fn read_handler(Path(id): Path<String>, Query(q): Query<ReadQuery>) -> Response {
-    let Some(event) = clean_id(&id) else { return bad(StatusCode::BAD_REQUEST, "bad_event", "The event id is 64 hex characters.") };
+    let Some(event) = clean_id(&id) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_event",
+            "The event id is 64 hex characters.",
+        );
+    };
     let room = q.room.unwrap_or_default();
     if room.is_empty() || room.len() > MAX_ROOM || room.chars().any(|c| c.is_control()) {
-        return bad(StatusCode::BAD_REQUEST, "bad_room", "Name a room of 1 to 64 bytes.");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_room",
+            "Name a room of 1 to 64 bytes.",
+        );
     }
     let store = load(&event);
-    Json(read(&store, &room, q.after.unwrap_or(0), q.limit.unwrap_or(200).clamp(1, 500))).into_response()
+    Json(read(
+        &store,
+        &room,
+        q.after.unwrap_or(0),
+        q.limit.unwrap_or(200).clamp(1, 500),
+    ))
+    .into_response()
 }
 
 async fn summary_handler(Path(id): Path<String>) -> Response {
-    let Some(event) = clean_id(&id) else { return bad(StatusCode::BAD_REQUEST, "bad_event", "The event id is 64 hex characters.") };
+    let Some(event) = clean_id(&id) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_event",
+            "The event id is 64 hex characters.",
+        );
+    };
     let store = load(&event);
     let items = store["items"].as_array().map(|a| a.len()).unwrap_or(0);
-    let mut rooms: Vec<&str> = store["binds"].as_array().map(|a| a.iter().filter_map(|r| r["room"].as_str()).collect()).unwrap_or_default();
+    let mut rooms: Vec<&str> = store["binds"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|r| r["room"].as_str()).collect())
+        .unwrap_or_default();
     rooms.sort();
     rooms.dedup();
     Json(json!({ "ok": true, "messages": items, "rooms": rooms.len(), "links": store["binds"].as_array().map(|a| a.len()).unwrap_or(0) })).into_response()
@@ -369,9 +522,15 @@ mod tests {
         b.extend_from_slice(&[0, 0, 1, 2, 3, 4]);
         b.extend_from_slice(&[(text.len() >> 8) as u8, text.len() as u8]);
         b.extend_from_slice(text.as_bytes());
-        let d = blake2b_simd::Params::new().hash_length(32).key(SIG_DOMAIN).hash(&b);
+        let d = blake2b_simd::Params::new()
+            .hash_length(32)
+            .key(SIG_DOMAIN)
+            .hash(&b);
         let secp = secp256k1::Secp256k1::new();
-        let sig = secp.sign_schnorr_no_aux_rand(&secp256k1::Message::from_digest_slice(d.as_bytes()).unwrap(), kp);
+        let sig = secp.sign_schnorr_no_aux_rand(
+            &secp256k1::Message::from_digest_slice(d.as_bytes()).unwrap(),
+            kp,
+        );
         b.extend_from_slice(sig.as_ref());
         b
     }
@@ -402,9 +561,20 @@ mod tests {
         let kp = sk(9);
         let h = parse(&open_msg(&kp, &[1u8; 32], "r", "x")).unwrap();
         let mine = format!("20{}ac", hex::encode(h.from));
-        assert!(shape_ok(&h, &[json!({ "scriptPublicKey": { "scriptPublicKey": mine } })]).is_ok());
+        assert!(shape_ok(
+            &h,
+            &[json!({ "scriptPublicKey": { "scriptPublicKey": mine } })]
+        )
+        .is_ok());
         assert!(shape_ok(&h, &[json!({ "scriptPublicKey": { "scriptPublicKey": format!("20{}ac", "11".repeat(32)) } })]).is_err());
-        assert!(shape_ok(&h, &[json!({ "scriptPublicKey": { "scriptPublicKey": mine.clone() } }), json!({ "scriptPublicKey": { "scriptPublicKey": mine } })]).is_err());
+        assert!(shape_ok(
+            &h,
+            &[
+                json!({ "scriptPublicKey": { "scriptPublicKey": mine.clone() } }),
+                json!({ "scriptPublicKey": { "scriptPublicKey": mine } })
+            ]
+        )
+        .is_err());
     }
 
     #[test]

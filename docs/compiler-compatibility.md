@@ -44,6 +44,8 @@ With the listed pins, the vault example returns 1 for changed lowering. The eigh
 
 ## Read the gate
 
+A differing redeem script has a zero-based byte position under `first_difference_offsets`. For unequal lengths with a common prefix, the position is the length of the shorter script. The report distinguishes changes between compilers from a mismatch with the historical fixture. It omits script contents and source paths.
+
 | Exit | Meaning |
 | --- | --- |
 | 0 | All inputs match the recorded locks where supplied and every compared field matches across toolchains. |
@@ -57,3 +59,7 @@ The runner accepts single-file, import-free inputs up to 64 KiB, a single Argent
 ## Observed comparison
 
 An isolated replay covered the eight historical contracts, 89 SilverScript operation fixtures, 89 corresponding Argent actors and two public Argent examples with constructor arguments. All 188 produced matching ABI, state, template, redeem and P2SH results across the pinned pairs. The 91 Argent cases all had different generated text and matching manifests. Preserve historical compiler identities and original lowering records. This result leaves the compiler transition open for review.
+
+## Protocol changes
+
+Use the [versioned review procedure](protocol-readiness.md) to compare both interpreters, exercise the disabled operations and bind the results to the frozen candidate before promotion.

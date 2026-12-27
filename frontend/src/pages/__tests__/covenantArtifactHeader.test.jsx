@@ -383,3 +383,15 @@ describe('visitor-facing covenant chrome', () => {
     expect(block).not.toContain('truncate');
   });
 });
+
+it('distinguishes missing indexed activity from a complete empty history', () => {
+  for (const [historyState,text] of [['loading','Checking activity'],['unavailable','Activity unavailable']]) {
+    const html = renderHeader({ actions:[],historyState });
+    expect(html).toContain(text);
+    expect(html).not.toContain('No on-chain actions indexed yet.');
+    expect(html).not.toContain('>0<');
+  }
+  const clipped = renderHeader({ historyState:'partial' });
+  expect(clipped).toContain('latest 200 indexed events');
+  expect(clipped).toContain('>2+<');
+});

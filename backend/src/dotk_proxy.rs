@@ -37,7 +37,9 @@ fn upstream_base() -> String {
 }
 
 fn directory_path(path_and_query: &str) -> &str {
-    path_and_query.strip_prefix("/dotk").unwrap_or(path_and_query)
+    path_and_query
+        .strip_prefix("/dotk")
+        .unwrap_or(path_and_query)
 }
 
 fn path_allowed(path_and_query: &str) -> bool {
@@ -71,7 +73,11 @@ pub fn dotk_proxy_routes() -> Router {
 
 async fn dotk_proxy(req: Request) -> Response {
     if req.method() != Method::GET && req.method() != Method::HEAD {
-        return (StatusCode::METHOD_NOT_ALLOWED, "This directory proxy answers GET only.").into_response();
+        return (
+            StatusCode::METHOD_NOT_ALLOWED,
+            "This directory proxy answers GET only.",
+        )
+            .into_response();
     }
     let path_and_query = directory_path(
         req.uri()
@@ -80,7 +86,11 @@ async fn dotk_proxy(req: Request) -> Response {
             .unwrap_or("/"),
     );
     if !path_allowed(path_and_query) {
-        return (StatusCode::NOT_FOUND, "That .k directory path is not offered.").into_response();
+        return (
+            StatusCode::NOT_FOUND,
+            "That .k directory path is not offered.",
+        )
+            .into_response();
     }
     let url = format!("{}{}", upstream_base(), path_and_query);
     let client = match reqwest::Client::builder().timeout(TIMEOUT).build() {
@@ -101,11 +111,7 @@ async fn dotk_proxy(req: Request) -> Response {
     let resp = match sent {
         Ok(r) => r,
         Err(_) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                "The .k directory did not answer.",
-            )
-                .into_response();
+            return (StatusCode::BAD_GATEWAY, "The .k directory did not answer.").into_response();
         }
     };
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
@@ -153,7 +159,9 @@ mod tests {
         assert!(path_allowed("/v1/health"));
         assert!(path_allowed("/v1/snapshot?events=false"));
         assert!(path_allowed("/v1/names/kaspa"));
-        assert!(path_allowed("/v1/keys/ee2128c03dfac7f6d74734bb3c879bd999434c47a55945b8a6daae2a1e4a21de"));
+        assert!(path_allowed(
+            "/v1/keys/ee2128c03dfac7f6d74734bb3c879bd999434c47a55945b8a6daae2a1e4a21de"
+        ));
         assert!(path_allowed(directory_path("/dotk/v1/health")));
         assert!(path_allowed(directory_path("/v1/snapshot?events=false")));
     }

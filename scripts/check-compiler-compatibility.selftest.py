@@ -82,6 +82,19 @@ class Compatibility(unittest.TestCase):
         b["manifest_sha256"] = "new"
         self.assertEqual(compare(a, b)[0], "mismatch")
 
+    def test_first_difference_discloses_only_an_offset(self):
+        diff = gate["first_difference"]
+        self.assertIsNone(diff(b"ABC", b"ABC"))
+        self.assertEqual(diff(b"ABC", b"ADC"), 1)
+        self.assertEqual(diff(b"AB", b"ABC"), 2)
+        self.assertEqual(diff(b"ABC", b""), 0)
+
+    def test_mutation_reports_a_location_without_disclosing_script_bytes(self):
+        locations = gate["difference_offsets"](b"prefix A", b"prefix Z", b"Prefix A")
+        self.assertEqual(locations, {"historical_redeem_mismatch": 0, "redeem_sha256": 7})
+        self.assertNotIn("prefix", json.dumps(locations))
+        self.assertEqual(gate["difference_offsets"](b"a", b"a", None), {})
+
     def test_wrong_executable_never_runs_or_leaks_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "REDACTION_SENTINEL"

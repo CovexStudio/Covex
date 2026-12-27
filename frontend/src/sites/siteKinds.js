@@ -3,7 +3,10 @@
 // Pure helpers behind /c/:kind and /c/:kind/:covenantId. Every number a site shows comes from
 // the chain listing (GET /events/templates), the game limits (GET /games/kinds), or a signed
 // price round. Nothing here signs, sends, or decides. The covenant on Kaspa decides.
-import { DAY_DAA, feePercent, kasText } from '../lib/covenantGames.js';
+import { unitAmount } from '../lib/eventAmountDisplay.js';
+import { RECEIPT_VALUE_SOMPI } from '../lib/eventReceipt.js';
+import { uint64 } from '../lib/exactUint.js';
+import { DAY_DAA, feePercent, kasText, kasToSompi } from '../lib/covenantGames.js';
 import { formatDaaDeadline, spanText, tickDaa } from '../lib/daa.js';
 
 export const DAA_PER_SECOND = 10;
@@ -27,7 +30,7 @@ function creatorRaw(kind, row) {
 
 /** What a lobby row shows: stake or value, status, the next deadline, the opener and the action. */
 export function lobbyRow(kind, row, nowDaa) {
-  const value = Number(row?.current_coin?.value_sompi || 0);
+  const value = uint64(row?.current_coin?.value_sompi);
   const offer = joinOffer(kind, row);
   const dl = nextDeadline(kind, row, nowDaa);
   const left = dl ? countdown(dl[1], nowDaa) : null;
@@ -40,10 +43,10 @@ export function lobbyRow(kind, row, nowDaa) {
   else if (ticBelowMinimum(kind, row)) action = 'Details';
   else if (waiting && offer) action = `Join, ${kasText(offer.total)}`;
   else action = 'Watch';
-  const fixedStake = rowKind === 'guess_pips' && row?.ctor_values?.stake != null ? Number(row.ctor_values.stake) * 1000000 : 0;
+  const fixedStake = rowKind === 'guess_pips' && row?.ctor_values?.stake != null ? unitAmount(row.ctor_values.stake) : null;
   return {
     status: phaseLabel(rowKind, row),
-    stake: offer ? `${kasText(offer.stake)} each` : fixedStake ? `${kasText(fixedStake)} / guess, ${kasText(value) || '0 KAS'} pool` : `${kasText(value) || '0 KAS'} in`,
+    stake: offer ? `${kasText(offer.stake)} each` : fixedStake ? `${kasText(fixedStake)} / guess, ${kasText(value) || 'Unavailable'} pool` : `${kasText(value) || 'Unavailable'} in`,
     time: dl ? (() => { const d = formatDaaDeadline(dl[1], nowDaa, Date.now()); const bits = [dl[0], d.daa, d.utc, left?.text && left.text !== 'reached' ? `in ${left.text}` : left?.text || ''].filter(Boolean); return bits.join(', '); })() : '',
     creator: creatorOf(rowKind, row),
     action,
@@ -169,6 +172,9 @@ export const sitePath = (kind, covenantId) => (covenantId ? `/studio/c/${kind}/$
 export const GAME_KIND_SET = new Set(['connect4', 'checkers', 'dead_switch']);
 export const EVENT_KIND_SET = new Set(['price_event', 'pool_event', 'guess_cent', 'guess_pips']);
 
+export const GUESS_STAKE_MIN_SOMPI = 100000000; // 1 KAS
+export const GUESS_STAKE_MAX_SOMPI = 10000000 * 1000000; // 100,000 KAS
+
 /** Copy for each site: the hero line, how it works and how it pays. */
 export const SITE_COPY = Object.freeze({
   price_event: {
@@ -176,33 +182,33 @@ export const SITE_COPY = Object.freeze({
     accent: '#00E38C',
     how: [
       ['Pick a line', 'The creator sets a KAS price line in USD and when deposits close.'],
-      ['Take a side', 'Deposit on "at the line or higher" or "below the line". Each deposit adds a 0.5 KAS receipt coin that comes back with your payout.'],
+      ['Take a side', `Choose “at the line or higher” or “below the line”. Each deposit creates a separate ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin. Keep it for payout or refund.`],
       ['A signed price settles', 'After the close, anyone brings in the first signed KAS-USD round in the window. The script checks the signature on chain.'],
       ['Payouts', 'The winning side shares the losing side pro rata. The losing side keeps 25% of each deposit. If no round comes in time, every deposit goes back.'],
     ],
-    payout: 'Winners are paid by the script, and the automatic sender pays them as soon as the result is final. The Send payout button stays as a backup. The event fee goes to the event fee vault once every depositor is paid.',
+    payout: 'After a final result, check the receipt on Kaspa. If it is still unpaid, review Send payout. The event fee goes to the event fee vault once every depositor is paid.',
   },
   pool_event: {
     hero: 'Four price ranges, one signed price round. The range the KAS price lands in shares the other three.',
     accent: '#FFB020',
     how: [
       ['Three prices, four pools', 'The creator sets three USD prices. They make four ranges: below the first, two in between, and the third or higher.'],
-      ['Deposit in a range', 'Each deposit picks one pool and adds a 0.5 KAS receipt coin that comes back with your payout.'],
+      ['Deposit in a range', `Choose one pool per deposit. Keep the ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin for payout or refund.`],
       ['A signed price settles', 'The first signed KAS-USD round after the close picks the pool. The script checks the price signature itself.'],
       ['Payouts', 'The hit pool shares the other three pro rata, and the others keep 25% of each deposit. If the hit pool is empty or no round comes, every deposit goes back in full.'],
     ],
-    payout: 'The automatic sender pays each deposit as soon as the result is final, and the Send payout button stays as a backup. The event fee goes to the event fee vault once every receipt is paid.',
+    payout: 'Check the final result and each receipt before reviewing Send payout. The event fee goes to the event fee vault once every receipt is paid.',
   },
   guess_cent: {
-    hero: 'Guess the KAS price to 0.0001 USD across fixed-amount pools. The closest guess takes the pool when the signed price round lands.',
+    hero: 'Enter a KAS price in US dollars. The closest eligible guess wins when a signed round settles the pool.',
     accent: '#E8C36A',
     how: [
-      ['Open a pool', 'The creator sets a fixed deposit per guess (1 to 100,000 KAS), a starting seed pool, and a close time. Multiple pools can run for one event.'],
-      ['Guess', 'Each guess picks a KAS price to $0.0001 USD and pays the pool fixed deposit, plus a 0.5 KAS receipt coin that comes back to you.'],
+      ['Open a pool', `The creator chooses the opening amount and closing time. Fixed deposits can range from ${kasText(GUESS_STAKE_MIN_SOMPI)} to ${kasText(GUESS_STAKE_MAX_SOMPI)} per guess.`],
+      ['Guess', `Check the required precision and deposit for this pool. Keep your separate ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin for the return path.`],
       ['The price comes in', 'One day after the close, anyone brings in the first signed price round. Guesses are compared on chain; earlier ties stay ahead.'],
-      ['The closest is paid', 'The closest guess takes the pool minus the 2% fee, and every receipt goes back to its owner.'],
+      ['The closest is paid', 'The closest guess takes the pool less the contract fee. Keep the receipt until its return is confirmed.'],
     ],
-    payout: 'Pay sends the pool to the closest guess, and the automatic sender sends it. Receipts are returned the same way. If no signed price round arrives in time or nobody guessed, refunds return every guess in full.',
+    payout: 'Check the winning guess and transaction before treating a payout as complete. Receipt returns are separate. If no signed price round arrives in time or nobody guessed, refunds return every guess in full.',
   },
   tic_match: {
     hero: 'One coin is one match. First mover is drawn on chain, and every mark is checked by the covenant.',
@@ -213,7 +219,7 @@ export const SITE_COPY = Object.freeze({
       ['Play', 'Each mark is checked by the script: right turn, empty cell, before the play deadline.'],
       ['Finish', 'Three in a row wins. If the player to move stops, the other player takes the match after the deadline.'],
     ],
-    payout: 'The winner is paid the game value minus the listed fee. The automatic sender sends it, with Claim as a backup. A draw returns both amounts, each paying half the fee. With no second player, the opener takes a refund after the join window.',
+    payout: 'The winner is paid the game value minus the listed fee. Check the payout before using Claim. A draw returns both amounts, each paying half the fee. With no second player, the opener takes a refund after the join window.',
   },
   connect4: {
     hero: 'Drop a disc, connect four. First mover is drawn on chain, and every move is enforced on Kaspa.',
@@ -224,7 +230,7 @@ export const SITE_COPY = Object.freeze({
       ['Drop discs', 'Each move is a transaction. The script checks the column, gravity and the turn.'],
       ['Four in a row', 'Four in a row wins. If the player to move misses the move window, anyone can end the game for the other player.'],
     ],
-    payout: 'The winner gets the game value minus the event fee (2% here, set by the event creator), which goes to this event fee vault. A full board is a draw: each player gets half, minus half the fee each. The automatic sender pays the result.',
+    payout: 'The winner gets the game value minus the event fee, which goes to this event fee vault. A full board is a draw: each player gets half, minus half the fee each. Check the transaction to confirm payment.',
   },
   checkers: {
     hero: 'Eight by eight checkers with on-chain first-mover draw, forced captures, multi jumps and kings.',
@@ -235,7 +241,7 @@ export const SITE_COPY = Object.freeze({
       ['Move', 'Steps and jumps are transactions. A capture must be taken. If a player skips one, anyone can prove it on chain and the other player wins.'],
       ['Finish', 'Taking every piece, a resign or a missed move window ends the game. A draw by offer, or after 300 plies, splits the game value.'],
     ],
-    payout: 'The winner gets the game value minus the event fee (2% here, set by the event creator), which goes to this event fee vault. A draw pays each player half, minus half the fee each. The automatic sender pays the result.',
+    payout: 'The winner gets the game value minus the event fee, which goes to this event fee vault. A draw pays each player half, minus half the fee each. Check the transaction to confirm payment.',
   },
   dead_switch: {
     hero: 'Lock KAS for someone you name. Check in to reset the clock. If you go quiet, anyone can pay your heir.',
@@ -246,7 +252,7 @@ export const SITE_COPY = Object.freeze({
       ['Silence', 'Once the coin is older than the interval, the node accepts a keyless trigger from anyone.'],
       ['Cancel', 'Until then, you can cancel and take the coin back, less the event fee (2% here). The contract keeps that fee in the event fee vault on a cancel too.'],
     ],
-    payout: 'A trigger pays the heir the coin minus the event fee (2% here, set by the event creator), which goes to this event fee vault. The automatic sender triggers it once the interval has passed. A cancel returns the coin to the holder minus the same fee.',
+    payout: 'A trigger pays the heir the coin minus the event fee, which goes to this event fee vault. Check whether the trigger has been confirmed after the interval passes. A cancel returns the coin to the holder minus the same fee.',
   },
 });
 
@@ -365,7 +371,7 @@ const units = (u) => Number(u || 0) * 1000000;
 export function rowStats(kind, row) {
   const st = row?.state || {};
   const value = Number(row?.current_coin?.value_sompi || 0);
-  const out = [[EVENT_KIND_SET.has(kind) ? 'Event value' : kind === 'dead_switch' ? 'Locked' : 'Game value', kasText(value) || '0 KAS']];
+  const out = [[EVENT_KIND_SET.has(kind) ? 'Event value' : kind === 'dead_switch' ? 'Locked' : 'Game value', kasText(value) || 'Unavailable']];
   if (kind === 'price_event') {
     out.push(['Higher side', `${kasText(units(st.total_h)) || '0 KAS'}, ${Number(st.n_h || 0)}`]);
     out.push(['Lower side', `${kasText(units(st.total_b)) || '0 KAS'}, ${Number(st.n_b || 0)}`]);
@@ -488,7 +494,7 @@ export function rangeOf(usd, lines) {
 /** Pool sizes for the bar chart (sompi), in range order. */
 export function poolSizes(row) {
   const st = row?.state || {};
-  return [0, 1, 2, 3].map((i) => units(st[`p${i}`]));
+  return [0, 1, 2, 3].map((i) => unitAmount(st[`p${i}`]));
 }
 
 /** The four range labels from three USD lines. */
@@ -546,15 +552,13 @@ export function minAmountSompi(kind, kindsRow) {
 export const TIC_MIN_SOMPI = 100000000;
 export const TIC_MAX_SOMPI = 10000000 * 1000000;
 export const MAX_GAME_SOMPI = 100000000000000; // 1,000,000 KAS (connect4, checkers, dead_switch)
-export const GUESS_STAKE_MIN_SOMPI = 100000000; // 1 KAS
-export const GUESS_STAKE_MAX_SOMPI = 10000000 * 1000000; // 100,000 KAS
 export const GUESS_SEED_MIN_SOMPI = 1000000; // 0.01 KAS
 export const GUESS_PIPS_GAS_SOMPI = 20000000; // 0.2 KAS step reserve
-// KIP-9 storage mass: pay() keeps the 2% fee as its own covenant coin (4 x 10^12 / value). With
+// KIP-9 storage mass: pay() keeps the two percent fee as its own covenant coin (4 x 10^12 / value). With
 // one guess the pool is the seed plus that guess; at 5 KAS the fee coin is 0.1 KAS and the pay
 // weighs about 394,000 (limit 500,000). Below 4 KAS it cannot be sent at all.
 export const GUESS_PAY_POOL_MIN_SOMPI = 500000000; // 5 KAS
-export const GUESS_PAY_POOL_TEXT = 'The starting pool plus one guess must be at least 5 KAS: below that, the 2% fee coin of the payout is too small for the Kaspa network and the closest guess could not be paid.';
+export const GUESS_PAY_POOL_TEXT = `The starting pool plus one guess must be at least ${kasText(GUESS_PAY_POOL_MIN_SOMPI)} to cover the payout and its separate fee coin.`;
 
 /** True for a tic tac toe coin opened below the script minimum: every entry refuses it. */
 export function ticBelowMinimum(kind, row) {
@@ -649,16 +653,18 @@ export function createFormFor(kind, form) {
 
 /** The value the creator's wallet funds for a create, as text, before the server builds it. */
 export function fundText(kind, form, kindsRow) {
-  const kas = Number(form.amountKas);
+  const invalid = 'Enter an exact KAS amount.';
+  const amount = kasToSompi(form.amountKas);
   if (kind === 'connect4' || kind === 'checkers') {
-    const gas = Number(kindsRow?.limits?.gas_sompi || 10000000) / 1e8;
-    return `${kasText(Math.round((kas + gas) * 1e8))} (deposit plus ${gas} KAS for move fees)`;
+    const gas = uint64(kindsRow?.limits?.gas_sompi ?? 10000000);
+    if (!amount || gas === null || uint64(BigInt(amount) + gas) === null) return invalid;
+    return `${kasText(BigInt(amount) + gas)} (deposit plus ${kasText(gas)} for move fees)`;
   }
-  if (kind === 'dead_switch') return kasText(Math.round(kas * 1e8));
-  if (kind === 'tic_match') return kasText(Math.round(kas * 1e8));
+  if (kind === 'dead_switch' || kind === 'tic_match') return amount ? kasText(amount) : invalid;
   if (kind === 'guess_pips') {
-    const seed = Number(form.initPoolKas || 0.2);
-    return `${kasText(Math.round(seed * 1e8) + GUESS_PIPS_GAS_SOMPI)} (${kasText(Math.round(seed * 1e8))} starting pool + 0.2 KAS step reserve)`;
+    const seed = kasToSompi(form.initPoolKas ?? '0.2');
+    if (!seed) return invalid;
+    return `${kasText(BigInt(seed) + BigInt(GUESS_PIPS_GAS_SOMPI))} (${kasText(seed)} starting pool + 0.2 KAS step reserve)`;
   }
   if (kind === 'guess_cent') return '0.2 KAS starting pool';
   return '1 KAS opening coin (it pays the keeper network fees)';

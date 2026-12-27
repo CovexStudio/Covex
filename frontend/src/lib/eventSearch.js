@@ -1,3 +1,4 @@
+import { explorePageKey, exploreRowId } from './explorePageKey.js';
 import { sortExplorerCovenants } from './explorerSort.js';
 import { chainTvlKas } from './eventOrder.js';
 import { humanizeCovenantType } from './covenantType.js';
@@ -167,12 +168,16 @@ function tokenInHay(hay, token, alone) {
   return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`).test(hay);
 }
 
-function bareId(value) {
-  return String(value || '').split(':')[0].toLowerCase();
+// Search also indexes local named records without a transaction ID.
+// They may match text, but cannot enter the public outpoint merge.
+function searchKey(row) {
+  const id = row?.tx_id;
+  if (typeof id === 'string' && !id.includes(':') && id.length < 64) return id.toLowerCase();
+  return exploreRowId(row);
 }
 
 export function isOutdatedSearchId(id) {
-  return bareId(id) === KASPA_CHESS_TX;
+  return explorePageKey(id)?.key === KASPA_CHESS_TX;
 }
 
 function intentsMatching(raw) {
@@ -279,7 +284,7 @@ function searchHay({ covenant, catalog, id }) {
 export function rowMatchesSearch(covenant, catalog, raw) {
   const tokens = searchTokens(raw);
   if (!tokens.length || !covenant) return false;
-  const id = bareId(covenant.tx_id);
+  const id = searchKey(covenant);
   if (isOutdatedSearchId(id)) return false;
   const hay = searchHay({ covenant, catalog, id });
   if (tokens.some((token) => tokenInHay(hay, token, tokens.length === 1))) return true;
@@ -313,7 +318,7 @@ export function catalogIdsMatching(catalog, raw) {
 }
 
 export function scoreSearchRow(covenant, catalog, raw) {
-  const id = bareId(covenant?.tx_id);
+  const id = searchKey(covenant);
   if (!id) return 0;
   if (isOutdatedSearchId(id)) return -1000;
   const tokens = tokensOf(raw);
@@ -375,7 +380,7 @@ export function mergeSearchRows(...lists) {
   const out = [];
   for (const list of lists) {
     for (const row of list || []) {
-      const id = bareId(row?.tx_id);
+      const id = exploreRowId(row);
       if (!id || seen.has(id)) continue;
       seen.add(id);
       out.push(row);

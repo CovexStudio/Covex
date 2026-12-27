@@ -2,6 +2,7 @@
 // public fixtures. The stand-in refuses any signature or submission.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
+import { quoteWalletFee } from '../src/wallet/core/feeMass.js';
 import { chromium, firefox, webkit } from 'playwright';
 import { rolldown } from 'rolldown';
 import { APPROVAL_STORE_KEY } from '../src/wallet/ext/approvalContract.js';
@@ -34,18 +35,21 @@ const module = await rolldown({
 });
 const { output } = await module.generate({ format:'es', codeSplitting:false });
 await module.close();
-const { previewSignPskt } = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'));
-const preview = previewSignPskt(payload);
-const limited = previewSignPskt({ ...payload, options:{ signInputs:[{ index:1, sighashType:2, p2sh:true }] } });
+const { reviewWalletPskt } = await import('data:text/javascript;base64,' + Buffer.from(output[0].code).toString('base64'));
+const preview = reviewWalletPskt(payload);
+const limited = reviewWalletPskt({ ...payload, options:{ signInputs:[{ index:1, sighashType:2, p2sh:true }] } });
 const ecdsaScript = '00002102' + key + 'ab';
 const ecdsaPayload = { txJsonString:JSON.stringify({ ...tx,
   inputs:[{...tx.inputs[0], utxo:{amount:'100000000',scriptPublicKey:ecdsaScript}}],
-  outputs:[{value:'99990000',scriptPublicKey:ecdsaScript}],
+  outputs:[{value:'99700000',scriptPublicKey:ecdsaScript}],
 }), options:{signInputs:[{index:0,sighashType:1,scheme:'ecdsa'}]} };
-const ecdsa = previewSignPskt(ecdsaPayload);
+const ecdsa = reviewWalletPskt(ecdsaPayload);
 const sizes = [[320,568],[360,720],[375,667],[390,844],[393,852],[412,915],[430,932],[568,320],[844,390],[768,1024],[1024,768],[1280,720],[1440,900],[1920,1080]];
 
-async function fixtureWorker({ account, site, storeKey, kinds, preview, payload, limited, ecdsaPayload, ecdsa }) {
+const sendQuote = quoteWalletFee({ version:0, payloadLen:0,
+  inputs:[{value:'100000000',scriptLen:34,sigScriptLen:66,sigOps:1}],
+  outputs:[{value:'50000001',scriptLen:34},{value:'49745499',scriptLen:34}] });
+async function fixtureWorker({ sendQuote, account, payloadScript, site, storeKey, kinds, preview, payload, limited, ecdsaPayload, ecdsa }) {
   const name = location.search.slice(1);
   const request = { id:'review', kind:name==='connect' ? 'connect':'signPskt', origin:site, payload, expiresAt:Date.now()+90000 };
   if (name==='queue') {
@@ -88,7 +92,13 @@ async function fixtureWorker({ account, site, storeKey, kinds, preview, payload,
       if (action === 'notify') for (const fn of listeners) fn({[storeKey]:{}}, 'local');
     };
   }
-  window.fetch = async url => Response.json(String(url).includes('utxos') ? [] : { balance:123400001 });
+  window.coinReads = 0;
+  window.fetch = async url => {
+    if (!String(url).includes('utxos')) return Response.json({balance:123400001});
+    window.coinReads++;
+    return Response.json(window.spent ? [] : [{outpoint:{transactionId:'cc'.repeat(32),index:1},
+      utxoEntry:{amount:'100000000',scriptPublicKey:payloadScript}}]);
+  };
   const runtime = {
     sendMessage:async ({ type, id, payload:decision }) => {
       if (type === kinds.GET_STATE) return { ok:true, id, result:structuredClone(state) };
@@ -100,7 +110,7 @@ async function fixtureWorker({ account, site, storeKey, kinds, preview, payload,
         if (name==='changed') state.address = 'other-test-account';
         if (name==='slow') await new Promise(resolve=>{ window.completePreview = resolve; });
         return { ok:true, id, result:{preview:{
-          amountSompi:'50000001', feeSompi:'10000', changeSompi:'49989999', foldedDustSompi:'0', to:account,
+          feeQuote:sendQuote, amountSompi:'50000001', totalFeeSompi:'254500', feeSompi:'254500', changeSompi:'49745499', foldedDustSompi:'0', to:account,
         }} };
       }
       window.decisions.push(type);
@@ -137,7 +147,7 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
       issues.push('Unexpected request');
       return route.abort();
     });
-    await context.addInitScript(fixtureWorker, { account, site, storeKey: APPROVAL_STORE_KEY, kinds:POPUP_MESSAGES, preview, payload, limited, ecdsaPayload, ecdsa });
+    await context.addInitScript(fixtureWorker, { sendQuote, account, payloadScript:script, site, storeKey: APPROVAL_STORE_KEY, kinds:POPUP_MESSAGES, preview, payload, limited, ecdsaPayload, ecdsa });
     const page = await context.newPage();
     page.on('pageerror', e => issues.push(e.name));
     const pending = page.locator('#pending');
@@ -185,12 +195,14 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
       }
       if (state==='send') {
         await pending.getByText('Sign and broadcast').waitFor();
-        for (const amount of ['0.50000001 KAS (50000001 sompi)','0.0001 KAS (10000 sompi)','0.49989999 KAS (49989999 sompi)']) {
+        await pending.getByText(/203600 sompi.*25%/).waitFor();
+        for (const amount of ['0.50000001 KAS (50000001 sompi)','0.002545 KAS (254500 sompi)','0.49745499 KAS (49745499 sompi)']) {
           await pending.getByText(amount,{exact:true}).waitFor();
         }
       }
       if (['contract','limited','ecdsa'].includes(state)) {
         await page.waitForFunction(()=>document.querySelector('#pending .primary')?.disabled===false);
+        await pending.getByText(/sompi.*final witness/).waitFor();
         assert.equal(await pending.locator('.origin').innerText(),site);
         const accountSummary = pending.locator('.account summary');
         await accountSummary.focus();
@@ -235,6 +247,14 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
         await disclosures.evaluateAll(nodes => nodes.forEach(el => { el.open = false; }));
       }
       assert.equal(await page.evaluate(() => window.decisions.length),0);
+      if (state==='send') {
+        await page.evaluate(()=>{ window.spent = true; });
+        await yes.click();
+        await pending.getByText('Review required').waitFor();
+        assert.equal(await page.evaluate(()=>window.coinReads),2);
+        assert.deepEqual(await page.evaluate(()=>window.decisions),[]);
+        assert(await pending.getByRole('button',{name:'Decline'}).isEnabled());
+      }
       if (state==='contract') {
         await page.setViewportSize({width:320,height:568});
         await pending.getByText('Scripts and signature digests').click();
@@ -286,10 +306,12 @@ for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['chro
 
     for (const change of ['change', 'replace']) {
       await queue();
+      await page.evaluate(()=>{ document.getElementById('cov-preimage').value='fixture'; });
       await edit(change);
       await edit('notify');
       await pending.getByRole('alert').waitFor();
       assert.match(await pending.innerText(), /active wallet or request changed/);
+      if (change==='change') assert.equal(await page.locator('#cov-preimage').inputValue(),'');
       assert(await yes.isDisabled());
       assert.deepEqual(await decisions(), []);
     }

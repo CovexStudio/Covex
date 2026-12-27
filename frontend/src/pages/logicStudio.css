@@ -279,3 +279,11 @@
 }
 .logic-studio .ls-rule-offsets button samp {font:13px ui-monospace,monospace;color:var(--accent)}
 .logic-studio .ls-rule-offsets button svg {color:var(--muted)}
+.logic-studio .ls-comparison {inset:0;margin:auto;width:min(760px,94vw);max-height:88dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,28px)}
+.logic-studio .ls-comparison>header {justify-content:space-between;align-items:center;margin-bottom:8px}
+.logic-studio .ls-comparison::backdrop {background:rgb(0 6 12 / 72%)}
+.logic-studio .ls-comparison>div:first-of-type {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:16px}
+.logic-studio .ls-comparison section {min-width:0;background:var(--field);border-radius:10px;padding:14px}
+.logic-studio .ls-comparison code {display:block;max-height:10em;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap;margin:4px 0 12px;color:var(--accent)}
+.logic-studio .ls-block button:focus-visible,.logic-studio .ls-rules li:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+.logic-studio select[aria-invalid="true"] {border-color:#e1905a}

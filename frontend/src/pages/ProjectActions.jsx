@@ -71,7 +71,8 @@ function Actions({project,network,branch,wallet,download,agreement}){
       if(job.current!==c)return;
       if(e.outcomeUnknown||label==='Sending'&&c.signal.aborted){
         const id=/^[a-f0-9]{64}$/i.test(e.txid)?e.txid:checked?transactionIdFor(checked):'';
-        finish('Submission uncertain. Check the transaction ID before taking another action. '+id);
+        finish(id ? 'Submission uncertain. Check the transaction ID before taking another action. '+id :
+          'This output may already have been spent. Check the original wallet before taking another action.');
       }else warn(c.signal.aborted?'Request stopped or expired. Review the details before trying again.':e.message||'Request failed. Please try again.');
     }finally{
       clearTimeout(timer);
@@ -148,7 +149,7 @@ function Actions({project,network,branch,wallet,download,agreement}){
     run('Waiting for your approval',async(signal,valid)=>{
       const req={txJsonString:plan.txJsonString,inputIndexes:plan.signInputs,options:{
         covexReview:{game:'Studio project',entry:'spend'}}};
-      pendingChain.assertAvailable(plan.tx.inputs.map(i=>({previousOutpoint:{transactionId:i.transactionId,index:i.index}})));
+      pendingChain.assertAvailable(plan.tx.inputs.map(i=>({previousOutpoint:{transactionId:i.transactionId,index:i.index}})),{accountAddress:address});
       if(wallet.prepareWalletWindow()===false)throw new Error('Allow the wallet window and try again.');
       const answer=await wallet.signTransactionInputs(req.txJsonString,req.inputIndexes,req.options,signal);
       valid();
@@ -161,13 +162,13 @@ function Actions({project,network,branch,wallet,download,agreement}){
   function verify(){
     run('Checking the signed spend',async(signal,valid)=>{
       const body=assembleSpend(plan,sigs);
-      await submitCovenantSpend(body,{signal});
+      await submitCovenantSpend(body,{signal,accountAddress:address});
       valid();accept(body);
     });
   }
   function send(){
     run('Sending',async(signal,valid)=>{
-      const result=await submitCovenantSpend({...checked,check_only:false},{signal});
+      const result=await submitCovenantSpend({...checked,check_only:false},{signal,accountAddress:address});
       valid();
       finish('Accepted by the node. Confirmation pending. '+result.txid);
     });

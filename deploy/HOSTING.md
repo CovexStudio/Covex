@@ -1,8 +1,6 @@
 # Host Covex on a new machine (Azure or anywhere)
 
-This is the runbook for standing up **the live covex.studio stack** from GitHub `main` after the original Hetzner box is gone. It is host-agnostic. Azure is one VM provider.
-
-The visitor SPA on `main` is the overlay that was live on 23 Oct 2026 (`index-DYYFEmT9.js`). The backend pin in that overlay’s `build-info.json` is `d094fee8a69245633575d2eba3273053e85e21f0`. Box git `main` at recovery time was `2808351` (already an ancestor of GitHub `main`).
+This historical infrastructure guide describes the October 2026 layout. Use the [current release procedure](../docs/deployment.md) for the active host and the [paired source checks](../docs/testing.md) before staging. Confirm the paths and services for the intended host independently.
 
 Do not copy secrets out of `/etc/covex`. Recreate them.
 
@@ -45,21 +43,19 @@ cd backend && cargo build --release --locked
 install -m 0755 target/release/covex-backend /srv/covex/bin/covex-backend
 install -m 0755 ../deploy/covex-backend-launch.sh /srv/covex/bin/covex-backend-launch.sh
 
-# Frontend (visitor site)
+# Frontend (visitor site) with the matching Covex-Wallet checkout alongside Covex
 cd ../frontend
-export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 20
-# Stamp the same backend identity the live overlay used:
-COVEX_COMMIT_SHA=d094fee8a69245633575d2eba3273053e85e21f0 npm run build
-# generate-release.mjs overwrites frontend_git; restore the pin:
-python3 - << 'PY'
-import json
-from pathlib import Path
-pin="bd3f1e89731deb22117b014ea34cd6a5dee9f88c"
-for p in [Path("public/release.json"), Path("dist/release.json")]:
-    if p.exists():
-        d=json.loads(p.read_text()); d["frontend_git"]=pin; p.write_text(json.dumps(d, indent=2)+"\n")
-PY
-rsync -a --delete dist/ /var/www/covex/
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm use 22
+: "${COVEX_COMMIT_SHA:?missing verified site revision}"
+: "${COVEX_WALLET_COMMIT_SHA:?missing verified wallet revision}"
+export COVEX_COMMIT_SHA COVEX_WALLET_COMMIT_SHA
+npm ci
+node scripts/check-wallet-parity.mjs
+npm run build:webwallet
+npm run build
+# Verify both metadata files and stage dist/ in a new release directory.
 
 # Hosted wallet (PWA at /_wallet)
 cd ../wallet/web

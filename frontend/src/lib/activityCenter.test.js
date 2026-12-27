@@ -86,7 +86,7 @@ async function check(spend,signers=[signer]) {
 it('offers a review only after checking the partial hash, signer, signature, expiry and missing slot',async()=>{
   const spend=partial();
   const result=await check(spend);
-  expect(result).toEqual({incomplete:false,rows:[{id:spend.id,expiry:spend.expires_ms,optional:false,href:'/cosign#slot.'+spend.id}]});
+  expect(result).toEqual({incomplete:false,rows:[{id:spend.id,expiry:spend.expires_ms,optional:false,reminderKey:expect.stringMatching(/^[a-f0-9]{64}$/),href:'/cosign#slot.'+spend.id}]});
   expect((await check({...spend,expires_ms:1})).rows).toEqual([]);
   expect((await check(spend,[id])).incomplete).toBe(true);
   expect((await check({...spend,id})).incomplete).toBe(true);

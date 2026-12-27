@@ -206,6 +206,92 @@ T=$(new_tree addr_file_empty) || exit 2
 : > "$T/backend/src/mainnet_treasury.address"
 expect_red "address file is empty" "CANNOT VERIFY" "$T"
 
+# ---- 15. Equal malformed addresses must never pass. Both sides use the same test value. ------
+# Fixed codec vectors, independent of the address chosen by the operator.
+SCHNORR='kaspa:qpumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtes4ypce9sf'
+P2SH='kaspa:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxpwqv8e5a'
+OTHER_NETWORK='kaspatest:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxqgxhg89e'
+ECDSA='kaspa:qyp8n0nx0muaewav2ksx99wwsu9swq5mlndjmn3gm9vl9q2mzmup0xqyr5q6q2p'
+paired_fixture() {
+  T=$(new_tree "$1") || exit 2
+  printf '%s\r\n' "$2" > "$T/frontend/src/config/mainnet-treasury.address"
+  printf '%s\n' "$2" > "$T/backend/src/mainnet_treasury.address"
+}
+paired_fixture p2sh "$P2SH"
+expect_green 'checksummed mainnet P2SH, CRLF and LF' "$T"
+paired_fixture schnorr "$SCHNORR"
+expect_green 'checksummed mainnet Schnorr' "$T"
+paired_fixture ecdsa "$ECDSA"
+expect_green 'checksummed mainnet ECDSA' "$T"
+paired_fixture invalid_ecdsa 'kaspa:qyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqudzvdn9c'
+expect_red 'checksummed ECDSA with invalid public key' 'CANNOT VERIFY' "$T"
+paired_fixture wrong_network "$OTHER_NETWORK"
+expect_red 'matching foreign-network P2SH' 'CANNOT VERIFY' "$T"
+paired_fixture checksum "$(printf '%s' "$OTHER_ADDR" | sed 's/.$/q/')"
+expect_red 'matching corrupted Schnorr checksum' 'CANNOT VERIFY' "$T"
+paired_fixture p2sh_checksum "$(printf '%s' "$P2SH" | sed 's/.$/q/')"
+expect_red 'matching corrupted P2SH checksum' 'CANNOT VERIFY' "$T"
+paired_fixture wrong_charset "$(printf '%s' "$OTHER_ADDR" | sed 's/.$/i/')"
+expect_red 'matching forbidden character' 'CANNOT VERIFY' "$T"
+paired_fixture embedded_cr "$(printf 'kaspa:q\r%s' "$(printf '%s' "$OTHER_ADDR" | cut -c8-)")"
+expect_red 'embedded carriage return in both copies' 'CANNOT VERIFY' "$T"
+paired_fixture noncanonical "$(printf '%s' "$P2SH" | tr '[:lower:]' '[:upper:]')"
+expect_red 'noncanonical uppercase spelling' 'CANNOT VERIFY' "$T"
+paired_fixture longer "$OTHER_ADDR$OTHER_ADDR"
+expect_red 'concatenated addresses' 'CANNOT VERIFY' "$T"
+
+# ---- 16. A pasted script address can disagree just as a pasted pubkey address can. -------------
+T=$(new_tree pasted_script) || exit 2
+printf "\nconst PASTED_BY_HAND = '%s';\n" "$P2SH" >> "$T/frontend/src/pages/Treasury.jsx"
+expect_red 'P2SH literal in a display surface' 'literal is back in shipped frontend source' "$T"
+T=$(new_tree pasted_config) || exit 2
+printf "\nconst FALLBACK = '%s';\n" "$P2SH" >> "$T/frontend/src/config/treasury.js"
+expect_red 'P2SH literal beside a valid import' 'literal is back in shipped frontend source' "$T"
+paired_fixture pasted_backend "$P2SH"
+printf '\nconst PASTED_BY_HAND: &str = "%s";\n' "$P2SH" >> "$T/backend/src/main.rs"
+expect_red 'configured P2SH in Rust source' 'pasted as a literal in backend source' "$T"
+
+# ---- 17. Pins follow exact non-tier references, never operator destinations. -----------------
+pin_tree() {
+  T=$(new_tree "$1") || exit 2
+  mkdir -p "$T/frontend/src/lib" || exit 2
+  PIN='frontend/src/lib/chessOpeningHop.js'
+  cp "$REPO/$PIN" "$T/$PIN" || exit 2
+}
+pin_tree approved_pin
+expect_green 'reviewed covenant reference, in its original scope' "$T"
+cp "$T/$PIN" "$T/frontend/src/lib/anotherModule.js" || exit 2
+expect_red 'a reviewed lock copied into another module' 'literal is back in shipped frontend source' "$T"
+pin_tree changed_pin
+sed "s/kaspa:p[0-9a-z]*/$P2SH/" "$T/$PIN" > "$T/$PIN.tmp" && mv "$T/$PIN.tmp" "$T/$PIN" || exit 2
+expect_red 'address replaced inside a pinned declaration' 'literal is back in shipped frontend source' "$T"
+pin_tree consumed_pin
+printf "\nimport { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';\n" >> "$T/$PIN"
+expect_red 'a pinned reference becomes a treasury consumer' 'literal is back in shipped frontend source' "$T"
+pin_tree same_as_pin
+LOCK=$(grep -oE 'kaspa:p[0-9a-z]{50,}' "$T/$PIN") || exit 2
+printf '%s\n' "$LOCK" > "$T/frontend/src/config/mainnet-treasury.address"
+printf '%s\n' "$LOCK" > "$T/backend/src/mainnet_treasury.address"
+expect_red 'a pinned lock cannot double as treasury' 'literal is back in shipped frontend source' "$T"
+
+# ---- 18. Import names and guard calls in comments prove nothing. -----------------------------
+T=$(new_tree wrong_binding) || exit 2
+CFG="$T/frontend/src/config/treasury.js"
+sed 's/MAINNET_TREASURY_ADDRESS = raw.trim()/MAINNET_TREASURY_ADDRESS = rawP2pk.trim()/' "$CFG" > "$CFG.tmp" && mv "$CFG.tmp" "$CFG" || exit 2
+expect_red 'storefront exports the separate fee destination' 'CANNOT VERIFY' "$T"
+T=$(new_tree commented_guard) || exit 2
+MAIN="$T/backend/src/main.rs"
+sed '/validate_treasury_matches_storefront(&network/,+2 s|^|//|' "$MAIN" > "$MAIN.tmp" && mv "$MAIN.tmp" "$MAIN" || exit 2
+expect_red 'startup call survives only as a comment' 'CANNOT VERIFY' "$T"
+T=$(new_tree ignored_guard) || exit 2
+MAIN="$T/backend/src/main.rs"
+sed 's/treasury_disagreement_fatal(&e);/eprintln!("{e}");/' "$MAIN" > "$MAIN.tmp" && mv "$MAIN.tmp" "$MAIN" || exit 2
+expect_red 'startup logs disagreement without calling the fatal path' 'CANNOT VERIFY' "$T"
+T=$(new_tree commented_exit) || exit 2
+MAIN="$T/backend/src/main.rs"
+sed '/^fn treasury_disagreement_fatal/,/^}/ s|^    std::process::exit(1);|    // std::process::exit(1);|' "$MAIN" > "$MAIN.tmp" && mv "$MAIN.tmp" "$MAIN" || exit 2
+expect_red 'the exit survives only as a comment' 'no longer exits' "$T"
+
 # ---- verdict ---------------------------------------------------------------------------------------
 echo
 if [ "$FAILURES" != "0" ]; then

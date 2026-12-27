@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { storagePlans } from '../../lib/planCapacity.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,10 @@ describe('pricing resource links', () => {
     expect(SRC).not.toContain('Learn about Kaspa');
     expect(SRC).not.toContain('Treasury and ranking transparency');
     expect(SRC).not.toContain('Top of Explore');
-    expect(SRC).toContain("MAX: 'Above PRO on Explore. 30 days, manual renewal.'");
+    expect(storagePlans.at(-1)).toMatchObject({id:'MAX', placement:'Above PRO'});
+    expect(SRC).toContain('{tier.placement} on Explore');
+    expect(SRC).toContain('Manual renewal only');
+    expect(SRC).toContain('one payment, ${validitySpan}');
+    expect(SRC).not.toContain('30 days');
   });
 });

@@ -109,3 +109,13 @@ html body .cv-public .cv-address button {min-width:44px;margin:0!important}
   .cv-public .cv-address {gap:0}
   .cv-public .cv-address summary {gap:6px}
 }
+
+.cv-portfolio .pd-estimate summary {cursor:pointer;min-height:44px;padding-block:12px}
+
+/* Separate the read time, amount and refresh action on a public portfolio. */
+.cv-public .pd-estimate > p + p {margin-top:8px}
+.cv-public .pd-estimate strong {font-variant-numeric:tabular-nums;color:var(--cv-ink)}
+.cv-public .pd-estimate > p {text-wrap:pretty}
+.cv-public .cv-contract-id {margin-block:6px;line-height:1.55}
+.cv-public .cv-account-value {row-gap:2px}
+.cv-public [data-testid=address-history-row] > p {margin-top:6px}

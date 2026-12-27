@@ -58,7 +58,8 @@ function sleep(ms) {
 }
 
 describe('opcode buttons apply a compiling contract', () => {
-  const buttons = compilingOpcodeButtons();
+  // The compiler emission record retains historical proofs for inspection.
+  const buttons = compilingOpcodeButtons().filter(button => button.fn.id !== 'groth16-byte');
   const uniqueRules = [...new Map(buttons.map((button) => [button.fn.id, button.fn])).values()];
   const groups = paletteGroups();
 

@@ -13,7 +13,7 @@ import { expectedP2shScriptHex, hexToBytes, parseRedeemPubkeys } from './redeeme
 import { outputScriptForAddress, spendPlanSighashHex } from './redeemer/spendSighash.js';
 import { spendFeeWithinBound } from './redeemer/spendFeeBound.js';
 import { requestJson } from './submitCovenantSpend.js';
-import { pendingChain } from '../wallet/core/pendingChain.js';
+import { beforeDispatchError, consistentSubmission, pendingChain } from '../wallet/core/pendingChain.js';
 import { transactionIdFor } from '../wallet/core/broadcast.js';
 
 const marker = '636f7665782d703273682d7370656e64';
@@ -121,7 +121,7 @@ function uncertain(txid) {
 
 function matches(reply, field, txid) {
   return id.test(txid) && reply?.success === true && reply[field] === txid &&
-    ['txid','tx_id','transactionId','transaction_id'].every(k => !(k in reply) || reply[k] === txid);
+    consistentSubmission(reply, txid);
 }
 
 export async function postJointSpend(signatures, { prep, intent, reviewed, signal, requireCurrent,
@@ -144,8 +144,10 @@ export async function postJointSpend(signatures, { prep, intent, reviewed, signa
     ...lockWitness(prep, intent, preimage),
   });
   return chain.submit(txid, transaction, async () => {
-    requireCurrent?.();
-    signal?.throwIfAborted();
+    try {
+      requireCurrent?.();
+      signal?.throwIfAborted();
+    } catch (error) { throw beforeDispatchError(error); }
     try {
       const result = await requestJson('/covenant/p2sh/submit-signed', body, { signal, fetchImpl, timeoutMs });
       if (!result.ok || !matches(result.body, 'spend_tx_id', txid)) throw uncertain(txid);

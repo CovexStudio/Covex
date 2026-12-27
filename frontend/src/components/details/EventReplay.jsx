@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from '../../lib/routeIcons.js';
 import { readIndexedTx } from '../../lib/platform/api.js';
 import { historyStep } from '../../lib/covenantSpec/instanceProof.js';
 import { hash, outputIndex, pointKey } from '../../lib/covenantSpec/indexedValues.js';

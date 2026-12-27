@@ -163,8 +163,8 @@ export default function DeployOnKaspa() {
       const signed = await wallet.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview });
       setStage('sending');
       const body = broadcastBody(review.plan, req, signed, { walletAddress: me });
-      await submitCovenantSpend({ ...body, check_only: true });
-      const { txid } = await submitCovenantSpend(body);
+      await submitCovenantSpend({ ...body, check_only: true }, { accountAddress:me });
+      const { txid } = await submitCovenantSpend(body, { accountAddress:me });
       const d = { covenant_id: req.genesisId || '', txid: String(txid).split(':')[0], index: 0, address: item.facts.address, sompi: String(review.plan.outputs[0].value_sompi), claimed: false };
       saveMine({ ...d, contract: item.contract, source: item.source, constructor_args: args, artifact: item.artifact || { language: 'silverscript', contract_name: item.facts.contract, script_hex: item.facts.scriptHex, abi: null, entries: item.facts.entries }, owner: me });
       setReview(null);

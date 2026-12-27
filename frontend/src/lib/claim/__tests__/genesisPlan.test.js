@@ -133,3 +133,23 @@ describe('signing and the check body', () => {
     expect(() => genesisBroadcastBodyFor(plan, { signatures: [] })).toThrow(/did not return a signature/);
   });
 });
+
+describe('OP2 genesis review binding', () => {
+  const request = {compile:vault, amountSompi:kasToSompi('1'), coins:[coin(3,4)], xonly:XONLY};
+  it('refuses release and compiler drift on a new approval while preserving existing inspection', () => {
+    const changed = {...vault,compiler_id:'silverscript',compiler_sha256:'ab'.repeat(32)};
+    expect(compileFacts(changed).redeemHex).toBe(vault.script_hex);
+    for(const patch of [changed,{...vault,network:'other'},{...vault,compiler_id:'silverscript-latest'}]) {
+      expect(() => buildGenesisPlan({...request,compile:patch})).toThrow(/review|compiler|network/i);
+    }
+  });
+  it('rejects a stale byte interpretation, operation, network, program or fee before requesting approval', () => {
+    const plan=buildGenesisPlan(request);
+    expect(() => genesisSignRequest(plan)).not.toThrow();
+    for(const patch of [{network:'other'},{reviewBinding:'changed'},{redeemHex:'51'},
+      {operation:'spend'},{compilerIdentity:'changed'},{feeSompi:plan.feeSompi+1n},
+      {txJsonString:plan.txJsonString+' '},{policy:'future'}]) {
+      expect(() => genesisSignRequest({...plan,...patch})).toThrow(/review|compiler|network|policy/i);
+    }
+  });
+});

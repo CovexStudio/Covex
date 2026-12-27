@@ -39,6 +39,9 @@ import {
 import { kitTextFromPublished } from './covenantReuse.js';
 import { dataPushesHex } from './liveP2shFollow.js';
 import { hexToBytes } from './redeemer/covenantRedeemer.js';
+import { freshDrawSecret, recoveryRecord } from './ticketRecovery.js';
+import { ticketSummary } from './ticketApproval.js';
+import { fetchNowDaa, isNowDaaUsable } from './composer/nowDaa.js';
 import { blake2b } from '@noble/hashes/blake2b';
 
 function family(kind) {
@@ -335,6 +338,9 @@ export async function buyPublishedRaffleTicket({
   fetchTx,
   signTransactionInputs,
   broadcastTransaction,
+  protect,
+  signal,
+  readDaa = fetchNowDaa,
 } = {}) {
   if (!family(kind)) throw new Error('This page is not a ticket board.');
   if (!/^kaspa:/.test(payerAddress)) throw new Error('Connect a Kaspa mainnet address.');
@@ -363,7 +369,8 @@ export async function buyPublishedRaffleTicket({
   const utxos = addr => boundedApproval(() => fetchUtxos(addr), 15000, 'Coin lookup timed out. Refresh and retry.');
   const payerScript = outputScriptForAddress(payerAddress).scriptHex;
   const buyerUtxos = pendingOutputs.merge(payerScript, await utxos(payerAddress));
-  const secretHash = blake2b(crypto.getRandomValues(new Uint8Array(16)), { dkLen: 32 });
+  const reveal = freshDrawSecret();
+  const secretHash = blake2b(new TextEncoder().encode(reveal), { dkLen: 32 });
   const plan = t.planBuy({
     board: live.board,
     terms: live.terms,
@@ -372,15 +379,19 @@ export async function buyPublishedRaffleTicket({
     buyerAddress: payerAddress,
     secretHash,
   });
-  return pendingOutputs.review(coin, async () => {
-    pendingChain.assertAvailable(plan.inputs);
-    const signed = await boundedApproval(() => signTransactionInputs(t.walletTx(plan), plan.buyerIndexes),
-      155000, 'Ticket signature expired. Reconnect your wallet and try again.');
-    const signatures = t.sigs(signed, plan);
-    const transaction = t.rest(plan, signatures);
-    const nextKit = t.publicKit(live.terms, plan.next);
-    const successor = t.kitAddress(nextKit);
-    const expected = transactionIdFor(transaction);
+  const nextKit = t.publicKit(live.terms, plan.next);
+  const successor = t.kitAddress(nextKit);
+  const seat = walked.view.filled + 1;
+  const namespace = family(kind) === 'lucky' ? 'covex.lucky-kaspian.kit.v1' : 'covex.raffle-king.kit.v1';
+  const record = recoveryRecord(namespace, nextKit, seat, reveal);
+  const summary = ticketSummary(plan, payerAddress, raffleTicketSompi(kind));
+  const deadline = async () => {
+    const tip = await readDaa('mainnet', { requireIdentity:true, signal });
+    if (!isNowDaaUsable(tip) || tip.network !== 'mainnet') throw new Error('Refresh the live DAA score before buying.');
+    if (BigInt(tip.nowDaa) >= live.terms.refundAfter) throw new Error('This draw has reached its refund time. Check the latest board.');
+    signal?.throwIfAborted();
+  };
+  const recheck = async () => {
     const [boardRows, feeRows] = await Promise.all([utxos(live.address), utxos(payerAddress)]);
     const fresh = pendingOutputs.merge(live.scriptHex, boardRows);
     const payer = pendingOutputs.merge(payerScript, feeRows);
@@ -392,7 +403,24 @@ export async function buyPublishedRaffleTicket({
       pendingOutputs.invalidate(coin.txid);
       throw new Error('The board changed during approval. Refresh before trying again.');
     }
-    const id = await broadcastTransaction(transaction);
+    await deadline();
+    pendingChain.assertAvailable(plan.inputs);
+  };
+  return pendingOutputs.review(coin, async () => {
+    pendingChain.assertAvailable(plan.inputs);
+    await deadline();
+    if (typeof protect !== 'function' ||
+        await boundedApproval(() => protect(record, summary), 125000, 'Ticket backup expired.', signal) !== true) {
+      throw new Error('Save the private reveal before signing for this seat.');
+    }
+    await recheck();
+    const signed = await boundedApproval(() => signTransactionInputs(t.walletTx(plan), plan.buyerIndexes),
+      155000, 'Ticket signature expired. Reconnect your wallet and try again.', signal);
+    const signatures = t.sigs(signed, plan);
+    const transaction = t.rest(plan, signatures);
+    const expected = transactionIdFor(transaction);
+    await recheck();
+    const id = await broadcastTransaction(transaction, { accountAddress: payerAddress });
     if (expected !== id) {
       const error = new Error('Submission outcome unknown. Check transaction ' + expected + ' before retrying.');
       error.txid = expected;

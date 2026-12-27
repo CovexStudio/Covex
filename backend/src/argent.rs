@@ -6,6 +6,7 @@
 //! hands back the generated contracts. Compiling a contract to bytes is still
 //! done by the pinned silverc through `compiler::compile_source`.
 
+use crate::compiler::limits::RequestLease;
 use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -13,7 +14,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use crate::compiler::limits::RequestLease;
 
 pub const ARGENTC_PATH_ENV: &str = "ARGENTC_PATH";
 const DEFAULT_ARGENTC: &str = "/usr/local/bin/argentc";
@@ -51,13 +51,17 @@ impl ArgentLowered {
                 .actors
                 .first()
                 .context("COMPILE_FAILED_DIAG:this Argent app has no actors"),
-            Some(name) => self.actors.iter().find(|a| a.name == name).with_context(|| {
-                let names: Vec<&str> = self.actors.iter().map(|a| a.name.as_str()).collect();
-                format!(
+            Some(name) => self
+                .actors
+                .iter()
+                .find(|a| a.name == name)
+                .with_context(|| {
+                    let names: Vec<&str> = self.actors.iter().map(|a| a.name.as_str()).collect();
+                    format!(
                     "COMPILE_FAILED_DIAG:there is no actor named {name} in this app. Actors: {}",
                     names.join(", ")
                 )
-            }),
+                }),
         }
     }
 
@@ -95,7 +99,8 @@ pub fn check_source(source: &str) -> Result<()> {
     }
     // An import written any other way (comment tricks, odd spacing) is refused too.
     let loose = Regex::new(r"\bimport\b").expect("loose import regex");
-    let strict = Regex::new(r#"\bimport\s*"std::[A-Za-z0-9_:]*"\s*(as\s+\w+\s*)?;"#).expect("strict regex");
+    let strict =
+        Regex::new(r#"\bimport\s*"std::[A-Za-z0-9_:]*"\s*(as\s+\w+\s*)?;"#).expect("strict regex");
     if loose.find_iter(source).count() != strict.find_iter(source).count() {
         bail!("COMPILE_FAILED_DIAG:Studio only allows `import \"std::...\";` in Argent source. File imports are not available here.");
     }
@@ -152,7 +157,9 @@ struct Workspace(PathBuf);
 
 impl Workspace {
     fn new() -> Result<Self> {
-        let path = std::env::temp_dir().canonicalize()?.join(format!("covex_argent_{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("covex_argent_{}", uuid::Uuid::new_v4()));
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -177,11 +184,19 @@ fn lower(source: &str, app: Option<&str>) -> Result<ArgentLowered> {
     lower_preview(source, app, &RequestLease::default())
 }
 
-pub(crate) fn lower_preview(source: &str, app: Option<&str>, lease: &RequestLease) -> Result<ArgentLowered> {
+pub(crate) fn lower_preview(
+    source: &str,
+    app: Option<&str>,
+    lease: &RequestLease,
+) -> Result<ArgentLowered> {
     lease.check()?;
     check_source(source)?;
     if let Some(a) = app {
-        if !a.is_empty() && !Regex::new(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$").unwrap().is_match(a) {
+        if !a.is_empty()
+            && !Regex::new(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+                .unwrap()
+                .is_match(a)
+        {
             bail!("COMPILE_FAILED_DIAG:the app name must be a plain identifier");
         }
     }
@@ -214,9 +229,14 @@ pub(crate) fn lower_preview(source: &str, app: Option<&str>, lease: &RequestLeas
             bail!("COMPILER_UNAVAILABLE");
         }
     };
-    let status = lease.wait(&mut child, RUN_LIMIT, &format!(
-        "The Argent compiler took longer than {} seconds and was stopped.", RUN_LIMIT.as_secs()
-    ))?;
+    let status = lease.wait(
+        &mut child,
+        RUN_LIMIT,
+        &format!(
+            "The Argent compiler took longer than {} seconds and was stopped.",
+            RUN_LIMIT.as_secs()
+        ),
+    )?;
     if !status.success() {
         let text = format!("{}\n{}", read_capped(&log_err), read_capped(&log_out));
         let diag = clean_diag(&text, dir);
@@ -225,17 +245,30 @@ pub(crate) fn lower_preview(source: &str, app: Option<&str>, lease: &RequestLeas
     }
 
     lease.check()?;
-    let manifest: Value = serde_json::from_slice(
-        &crate::compiler::limits::read_artifact(&out.join("manifest.json"))?,
-    )
+    let manifest: Value = serde_json::from_slice(&crate::compiler::limits::read_artifact(
+        &out.join("manifest.json"),
+    )?)
     .context("argent manifest")?;
-    let app_name = manifest.get("app").and_then(Value::as_str).unwrap_or("").to_string();
+    let app_name = manifest
+        .get("app")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let mut actors = Vec::new();
     let actor_name = Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap();
     let mut total_bytes = 0;
-    for a in manifest.get("actors").and_then(Value::as_array).into_iter().flatten() {
+    for a in manifest
+        .get("actors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         lease.check()?;
-        let name = a.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+        let name = a
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         if name.is_empty() || !actor_name.is_match(&name) {
             continue;
         }
@@ -270,7 +303,10 @@ pub(crate) fn lower_preview(source: &str, app: Option<&str>, lease: &RequestLeas
     if actors.is_empty() {
         bail!("COMPILE_FAILED_DIAG:the Argent compiler produced no actor contracts. Add an `app` block that lists your actors.");
     }
-    Ok(ArgentLowered { app: app_name, actors })
+    Ok(ArgentLowered {
+        app: app_name,
+        actors,
+    })
 }
 
 #[cfg(test)]
@@ -318,7 +354,9 @@ mod tests {
 
     #[test]
     fn lowers_when_argentc_present() {
-        let Ok(path) = std::env::var(ARGENTC_PATH_ENV) else { return };
+        let Ok(path) = std::env::var(ARGENTC_PATH_ENV) else {
+            return;
+        };
         assert!(Path::new(&path).exists());
         let src = "state C { int count; }\nactor Counter owns C {\n entry bump(int d) emits next: Counter {\n require(d > 0);\n require(next.value == self.value);\n C n = { count: count + d };\n become next <- Counter(n);\n }\n}\napp A { actor Counter; }\n";
         let low = lower(src, None).expect("lowers");

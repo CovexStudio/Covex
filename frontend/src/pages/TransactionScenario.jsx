@@ -2,7 +2,7 @@ import NativeInspection, { VmProblem } from './NativeInspection.jsx';
 import { followUpAmounts, differentP2sh, originalRetained } from '../lib/scenarioEvidence.js';
 import { diagnostic } from '../lib/nativeInspection.js';
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Plus, Trash2 } from '../lib/routeIcons.js';
 import { kasAmount } from '../lib/logicProject.js';
 import { signerRoles, variants, transactionFromCase } from '../lib/scenarioLab.js';
 import {

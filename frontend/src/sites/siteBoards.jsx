@@ -7,6 +7,8 @@ import {
   C4_COLS, C4_ROWS, boardBytes, c4DropRow, c4LineAt, checkersMoves, checkersStartHex, owner,
 } from '../lib/covexGames.js';
 import { ticWinner } from '../lib/gamePlay.js';
+import { uint64 } from '../lib/exactUint.js';
+import { sharePercent } from '../lib/eventAmountDisplay.js';
 import { chartPrice } from './siteKinds.js';
 import { kasText } from '../lib/covenantGames.js';
 
@@ -75,17 +77,20 @@ export function PriceChart({ points = [], lines = [], hitIndex = null, height = 
 }
 
 /** Four pools as bars, sized from the chain state. */
-export function PoolBars({ sizes = [0, 0, 0, 0], labels = [], hitIndex = null }) {
-  const max = Math.max(1, ...sizes);
-  const total = sizes.reduce((a, b) => a + b, 0);
+export function PoolBars({ sizes: input = [], labels = [], hitIndex = null }) {
+  const sizes = input.map(uint64);
+  if (sizes.length !== 4 || sizes.includes(null)) return <p role="status">Pool amounts unavailable.</p>;
+  const max = sizes.reduce((a, b) => a > b ? a : b, 1n);
+  const total = sizes.reduce((a, b) => a + b, 0n);
+  if (uint64(total) === null) return <p role="status">Pool amounts unavailable.</p>;
   return (
     <div className="cs-pools" role="list" aria-label="Pool sizes">
       {sizes.map((s, i) => (
         <div key={labels[i] || i} className={`cs-pool${hitIndex === i ? ' cs-pool-hit' : ''}`} role="listitem">
-          <div className="cs-pool-track"><span className="cs-pool-fill" style={{ '--h': `${Math.max(4, (s / max) * 100)}%`, '--d': `${i * 90}ms` }} /></div>
+          <div className="cs-pool-track"><span className="cs-pool-fill" style={{ '--h': `${Math.max(4, sharePercent(s, max))}%`, '--d': `${i * 90}ms` }} /></div>
           <span className="cs-pool-kas cs-mono">{kasText(s) || '0 KAS'}</span>
           <span className="cs-pool-label">{labels[i]}</span>
-          <span className="cs-pool-share">{total ? `${Math.round((s / total) * 100)}%` : '0%'}</span>
+          <span className="cs-pool-share">{total ? `${sharePercent(s, total)}%` : '0%'}</span>
         </div>
       ))}
     </div>
@@ -93,15 +98,17 @@ export function PoolBars({ sizes = [0, 0, 0, 0], labels = [], hitIndex = null })
 }
 
 /** Higher or lower as a tug bar. */
-export function SideBar({ higher = 0, lower = 0, nHigh = 0, nLow = 0 }) {
-  const tot = higher + lower;
-  const pct = tot ? Math.round((higher / tot) * 100) : 50;
+export function SideBar({ higher: high, lower: low, nHigh, nLow }) {
+  const higher = uint64(high), lower = uint64(low);
+  const tot = higher === null || lower === null ? null : uint64(higher + lower);
+  if (tot === null) return <p role="status">Side amounts unavailable.</p>;
+  const pct = tot ? sharePercent(higher, tot) : 50;
   return (
     <div className="cs-sides" aria-label={`Higher side ${kasText(higher) || '0 KAS'}, lower side ${kasText(lower) || '0 KAS'}`}>
       <div className={`cs-sides-bar${tot ? '' : ' cs-sides-empty'}`}>{tot ? <><span className="cs-sides-h" style={{ width: `${pct}%` }} /><span className="cs-sides-l" style={{ width: `${100 - pct}%` }} /></> : null}</div>
       <div className="cs-sides-legend">
-        <span><b className="cs-swatch cs-swatch-h" />At the line or higher, {kasText(higher) || '0 KAS'}, {nHigh}</span>
-        <span><b className="cs-swatch cs-swatch-l" />Below, {kasText(lower) || '0 KAS'}, {nLow}</span>
+        <span><b className="cs-swatch cs-swatch-h" />At the line or higher, {kasText(higher) || '0 KAS'}{nHigh != null ? ', ' + nHigh : ''}</span>
+        <span><b className="cs-swatch cs-swatch-l" />Below, {kasText(lower) || '0 KAS'}{nLow != null ? ', ' + nLow : ''}</span>
       </div>
     </div>
   );

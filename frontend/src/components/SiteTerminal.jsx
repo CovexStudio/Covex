@@ -462,6 +462,7 @@ export default function SiteTerminal({
   onShare,
   onRecover,
   actions = [],
+  activityNotice = '',
   hideDock = false,
   layout = 'sheet',
   raffle = null,
@@ -480,9 +481,10 @@ export default function SiteTerminal({
     mode,
     tipDaa,
     actions,
+    activityNotice,
     raffle,
     followAddress,
-  }), [covenant, kit, disclosure, address, lockedKas, lockedVerified, emptyCoin, indexedOnly, mode, tipDaa, actions, raffle, followAddress]);
+  }), [covenant, kit, disclosure, address, lockedKas, lockedVerified, emptyCoin, indexedOnly, mode, tipDaa, actions, activityNotice, raffle, followAddress]);
 
   const [internalOpen, setInternalOpen] = useState(false);
   const controlled = typeof openProp === 'boolean';
@@ -495,7 +497,7 @@ export default function SiteTerminal({
 
   const [receipt, setReceipt] = useState(null);
   const [log, setLog] = useState([]);
-  const dialogRef = useDialog({ open, onClose: () => setOpen(false) });
+  const dialogRef = useDialog({ open: open && layout !== 'inline', focusContainer: true, onClose: () => setOpen(false) });
   const caption = dockCaption(ctx);
   const brief = useMemo(() => covenantBriefing(ctx), [ctx]);
   const bootId = [
@@ -599,7 +601,7 @@ export default function SiteTerminal({
 
   if (layout === 'inline') {
     return (
-      <section id="covenant-terminal" data-site-terminal="inline" className="site-terminal-inline mx-auto mt-8 mb-72 w-full max-w-3xl scroll-mt-[calc(76px+3.5rem+12px)] px-4 sm:px-6" aria-label="Details">
+      <section id="covenant-terminal" tabIndex={-1} data-site-terminal="inline" className="site-terminal-inline mx-auto mt-8 mb-72 w-full max-w-3xl scroll-mt-[calc(76px+3.5rem+12px)] px-4 sm:px-6" aria-label="Details">
         <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#86868b]">Details</p>
         <h2 className="mt-2 font-mono text-2xl font-semibold tracking-tight text-[#f7f8fa]">{caption.name}</h2>
         <p className="mt-1 font-mono text-[13px] text-[#c8c8cc]">{caption.state}, {caption.balance}</p>

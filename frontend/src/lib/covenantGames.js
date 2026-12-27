@@ -1,3 +1,4 @@
+import { uint64 } from './exactUint.js';
 // covenantGames.js - Explore "Covenant games" (/t20u, 2026-11-25).
 //
 // Pure helpers for the Explore section that lists the covenant templates Covex can open
@@ -114,7 +115,7 @@ export const DAY_DAA = 864000;
 /** The opening coin of an event, in units of 0.01 KAS (0.2 KAS). */
 export const EVENT_SEED_UNITS = 20;
 /**
- * The opening coin of a price event (Higher or lower, Price ranges): 1 KAS (audit
+ * The opening coin for higher/lower and range events is EVENT_OPEN_SOMPI (audit
  * docs-drafts/PRICE_MARKET_STORAGE_MASS_AUDIT.md). It pays the keyless close, propose and finalize
  * steps (about 0.025 KAS each on chain, up to 0.05 KAS if someone burns the most the script allows), and
  * what is left of it stays in the covenant with the event fee for the last payout. That coin is a
@@ -156,7 +157,7 @@ export const TIC_MAX_SOMPI = 10000000000000; // 100,000 KAS
 export const GUESS_PIPS_GAS_SOMPI = 20000000; // 0.2 KAS step reserve
 export const GUESS_STAKE_MIN_UNITS = 100; // 1 KAS
 export const GUESS_STAKE_MAX_UNITS = 10000000; // 100,000 KAS
-// KIP-9: the pay step keeps the 2% fee as its own covenant coin, so a pool with one guess must be
+// KIP-9: the pay step keeps two percent of the pool as its own covenant coin, so a pool with one guess must be
 // at least 5 KAS (fee coin 0.1 KAS, pay about 394,000 storage mass, limit 500,000).
 export const GUESS_PAY_POOL_MIN_UNITS = 500;
 
@@ -203,13 +204,12 @@ export function groupTemplates(body) {
   });
 }
 
-const KAS = 100000000;
-
 export function kasText(sompi) {
-  const n = Number(sompi);
-  if (!Number.isFinite(n) || n < 0) return '';
-  const k = n / KAS;
-  return `${k.toLocaleString('en-US', { maximumFractionDigits: k < 10 ? 4 : 2 })} KAS`;
+  const n = uint64(sompi);
+  if (n === null) return '';
+  const whole = (n / 100000000n).toLocaleString('en-US');
+  const frac = String(n % 100000000n).padStart(8, '0').replace(/0+$/, '');
+  return whole + (frac ? '.' + frac : '') + ' KAS';
 }
 
 export function shortId(id) {
@@ -271,7 +271,8 @@ function intIn(v, lo, hi) {
 export function percentToBps(text) {
   const t = String(text ?? '').trim();
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
-  const bps = Math.round(Number(t) * 100);
+  const [whole, fraction = ''] = t.split('.');
+  const bps = Number(whole + fraction.padEnd(2, '0'));
   return bps >= 0 && bps <= 5000 ? bps : null;
 }
 

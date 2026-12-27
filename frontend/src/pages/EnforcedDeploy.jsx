@@ -877,8 +877,8 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
         }, request);
         request.requireCurrent();
         const intent = { signerXonly: fundingKeyXonly(address), intendedRedeemHex, deployerAddress: address, stakeSompi, creatorFunding:true };
-        const { address: lockAddress } = reviewedFunding(prep, intent);
-        const quote = deployDebitQuote(prep.deploy_plan, stakeSompi);
+        const { address: lockAddress, transaction: rebuilt } = reviewedFunding(prep, intent);
+        const quote = deployDebitQuote(prep.deploy_plan, stakeSompi, rebuilt);
         let signedInputs;
         if (hasDevKey) {
           // DEV-KEY STRATEGY: the in-browser key signs each funding input's sighash with @noble
@@ -913,7 +913,9 @@ export default function EnforcedDeploy({ embedded = false, onDeployed = null, in
             const { verifyDeployBeforeSubmit, deployLocalSighashes } = await import('../lib/redeemer/walletSigner.js');
             await confirmLocal(request, 'Fund ' + kindLabel, 'Sign and submit', [
               ['Account', address], ['Network', net], ['Lock', lockAddress],
-              ['Amount', stakeKas + ' KAS'], ['Fee', exactKasFromSompi(quote.feeSompi) + ' KAS'],
+              ['Amount', stakeKas + ' KAS'], ['Network fee', exactKasFromSompi(quote.feeSompi) + ' KAS'],
+              ['Platform charge', exactKasFromSompi(quote.platformSompi) + ' KAS'],
+              ['Change to your wallet', exactKasFromSompi(quote.changeSompi) + ' KAS'],
               ['Total debit', exactKasFromSompi(quote.debitSompi) + ' KAS'],
               ...(redeem.lock_daa ? [[ABS_LOCK_KINDS.includes(kind) ? 'Unlock DAA' : 'Relative blocks', redeem.lock_daa]] : []),
               ['Redeem script', intendedRedeemHex],

@@ -1,3 +1,4 @@
+import { schnorrXonlyHexFromAddress } from './multiparty/kaspaAddress.js';
 import { submitCovenantSpend } from './submitCovenantSpend.js';
 // covexGames.js - Connect 4, checkers and the dead man's switch on Kaspa (,
 // t27u, t40u, 2026-11-25).
@@ -329,6 +330,7 @@ export async function runCovexAction(kind, row, action, params, deps) {
   } else {
     if (typeof signTransactionInputs !== 'function') throw new Error('Connect Covex Wallet to sign this move.');
     if (!HEX32.test(String(walletXonly || ''))) throw new Error('Connect Covex Wallet to sign this move.');
+    if (schnorrXonlyHexFromAddress(address) !== walletXonly) throw new Error('Review the active mainnet account before signing this move.');
     let funding = {};
     if (plan.funding_input_needed) {
       if (typeof loadUtxos !== 'function') throw new Error('Your wallet coins could not be read.');
@@ -347,6 +349,7 @@ export async function runCovexAction(kind, row, action, params, deps) {
     }
   }
   const { txid: txId } = await submitCovenantSpend(body, {
+    accountAddress: plan.keyless ? undefined : address,
     fetchImpl: (_, init) => fetcher(apiUrl('/covenant/broadcast'), init),
   });
   const next = plan.successor;

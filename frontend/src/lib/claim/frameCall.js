@@ -219,11 +219,11 @@ export async function runFrameCall(req, deps) {
     const signed = await wallet.signTransactionInputs(r.txJsonString, walletSignEntries(r.options.signInputs), { covexReview: r.options.covexReview });
     onStage('checking');
     const check = gp.spendBroadcastBody(plan, signed, { txJsonString: r.txJsonString, xonly, address: me, checkOnly: true });
-    const verdict = gp.verdictOf(await gp.postJson('/covenant/broadcast', check, fetchImpl));
+    const verdict = gp.verdictOf(await gp.postJson('/covenant/broadcast', check, fetchImpl, { accountAddress: me }));
     if (!verdict.accepted) return { ok: false, stage: 'refused', error: `The engine refused it, so nothing was sent. ${verdict.reason}` };
     onStage('sending');
     const body = { ...check }; delete body.check_only;
-    const reply = await gp.postJson('/covenant/broadcast', body, fetchImpl);
+    const reply = await gp.postJson('/covenant/broadcast', body, fetchImpl, { accountAddress: me });
     if (!reply.ok || reply.body?.submitted === false || reply.body?.error) return { ok: false, stage: 'send', error: String(reply.body?.reason || reply.body?.error || 'The node did not take it.') };
     const txid = txIdOf(reply.body);
     const keepAt = plan.outputs.findIndex((o) => o.covenant && o.redeem_hex && !o.spawn);

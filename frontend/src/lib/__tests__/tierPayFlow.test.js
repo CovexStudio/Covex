@@ -112,3 +112,34 @@ describe('failures after connect', () => {
     expect(r).toMatchObject({ error: 'Payment failed: User rejected', stage: 'send' });
   });
 });
+
+describe('payment price integrity', () => {
+  it.each([
+    { price_kas: '1e2' },
+    { price_kas: '100.000000001' },
+    { price_kas: '100', price_sompi_exact: '10000000001' },
+    { price_kas: '100', amount_sompi: 10000120001 },
+    { price_kas: '100', amount_kas: '100.1' },
+    { price_kas: '100', beneficiary: FRIEND },
+  ])('stops before approval on a malformed or changed intent %j', async patch => {
+    const { deps, log } = harness({ connected: ME });
+    deps.ensureIntent.mockResolvedValue({ ...intentFor(ME), ...patch });
+    const result = await payWithCovexWallet({ typed: ME, ...deps });
+    expect(result).toMatchObject({ stage: 'intent', error: expect.any(String) });
+    expect(log).not.toContain('stage:approving');
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+});
+
+it('does not replace reviewed amounts from a later status response', async () => {
+  const { readTierIntent } = await import('../tierIntent.js');
+  const { MAINNET_TREASURY_ADDRESS } = await import('../../config/treasury.js');
+  const previous = { ...intentFor(ME), treasury_address: MAINNET_TREASURY_ADDRESS,
+    network: 'mainnet', permanent: true, as_of: 100 };
+  const fetchStatus = patch => async () => ({ ok: true, json: async () => ({ ...previous,
+    status: 'seen', confirmations: 2, tx_id:'ab'.repeat(32), payer: FRIEND, seen_at: 100, ...patch }) });
+  await expect(readTierIntent('i1', fetchStatus({}), 0, previous)).resolves.toMatchObject({ status: 'seen' });
+  for (const patch of [{ price_kas: '99.99999999' }, { amount_kas: '100.00120001' }, { treasury_address: 'other' }]) {
+    await expect(readTierIntent('i1', fetchStatus(patch), 0, previous)).rejects.toThrow(/changed/);
+  }
+});

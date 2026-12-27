@@ -46,10 +46,14 @@ try {
           if (window===window.top && 'serviceWorker' in navigator) navigator.serviceWorker.register=async()=>({});
         });
         await page.routeWebSocket('**/*',ws=>ws.close());
-        let tip=900, openOnly=false, uncertain=false;
+        let tip=900, openOnly=false, uncertain=false, missingTotal=width===320;
+        const listError=page.getByText('Could not load covenants. Please try again.',{exact:true});
         await page.route('**/*',r=>{
           const u=new URL(r.request().url());
           if (!['GET','HEAD','OPTIONS'].includes(r.request().method())) return r.abort();
+          if (u.pathname==='/api/covenants') return r.fulfill({json:{
+            network:'mainnet',covenants:[],offset:0,...(missingTotal?{}:{total:0}),
+          }});
           if (u.pathname==='/api/explore/bundle') return r.fulfill({json:bundle(openOnly,uncertain)});
           if (u.pathname==='/api/status') return r.fulfill({json:{network:'mainnet',node_connected:true,
             node_sync:{mainnet:{connected:true,stalled:false,last_ok_age_secs:0,tip_daa:tip}}}});
@@ -77,16 +81,36 @@ try {
             const results=document.querySelector('#explorer-results');
             return link.getBoundingClientRect().bottom<=results.getBoundingClientRect().top+1;
           }),engine+' '+width+' community link must clear the directory');
-          const targets=page.locator('.ev-state-options button, .ev-dir-card .cx-pactions :is(a,button)');
+          // Save is in the card header. Check each card separately so a
+          // duplicate control cannot conceal a missing action on a sibling.
+          const targets=page.locator('.ev-state-options button, .ev-dir-card .cx-card-save button.ev-bookmark, .ev-dir-card .cx-pactions :is(a,button)');
+          assert.equal(await page.locator('.ev-state-options button').count(),2);
+          assert(await cards.evaluateAll(rows=>rows.every(card=>[
+            '.cx-card-save button.ev-bookmark[aria-pressed][aria-label]',
+            '.cx-pactions a.cx-pact-details[href]', '.cx-pactions a.cx-pact-main[href]',
+          ].every(selector=>card.querySelectorAll(selector).length===1))),engine+' '+width+' '+name+' card actions');
           assert.equal(await targets.count(),2+3*await cards.count());
-          assert(await targets.evaluateAll(items=>items.every(el=>{
+          const small=await targets.evaluateAll(items=>items.flatMap(el=>{
             const {width,height}=el.getBoundingClientRect();
-            return width>=44 && height>=44;
-          })),engine+' '+width+' '+name+' action size');
+            return width>=44 && height>=44 ? [] : [{className:el.className,width,height}];
+          }));
+          assert.deepEqual(small,[],engine+' '+width+' '+name+' action size');
+          assert.equal(await listError.count(),0,engine+' '+width+' '+name+' unexpected listing failure');
           if(folder) await page.screenshot({path:resolve(folder,engine+'-'+width+'-'+name+'.png')});
         };
         await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
         await ready();
+        if (missingTotal) {
+          // A malformed list must offer a retry and leave the independently
+          // loaded event directory intact. The normal empty list is valid.
+          await listError.waitFor();
+          assert.deepEqual(await list(),[names[3],names[1]]);
+          missingTotal=false;
+          const retry=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/covenants');
+          await page.getByRole('button',{name:'Try again',exact:true}).click();
+          await retry;
+          await listError.waitFor({state:'detached'});
+        }
         assert.equal(await status('Active').getAttribute('aria-pressed'),'true');
         assert.deepEqual(await list(),[names[3],names[1]]);
         await capture('active');
@@ -94,7 +118,7 @@ try {
         await page.keyboard.press('Space');
         assert.deepEqual(await list(),[names[0],names[5],names[4],names[2]]);
         assert.deepEqual(await cards.locator('.ev-event-phase').allTextContents(),
-          ['Awaiting closure','Refund phase','Payout phase','Awaiting result']);
+          ['Sponsored · Awaiting closure. A close transaction is still required.','Refund phase','Payout phase','Awaiting result']);
         await capture('ended');
         await cards.first().locator('.ev-bookmark').click();
         await search.fill('January');

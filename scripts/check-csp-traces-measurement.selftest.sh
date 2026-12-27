@@ -104,6 +104,13 @@ out=$(node "$NGATE" --doc "$(npath "$TMP/not-there.json")" 2>&1); rc=$?
 echo "$out" | grep -q "CANNOT VERIFY" || fail "measurement missing: refusal must say CANNOT VERIFY"
 echo "ok   [measurement missing]: red, exit 2, cannot verify"
 
+# A missing pin is the reverse failure. No unused source remains to catch it.
+plant "$TMP/missing-style.mjs" "/'sha256-USYauOhqyAE/d"
+out=$(node "$NGATE" --module "$(npath "$TMP/missing-style.mjs")" 2>&1); rc=$?
+[ "$rc" -eq 1 ] || fail "missing tool style: expected exit 1, got $rc ($out)"
+echo "$out" | grep -q '/tools/daa/index.html: unpinned top-level style' || fail "missing style: expected DAA refusal"
+echo "ok   [missing DAA style]: red, exit 1"
+
 # -- green ---------------------------------------------------------------------------------------------------------------
 out=$(node "$NGATE" 2>&1); rc=$?
 [ "$rc" -eq 0 ] || fail "real tree: expected exit 0, got $rc ($out)"

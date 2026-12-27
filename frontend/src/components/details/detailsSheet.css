@@ -139,8 +139,7 @@
 .cxc-hex summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
 .cxc-hex[open] summary::before { transform: rotate(45deg); }
 
-/* CC-111: the shared strip above event sites is gone. Until an event opens Details from its own
-   design, one compact 44 px Details icon floats at the top right of the event, never a full width bar. */
+/* The host Details button remains available above the event, including integrated sites. */
 .ps-event-stage { position: relative; }
 .ps-details-float {
   position: absolute;

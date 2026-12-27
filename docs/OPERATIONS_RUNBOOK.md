@@ -1,12 +1,6 @@
 # Operations Runbook
 
-Everything here was verified against the running system, not copied from a design document. Where a
-fact could change, the runbook tells you the command that re-checks it rather than asking you to
-trust this page.
-
-**A check you have never watched fail is not evidence.** Several procedures below end with a
-deliberate breakage step. Do them at least once. A green tick from a check that cannot go red is
-worse than no check, because it buys false confidence.
+This guide combines historical observations and operating procedures. Confirm the installed units and current release before relying on them. Exercise failure paths on a disposable fixture.
 
 ---
 
@@ -16,49 +10,43 @@ worse than no check, because it buys false confidence.
 curl -s https://api.covex.studio/status
 ```
 
-Read four fields, in this order:
+Start with these fields.
 
 | Field | Good value | If it is wrong |
 |---|---|---|
 | `node_connected` | `true` | §2. The node link is down and **payment verification is down with it** |
 | `node_sync.mainnet.stalled` | `false` | §2 |
+| `node_sync.mainnet.submit_ready` | `true` | Check node identity, synchronization and advancing observations in §7 |
 | `node_sync.mainnet.behind_daa` | small, near 0 | Indexing is lagging; check the node is syncing |
 | `mainnet_covenants_enabled` | `true` | Mainnet indexing is switched off |
 
-`mainnet_wrpc_configured` is **not** a health signal. It only reports that an environment variable
-exists, and that variable is not the one the node client actually reads. See §2.
+`mainnet_wrpc_configured` only indicates that the mainnet override variable exists. Verify actual advancement and readiness independently.
 
 ---
 
-## 2. The node connection (and why it silently broke once)
+## 2. The node connection
 
-The backend talks to its own Kaspa node over a websocket. If that link drops, the site keeps serving
-but **the payment verifier stops confirming payments**, which is a money-path outage that looks like
-nothing from outside.
+The main backend crawler requires `KASPA_WRPC_URL`. Independently created mainnet clients use `KASPA_WRPC_URL_MAINNET` when present and otherwise use `KASPA_WRPC_URL`. Check that both select the expected, synchronized node. A working HTTP site can continue serving cached pages during a node outage.
 
-**The trap (historical; the default is gone).** The client reads `KASPA_WRPC_URL`, whose built-in default
-is `ws://127.0.0.1:17217`, a dead port. It does **not** read `KASPA_WRPC_URL_MAINNET`; that variable
-is used only for a log line and the misleading status flag above. On 2026-08-04 the server had only
-the latter set, so the backend dialled a closed port while `/status` cheerfully reported mainnet as
-"configured". Since 2026-08-10 that default is deleted: `KASPA_WRPC_URL` is REQUIRED and the
-backend refuses to boot without it (the third rung of the boot-refusal ladder in
-`backend/src/main.rs`, pinned by `tests/boot_refusal.rs`), so this failure now announces itself
-at start instead of indexing nothing against a dead port.
-
-kaspad serves borsh wRPC on **17110** (`--rpclisten-borsh`), gRPC on 16110, peer-to-peer on 16111.
-
-**Check what the process actually received:**
+Inspect presence and equality without printing either URL, credentials or other environment values.
 
 ```bash
-sudo sh -c "tr '\0' '\n' < /proc/$(systemctl show -p MainPID --value covex-backend)/environ" | grep KASPA
+pid=$(systemctl show -p MainPID --value covex-backend)
+sudo python3 - "$pid" <<'PY'
+from pathlib import Path
+import sys
+pid = int(sys.argv[1])
+raw = Path(f"/proc/{pid}/environ").read_bytes()
+pairs = dict(item.split(b"=", 1) for item in raw.split(b"\0") if b"=" in item)
+primary = pairs.get(b"KASPA_WRPC_URL", b"").strip()
+override = pairs.get(b"KASPA_WRPC_URL_MAINNET", b"").strip()
+print("crawler target set", bool(primary))
+print("override set", bool(override))
+print("same configured target", bool(primary) and (not override or override == primary))
+PY
 ```
 
-`KASPA_WRPC_URL=ws://127.0.0.1:17110` must be present. Note the `sudo sh -c`. With a bare
-`sudo tr ... < file` the shell opens the file as *your* user, before sudo runs, and you get
-permission denied.
-
-**Fix:** add it to `/etc/covex/backend.env` (that file wins over systemd drop-ins on this box) and
-`sudo systemctl restart covex-backend`. Confirm `node_connected` goes true within ~30 seconds.
+If the targets differ, check the protected service configuration and involve the duty operator. Verify the pinned node identity, synchronization and UTXO index after an authorized change. Wait for fresh advancing observations before declaring the service restored.
 
 ---
 
@@ -152,77 +140,39 @@ This is the check that matters, and anyone can run it. On 2026-08-04 it showed t
 
 ## 6. Deploying the backend
 
-Merging to `main` IS the deploy (since 2026-08-10, hosted CI retired by owner decision). Landing
-is `ops\land.ps1`: it merges locally, runs the full local gate (`ops\ci-full.ps1`) on the merged
-tree, and pushes `main` together with an annotated `gate-pass/<sha12>` tag only on exit 0. On
-the box, `covex-autodeploy.timer` polls `main` every five minutes, verifies the tag, builds
-backend and frontend from that exact source, and runs `deploy/install-binary.sh` for what it
-built - if and only if the box is well enough to take it. The installer re-checks the checksum,
-the ELF header and the shared libraries **before** touching the live binary, keeps the previous
-one, restarts, waits for `/status` to report the commit it was told to expect, and rolls back
-automatically if it does not. A deploy therefore ends with a healthy service on the new binary
-or a healthy service on the old one, never with a broken one and no way back. The full
-precondition list, quarantine behaviour and kill switch are in
-[deploy/server/AUTODEPLOY.md](../deploy/server/AUTODEPLOY.md); the keyboard-time procedure is
-[deploy/SESSION-A-RUNBOOK.md](../deploy/SESSION-A-RUNBOOK.md).
+Use the [paired release procedure](deployment.md) for Covex, Covex-Wallet and covex-recovery. Merging a change does not establish which executable, web roots or cached worker the public is using. Verify the reviewed source pins, CI records, runtime pair and checksums, and identify any deployment already in progress before taking the lock. Never let a manual release and an automated installer compete.
 
-The manual fallback, `bash deploy/ship-backend.sh`, still speaks the retired hosted-CI artifact
-protocol: it can only ship commits whose artifacts predate 2026-08-08 and are inside the 30 day
-retention window. Treat it as a recovery tool with a shrinking reach until it is re-plumbed.
+Keep the single-source deployment timer inactive for a paired release. The historical installer and tag do not carry the independent wallet identity. Leave credentials on the operator's approved systems. Do not copy deployment keys into a hosted workflow.
 
-**Why nothing pushes to the box.** Deploying from a workflow means an SSH credential for this
-box in repository secrets, which would put root on the machine that runs the node, the database
-and the payment verifier one workflow file away from anyone who can push one. So the box pulls:
-no credential for it exists anywhere else, and nothing outside gains power over it. The full
-argument is at the top of `deploy/server/covex-autodeploy.sh`.
+Before unlocking, run the [active release comparison](deployment.md#compare-the-active-pair). Check the public API, site, wallet, roadmap and recovery files from an independent client. Compare the observed identities to the release inventory and report stale caches separately. If a check fails, keep the previous pair available and follow the [rollback instructions](rollback.md).
 
-**What makes a stale deploy loud.** This is the failure that hid for weeks: on 2026-08-05 the box
-was found running a binary fifty commits behind `main`, with nothing red anywhere.
-
-- Every five minutes the auto-deployer writes its verdict to
-  `/var/lib/covex-autodeploy/last-run.txt` - deployed, up to date, or a named refusal.
-- Every 30 minutes the deploy-freshness check in `deploy/server/covex-selfcheck.sh` demands that
-  verdict is fresh (a dead deploy loop is itself an alarm) and compares what production serves,
-  backend `/status` commit and frontend `build-info.json` commit both, against `origin/main`.
-  Past 24h of drift it goes **red**, which raises one tracked issue through the box's alert
-  path.
-
-Run the same comparison yourself, any time, from anywhere:
-
-```bash
-bash scripts/check-deploy-freshness.sh
-```
-
-**Prove those checks can fail**, or their passes mean nothing:
-
-```bash
-bash deploy/server/covex-selfcheck.selftest.sh
-bash scripts/check-deploy-freshness.selftest.sh
-```
-
-Each builds a synthetic history and fixture status files and demands red on every kind of drift:
-behind and past the limit, running a commit that is not on `main`, reporting no commit at all,
-a verdict file that stopped being written, and unable to observe at all. The first runs in the
-local gate on every land.
-
-And the one-line question, without any tooling:
-
-```bash
-curl -s https://api.covex.studio/status | grep -o '"git_commit_full":"[^"]*"'
-```
-
-Compare that against `git rev-parse origin/main`. If they differ, the box is behind.
+The historical self-check and freshness scripts remain useful for single-source installations. Their timer and branch assumptions cannot certify a paired release.
 
 ---
 
-## 7. What is missing, stated plainly
+## 7. On-call response
 
-- **No alerting.** `OnFailure=` is empty on both backup units and no handler exists. A failed backup
-  is silent outside the journal. Until that is fixed, §3 must be run by a human on a schedule.
-- **The deploy is not automatic** (§6) - by decision, not by omission. The cost of that decision is
-  that shipping needs a human with the box key; the drift it used to cause is now alarmed.
-- **The staleness alarm depends on GitHub's scheduler.** GitHub silently disables scheduled
-  workflows in a repository with 60 days of no commits. If the repo goes quiet for two months,
-  check the Actions tab and re-enable, or the six-hourly check is simply not running.
+The primary is the Covex backend operator on duty. The backup is the independent infrastructure operator on duty. Record the assigned people and approved destinations in the private on-call roster before rollout. Keep their credentials outside the repository. Treat missing roster entries, unknown routing and failed delivery as open release risks.
 
-**A pending `libc6` reboot** was outstanding as of 2026-08-04.
+The node watchdog runs every five minutes and pages after three consecutive failed probes of the same kind. The server may already have stopped writes. Check [write thresholds and operator measurements](production-health.md). An initial block download can explain slow progress. It does not establish recovery. A broken or unrecognizable status response needs investigation.
+
+1. The primary should acknowledge within five minutes of delivery. Use the incident ID from the notification or local state. Run `covex-node-watchdog.sh --ack "$INCIDENT_ID" primary` on the monitored host. Record the corresponding roster entry in the private incident system.
+2. On delivery failure the watchdog calls the independently configured executable in `COVEX_WD_BACKUP_NOTIFY` with a controlled summary. It uses the same subject, body-file and fingerprint arguments as the primary. Configure a separate root-controlled executable and delivery path. The default has no secondary path. Exit 4 signals primary failure even when backup delivery succeeds. Failure on both routes leaves delivery pending for the next run.
+3. If there is no acknowledgment in five minutes, the duty manager contacts the backup directly. The backup acknowledges with `covex-node-watchdog.sh --ack "$INCIDENT_ID" backup`. Use an independent channel if automated delivery is broken. Escalate to the incident lead by ten minutes and update every fifteen minutes until resolved.
+4. Save the private incident record before the next incident. `covex-node-watchdog.sh --status` includes the most recent incident, delivery, acknowledgment and restoration timestamps in Unix seconds. Verify fresh advancing readings, current release identity and outbox reconciliation. Confirm recovery reaches the backup if that route was used. Never resubmit an unresolved transaction to test recovery.
+
+Suggested public message
+
+> Chain updates are delayed. We’ve paused affected transactions. You can still inspect or export your records. If you already sent a transaction, keep its ID and check its status before trying again.
+
+Run `bash deploy/server/covex-node-watchdog.selftest.sh` to exercise local notification stubs, rejection of unknown acknowledgments and failure recovery without contacting a real operator. Run an authorized delivery drill separately for each installed route. Verify backup units and their own failure handlers independently.
+
+## 8. Release inputs
+
+Use Python 3.11 or later to compare the candidate dependency locks with the last reviewed source tree.
+
+```bash
+python3 deploy/dependency_inventory.py --baseline "$REVIEWED_COVEX_CHECKOUT" > "$PRIVATE_REPORT_DIR/locks.json"
+```
+
+Exit 1 requires review of changed locks. Exit 2 means the inventory is incomplete or invalid. Inspect install scripts, bundled packages, signer libraries, compiler and runtime identities. The inventory includes optional packages, build tools and transitive lock entries. It cannot prove which modules a bundler retained. Run locked builds and the separate release-set checks on the actual staged artifacts. Confirm every signature, check and rollback target before release. Missing evidence leaves the release on hold.

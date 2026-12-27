@@ -12,6 +12,7 @@ export const LEARN_ITEMS = [
   ['Opcodes', '/opcodes'],
   ['Placement payments', '/treasury'],
   ['Developer API', '/developers'],
+  ['Roadmap', '/roadmap'],
   ['Recover funds', '/recover'],
   ['Offline tool', '/tool'],
   ['Terms', '/terms'],

@@ -16,6 +16,9 @@ import { transactionIdFor } from '../wallet/core/broadcast.js';
 import { reviewSeatTimeout } from '../lib/chessSeatTimeout.js';
 import { useChessTimeoutReview } from '../lib/useChessTimeoutReview.js';
 import ChessTimeoutReview from './ChessTimeoutReview.jsx';
+import ChessMoveReview from './ChessMoveReview.jsx';
+import { PAYOUT_FEE, chessPayout } from '../lib/chessPayout.js';
+import { moveFees } from '../lib/chessMoveFees.js';
 import { requestJson } from '../lib/submitCovenantSpend.js';
 import { chessCoinProof, checkedClock, checkMovePlan, createMoveJournal } from '../lib/chessContinuation.js';
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js';
@@ -27,7 +30,7 @@ import {
   genesisRequest, genesisBroadcastBody, createFeeSompi,
 } from '../lib/gamePlay.js';
 import { kasText, shortId, feePercent } from '../lib/covenantGames.js';
-import { loadCommitSecret, newCommitPair, randomHex32, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
+import { loadCommitSecret, newCommitPair, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
 import {
   gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody,
   nextMoveLog, moveRows, boardCodes, pieceKey, squareName, PROMO_CODE, loadChess,
@@ -57,7 +60,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // plurality) over every step of a game at the worst network fees the scripts allow:
 // the payout is the heaviest step, because its 2% event fee is its own small coin
 // (game coin 2 x deposit less up to 0.05 reveal and 0.04 timeout fees). At 0.7 KAS a draw payout
-// weighs 383,565 and a win 359,250, both at least 20% under the node limit of 500,000; the
+// weighs 383,565 and a win 359,250, both below the 400,000 safety target within the 500,000 node limit; the
 // smallest deposit that passes 400,000 is 0.674 KAS. The create weighs about 227,000 (0.1 KAS
 // was 595,981 in wallet run 02, and its payout would have weighed about 4.9 million, so a 0.1 KAS
 // game could never have been paid out).
@@ -248,11 +251,19 @@ function feeCoinFor(coins, plan, skip = []) {
 }
 
 /** Sign a chess plan with one fee coin (and the route slot when the plan has one), then engine check. */
-async function signAndCheck(me, plan, cid, { signing, checking }, coins = null, proof = null) {
+async function signAndCheck(me, plan, cid, { signing, checking }, coins = null, proof = null, priceMove = null) {
   if (!me.address || !me.xonly) throw new Error('Connect Covex Wallet first.');
   const mine = coins || [feeCoinFor(await fetchWalletCoins(me.address, me.xonly), plan)].filter(Boolean);
   if (!mine.length) throw new Error(`Your wallet needs a coin of at least ${kasText(estimateSpendFee(plan, { extraInputs: 1 }) + SPLIT_MIN_CHANGE_SOMPI)} for the network fee of this step.`);
   const req = spendRequest(plan, { coins: mine, xonly: me.xonly, coinCovenantId: cid, coinDaaScore: proof?.score, game: 'Chess' });
+  const quote = priceMove ? await priceMove(req) : null;
+  if (proof) await proof.recheck();
+  if (quote) {
+    const available = await fetchWalletCoins(me.address, me.xonly, undefined, signing.signal);
+    if (!available.some(c => c.txid === mine[0].txid && c.index === mine[0].index && c.amount === mine[0].amount && c.daa === mine[0].daa)) {
+      throw new Error('The selected network fee coin changed. Review the move again.');
+    }
+  }
   signing();
   const signed = await me.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signing.signal);
   checking();
@@ -261,35 +272,8 @@ async function signAndCheck(me, plan, cid, { signing, checking }, coins = null, 
     checking(); // an account change or cancellation may have occurred during the read
   }
   const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
-  return { check, reply: await postJson('/covenant/broadcast', check) };
-}
-
-/** Join a waiting game with exactly its deposit (the joiner's coin adds the deposit and the network fee). */
-export function useChessJoin(runner) {
-  const me = useMe();
-  return useCallback((row, { daa, onJoined } = {}) => runner.run('Join', async (stages) => {
-    if (!me.address || !me.xonly) throw new Error('Connect Covex Wallet first.');
-    const hash = row.template_hash;
-    const dep = Number(row.deposit_sompi);
-    if (!Number.isSafeInteger(dep) || dep <= 0 || dep > CHESS_MAX_SOMPI) throw new Error('The game deposit is outside the exact funding range.');
-    const seatJoin = row.opener_color === 'drawn' || Number(row.opener_color) === 2;
-    const r = await postJson(`/chess/table/${hash}/prepare-join`, { ...coinBody(row), coin_value_sompi: dep, joiner_pk_hex: me.xonly, start_daa: Number(daa), ...(seatJoin ? { salt_hex: randomHex32() } : {}) });
-    if (!r.ok || !r.body?.success) throw new Error(r.body?.error || 'The server did not build the join.');
-    const plan = r.body;
-    const fee = estimateSpendFee(plan, { extraInputs: 1 });
-    const coins = await fetchWalletCoins(me.address, me.xonly);
-    const exact = pickCoin(coins, BigInt(dep + fee), { exact: true });
-    const coin = exact || pickCoin(coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI));
-    if (!coin) await mergeCoinsOrThrow(me, coins, BigInt(dep + fee + SPLIT_MIN_CHANGE_SOMPI), { what: `Joining for ${kasText(dep)}` });
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, [coin]);
-    return {
-      reply,
-      label: `Join for exactly ${kasText(dep)}`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async (txid) => { if (txid) await observeCoin(hash, row.genesis_tx_id, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); },
-      next: () => onJoined?.(),
-    };
-  }), [me, runner]);
+  if (quote && quote.id !== transactionIdFor(check)) throw new Error('The signed move changed. Review the board again.');
+  return { check, reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }) };
 }
 
 function shortPk(pk) {
@@ -390,7 +374,6 @@ function RunnerBox({ runner }) {
 export function ChessGameView({ hash, gtx, data }) {
   const me = useMe();
   const runner = useGameRunner({ autoSend: true });
-  const join = useChessJoin(runner);
   const timeoutReview = useChessTimeoutReview(me, data);
   const { row, daa, table } = data;
   const fields = row?.state?.fields || null;
@@ -539,11 +522,11 @@ export function ChessGameView({ hash, gtx, data }) {
 
   // Both phases have independent wallet approvals. Persist only an observer
   // hint, even if the page closes before the node replies.
-  const submitMove = async (check, plan, body, seatInfo) => {
+  const submitMove = async (check, plan, body, accountAddress, seatInfo) => {
     const payload = { ...check, check_only: undefined };
     try {
       return await journal.submit(row, plan, body, transactionIdFor(payload),
-        () => postJson('/covenant/broadcast', payload), seatInfo);
+        () => postJson('/covenant/broadcast', payload, undefined, { accountAddress }), seatInfo);
     } finally {
       if (mounted.current) setRecord(journal.read());
     }
@@ -563,11 +546,23 @@ export function ChessGameView({ hash, gtx, data }) {
     if (route && plan.inputs[0].sig_slots[0]?.signer !== me.xonly) {
       throw new Error('The board expects a different player. Check the connected wallet and refresh the board.');
     }
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, null, proof);
+    const priceMove = async req => {
+      const quote = await moveFees(plan, req, data => prepareMove(hash, 'apply', data, signal));
+      if (!await timeoutReview.ask({row, label, quote, address:me.address}, signal)) throw new Error('Move cancelled or board changed. Nothing sent.');
+      return quote;
+    };
+    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, null, proof, priceMove);
     return {
       reply,
       label: route?.from ? `${label} (clock charged ${plan.clock?.elapsed_daa} DAA)` : label,
-      send: () => submitMove(check, plan, body),
+      send: async active => {
+        await proof.recheck();
+        active();
+        if (timeoutReview.wallet().address !== me.address || timeoutReview.wallet().activeWalletId !== me.activeWalletId || timeoutReview.wallet().networkMismatch) {
+          throw new Error('The wallet changed. Review the move again.');
+        }
+        return submitMove(check, plan, body, me.address);
+      },
       after: id => indexMove({ plan, id }),
       next: plan.successor?.member !== 'router' ? () => runner.say('sent', 'The worker coin was observed. Choose Finish the move to review the next network fee.') : null,
     };
@@ -597,7 +592,7 @@ export function ChessGameView({ hash, gtx, data }) {
         label: 'Game timeout', reply:reviewed.reply,
         send: () => {
           reviewed.active();
-          return submitMove(reviewed.check, plan, {}, info);
+          return submitMove(reviewed.check, plan, {}, undefined, info);
         },
         after: id => indexMove({ plan, id }),
       };
@@ -607,7 +602,7 @@ export function ChessGameView({ hash, gtx, data }) {
     return {
       reply,
       label: `Timeout: ${plan.timeout?.result === 'draw' ? 'a draw' : `${plan.timeout?.result} wins`}`,
-      send: () => submitMove(check, plan, {}),
+      send: () => submitMove(check, plan, {}, me.address),
       after: id => indexMove({ plan, id }),
     };
   });
@@ -647,27 +642,49 @@ export function ChessGameView({ hash, gtx, data }) {
     stages.checking();
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     return {
-      reply: await postJson('/covenant/broadcast', check),
+      reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
       label: 'Creator fee withdraw from an older table (1% stays in its covenant)',
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: async (txid) => { if (txid && plan.outputs?.[0]?.redeem_hex) await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); },
     };
   }), [row, hash, gtx, me, runner, data]);
 
-  const payoutStep = useCallback(() => runner.run('Payout', async (stages) => {
-    // The player's own fee coin pays the network fee; the covenant keeps the listed fee for its owner.
-    const p = await postJson(`/chess/table/${hash}/prepare-payout`, { ...coinBody(row), network_fee_sompi: 1 });
+  const payoutStep = () => runner.run('Review payout', async stages => {
+    const signal = stages.signing.signal;
+    const proof = await reviewProof(signal);
+    const info = await getJson(`/chess/table/${hash}`, signal);
+    const p = await postJson(`/chess/table/${hash}/prepare-payout`, { ...coinBody(row), network_fee_sompi: PAYOUT_FEE });
     if (!p.ok || !p.body?.success) throw new Error(p.body?.error || 'The payout is not open.');
     const plan = p.body;
-    const { check, reply } = await signAndCheck(me, plan, row.covenant_id, stages);
-    const paid = (plan.payout?.paid || []).map((x) => `${x.to} ${kasText(x.sompi)}`).join(', ');
+    const quote = chessPayout(row, plan, info);
+    const label = quote.result === 'draw' ? 'Review draw payments' : 'Review the winner’s payout';
+    if (!await timeoutReview.ask({row, label, quote, payout:true, address:me.address}, signal)) throw new Error('Payout cancelled or board changed. Nothing sent.');
+    await proof.recheck();
+    let check, reply;
+    if (quote.wallet) {
+      ({ check, reply } = await signAndCheck(me, plan, row.covenant_id, stages, null, proof));
+    } else {
+      stages.checking();
+      const { plainBroadcastBody } = await import('../lib/gamePlay.js');
+      check = plainBroadcastBody(plan, { checkOnly:true });
+      reply = await postJson('/covenant/broadcast', check);
+    }
     return {
       reply,
-      label: `Payout: ${paid}; ${kasText(plan.payout?.fee_kept_sompi)} event fee goes to the event fee vault`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
-      after: async () => { data.reload(); },
+      label: quote.awards.map(x => `${x.to} receives ${kasText(x.sompi)}`).join(', '),
+      send: async active => {
+        await proof.recheck();
+        active();
+        return postJson('/covenant/broadcast', { ...check, check_only:undefined }, undefined,
+          {accountAddress:quote.wallet ? me.address : undefined});
+      },
+      after: async txid => {
+        try {
+          if (plan.successor) await observeCoin(hash, gtx, {tx_id:txid, index:0, redeem_hex:plan.outputs[0].redeem_hex});
+        } finally { data.reload(); }
+      },
     };
-  }), [row, hash, me, runner, data]);
+  });
 
   const onSquare = (sq) => {
     if (runner.busy || waitForBoard || status !== 0 || member !== 'router') return;
@@ -732,7 +749,7 @@ export function ChessGameView({ hash, gtx, data }) {
       <header className="chg-head">
         <p className="cg-card-kicker cg-static">{table?.title || 'Chess'}</p>
         <h1 className="chg-title" data-title-plain="1">{waiting ? 'Waiting for a player' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
-        <div className="chg-meta cg-fine"><span>{waiting ? `Deposit ${kasText(Number(row.deposit_sompi))}, waiting for the same from a second player` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
+        <div className="chg-meta cg-fine"><span>{waiting ? `Opening deposit ${kasText(Number(row.deposit_sompi))}, no new joins` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
       {data.error ? <p className="cg-fine" role="alert">The board may be out of date. {data.error}</p> : null}
@@ -760,22 +777,18 @@ export function ChessGameView({ hash, gtx, data }) {
 
         <aside className="chg-side" aria-label="Game controls">
           <RunnerBox runner={runner} />
-          {timeoutReview.request && <ChessTimeoutReview request={timeoutReview.request}/>}
+          {timeoutReview.request?.quote ? <ChessMoveReview request={timeoutReview.request}/> :
+            timeoutReview.request && <ChessTimeoutReview request={timeoutReview.request}/>}
           {seated || reveal.stage !== 'idle' ? (
             <DrawReveal stage={reveal.stage} result={draw} pending={seated} onDone={onDrawDone} />
           ) : waiting ? (
-            <p className="cg-fine">The starting position is on the board now. Colour and side are drawn on Kaspa after a second player joins, by a commit and reveal.</p>
+            <p className="cg-fine">The opening deposit is still locked in this table.</p>
           ) : null}
           {waiting ? (
             <div className="chg-panel">
-              <p className="chg-panel-title">Join this table</p>
-              <p className="cg-fine">{row.opener_color === 'drawn' || Number(row.opener_color) === 2 ? 'Colours are drawn on chain after you join.' : `The opener plays ${row.opener_color}.`} You join with exactly the same deposit, {kasText(row.deposit_sompi)}, plus the network fee from your own coin.</p>
+              <p className="chg-panel-title">New joins are closed</p>
+              <p className="cg-fine">This older table no longer accepts a second deposit. The opener can review cancellation in <Link to="/studio/manage">Manage events</Link>.</p>
               {savedSecret ? <CommitSecretBackup commitHex={fields?.commit} txId={gtx} /> : null}
-              {me.xonly === row.opener_pk ? <p className="cg-fine">This is your opening. Share this page with your opponent.</p> : (
-                <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? () => join(row, { daa, onJoined: data.reload }) : openWalletDrawer} data-action="join">
-                  {me.address ? `Join for exactly ${kasText(row.deposit_sompi)}` : 'Connect Covex Wallet to join'}
-                </button>
-              )}
             </div>
           ) : null}
 
@@ -855,15 +868,15 @@ export function ChessGameView({ hash, gtx, data }) {
                 </div>
               ) : status <= 3 ? (
                 <>
-                  <p className="cg-fine">The payout sends the game value to the {status === 3 ? 'two players, half each' : 'winner'}, minus the event fee, which goes to the event fee vault. Anyone can send it.</p>
-                  <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={me.address ? payoutStep : openWalletDrawer} data-action="payout">Send payout</button>
+                  <p className="cg-fine">The payout goes to the {status === 3 ? 'two participants' : 'winner'}. {fields?.fee_bps === 0 ? 'The full game value goes to the recipients. Your wallet pays the network fee separately.' : 'The game pays the event fee and network fee.'} Review the recipients before sending.</p>
+                  <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={me.address || fields?.fee_bps > 0 ? payoutStep : openWalletDrawer} data-action="payout">{!me.address && fields?.fee_bps === 0 ? 'Connect wallet for fee' : 'Review payout'}</button>
                 </>
               ) : (
                 <>
-                  <p className="cg-fine">Paid out. The event fee went to the event fee vault.</p>
+                  <p className="cg-fine">Paid out. The listed fee remains in this game coin.</p>
                   {me.xonly && fields?.owner_pk && String(fields.owner_pk).toLowerCase() === me.xonly ? (
                     <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={ownerClaimStep} data-action="owner-claim">
-                      Withdraw game fee (99.9%, coin stays)
+                      Withdraw game fee (1% stays locked)
                     </button>
                   ) : null}
                 </>
@@ -924,10 +937,9 @@ export function openReview(depositSompi, tableCoinSompi, networkFeeSompi, feeBps
  * exactly its deposit. The server builds the opening covenant, the wallet funds it, the engine
  * checks the signed transaction, and the game shows on Explore once its coin is on chain.
  */
-export function ChessOpenPanel({ game, daa }) {
+export function ChessOpenPanel({ game }) {
   const me = useMe();
   const runner = useGameRunner({ autoSend: true });
-  const join = useChessJoin(runner);
   const tables = (game?.tables || []).filter((t) => t.create?.open && isSeatTable(t));
   const [selectedHash, setHash] = useState('');
   const hash = selectedHash || tables[0]?.template_hash || '';
@@ -979,9 +991,9 @@ export function ChessOpenPanel({ game, daa }) {
     checking();
     const check = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address: me.address, listingScript: req.listingScript });
     return {
-      reply: await postJson('/covenant/broadcast', check),
+      reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
       label: `Open ${table.title}, colours drawn on reveal, deposit ${kasText(dep)}`,
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: async (txid) => {
         if (!txid) return;
         if (pair) tagCommitSecretTx(pair.commitHex, txid);
@@ -1032,9 +1044,6 @@ export function ChessOpenPanel({ game, daa }) {
                 <span className="cg-fine">{r.table}, {r.opener_color === 'drawn' || Number(r.opener_color) === 2 ? 'colours drawn on reveal' : `opener plays ${r.opener_color}`}, {kasText(r.deposit_sompi)}</span>
                 <span className="chg-waiting-act">
                   <Link className="cg-btn cg-btn-ghost" to={`/studio/games/chess/${r.template_hash}/${r.genesis_tx_id}`}>View board</Link>
-                  {me.xonly !== r.opener_pk ? (
-                    <button type="button" className="cg-btn cg-btn-solid" disabled={runner.busy} onClick={me.address ? () => join(r, { daa, onJoined: () => setOpened({ hash: r.template_hash, gtx: r.genesis_tx_id }) }) : openWalletDrawer}>Join for exactly {kasText(r.deposit_sompi)}</button>
-                  ) : null}
                 </span>
               </li>
             ))}

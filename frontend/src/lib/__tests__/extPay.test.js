@@ -36,3 +36,12 @@ describe('extension payments (t61u)', () => {
     expect(r.stage).toBe('detect');
   });
 });
+
+it('rechecks the active review after the asynchronous wallet checks', async () => {
+  let open = true;
+  const wallet = kasware({ getBalance: async () => { open = false; return { total:'900000000000' }; } });
+  const result = await payFromExtension({walletId:'KasWare',to:TO,amountKas:'50.00012345',
+    win:{kasware:wallet},canApprove:()=>open});
+  expect(wallet.sendKaspa).not.toHaveBeenCalled();
+  expect(result).toMatchObject({stage:'review',error:expect.any(String)});
+});

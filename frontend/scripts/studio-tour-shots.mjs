@@ -1,8 +1,9 @@
+import { capturePath } from './operator-paths.mjs';
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
 const ORIGIN = 'https://covex.studio';
-const OUT = '/mnt/c/Users/User/Desktop/Covex_Studio_Tour/shots';
+const OUT = capturePath('Covex_Studio_Tour/shots');
 mkdirSync(OUT, { recursive: true });
 const WELCOME = JSON.stringify({ terms: '1.3', risk: '1.3', privacyAck: '1.3' });
 const LUCKY = 'd294126399a145e3d21281f85e8af1d42457fb735ed889320077fe7c27c4fcf1';

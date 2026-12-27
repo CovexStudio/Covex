@@ -30,6 +30,30 @@ describe('wallet answer verification before assembly', () => {
     expect(() => verifyPlanSignatures(spend)).not.toThrow();
     expect(() => verifyPlanSignatures({ ...spend, address: mixedSpend().address })).toThrow(/invalid signature/);
   });
+  it('identifies the affected input without echoing any signature, key or untrusted label', () => {
+    const spend = mixedSpend();
+    const inputs = JSON.parse(spend.answer).inputs;
+    const items = inputs.map(({ partialSigs }, index) => {
+      const [[pubkeyHex, signatureHex]] = Object.entries(partialSigs);
+      return { index, pubkeyHex, signatureHex };
+    });
+    const [contract, funding] = items;
+    const refusal = (change, expected) => {
+      let error;
+      try { verifyPlanSignatures({ ...spend, ...change }); } catch (e) { error = e; }
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toMatch(expected);
+      expect(error.message).not.toMatch(/untrusted|[0-9a-f]{20}|kaspa:/i);
+    };
+    refusal({ answer:{ signatures:[contract] } }, /incomplete.*input 2/i);
+    refusal({ answer:{ signatures:[funding, funding] } }, /input 2.*duplicate/i);
+    refusal({ signInputs:[spend.signInputs[0]], answer:{ signatures:[funding] } }, /unexpected.*input 2/i);
+    refusal({ answer:{ signatures:[contract, { index:'untrusted label' }] } }, /unexpected.*input 2/i);
+    refusal({ answer:{ signatures:[{ ...contract, scheme:'untrusted scheme' }] } }, /input 1.*different signature type/i);
+    refusal({ answer:{ signatures:[{ ...funding, sighashType:2 }] } }, /input 2.*different signature type/i);
+    refusal({ answer:{ signatures:[{ ...funding, index:0 }] } }, /input 1.*invalid signature/i);
+    refusal({ address:mixedSpend().address }, /input 1.*invalid signature/i);
+  });
   it('refuses another transaction even with valid signatures for the original', () => {
     const spend = mixedSpend();
     const answer = JSON.parse(spend.answer);

@@ -54,9 +54,9 @@ mkfix() { # mkfix <name>; creates a HEALTHY fixture that individual cases then s
   printf 'covex-backend.service\tactive\trunning\ncovex-kaspad.service\tactive\trunning\npostgresql@18-main.service\tactive\trunning\n' > "$d/units.txt"
   printf '200\n' > "$d/status.code"
   cat > "$d/status.json" <<'JSON'
-{"status":"ok","node_connected":true,"active_covenants":26387,
- "node_sync":{"mainnet":{"connected":true,"stalled":false,"stall_reason":"","behind_daa":0,
- "tip_unchanged_secs":3,"tip_daa":506554280,"scanned_daa":506554280,"last_error":"","last_ok_age_secs":2}}}
+{"status":"ok","network":"mainnet","submit_ready":true,"node_connected":true,"active_covenants":26387,
+ "node_sync":{"mainnet":{"connected":true,"submit_ready":true,"chain_ready":true,"submit_policy":"covex.chain-observation.v1","stalled":false,"stall_reason":"","behind_daa":0,
+ "tip_unchanged_secs":3,"scanned_unchanged_secs":3,"tip_daa":506554280,"scanned_daa":506554280,"last_error":"","last_ok_age_secs":2}}}
 JSON
   printf 'Processed 12 blocks and 0 headers in the last 10.00s\n' > "$d/journal_work.txt"
   cp "$d/journal_work.txt" "$d/journal_marker.txt"
@@ -249,6 +249,115 @@ fi
 grep -q "FIXTURE MODE" "$ROOT/last-output.txt" \
   && pass "20 every fixture-mode run says so in its own output" \
   || fail "20 fixture mode is not labelled, so a test verdict could be mistaken for a real one"
+
+# 21. A responsive API alone cannot close a freeze. Do not copy errors, credentials or URLs.
+d=$(mkfix noadvance)
+sed -i '2s/"submit_ready":true/"submit_ready":false/' "$d/status.json"
+expect "21 no submit until fresh advancing samples" "$d" "$ROOT/s21" UNHEALTHY 1
+d=$(mkfix malformed)
+sed -i 's/"connected":true/"connected":false/;s/"last_error":""/"last_error":"redaction-marker"/' "$d/status.json"
+run "$d" "$ROOT/s21b" >/dev/null
+if grep -q redaction-marker "$ROOT/last-output.txt" "$ROOT/s21b/state.json"; then
+  fail "21a unfiltered RPC error in incident evidence"
+else
+  pass "21a private RPC errors withheld"
+fi
+echo 'redaction-marker not JSON' > "$d/status.json"
+run "$d" "$ROOT/s21b" >/dev/null
+if grep -q redaction-marker "$ROOT/last-output.txt" "$ROOT/s21b/state.json"; then
+  fail "21b unfiltered error page in incident evidence"
+else
+  pass "21b invalid response body withheld"
+fi
+
+# 22. Simulate a failed primary and a separate, local, acknowledged backup.
+cat > "$ROOT/backup-stub.sh" <<'STUB'
+#!/bin/bash
+while [ $# -gt 0 ]; do
+  case "$1" in --subject) echo "$2" >> "$BACKUP_LOG"; shift 2 ;; *) shift ;; esac
+done
+STUB
+chmod +x "$ROOT/backup-stub.sh"
+export BACKUP_LOG="$ROOT/backup.log"
+incident_state="$ROOT/s22"
+d="$ROOT/fix/wedged_idle"
+got=$(NOTIFY_RC=3 run "$d" "$incident_state" COVEX_WD_BACKUP_NOTIFY="$ROOT/backup-stub.sh" COVEX_WD_FAIL_THRESHOLD=1)
+incident=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("incident",{}).get("id",""))' "$incident_state/state.json")
+if [ "$got" = "UNHEALTHY|4" ] && [ -n "$incident" ] && grep -q "DELIVERY FAILED.*$incident" "$BACKUP_LOG"; then
+  pass "22 named incident reaches backup after primary fails and primary stays red"
+else
+  fail "22 missing backup delivery, incident ID or primary failure signal"
+fi
+ack() { COVEX_WD_STATE="$incident_state" bash "$WD" --ack "$1" "$2" >/dev/null 2>&1; }
+if ! ack wrong backup && ! ack "$incident" outsider && ack "$incident" backup && ! ack "$incident" primary; then
+  pass "22a backup acknowledges the exact incident once"
+else
+  fail "22a acknowledgement failed or could be overwritten"
+fi
+run "$ROOT/fix/live_ibd" "$incident_state" COVEX_WD_BACKUP_NOTIFY="$ROOT/backup-stub.sh" >/dev/null
+if grep -q "RECOVERED" "$BACKUP_LOG" 2>/dev/null; then fail "22b initial sync announced a false recovery"; fi
+run "$ROOT/fix/healthy" "$incident_state" COVEX_WD_BACKUP_NOTIFY="$ROOT/backup-stub.sh" >/dev/null
+if grep -q "RECOVERED.*$incident" "$BACKUP_LOG" && python3 - "$incident_state/state.json" <<'PY'
+import json,sys
+d=json.load(open(sys.argv[1]))["incident"]
+assert d["role"] == "backup"
+assert d["opened"] <= d["primary_failed"] <= d["backup_delivered"] <= d["acknowledged"] <= d["restored"]
+print("  FIXTURE", json.dumps(d,sort_keys=True))
+PY
+then pass "22c backup receives recovery with acknowledgment and restoration times"
+else fail "22c missing restoration timeline or backup notification"; fi
+
+# 23. A different failure class restarts debounce, but must not lose the recipient
+# or acknowledgment of a previously delivered incident.
+incident_state="$ROOT/s23"
+: > "$BACKUP_LOG"
+for probe in 1 2 3; do
+  NOTIFY_RC=3 run "$ROOT/fix/wedged_idle" "$incident_state" COVEX_WD_BACKUP_NOTIFY="$ROOT/backup-stub.sh" >/dev/null
+done
+read_incident() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["incident"]["id"])' "$1/state.json"; }
+incident=$(read_incident "$incident_state")
+ack "$incident" backup || fail "23 unable to acknowledge initial delivery"
+run "$ROOT/fix/http502" "$incident_state" >/dev/null
+expect "23 failed recovery notification remains pending" "$ROOT/fix/healthy" "$incident_state" OK 4
+if grep -q '"restored"' "$incident_state/state.json"; then fail "23a marked recovery before backup delivery"; fi
+run "$ROOT/fix/healthy" "$incident_state" COVEX_WD_BACKUP_NOTIFY="$ROOT/backup-stub.sh" >/dev/null
+if grep -q "RECOVERED $incident" "$BACKUP_LOG" && grep -q '"restored"' "$incident_state/state.json"; then
+  pass "23b the earlier backup receives recovery after the verdict changed"
+else
+  fail "23b changing the failure class lost an earlier recovery"
+fi
+run "$ROOT/fix/wedged_idle" "$incident_state" >/dev/null
+if [ "$incident" != "$(read_incident "$incident_state")" ] && ! grep -q '"acknowledged"' "$incident_state/state.json"; then
+  pass "23c the next incident has its own ID and starts unacknowledged"
+else
+  fail "23c the next incident inherited a stale ID or acknowledgment"
+fi
+
+# 24. A fault that clears before the paging threshold needs no recovery message.
+: > "$NOTIFY_LOG"
+run "$ROOT/fix/wedged_idle" "$ROOT/s24" >/dev/null
+incident=$(read_incident "$ROOT/s24")
+run "$ROOT/fix/healthy" "$ROOT/s24" >/dev/null
+run "$ROOT/fix/wedged_idle" "$ROOT/s24" >/dev/null
+if [ "$incident" != "$(read_incident "$ROOT/s24")" ] && [ ! -s "$NOTIFY_LOG" ]; then
+  pass "24 transient recovery closes only the old incident without sending"
+else
+  fail "24 transient incident never closed or sent a false notification"
+fi
+
+# 25. A fresh-looking nested sample cannot override the latest write refusal.
+d=$(mkfix contradictory)
+sed -i '1s/"submit_ready":true/"submit_ready":false/' "$d/status.json"
+expect "25 aggregate submission refusal wins" "$d" "$ROOT/s25" UNHEALTHY 1
+d=$(mkfix behindscan)
+sed -i 's/"behind_daa":0/"behind_daa":2001/;s/"scanned_daa":506554280/"scanned_daa":506552279/;s/"scanned_unchanged_secs":3/"scanned_unchanged_secs":301/' "$d/status.json"
+expect "26 a stopped scanner cannot announce a recovery" "$d" "$ROOT/s26" UNHEALTHY 1
+d=$(mkfix wrongchain)
+sed -i 's/"chain_ready":true/"chain_ready":false/' "$d/status.json"
+expect "27 a failed chain check overrides optimistic submission flags" "$d" "$ROOT/s27" UNHEALTHY 1
+d=$(mkfix noaggregate)
+sed -i '1s/"submit_ready":true,//' "$d/status.json"
+expect "28 current non-stalled samples require the aggregate gate" "$d" "$ROOT/s28" CANNOT_VERIFY 2
 
 echo
 if [ "$fails" -eq 0 ]; then

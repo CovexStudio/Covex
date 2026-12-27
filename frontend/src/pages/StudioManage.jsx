@@ -27,8 +27,8 @@ import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState,
 // One queue for every background read on this page, so a creator with many events does not hit 429s.
 const queueRead = makeQueue(2);
 const queue = task => queueRead(() => boundedApproval(task, 18000, 'Reading the event timed out.'));
-import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas, feeFor, MIN_CHANGE_SOMPI } from '../lib/platform/txSign.js';
-import { fetchWalletCoins } from '../lib/gamePlay.js';
+import { planFunding, reviewSpend } from '../lib/platform/spendIntent.js';
+import { cleanPlan, keylessRequest, walletRequest, kas, feeFor, MIN_CHANGE_SOMPI } from '../lib/platform/txSign.js';
 import { p2pkSpkHex } from '../lib/platform/codec.js';
 import { addressFromScriptHex } from '../wallet/core/txReview.js';
 import { outputScriptForAddress } from '../lib/redeemer/spendSighash.js';
@@ -181,28 +181,36 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
     const send = kind === 'send';
     if (!e) throw new Error('Choose an entry first.');
     const plan = build();
-    const coins = await wait('Reading wallet coins', () => fetchWalletCoins(me.address, me.xonly));
-    const funding = chooseFunding(plan, coins);
-    const summary = summarize(plan, funding, me.xonly);
+    const funding = await wait('Checking the funding amount', () => planFunding(plan, me.address, me.xonly, signal));
     const excess = funding.fee - feeFor(plan, funding.coins.length);
     if (excess >= MIN_CHANGE_SOMPI) {
       throw new Error(`The network fee includes ${kas(excess)} of unallocated value. Add that amount to an output or return it to your wallet before signing.`);
     }
-    const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+    const keyless = !funding.coins.length && !plan.inputs.some(i => i.sig_slots.length);
+    const req = keyless ? keylessRequest(plan, funding, me.xonly) : walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+    if (!keyless && !req.needsWallet) throw new Error('This spend needs another signer. Open Co-sign.');
+    const proof = await wait('Checking the original input locks and balances', () =>
+      reviewSpend({ plan, funding, request:req, address:me.address, xonly:me.xonly }, { signal }));
+    const summary = proof.summary;
+    const action = keyless ? (send ? 'Submit' : 'Check') : (send ? 'Sign and submit' : 'Sign for check');
+    const purpose = keyless
+      ? (send ? 'Submitting spends the coin without a wallet signature.' : 'The engine will check this spend without signing or sending.')
+      : (send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.');
     await review({
       ...summary,
       walletInputs: funding.fromWallet + funding.change,
       toWallet: summary.rows.filter(row => row.spk === p2pkSpkHex(me.xonly)).reduce((n, row) => n + row.sompi, 0n),
-    }, send ? 'Sign and submit' : 'Sign for check', me.address,
-    `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.'}`);
+    }, action, me.address, `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${purpose}`);
+    await wait('Rechecking the selected coins', proof.recheck);
     const signed = req.needsWallet ? await wait('Review and approve in Covex Wallet', () =>
       wallet.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal), 185000) : null;
     progress('Verifying the signed spend');
-    const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
+    if (signed) await wait('Checking the coins after signing', proof.recheck);
+    const built = proof.finish(signed);
     const body = send ? built : checkBody(built);
     if (send) commit('Submitting to Kaspa. Keep this page open.');
     else progress('Checking the spend without submitting');
-    const reply = await submitCovenantSpend(body, { signal });
+    const reply = await submitCovenantSpend(body, { signal, accountAddress:keyless ? undefined : me.address });
     const txid = send ? reply.txid : '';
     if (send && onDone) Promise.resolve().then(onDone).catch(() => {});
     return { txid, message: send ? 'Kaspa accepted the transaction. Confirmation is pending.' : 'The engine accepted this spend. Nothing was sent. Review again to submit it.' };

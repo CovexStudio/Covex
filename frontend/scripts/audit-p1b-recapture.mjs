@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { capturePath } from './operator-paths.mjs';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ORIGIN = 'https://covex.studio';
 const OUT = '/tmp/covex-gauntlet/audit-p1b';
-const DESK = '/home/kasparov/Desktop/Covex_Gauntlet_20261023/audit-p1b';
+const DESK = capturePath('Covex_Gauntlet_20261023/audit-p1b');
 mkdirSync(OUT, { recursive: true });
 mkdirSync(DESK, { recursive: true });
 const WELCOME = { terms: '1.3', risk: '1.3', privacyAck: '1.3', acceptedAt: Date.now() };

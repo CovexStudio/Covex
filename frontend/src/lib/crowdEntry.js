@@ -1,3 +1,4 @@
+import { lockedSompiFromKas } from './deployQuote.js';
 // crowdEntry.js (Studio). Crowd entry for events where everyone pays into one pot coin.
 // When every entry spends the pot coin, two people who enter at the same moment collide and one of
 // them has to sign again. With crowd entry each person pays their own entry coin (a companion
@@ -121,12 +122,9 @@ export function potEntries(source) {
   return out;
 }
 
-const SOMPI = /^\d+(\.\d{1,8})?$/;
 export function kasToSompi(text) {
-  const t = String(text || '').trim();
-  if (!SOMPI.test(t)) return null;
-  const [w, f = ''] = t.split('.');
-  return BigInt(w) * 100000000n + BigInt((f + '00000000').slice(0, 8));
+  const n = lockedSompiFromKas(text);
+  return n !== null && n <= 0x7fffffffffffffffn ? n : null;
 }
 
 function block(fields, entrySompi, counter) {

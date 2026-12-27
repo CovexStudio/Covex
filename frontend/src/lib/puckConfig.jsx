@@ -37,6 +37,7 @@ import { renderSafeMarkdown } from './safeMarkdown';
 import { colorField, iconField, imageField } from './puckFieldFactories.jsx';
 import { SAFE_COLOR } from './safeColor';
 import { badgeTextFor, badgeVariantFor } from './enforcement-palette.js';
+import { activityAmount, historyCount, historyNotice } from './covenantActivityHistory.js';
 import { resolveTokens, BoundText, toNum, isUploadedImg, placeholder } from './puckShared';
 import { absoluteLockTimeNote, refundPathAgeNote } from './liveTrackers.js';
 import { isRecoveryAction } from './recoveryIntent.js';
@@ -1678,12 +1679,13 @@ export const puckConfig = {
         // Honest by construction: rows come ONLY from server-derived live.actions
         // (the indexed on-chain action log). No row is ever fabricated. While the
         // live feed is still loading (live.loading), show skeleton rows.
-        const rows = Array.isArray(live.actions) ? live.actions.slice(0, parseInt(maxRows, 10) || 5) : [];
+        const src = Array.isArray(live.actions) ? live.actions : [];
+        const rows = src.slice(-(parseInt(maxRows, 10) || 5)).reverse();
         const loading = !!live.loading && rows.length === 0;
-        const count = live.tx_count != null ? Number(live.tx_count) || 0 : rows.length;
+        const count = historyCount(live.historyState, src.length);
         const fmtAmt = (a) => {
-          const n = Number(a);
-          return Number.isFinite(n) && n !== 0 ? `${n.toLocaleString()} KAS` : '';
+          const n = activityAmount(a);
+          return n != null && n !== 0 ? `${n.toLocaleString(undefined,{maximumFractionDigits:8})} KAS` : '';
         };
         return (
           <div className="cvx-panel mx-2 md:mx-4 mb-5 rounded-2xl overflow-hidden">
@@ -1692,9 +1694,14 @@ export const puckConfig = {
                 
                 <span className="text-[11px] font-bold uppercase tracking-[0.18em] cvx-body">{resolveTokens(title, live)}</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border cvx-divider cvx-muted">{count.toLocaleString()} on-chain</span>
+              {!loading && live.historyState !== 'unavailable' && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border cvx-divider cvx-muted">{count.toLocaleString()} indexed</span>
+              )}
             </div>
-            {loading ? (
+            {live.historyState === 'partial' && <p className="px-4 pt-3 text-xs cvx-muted">{historyNotice(live.historyState)}</p>}
+            {live.historyState === 'unavailable' ? (
+              <p className="px-4 py-7 text-center text-xs cvx-muted">{historyNotice(live.historyState)}</p>
+            ) : loading ? (
               <div className="p-4">{skeletonRows(parseInt(maxRows, 10) || 5)}</div>
             ) : rows.length === 0 ? (
               <div className="px-4 py-7 text-center text-xs cvx-faint">{resolveTokens(emptyText, live)}</div>
@@ -1737,7 +1744,7 @@ export const puckConfig = {
         const ac = SAFE_COLOR(accentColor, '#E8AF34');
         const src = Array.isArray(live.actions) ? live.actions : [];
         const loading = !!live.loading && src.length === 0;
-        const staked = src.filter((r) => Number(r.amount_kaspa) > 0);
+        const staked = src.filter((r) => activityAmount(r.amount_kaspa) > 0);
         const ranked = (rankBy === 'recent'
           ? [...staked].sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
           : [...staked].sort((a, b) => (Number(b.amount_kaspa) || 0) - (Number(a.amount_kaspa) || 0))
@@ -1748,9 +1755,14 @@ export const puckConfig = {
           <div className="cvx-panel mx-2 md:mx-4 mb-5 rounded-2xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b cvx-divider">
               <span className="text-[11px] font-bold uppercase tracking-[0.18em] cvx-body">{resolveTokens(title, live)}</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border cvx-divider cvx-muted">{staked.length.toLocaleString()} on-chain</span>
+              {!loading && live.historyState !== 'unavailable' && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border cvx-divider cvx-muted">{staked.length.toLocaleString()} with amounts</span>
+              )}
             </div>
-            {loading ? (
+            {live.historyState === 'partial' && <p className="px-4 pt-3 text-xs cvx-muted">{historyNotice(live.historyState)}</p>}
+            {live.historyState === 'unavailable' ? (
+              <p className="px-4 py-7 text-center text-xs cvx-muted">{historyNotice(live.historyState)}</p>
+            ) : loading ? (
               <div className="p-4">{skeletonRows(parseInt(maxRows, 10) || 5)}</div>
             ) : ranked.length === 0 ? (
               <div className="px-4 py-7 text-center text-xs cvx-faint">{resolveTokens(emptyText, live)}</div>
@@ -1758,7 +1770,7 @@ export const puckConfig = {
               <ul className="divide-y cvx-divider">
                 {ranked.map((r, i) => {
                   const who = r.address ? `${String(r.address).slice(0, 12)}…` : (resolveTokens(String(r.label || 'Action'), live));
-                  const amt = Number(r.amount_kaspa) || 0;
+                  const amt = activityAmount(r.amount_kaspa);
                   const pct = top > 0 ? Math.max(6, Math.round((amt / top) * 100)) : 0;
                   const rc = medal[i] || 'rgba(148,163,184,0.6)';
                   return (
@@ -1766,7 +1778,7 @@ export const puckConfig = {
                       <div className="flex items-center gap-3">
                         <span className="w-6 h-6 rounded-xl shrink-0 flex items-center justify-center text-[11px] font-black" style={{ background: `${rc}22`, color: rc }}>{i + 1}</span>
                         <span className="min-w-0 flex-1 text-xs font-semibold cvx-title font-mono truncate">{who}</span>
-                        <span className="text-xs font-mono font-bold shrink-0" style={{ color: ac }}>{amt.toLocaleString()} KAS</span>
+                        <span className="text-xs font-mono font-bold shrink-0" style={{ color: ac }}>{amt.toLocaleString(undefined,{maximumFractionDigits:8})} KAS</span>
                       </div>
                       <div className="cvx-track mt-1.5 ml-9 h-1 rounded-full overflow-hidden">
                         <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: ac }} />
@@ -1787,17 +1799,18 @@ export const puckConfig = {
         emptyText: { type: 'text', label: 'Shown when no pool history yet' },
         color: colorField('Line color'),
       },
-      defaultProps: { title: 'Locked over time', emptyText: 'No locked history on this record yet. The curve builds when coins are recorded.', color: '#49EACB' },
+      defaultProps: { title: 'Pool activity', emptyText: 'No locked history on this record yet. The curve builds when coins are recorded.', color: '#49EACB' },
       render: ({ title, emptyText, color, puck }) => {
         const live = puck?.metadata?.live || {};
         const c = SAFE_COLOR(color, '#49EACB');
         const src = (Array.isArray(live.actions) ? live.actions : [])
-          .filter((a) => Number(a.amount_kaspa) > 0)
-          .map((a) => ({ t: Number(a.timestamp) || 0, v: Number(a.amount_kaspa) || 0 }))
+          .filter((a) => activityAmount(a.amount_kaspa) > 0 && Number(a.timestamp) > 0)
+          .map((a) => ({ t: Number(a.timestamp), v: activityAmount(a.amount_kaspa) }))
           .sort((a, b) => a.t - b.t);
         let run = 0;
         const pts = src.map((p) => { run += p.v; return run; });
-        const total = Number(live.pool_total ?? live.amount_kaspa ?? run) || run;
+        const total = activityAmount(live.pool_total ?? live.amount_kaspa);
+        const notice = historyNotice(live.historyState || (live.loading ? 'loading' : 'ready'));
         const W = 100, H = 32;
         const hasCurve = pts.length >= 2;
         const max = hasCurve ? Math.max(...pts) : 0;
@@ -1809,12 +1822,15 @@ export const puckConfig = {
           <div className="cvx-panel mx-2 md:mx-4 mb-5 rounded-2xl p-4">
             <div className="flex items-end justify-between mb-3">
               <span className="text-[11px] font-bold uppercase tracking-[0.18em] cvx-body">{resolveTokens(title, live)}</span>
-              <span className="text-lg font-black cvx-title leading-none">{total.toLocaleString()} <span className="text-xs font-medium cvx-muted">KAS</span></span>
+              <span className="text-lg font-black cvx-title leading-none">{total == null ? 'Unavailable' : <>{total.toLocaleString(undefined,{maximumFractionDigits:8})} <span className="text-xs font-medium cvx-muted">KAS</span></>}</span>
             </div>
-            {!hasCurve ? (
+            {notice ? (
+              <p className="py-6 text-center text-xs cvx-muted">{notice}</p>
+            ) : !hasCurve ? (
               <div className="py-6 text-center text-xs cvx-faint">{resolveTokens(emptyText, live)}</div>
             ) : (
-              <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-14" role="img" aria-label="Cumulative pool over time">
+              <figure>
+              <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-14" role="img" aria-label="Cumulative positive activity amounts">
                 <defs>
                   <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={c} stopOpacity="0.28" />
@@ -1824,6 +1840,8 @@ export const puckConfig = {
                 <polygon points={`0,${H} ${path} ${W},${H}`} fill={`url(#${gid})`} />
                 <polyline points={path} fill="none" stroke={c} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               </svg>
+              <figcaption className="pt-2 text-xs cvx-muted">The line adds positive indexed amounts. The balance above comes from the current lock.</figcaption>
+              </figure>
             )}
           </div>
         );

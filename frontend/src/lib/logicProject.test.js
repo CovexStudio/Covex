@@ -21,7 +21,8 @@ function run(req){
 describe('Logic Studio public v1',()=>{
   it('distinguishes all decoded bytes including five conditional failures',()=>{
     expect(palette).toHaveLength(256);
-    expect(palette.filter(x=>x.usable)).toHaveLength(205);
+    expect(palette.filter(x=>x.usable)).toHaveLength(204);
+    expect(palette[0xa6].usable).toBe(false);
   });
   it('exports only typed project data and checks the regenerated artifact',()=>{
     const p=example('escrow',net);

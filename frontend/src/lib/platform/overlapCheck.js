@@ -5,7 +5,8 @@
 // other, overflow sideways, or have cut-off text become plain English lines with the page and the width.
 // This is a warning only. It never blocks Deploy.
 import { inertCreatorPreviewHtml } from '../creatorSitePreview.js';
-import { stillCardDocument } from './cardFrame.js';
+import { cardTokenValues, stillCardDocument } from './cardFrame.js';
+import { kasText } from '../covenantGames.js';
 
 export const CHECK_WIDTHS = Object.freeze([320, 375, 390, 430, 440, 768, 1280]);
 const MAX_PAGES = 12;
@@ -302,7 +303,13 @@ export async function runOverlapCheck({ files, entry = 'index.html', cardHtml = 
       } catch { notes.push(`${cap(pageName(p))} could not be read for the check.`); }
     }
   }
-  if (cardHtml) jobs.push({ page: 'card', html: stillCardDocument(cardHtml, { locked: '12.5 KAS', pot: '12.5 KAS', open: '3', live: '2', done: '1', coins: '4', name: 'Event name', line: 'A short line about the event', tier: 'Free' }), card: true });
+  if (cardHtml) {
+    const sample = cardTokenValues({
+      locked: kasText(1_250_000_000n), counts: { open: 3, live: 2, done: 1 }, coins: 4,
+      event: { name: 'Event name', line: 'A short line about the event' }, tier: 'Free',
+    });
+    jobs.push({ page: 'card', html: stillCardDocument(cardHtml, sample), card: true });
+  }
   try {
     for (const job of jobs) {
       pagesChecked.push(job.page);

@@ -394,7 +394,7 @@
     "actions": [
       {
         "branch": "claim",
-        "condition_format": "Winning preimage, owner signature, fee-sink signature; two inputs and one output of (both stakes minus fee) to the owner",
+        "condition_format": "Winning preimage, owner signature, fee-sink signature; two inputs and one output of (both deposits minus fee) to the owner",
         "witness": "sig(fee_pk) sig(owner) preimage(h_a) select(true)",
         "inputs": [
           {

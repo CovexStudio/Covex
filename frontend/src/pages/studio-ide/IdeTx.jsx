@@ -204,10 +204,11 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       }
       if (!me) { window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); throw new Error('Connect Covex Wallet first.'); }
       if (!covexWallet) throw new Error('Covenant spends use Covex Wallet. Connect Covex Wallet.');
-      const { body } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly, signal });
-      if (!checkOnly) await sendBody(body, true, signal);
+      const { body, signedBy } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly, signal });
+      const accountAddress = signedBy === 'wallet' ? me : undefined;
+      if (!checkOnly) await sendBody(body, true, signal, accountAddress);
       signal.throwIfAborted();
-      const r = await sendBody(body, checkOnly, signal);
+      const r = await sendBody(body, checkOnly, signal, accountAddress);
       if (checkOnly) {
         setResult({ kind: r.refused ? 'err' : 'ok', title: r.refused ? 'Execution rejected' : 'Execution check passed', text: r.refused ? r.message : 'The engine checked this transaction against current outputs. Nothing was submitted.' });
         log(r.refused ? 'error' : 'ok', 'Check of ' + (plan.entry || 'spend') + ': ' + (r.refused ? r.message : 'accepted'));

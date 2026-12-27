@@ -15,7 +15,7 @@
 // user-supplied arrived in an HTTP request body, path or query string: a stranger chose it
 //
 // ZERO HAND-WRITTEN ROWS. This script names no table, no column and no resolver field. The
-// schema is parsed from backend/migrations/*.sql. The writers of every column are found by
+// schema is parsed from migrations and production Rust DDL. Each writer is found by
 // parsing every INSERT and UPDATE string literal in backend/src with test code stripped, plus
 // the INSERT, UPDATE and psql copy statements inside the operator scripts under deploy/. Each
 // written value is traced positionally: through the statement's bind list, to the writer's
@@ -33,7 +33,7 @@
 // Four structural rules carry the classification, and each is a claim about code shape, not
 // about any particular field:
 //   RECEIVER  a method call or field access inherits the provenance of its receiver
-//             (entry.amount is whatever entry is); the call's arguments are lookup keys;
+//             (item.amount follows item); the call's arguments are lookup keys;
 // SOURCE a call into the store (an async fn of db::, anything of sqlx::, pricing::,
 // site_config::), the node (wrpc::, a function returning the rpc client), an
 //             attestor's remote function, or the clock IS the provenance of its result, and
@@ -52,7 +52,7 @@
 // value that cannot be traced to a structural origin is not guessed: the row says "fallback",
 // and inside an HTTP handler the fallback is user-supplied, never the reverse. Mislabelling a
 // typed string as a chain fact is the failure this track exists to prevent; the opposite
-// mistake only costs a label. A writer that nothing live can reach (not routed, not called
+// mistake only costs a classification. A writer that nothing live can reach (not routed, not called
 // from main) is listed with reachable=false and does not vote.
 //
 // Refusal discipline (same as generate-covenant-atlas.mjs):
@@ -395,7 +395,7 @@ function localBindings(file, fn) {
       // `let (a, b) = match X { P => (x, y), Q => {...; (z, w) } }` binds a to every arm's
       // first element and b to every arm's second (an arm that is a block gives its tail).
       if (/^match\b/.test(v)) {
-        const open = v.indexOf('{');
+        const open = matchOpen(v);
         const close = open < 0 ? -1 : closeIn(v, open);
         if (close > 0) {
           const tailOf = (b) => {
@@ -518,12 +518,15 @@ function localBindings(file, fn) {
     add(m[1], src.slice(fn.bodyStart + m.index + m[0].length, end), at, end);
   }
   // Container mutations: whatever goes in is carried by the receiver from then on.
-  for (const m of body.matchAll(/(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)\.(insert|push|push_str|extend|entry|push_back|push_front|append)\s*\(/g)) {
+  for (const m of body.matchAll(/(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(/g)) {
     const at = fn.bodyStart + m.index;
     if (!A.isCode[at]) continue;
     const open = fn.bodyStart + m.index + m[0].length - 1;
     const close = A.closeOf.get(open);
     if (close === undefined) continue;
+    // Map updates also reach the receiver through a chained insertion.
+    const chained = /^\s*\.\s*(?:or_default|or_insert(?:_with(?:_key)?)?|and_modify)\s*\(/.test(src.slice(close + 1));
+    if (!chained && !/^(?:insert|push|push_str|extend|push_back|push_front|append)$/.test(m[2])) continue;
     for (const arg of splitTop(src.slice(open + 1, close))) add(m[1], arg, at, close);
   }
   fn.locals = map;
@@ -535,26 +538,42 @@ function localBindings(file, fn) {
 const mainSrc = read(MAIN_REL);
 const mainA = analyzeRust(mainSrc);
 if (!mainA) die(2, `CANNOT VERIFY: ${MAIN_REL} has unbalanced brackets and cannot be scanned`);
-// Modules declared under #[cfg(test)] in main.rs are test-only files: excluded wholesale.
+// Track inline module names too. Inside a test module an external child
+// belongs under tests/ and can share its identifier with a live sibling.
 const testOnlyModules = new Set();
-for (const [a, b] of testRanges(mainSrc, mainA)) {
-  const m = /\bmod\s+([a-z_0-9]+)\s*;/.exec(mainSrc.slice(a, b));
-  if (m) testOnlyModules.add(`${m[1]}.rs`);
+function excludeTestModules(src, A, tests, base) {
+  const nested = [];
+  for (const m of src.matchAll(/\bmod\s+([a-z_0-9]+)\s*([;{])/g)) {
+    if (!A.isCode[m.index]) continue;
+    while (nested.length && nested.at(-1).end < m.index) nested.pop();
+    if (m[2] === '{') {
+      nested.push({ ident: m[1], end: A.closeOf.get(m.index + m[0].length - 1) });
+    } else if (inRanges(tests, m.index)) {
+      const prefix = nested.map(n => n.ident + '/').join('');
+      testOnlyModules.add(base + prefix + m[1] + '.rs');
+    }
+  }
 }
+excludeTestModules(mainSrc, mainA, testRanges(mainSrc, mainA), '');
 
 const srcDir = path.join(ROOT, BACKEND_SRC_REL);
 if (!existsSync(srcDir)) die(2, `CANNOT VERIFY: scan input missing: ${BACKEND_SRC_REL}`);
-const rsFiles = readdirSync(srcDir).filter((f) => f.endsWith('.rs') && !testOnlyModules.has(f)).sort();
+const rsFiles = readdirSync(srcDir, { recursive: true })
+  .map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.rs')).sort();
 if (rsFiles.length === 0) die(2, `CANNOT VERIFY: zero Rust sources under ${BACKEND_SRC_REL}`);
 
 const FILES = new Map();
 for (const f of rsFiles) {
+  if (testOnlyModules.has(f)) continue;
   const rel = `${BACKEND_SRC_REL}/${f}`;
   const src = read(rel);
   const A = analyzeRust(src);
   if (!A) die(2, `CANNOT VERIFY: ${rel} has unbalanced brackets and cannot be scanned`);
   const tests = testRanges(src, A);
-  const file = { rel, module: f.replace(/\.rs$/, ''), src, A, tests, fns: [], imports: new Set() };
+  // The lexical sort places a sibling .rs file before its subdirectory.
+  // Read child test declarations too, so nested fixture writers stay out.
+  if (rel !== MAIN_REL) excludeTestModules(src, A, tests, f.replace(/(?:\/mod)?\.rs$/, '') + '/');
+  const file = { rel, module: path.posix.basename(f, '.rs'), src, A, tests, fns: [], imports: new Set() };
   file.fns = fnDecls(file).filter((fn) => !inRanges(tests, fn.declStart));
   for (const fn of file.fns) fn.file = file;
   // `use crate::m::x;` and `use crate::m::{x, y};` let a bare x( in this file mean m::x(.
@@ -577,11 +596,15 @@ for (const file of FILES.values()) {
 }
 if (ROUTED.size === 0) die(2, 'CANNOT VERIFY: zero routed handlers scanned, so reachability cannot be graded');
 
-// ---- scan 1: the schema, from the migrations ---------------------------------------------------
+// ---- scan 1: the schema, from migrations and startup DDL ---------------------------------------------------
 
 const migDir = path.join(ROOT, MIGRATIONS_REL);
 if (!existsSync(migDir)) die(2, `CANNOT VERIFY: scan input missing: ${MIGRATIONS_REL}`);
 const migrations = readdirSync(migDir).filter((f) => /^\d+_.*\.sql$/.test(f)).sort();
+// These additive changes must remain readable by the previous binary.
+// Scan them after ordinary SQLx migrations, in backend startup order.
+migrations.push(...readdirSync(path.join(migDir, 'rolling'))
+  .filter((f) => /\.sql$/.test(f)).sort().map((f) => `rolling/${f}`));
 if (migrations.length === 0) die(2, `CANNOT VERIFY: zero migrations under ${MIGRATIONS_REL}`);
 
 const TABLES = new Map(); // table -> { declared_in, columns: Map }
@@ -777,10 +800,28 @@ function sqlStatementEnd(text, from) {
 }
 
 const droppedTables = new Set();
+// A validation changes no columns. Only accept it for a CHECK already
+// encountered on this table, in the order migrations actually declare it.
+const tableChecks = new Map();
 
-for (const mig of migrations) {
-  const rel = `${MIGRATIONS_REL}/${mig}`;
-  const raw = read(rel);
+function scanSchemaSources() {
+  for (const mig of migrations) {
+    const rel = `${MIGRATIONS_REL}/${mig}`;
+    scanSchema(rel, read(rel));
+  }
+  if (!TABLES.size) die(2, `CANNOT VERIFY: zero CREATE TABLE statements scanned from ${MIGRATIONS_REL}`);
+  // Production creates several tables directly at startup. Feed the literal
+  // SQL through the same parser. A final sqlx statement may omit the ';'.
+  for (const file of FILES.values()) for (const lit of file.A.strings) {
+    if (inRanges(file.tests, lit.start)) continue;
+    // Include unsupported relation modifiers too, so the shared parser can reject them.
+    if (!/\b(?:CREATE(?:\s+(?:GLOBAL|LOCAL|TEMP(?:ORARY)?|UNLOGGED|FOREIGN))*|ALTER|DROP)\s+TABLE\b/i.test(lit.text)) continue;
+    const sql = lit.text.trimEnd();
+    scanSchema(file.rel, sql.endsWith(';') ? sql : sql + ';');
+  }
+}
+
+function scanSchema(rel, raw) {
   const ddl = sqlCodeView(raw);
   if (ddl === null) die(1, `INVENTORY RED: ${rel} has an unclosed SQL string or block comment, so schema DDL cannot be counted`);
   if (/\bEXECUTE\b/i.test(ddl)) die(1, `INVENTORY RED: ${rel} uses dynamic SQL EXECUTE; generated schema text cannot be inventoried statically`);
@@ -845,14 +886,26 @@ for (const mig of migrations) {
       if (!col) die(1, `INVENTORY RED: ${rel} carries an ADD column action this generator cannot parse`);
       if (!TABLES.get(table).columns.has(col.column)) TABLES.get(table).columns.set(col.column, { ...col, sql_comment: null, declared_in: rel });
     } else if (/^DROP\s+CONSTRAINT\s+IF\s+EXISTS\s+[a-z_][a-z0-9_]*$/i.test(action)) {
-      // Replacing a named check does not add or remove a column.
+      tableChecks.get(table)?.delete(action.split(' ').at(-1).toLowerCase());
     } else if (/^ALTER\s+COLUMN\s+[a-z_][a-z0-9_]*\s+SET\s+DEFAULT\s+.+$/i.test(action)) {
       const sd = /^ALTER\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+SET\s+DEFAULT\s+(.+)$/i.exec(action);
       const col = TABLES.get(table).columns.get(sd[1].toLowerCase());
       if (!col) die(1, `INVENTORY RED: ${rel} sets a default on ${table}.${sd[1]}, which is not a column`);
       col.default_sql = sd[2].trim();
-    } else if (!/^ADD\s+CONSTRAINT\s+[a-z_][a-z0-9_]*\s+CHECK\s*\([\s\S]*\)\s*(?:NOT\s+VALID\s*)?$/i.test(action)) {
-      die(1, `INVENTORY RED: ${rel} carries an unmodelled ALTER TABLE action; only one column addition, one named CHECK, one DROP CONSTRAINT IF EXISTS, or one ALTER COLUMN SET DEFAULT is consumed`);
+    } else {
+      const check = /^ADD CONSTRAINT ([a-z_][a-z0-9_]*) CHECK\s*\((.+)\)(?: NOT VALID)?$/i.exec(action);
+      const validation = /^VALIDATE CONSTRAINT ([a-z_][a-z0-9_]*)$/i.exec(action);
+      if (check && check[2].trim()) {
+        const checkName = check[1].toLowerCase();
+        if (!tableChecks.has(table)) tableChecks.set(table, new Set());
+        if (tableChecks.get(table).has(checkName)) die(1, `INVENTORY RED: ${rel} adds duplicate CHECK ${table}.${checkName}`);
+        tableChecks.get(table).add(checkName);
+      } else if (validation) {
+        const checkName = validation[1].toLowerCase();
+        if (!tableChecks.get(table)?.has(checkName)) die(1, `INVENTORY RED: ${rel} validates unknown CHECK ${table}.${checkName}`);
+      } else {
+        die(1, `INVENTORY RED: ${rel} carries an unmodelled ALTER TABLE action; only one column addition, one named CHECK, one named validation, one DROP CONSTRAINT IF EXISTS, or one ALTER COLUMN SET DEFAULT is consumed`);
+      }
     }
     alterCount++;
   }
@@ -878,6 +931,7 @@ for (const mig of migrations) {
     const table = d[1].toLowerCase();
     if (!TABLES.has(table)) die(1, `INVENTORY RED: ${rel} drops a table the schema never created (${table})`);
     TABLES.delete(table);
+    tableChecks.delete(table);
     droppedTables.add(table);
   }
 
@@ -905,6 +959,7 @@ for (const mig of migrations) {
   const allUpdates = (ddl.match(/\bUPDATE\b/gi) || []).length;
   if (allUpdates !== updateCount) die(1, `INVENTORY RED: ${rel} has ${allUpdates} UPDATE statement(s) but only ${updateCount} in the modelled shape`);
 }
+scanSchemaSources();
 // A write recorded against a table a later migration retired is not a live write.
 for (let i = migrationWrites.length - 1; i >= 0; i--) {
   if (droppedTables.has(migrationWrites[i].table)) migrationWrites.splice(i, 1);
@@ -995,7 +1050,7 @@ function parseSetList(s) {
 
 function parseSqlWrite(text) {
   const sql = text.replace(/\s+/g, ' ').trim();
-  let m = /^INSERT INTO (?:app\.)?([a-z_][a-z0-9_]*)\s*\(([^)]*)\)\s*(VALUES\s*\()?/i.exec(sql);
+  let m = /^INSERT INTO (?:app\.)?([a-z_][a-z0-9_]*)(?:\s+AS\s+[a-z_][a-z0-9_]*)?\s*\(([^)]*)\)\s*(VALUES\s*\()?/i.exec(sql);
   if (m) {
     const table = m[1];
     const cols = splitTop(m[2]);
@@ -1003,22 +1058,75 @@ function parseSqlWrite(text) {
     let rest;
     if (m[3]) {
       const vStart = m[0].length - 1;
-      const vEnd = closeIn(sql, vStart);
-      if (vEnd < 0) return null;
-      const vals = splitTop(sql.slice(vStart + 1, vEnd));
+      // SQL literals can contain commas or parentheses. Rust character
+      // handling would also read the comma between adjacent strings as
+      // a quoted character and lose all later positional binds.
+      const view = sqlCodeView(sql);
+      const vEnd = view === null ? -1 : closeIn(view, vStart);
+      if (vEnd < 0) die(1, 'INVENTORY RED: malformed INSERT values on ' + table);
+      const vals = splitSqlAlterActions(sql.slice(vStart + 1, vEnd));
+      if (!vals || vals.some(v => !v)) die(1, 'INVENTORY RED: empty INSERT expression on ' + table);
       if (vals.length !== cols.length) return { table, statement: 'insert', assignments: [], arityMismatch: true };
       cols.forEach((c, i) => assignments.push({ column: c, expr: vals[i] }));
       rest = sql.slice(vEnd + 1);
     } else {
-      cols.forEach((c) => assignments.push({ column: c, expr: 'SELECT ...' }));
       rest = sql.slice(m[0].length);
+      const select = /^SELECT (\$\d+(?:\s*,\s*\$\d+)*) WHERE NOT EXISTS \(/i.exec(rest);
+      if (select) {
+        const vals = splitTop(select[1]);
+        if (vals.length !== cols.length) return { table, statement: 'insert', assignments: [], arityMismatch: true };
+        cols.forEach((c, i) => assignments.push({ column: c, expr: vals[i] }));
+      } else {
+        cols.forEach((c) => assignments.push({ column: c, expr: 'SELECT ...' }));
+      }
     }
-    const oc = /ON CONFLICT\s*(?:\([^)]*\))?\s*DO UPDATE SET\s+/i.exec(rest);
-    if (oc) for (const a of parseSetList(rest.slice(oc.index + oc[0].length))) if (!/\bexcluded\./i.test(a.expr)) assignments.push(a);
+    const oc = /ON CONFLICT\s*(?:\([^)]*\)|ON CONSTRAINT \w+)?\s*DO UPDATE SET\s+/i.exec(rest);
+    if (oc) {
+      const inserted = new Map(assignments.map(a => [a.column.toLowerCase(), a.expr]));
+      for (const a of parseSetList(rest.slice(oc.index + oc[0].length))) {
+        // EXCLUDED carries the proposed insert value. Its use on a different
+        // column or alongside another bind is a separate provenance path.
+        const view = sqlCodeView(a.expr);
+        if (view === null) die(1, 'INVENTORY RED: malformed conflict assignment on ' + table);
+        const refs = [...view.matchAll(/\bexcluded\s*\.\s*(\w+)/gi)];
+        const target = a.column.toLowerCase();
+        if (refs.length && inserted.has(target) && refs.every(r => r[1].toLowerCase() === target) && !/\$\d+/.test(view)) continue;
+        for (const r of refs.reverse()) {
+          const ref = r[1].toLowerCase();
+          if (TABLES.has(table) && !TABLES.get(table).columns.has(ref)) {
+            die(1, 'INVENTORY RED: conflict uses ' + table + '.' + ref + ', which the schema does not declare');
+          }
+          const value = inserted.get(ref);
+          if (value !== undefined) a.expr = a.expr.slice(0, r.index) + value + a.expr.slice(r.index + r[0].length);
+        }
+        assignments.push(a);
+      }
+    }
     return { table, statement: 'insert', assignments };
   }
-  m = /^UPDATE (?:app\.)?([a-z_][a-z0-9_]*)(?:\s+AS\s+[a-z_]+)?\s+SET\s+/i.exec(sql);
-  if (m) return { table: m[1], statement: 'update', assignments: parseSetList(sql.slice(m[0].length)) };
+  m = /^UPDATE (?:app\.)?([a-z_][a-z0-9_]*)(?:\s+(?:AS\s+)?[a-z_][a-z0-9_]*)?\s+SET\s+/i.exec(sql);
+  if (m) {
+    const tail = sql.slice(m[0].length);
+    const assignments = parseSetList(tail);
+    // Bulk updates can assign columns from an aliased row in UNNEST.
+    // Resolve each alias back to the positional bind which supplied it.
+    if (/\bFROM unnest\s*\(/i.test(tail)) {
+      const row = /\bFROM unnest\s*\(([^()]+)\) AS (\w+)\(([^()]+)\)/i.exec(tail);
+      if (!row) die(1, 'INVENTORY RED: unsupported UNNEST expression on ' + m[1]);
+      const args = splitTop(row[1]);
+      const aliases = splitTop(row[3]);
+      if (args.length !== aliases.length || new Set(aliases).size !== aliases.length) {
+        die(1, 'INVENTORY RED: ambiguous UNNEST columns on ' + m[1]);
+      }
+      for (const part of assignments) {
+        if (!part.expr.startsWith(row[2] + '.')) continue;
+        const pos = aliases.indexOf(part.expr.slice(row[2].length + 1));
+        if (pos < 0 || !/^\$\d+(?:::\w+\[\])?$/.test(args[pos])) die(1, 'INVENTORY RED: unknown UNNEST bind on ' + m[1]);
+        part.expr = args[pos].split('::')[0];
+      }
+    }
+    return { table: m[1], statement: 'update', assignments };
+  }
   return null;
 }
 
@@ -1083,31 +1191,60 @@ function addWriter(file, fn, lit, litEndForBinds) {
   const assignments = parsed.assignments.map(({ column, expr }) => {
     const single = /^'?\$(\d+)(?:::[a-z]+)?'?$/i.exec(expr);
     const refs = [...expr.matchAll(/\$(\d+)/g)].map((x) => parseInt(x[1], 10));
-    if (single) return { column, value: { kind: 'bind', index: parseInt(single[1], 10), bind: bindAt(parseInt(single[1], 10)), expr } };
-    if (refs.length) return { column, value: { kind: 'bind-derived', indices: refs, binds: refs.map(bindAt), expr } };
-    return { column, value: { kind: 'literal-sql', expr } };
+    if (single) return { column, value: { sourceType: 'bind', index: parseInt(single[1], 10), bind: bindAt(parseInt(single[1], 10)), expr } };
+    if (refs.length) return { column, value: { sourceType: 'bind-derived', indices: refs, binds: refs.map(bindAt), expr } };
+    return { column, value: { sourceType: 'literal-sql', expr } };
   });
   WRITERS.push({ file, fn, table: parsed.table, statement: parsed.statement, assignments, arityMismatch: !!parsed.arityMismatch });
 }
+function modulePrefix(file) {
+  const part = file.rel.slice(BACKEND_SRC_REL.length + 1, -3).replace(/\/mod$/, '');
+  return /^(main|lib)$/.test(part) ? '' : part.replaceAll('/', '::') + '::';
+}
+
+function refersTo(file, other, prefix, ident) {
+  if (!prefix) return file === other || other.imports.has(file.module + '::' + ident);
+  let base = '';
+  if (prefix.startsWith('crate::')) prefix = prefix.slice(7);
+  else {
+    base = modulePrefix(other);
+    prefix = prefix.replace(/^self::/, '');
+    while (prefix.startsWith('super::')) {
+      base = base.replace(/\w+::$/, '');
+      prefix = prefix.slice(7);
+    }
+  }
+  return base + prefix === modulePrefix(file);
+}
+
+/** A query may receive a named SQL literal. Locate binds after the query
+ * call itself, even with nested generic return types and trailing commas. */
+function addNamedUses(file, fn, lit, ident) {
+  const useRe = new RegExp('\\bquery(?:_as|_scalar)?(?:\\s*::\\s*<[^;{}]*?>)?\\s*\\(\\s*&?\\s*((?:\\w+::)*)' + ident + '\\s*,?\\s*\\)', 'g');
+  let found = false;
+  for (const other of fn ? [file] : FILES.values()) {
+    for (const u of other.src.matchAll(useRe)) {
+      if (!other.A.isCode[u.index] || inRanges(other.tests, u.index)) continue;
+      if (!refersTo(file, other, u[1], ident)) continue;
+      const useFn = enclosingFn(other, u.index);
+      if (!useFn || (fn && (fn !== useFn || u.index <= lit.end))) continue;
+      const end = u.index + u[0].length - 1;
+      addWriter(other, useFn, { text: lit.text, start: u.index, end }, end);
+      found = true;
+    }
+  }
+  return found;
+}
+
 for (const file of FILES.values()) {
   for (const lit of file.A.strings) {
     if (inRanges(file.tests, lit.start)) continue;
-    if (!/^\s*(INSERT INTO|UPDATE)\b/i.test(lit.text)) continue;
+    if (!/^\s*(INSERT\s+INTO|UPDATE)\b/i.test(lit.text)) continue;
     const fn = enclosingFn(file, lit.start);
-    if (fn) { addWriter(file, fn, lit, lit.end); continue; }
-    // A module-level `const NAME: &str = "UPDATE..."`: the writer is every fn that hands NAME
-    // to a query call, and its binds follow that call.
-    const decl = /const\s+([A-Z][A-Z0-9_]*)\s*:\s*&(?:'static\s+)?str\s*=\s*$/.exec(codeSlice(file, Math.max(0, lit.start - 80), lit.start));
-    if (!decl) continue;
-    const useRe = new RegExp(`\\bquery(?:_as|_scalar)?(?:::<[^>]*>)?\\s*\\(\\s*${decl[1]}\\s*\\)`, 'g');
-    for (const other of FILES.values()) {
-      for (const u of other.src.matchAll(useRe)) {
-        if (!other.A.isCode[u.index] || inRanges(other.tests, u.index)) continue;
-        const useFn = enclosingFn(other, u.index);
-        if (!useFn) continue;
-        addWriter(other, useFn, { text: lit.text, start: u.index, end: u.index + u[0].length - 1 }, u.index + u[0].length - 1);
-      }
-    }
+    const decl = /\b(?:const|let(?:\s+mut)?)\s+(\w+)\s*(?::\s*&(?:'static\s+)?str\s*)?=\s*$/.exec(
+      codeSlice(file, Math.max(0, lit.start - 100), lit.start));
+    if (decl && addNamedUses(file, fn, lit, decl[1])) continue;
+    if (fn) addWriter(file, fn, lit, lit.end);
   }
 }
 if (WRITERS.length === 0) die(2, `CANNOT VERIFY: zero INSERT/UPDATE writers scanned from ${BACKEND_SRC_REL}`);
@@ -1239,7 +1376,7 @@ function combine(results) {
   const real = list.filter((r) => r.resolution !== 'literal');
   if (real.length) list = real;
   const worst = leastTrusted(list.map((r) => r.provenance));
-  // Among ties, a traced origin explains more than a fallback label.
+  // Among ties, a traced origin explains more than a fallback.
   const isFb = (r) => /\bfallback:/.test(r.resolution);
   const pick = list.filter((r) => r.provenance === worst).sort((a, b) => (isFb(a) - isFb(b)) || cmpStr(a.resolution, b.resolution))[0];
   return { provenance: worst, resolution: pick.resolution };
@@ -1254,13 +1391,13 @@ const fallback = (file, fn, why) => {
   return { provenance: mods.length ? leastTrusted(mods) : 'covex-derived', resolution: `fallback:${why}:module` };
 };
 
-function classifyParam(file, fn, idx, depth) {
-  const key = `${fnKey(file, fn)}#${idx}`;
+function classifyParam(file, fn, argIndex, depth) {
+  const key = `${fnKey(file, fn)}#${argIndex}`;
   if (MEMO.has(key)) return MEMO.get(key);
   if (IN_PROGRESS.has(key)) return fallback(file, fn, 'cycle');
   if (depth > MAX_HOPS) return fallback(file, fn, 'depth');
   IN_PROGRESS.add(key);
-  const param = fn.params[idx];
+  const param = fn.params[argIndex];
   let result;
   if (!param) result = fallback(file, fn, 'no-such-param');
   else if (param.extractor) result = { provenance: 'user-supplied', resolution: `extractor:${param.idents.join('|') || param.typeHead}` };
@@ -1270,7 +1407,7 @@ function classifyParam(file, fn, idx, depth) {
     const results = [];
     for (const site of sites) {
       const shift = site.method && fn.params[0] && fn.params[0].self ? 1 : 0;
-      const arg = site.args[idx - shift];
+      const arg = site.args[argIndex - shift];
       if (arg === undefined) continue;
       const r = classifyExpr(site.file, site.caller, arg, depth + 1, ROOT_ENV, site.at);
       if (r) results.push({ provenance: r.provenance, resolution: `${fnKey(site.file, site.caller)} > ${r.resolution}` });
@@ -1400,6 +1537,20 @@ function blockValue(file, fn, inner, depth, env, at, returnsAreValues) {
   return { value: combine(parts), diverged };
 }
 
+// An argument may contain a closure block before the arms, especially after
+// rustfmt. Ignore nested calls, indexing, strings and comments when finding
+// the brace at the outer level of the match expression.
+function matchOpen(text) {
+  const scan = analyzeRust(text);
+  if (!scan) return -1;
+  for (let i = 0; i < text.length; i++) {
+    if (!scan.isCode[i]) continue;
+    if (text[i] === '(' || text[i] === '[') i = scan.closeOf.get(i);
+    else if (text[i] === '{') return i;
+  }
+  return -1;
+}
+
 /** Arms of `match X { P => body,... }`: [{ pattern, body }] split at depth 0. */
 function matchArms(block) {
   const arms = [];
@@ -1483,7 +1634,7 @@ function classifyExprInner(file, fn, s, depth, env, at) {
   // through, X is only the thing being unpacked and the bindings already carry it.
   const isLiteral = (r) => r && r.resolution === 'literal';
   if (/^match\b/.test(s)) {
-    const open = s.indexOf('{');
+    const open = matchOpen(s);
     const close = open < 0 ? -1 : closeIn(s, open);
     if (close > 0) {
       const parts = [];
@@ -1531,7 +1682,7 @@ function classifyExprInner(file, fn, s, depth, env, at) {
   const skipGenerics = () => { if (s[i] === '<') { let d = 0; for (; i < n; i++) { if (s[i] === '<') d++; else if (s[i] === '>') { d--; if (d === 0) { i++; break; } } } } };
   const argsOf = (open) => { const c = closeIn(s, open); if (c < 0) { i = n; return []; } const inner = s.slice(open + 1, c); i = c + 1; return splitTop(inner); };
   const skipStr = () => { let j = i + 1; while (j < n && s[j] !== '"') { if (s[j] === '\\') j++; j++; } i = j + 1; };
-  // Consume `.field`, `.method(args)`, `[idx]`, `?`, `.await`, `as T` after a root; the root's
+  // Consume `.field`, `.method(args)`, `[argIndex]`, `?`, `.await`, `as T` after a root; the root's
   // result is widened only by alternative-method arguments (unwrap_or and kin).
   const postfix = (root) => {
     let r = root;
@@ -1674,10 +1825,10 @@ for (const [tableName, t] of [...TABLES.entries()].sort((a, b) => cmpStr(a[0], b
       for (const a of w.assignments.filter((a) => a.column === colName)) {
         let r;
         let value;
-        if (a.value.kind === 'bind') {
+        if (a.value.sourceType === 'bind') {
           value = a.value.bind === null ? `$${a.value.index} (unmapped bind)` : `$${a.value.index} <- ${a.value.bind.text}`;
           r = a.value.bind === null ? fallback(w.file, w.fn, 'unmapped-bind') : classifyExpr(w.file, w.fn, a.value.bind.text, 0, ROOT_ENV, a.value.bind.pos);
-        } else if (a.value.kind === 'bind-derived') {
+        } else if (a.value.sourceType === 'bind-derived') {
           value = `${a.value.expr} <- [${a.value.binds.map((x) => (x ? x.text : '(unmapped)')).join(', ')}]`;
           r = combine(a.value.binds.map((x) => (x === null ? fallback(w.file, w.fn, 'unmapped-bind') : classifyExpr(w.file, w.fn, x.text, 0, ROOT_ENV, x.pos)))) || fallback(w.file, w.fn, 'unmapped-bind');
         } else {
@@ -1687,7 +1838,7 @@ for (const [tableName, t] of [...TABLES.entries()].sort((a, b) => cmpStr(a[0], b
         if (!r) r = fallback(w.file, w.fn, 'no-value');
         // The origin is the outermost fn the trace passed through (the last one named in it):
         // a routed handler, a background loop, or the writer itself when nothing called it.
-        const hops = [...r.resolution.matchAll(/backend\/src\/[a-z_0-9]+\.rs::[A-Za-z_0-9]+/g)].map((x) => x[0]);
+        const hops = [...r.resolution.matchAll(/backend\/src\/(?:[a-z_0-9]+\/)*[a-z_0-9]+\.rs::[A-Za-z_0-9]+/g)].map((x) => x[0]);
         const origin = hops.length ? hops[hops.length - 1] : fnKey(w.file, w.fn);
         paths.push({ writer: fnKey(w.file, w.fn), statement: w.statement, reachable, origin, value, provenance: r.provenance, resolution: r.resolution });
       }

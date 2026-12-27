@@ -150,7 +150,7 @@ export default function Raffle() {
       const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
       const signatures = signaturesFromWallet(signed, plan);
       setStatus('Submitting the payment.');
-      const id = await broadcastTransaction(restTransaction(plan, signatures));
+      const id = await broadcastTransaction(restTransaction(plan, signatures), { accountAddress: plan.buyerIndexes?.length ? address : undefined });
       setTxid(id);
       setStatus(`${tickets.toLocaleString()} tickets are in. The payment is ${id}.`);
     } catch (error) {
@@ -167,7 +167,7 @@ export default function Raffle() {
     try {
       const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
       const signatures = signaturesFromWallet(signed, plan);
-      const id = await broadcastTransaction(restTransaction(plan, signatures));
+      const id = await broadcastTransaction(restTransaction(plan, signatures), { accountAddress: plan.buyerIndexes?.length ? address : undefined });
       setTxid(id);
       setStatus(`Submitted. ${id}`);
     } catch (error) {

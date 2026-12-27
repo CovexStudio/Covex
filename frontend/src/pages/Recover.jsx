@@ -1,7 +1,9 @@
+import TreasuryRehearsal from './TreasuryRehearsal.jsx';
+import { useLocation } from 'react-router-dom';
 import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import './recover.css';
 import { holdingKas } from '../lib/explorerResponse.js';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   ShieldCheck, Copy, Check, ExternalLink, Search,
   Upload, AlertTriangle, ArrowLeft, Coins, Loader2, Send, Download, Snowflake, Users,
@@ -24,12 +26,15 @@ import { buildSigningRequest, encodeSigningRequest, normalizeCosigEntries } from
 import MultisigCosignPanel from '../components/MultisigCosignPanel';
 import CosignRequestPanel from '../components/CosignRequestPanel';
 import { apiUrl } from '../lib/apiBase';
+import { boundedPageRead } from '../lib/pageOutpoint.js';
+import { recoveryCoins, recoveryHoldings, recoveryKitIdentityValid, recheckRecoveryCoin } from '../lib/recoveryCoin.js';
+import { recoveryLookupId } from '../lib/covenantDetailRead.js';
 import { covenantIdArg, covenantIdCandidates } from '../lib/covenantId';
 import { bakedFeeSompi, listedPayKeys } from '../lib/redeemer/continuationSpend.js';
 import { parseTimedecayRedeem } from '../lib/redeemer/timedecaySpend.js';
 import { outputBindingClosed } from '../lib/deployLocks.js';
-import { parseConditionalPool, poolSettlementPlan, buildPoolTransaction, verifyPoolSig } from '../lib/redeemer/conditionalPoolSpend.js';
-import { parseParimutuel, parimutuelSettlementPlan, buildParimutuelTransaction } from '../lib/redeemer/parimutuelSpend.js';
+import { parseConditionalPool } from '../lib/redeemer/conditionalPoolSpend.js';
+import { parseParimutuel } from '../lib/redeemer/parimutuelSpend.js';
 import { parseBound } from '../lib/redeemer/boundSpend.js';
 import { encodeKaspaAddress } from '../lib/multiparty/kaspaAddress.js';
 import { readRecoveryIntent, validateRecoveryIntent } from '../lib/recoveryIntent.js';
@@ -223,9 +228,12 @@ function RecoverySection({ title, hint, children }) {
 
 function normalizeKit(obj) {
   const c = (obj && typeof obj === 'object' && obj.covenant) ? obj.covenant : obj;
-  if (!c || typeof c !== 'object') return null;
+  if (!c || typeof c !== 'object' || !recoveryKitIdentityValid(c)) return null;
   return {
     tx_id: c.tx_id || c.txid || null,
+    outpoint_index: c.outpoint_index,
+    amount_sompi: c.amount_sompi,
+    locked_sompi: c.locked_sompi,
     network: c.network || null,
     address: c.p2sh_address || c.address || null,
     redeem_kind: c.redeem_kind || c.kind || null,
@@ -249,6 +257,18 @@ function normalizeKit(obj) {
 // collection surface is SSR-testable (Recover.multisigI2.test.jsx).
 // ===========================================================================
 export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' }) {
+  const [choice, setChoice] = useState();
+  const payments = useMemo(() => {
+    try { return recoveryCoins(kit, utxos, choice); }
+    catch (error) { return { coins:[], selected:null, error:error.message }; }
+  }, [kit, utxos, choice]);
+  // Moving to a different payment must invalidate the previous signatures,
+  // fee consent and approval. Reordering the same coins keeps the review.
+  return <PaymentClaim key={payments.selected?.binding ?? 'unselected'} kit={kit}
+    payments={payments} choose={setChoice} utxoStatus={utxoStatus} initialBranch={initialBranch} />;
+}
+
+function PaymentClaim({kit, payments, choose, utxoStatus, initialBranch}) {
   const wallet = useWallet();
   const net = normNetwork(kit.network);
   // canonicalKindBase folds the wizard alias relative_timelock -> rcsv (the kind every redeemer
@@ -283,11 +303,11 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   // locally in the browser and cleared, never transmitted, so there is no mainnet dev-key gate here.
   const canUseDevKey = wallet.isDevMode && wallet.devMode?.privateKeyHex;
   const [preimage, setPreimage] = useState(kit.revealed_secret || '');
-  // Initialized to the connected address (the same value the sync effect below keeps
-  // it at) so the multisig sighash preview is available on first render too.
-  const [destAddr, setDestAddr] = useState(wallet.address || '');
-  const [lockTime, setLockTime] = useState('');
-  const [sequence, setSequence] = useState('');
+  // Keep the user's explicit edits separate from script and account
+  // defaults. An intentionally cleared field must stay empty.
+  const [destinationEdit, setDestAddr] = useState(null);
+  const [lockTimeEdit, setLockTime] = useState(null);
+  const [sequenceEdit, setSequence] = useState(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null); // { kind: 'ok'|'err'|'info', msg }
   const [result, setResult] = useState(null); // { txid } or { json }
@@ -296,16 +316,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   const [cosigText, setCosigText] = useState('');
   // Channel cooperative close: the OTHER party's signature over the same sighash.
   const [peerSig, setPeerSig] = useState('');
-  const [otherId, setOtherId] = useState('');
-  const [otherTicket, setOtherTicket] = useState(null);
-  const [poolNote, setPoolNote] = useState('');
-  const [feeSigWinner, setFeeSigWinner] = useState('');
-  const [feeSigLoser, setFeeSigLoser] = useState('');
-  const [ownerSigPaste, setOwnerSigPaste] = useState('');
   const [oracleSigPaste, setOracleSigPaste] = useState('');
-  const [rosterIds, setRosterIds] = useState('');
-  const [rosterTickets, setRosterTickets] = useState(null);
-  const [rosterNote, setRosterNote] = useState('');
 
   const boundParsed = useMemo(() => {
     if ((kind !== 'winner_bound' && kind !== 'escrow_bound') || !kit.redeem_script_hex) return null;
@@ -323,28 +334,20 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     [kind, kit.redeem_script_hex],
   );
 
-  const utxoList = Array.isArray(utxos) ? utxos : [];
-  const firstUtxo = utxoList.length > 0 ? utxoList[0] : null;
+  const { selected:selectedCoin, coins, origin, error:paymentError } = payments;
+  const destAddr = useMemo(() => {
+    if (kind === 'keep') return kit.address || '';
+    if (kind !== 'winner_bound' && kind !== 'escrow_bound') return destinationEdit ?? wallet.address ?? '';
+    if (!boundParsed || boundParsed.error) return '';
+    const key = kind === 'escrow_bound'
+      ? (branch === 'pay_b' ? boundParsed.partyB : branch === 'refund' ? boundParsed.refund : boundParsed.partyA)
+      : boundParsed.winner;
+    try { return key ? encodeKaspaAddress(key) : ''; }
+    catch { return ''; }
+  }, [kind, kit.address, destinationEdit, wallet.address, boundParsed, branch]);
   const dest = String(destAddr || '').trim();
   const [feeQuote, setFeeQuote] = useState(null);
-  const review = JSON.stringify([kit.network, kind, branch, firstUtxo?.txid, firstUtxo?.index,
-    firstUtxo?.amountSompi?.toString(), dest]);
-  const revised = feeQuote?.review === review ? feeQuote : null;
-
-
-  // The spent coin's value as an EXACT bigint. kaspaPublicApi carries it as a decimal string
-  // precisely so it never passes through Number(): a sompi amount above 2^53 rounded by a double
-  // would be committed in the sighash and the node would reject the spend. null means the node
-  // returned something this page will not round, which BLOCKS the claim rather than guessing.
-  const utxoAmount = useMemo(() => {
-    if (!firstUtxo || firstUtxo.amountSompi === null || firstUtxo.amountSompi === undefined) return null;
-    try {
-      const v = BigInt(firstUtxo.amountSompi);
-      return v > 0n ? v : null;
-    } catch {
-      return null;
-    }
-  }, [firstUtxo]);
+  const utxoAmount = selectedCoin?.amountSompi;
 
   // The on-chain m-of-n quorum, read from the redeem script itself (fail-closed:
   // a script this flow cannot faithfully spend is reported, not guessed at).
@@ -376,15 +379,30 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     catch (e) { return { error: e && e.message ? e.message : String(e) }; }
   }, [kind, kit.redeem_script_hex]);
 
+  const lockTime = lockTimeEdit ?? (kind === 'timedecay' && branch === 'after'
+    ? String(tdParsed?.lockDaa ?? '') : '');
+  const sequence = sequenceEdit ?? (branch === 'refund'
+    ? String(poolParsed?.minSequence ?? pariParsed?.minSequence ?? boundParsed?.minSequence ?? '') : '');
+
+  const review = JSON.stringify([selectedCoin?.binding, kit.redeem_kind, branch, dest, lockTime, sequence]);
+  const revised = feeQuote?.review === review ? feeQuote : null;
+  const approval = useRef(null);
+  const running = useRef(false);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    approval.current = controller;
+    return () => controller.abort();
+  }, [review, kit.redeem_script_hex, wallet.address, canUseDevKey, preimage, cosigText, peerSig, oracleSigPaste, revised]);
+
   // The EXACT sighash every member must sign, computed locally by the extracted
   // spendSighash module from the same parameters buildUnsignedSpend commits
   // (single UTXO -> destination, output = amount - fee, sigOpCount = total N).
   const msSighash = useMemo(() => {
-    if (!msParsed || msParsed.error || !firstUtxo || !utxoAmount || !dest) return null;
+    if (!msParsed || msParsed.error || !selectedCoin || !utxoAmount || !dest) return null;
     try {
       return calcSpendSighashHex({
-        transactionId: firstUtxo.txid,
-        index: firstUtxo.index,
+        transactionId: selectedCoin.txid,
+        index: selectedCoin.index,
         amountSompi: utxoAmount,
         redeemHex: kit.redeem_script_hex,
         destAddr: dest,
@@ -396,7 +414,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     } catch {
       return null; // e.g. an ill-formed destination; the run() path reports loudly
     }
-  }, [msParsed, firstUtxo, utxoAmount, dest, kit.redeem_script_hex, kind, branch, lockTime]);
+  }, [msParsed, selectedCoin, utxoAmount, dest, kit.redeem_script_hex, kind, branch, lockTime]);
 
   // The I8 portable signing request: the SAME parameters the sighash above
   // commits, packaged so a remote co-signer's browser can independently verify
@@ -404,12 +422,12 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   // its own output); the sighash cross-check binds it to the panel's sighash.
   // Fail-closed: on any problem there is simply no portable request to show.
   const msRequest = useMemo(() => {
-    if (!msParsed || msParsed.error || !firstUtxo || !utxoAmount || !dest || !msSighash) return null;
+    if (!msParsed || msParsed.error || !selectedCoin || !utxoAmount || !dest || !msSighash) return null;
     try {
       const req = buildSigningRequest({
         network: net,
-        transactionId: firstUtxo.txid,
-        index: firstUtxo.index,
+        transactionId: selectedCoin.txid,
+        index: selectedCoin.index,
         amountSompi: utxoAmount,
         redeemHex: kit.redeem_script_hex,
         destination: dest,
@@ -421,7 +439,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     } catch {
       return null;
     }
-  }, [msParsed, firstUtxo, utxoAmount, dest, msSighash, kit.redeem_script_hex, net, kind, branch, lockTime]);
+  }, [msParsed, selectedCoin, utxoAmount, dest, msSighash, kit.redeem_script_hex, net, kind, branch, lockTime]);
 
   // Live validation of the pasted co-signatures (pure; the local seat is added at
   // signing time, so the panel counts pasted seats only). I8: the paste accepts
@@ -445,7 +463,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   }, [msParsed, msSighash, cosigText, kit.redeem_script_hex, msRequest]);
   // msParsed.redeemHex is the branch script for a time-decaying multisig.
 
-  const needsPreimage = (kind === 'hashlock') || (kind === 'htlc' && branch === 'claim') || (kind === 'binary_oracle_select' && (branch === 'revealA' || branch === 'revealB')) || (kind === 'conditional_pool' && branch !== 'refund') || (kind === 'parimutuel_bid' && branch === 'settle');
+  const needsPreimage = (kind === 'hashlock') || (kind === 'htlc' && branch === 'claim') || (kind === 'binary_oracle_select' && (branch === 'revealA' || branch === 'revealB'));
   const isRefund = branch === 'refund';
   const isChannelClose = kind === 'channel' && branch === 'close';
   const oracleNeeded = claim && !claim.offline;
@@ -460,43 +478,6 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     || (kind === 'escrow_bound' && branch === 'refund')
     || (kind === 'binary_oracle_select' && isRefund)
     || ((kind === 'oracle_enforced_refundable' || kind === 'oracle_escrow_refundable') && isRefund);
-  const poolPlan = useMemo(() => {
-    if (kind !== 'conditional_pool' || (branch !== 'claim' && branch !== 'concede')) return null;
-    if (!poolParsed || poolParsed.error || !otherTicket || !String(preimage || '').trim() || !firstUtxo || !utxoAmount) return null;
-    try {
-      return poolSettlementPlan({
-        mine: {
-          redeemHex: kit.redeem_script_hex,
-          txid: firstUtxo.txid,
-          index: firstUtxo.index,
-          amountSompi: utxoAmount,
-        },
-        other: otherTicket,
-        preimageHex: preimage,
-        role: branch,
-      });
-    } catch (e) {
-      return { error: e && e.message ? e.message : String(e) };
-    }
-  }, [kind, branch, poolParsed, otherTicket, preimage, firstUtxo, utxoAmount, kit.redeem_script_hex]);
-  const pariPlan = useMemo(() => {
-    if (kind !== 'parimutuel_bid' || branch !== 'settle') return null;
-    if (!pariParsed || pariParsed.error || !rosterTickets || !String(preimage || '').trim()) return null;
-    try {
-      const mine = firstUtxo && utxoAmount && kit.redeem_script_hex
-        ? [{ redeemHex: kit.redeem_script_hex, txid: firstUtxo.txid, index: firstUtxo.index, amountSompi: utxoAmount }]
-        : [];
-      const seen = new Set(mine.map((ticket) => `${ticket.txid}:${ticket.index}`));
-      const tickets = mine.concat(rosterTickets.filter((ticket) => !seen.has(`${ticket.txid}:${ticket.index}`)));
-      return parimutuelSettlementPlan({
-        redeemHex: kit.redeem_script_hex,
-        tickets,
-        preimageHex: preimage,
-      });
-    } catch (e) {
-      return { error: e && e.message ? e.message : String(e) };
-    }
-  }, [kind, branch, pariParsed, rosterTickets, preimage, firstUtxo, utxoAmount, kit.redeem_script_hex]);
 
   // ---- Channel cooperative close: the SECOND signature ----------------------------------
   // The redeemer requires both parties unconditionally ("channel close needs the second party's
@@ -519,11 +500,11 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   }, [kind, kit.redeem_script_hex]);
 
   const channelSighash = useMemo(() => {
-    if (!isChannelClose || !channelKeys || channelKeys.error || !firstUtxo || !utxoAmount || !dest) return null;
+    if (!isChannelClose || !channelKeys || channelKeys.error || !selectedCoin || !utxoAmount || !dest) return null;
     try {
       return calcSpendSighashHex({
-        transactionId: firstUtxo.txid,
-        index: firstUtxo.index,
+        transactionId: selectedCoin.txid,
+        index: selectedCoin.index,
         amountSompi: utxoAmount,
         redeemHex: kit.redeem_script_hex,
         destAddr: dest,
@@ -537,7 +518,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     } catch {
       return null;
     }
-  }, [isChannelClose, channelKeys, firstUtxo, utxoAmount, dest, kit.redeem_script_hex, kind]);
+  }, [isChannelClose, channelKeys, selectedCoin, utxoAmount, dest, kit.redeem_script_hex, kind]);
 
   // The pasted counterparty signature, validated against the committed participant keys.
   const peerState = useMemo(() => {
@@ -580,28 +561,19 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       return `This arm opens at DAA ${tdParsed.lockDaa}. Enter that score or a later one.`;
     }
     if (kind === 'conditional_pool' && poolParsed?.error) return poolParsed.error;
-    if (kind === 'conditional_pool' && (branch === 'claim' || branch === 'concede')) {
-      if (!otherTicket) return CONDITIONAL_POOL_CLAIM_CLOSED;
-      if (poolPlan?.error) return poolPlan.error;
-      if (!poolPlan) return 'The two-ticket settlement is not ready yet.';
-    }
     if ((kind === 'winner_bound' || kind === 'escrow_bound') && boundParsed?.error) return boundParsed.error;
     if (kind === 'parimutuel_bid' && pariParsed?.error) return pariParsed.error;
-    if (kind === 'parimutuel_bid' && branch === 'settle') {
-      if (!rosterTickets) return 'Load every ticket in the roster. Settlement spends them together.';
-      if (pariPlan?.error) return pariPlan.error;
-      if (!pariPlan) return 'The roster settlement is not ready yet.';
-    }
     if (kind === 'channel' && channelKeys && channelKeys.error) return channelKeys.error;
-    const bakedOutputs = kind === 'parimutuel_bid' && branch === 'settle';
-    if (!bakedOutputs && !firstUtxo) {
+    if (paymentError) return paymentError;
+    if (!selectedCoin) {
+      if (coins.length) return 'Choose a payment and verify its transaction, output number and amount.';
       if (utxoStatus && utxoStatus.loading) return 'Still reading this address from a public Kaspa node. The claim unlocks as soon as a spendable coin is found.';
       if (utxoStatus && utxoStatus.error) return 'No public Kaspa node could be reached, so the coin this spend would consume is unknown. Nothing is signed on a guess: retry, or use the standalone cold-recovery tool, which talks to whichever node you point it at.';
       if (utxoStatus && !utxoStatus.available) return `There is no public node this page can read for ${networkLabel(kit.network) || 'this network'}, so it cannot see the coin to spend. Use the standalone cold-recovery tool below, which reads from whichever node you give it.`;
       return 'No spendable coin was found at this address. The covenant is either already settled or not yet funded, so there is nothing to redeem here.';
     }
-    if (!bakedOutputs && !utxoAmount) return 'The public node returned an amount for this coin that this page cannot use as an exact positive sompi value. It will not sign for a rounded or guessed amount on a money path, so use the standalone cold-recovery tool below and give it the amount yourself.';
-    if (!bakedOutputs && !dest) return 'Enter the destination address that should receive the funds. The signature commits it, so it has to be set before anything is signed.';
+    if (!utxoAmount) return 'The public node returned an amount for this coin that this page cannot use as an exact positive sompi value. It will not sign for a rounded or guessed amount on a money path, so use the standalone cold-recovery tool below and give it the amount yourself.';
+    if (!dest) return 'Enter the destination address that should receive the funds. The signature commits it, so it has to be set before anything is signed.';
     if ((kind === 'keep' || kind === 'whitelist') && bakedFee == null) {
       return 'This script bakes its fee into the lock, and that fee is missing or outside the allowed range. This page will not guess a different fee.';
     }
@@ -609,7 +581,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       return `A refreshing lock can only pay its own address (${kit.address}).`;
     }
     if (kind === 'whitelist') {
-      let key = '';
+      let key;
       try { key = addressToXonly(dest, net); } catch { key = ''; }
       if (!key || !listedKeys.includes(key)) {
         return 'A pay list can only pay an address whose key is already in the script.';
@@ -645,42 +617,9 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     }
     return null;
   }, [kindSupported, unsupportedReason, oracleNeeded, kind, msParsed, msLive, channelKeys,
-    firstUtxo, utxoStatus, utxoAmount, dest, needsPreimage, preimage, usesLockTime, lockTime,
+    selectedCoin, paymentError, coins.length, utxoStatus, utxoAmount, dest, needsPreimage, preimage, usesLockTime, lockTime,
     usesSequence, sequence, isChannelClose, channelSighash, peerState, kit.network, kit.address,
-    bakedFee, listedKeys, net, quorumKind, tdParsed, poolParsed, otherTicket, poolPlan, pariParsed, rosterTickets, pariPlan, boundParsed, oracleSigPaste, branch]);
-
-  // Default the destination to the connected wallet address (the holder's own payout address).
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-    if (kind === 'timedecay' && branch === 'after' && tdParsed && !tdParsed.error && !lockTime) {
-      setLockTime(String(tdParsed.lockDaa));
-    }
-    if (kind === 'conditional_pool' && branch === 'refund' && poolParsed && !poolParsed.error && !sequence) {
-      setSequence(String(poolParsed.minSequence));
-    }
-    if (kind === 'parimutuel_bid' && branch === 'refund' && pariParsed && !pariParsed.error && !sequence) {
-      setSequence(String(pariParsed.minSequence));
-    }
-    if (boundParsed && !boundParsed.error) {
-      const key = kind === 'escrow_bound'
-        ? (branch === 'pay_b' ? boundParsed.partyB : branch === 'refund' ? boundParsed.refund : boundParsed.partyA)
-        : boundParsed.winner;
-      if (key) {
-        try {
-          const addr = encodeKaspaAddress(key);
-          if (destAddr !== addr) setDestAddr(addr);
-        } catch { /* the key is not an address this page can show */ }
-      }
-      if (kind === 'escrow_bound' && branch === 'refund' && boundParsed.minSequence && !sequence) {
-        setSequence(String(boundParsed.minSequence));
-      }
-    }
-    if (kind === 'keep' && kit.address) {
-      if (destAddr !== kit.address) setDestAddr(kit.address);
-      return;
-    }
-    if (!destAddr && wallet.address) setDestAddr(wallet.address);
-  }, [wallet.address, kind, kit.address, branch, tdParsed, lockTime, poolParsed, pariParsed, boundParsed, sequence]); // eslint-disable-line react-hooks/exhaustive-deps
+    bakedFee, listedKeys, net, quorumKind, tdParsed, poolParsed, pariParsed, boundParsed, oracleSigPaste, branch]);
 
   // Resolve the private key for this signing attempt. NEVER transmitted; lives only here.
   const resolvePrivKey = () => {
@@ -712,6 +651,18 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   };
 
   const run = async (mode /* 'broadcast' | 'export' */) => {
+    if (running.current || !approval.current) return;
+    running.current = true;
+    const { signal } = approval.current;
+    const requireCurrent = () => {
+      if (signal.aborted) throw new Error('The review changed. Check this payment again.');
+    };
+    const recheck = async () => {
+      requireCurrent();
+      await recheckRecoveryCoin(kit, selectedCoin,
+        readSignal => fetchAddressUtxos(kit.address, kit.network, readSignal, { verifyLock:true }), signal);
+      requireCurrent();
+    };
     setBusy(true); setStatus(null); setResult(null);
     try {
       if (CONTINUATION_RECOVERY_CLOSED[kind]) {
@@ -726,81 +677,13 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       // The same gate the buttons render, re-asserted here: the buttons are the UI contract,
       // this is the one that actually protects the funds.
       if (blockReason) throw new Error(blockReason);
-      if (mode === 'broadcast' && firstUtxo) {
+      if (mode === 'broadcast' && selectedCoin) {
         const { pendingChain } = await import('../wallet/core/pendingChain.js');
-        pendingChain.assertAvailable([{ transactionId: firstUtxo.txid, index: firstUtxo.index }]);
+        pendingChain.assertAvailable([{ transactionId: selectedCoin.txid, index: selectedCoin.index }]);
       }
       if (!kit.redeem_script_hex) throw new Error('This kit has no redeem script, so the spend cannot be assembled here.');
-      if (kind === 'conditional_pool' && branch !== 'refund') {
-        const privHex = resolvePrivKey();
-        const xonly = (await deriveXonly(privHex)).toLowerCase();
-        const tx = await buildPoolTransaction(poolPlan);
-        let ownerSig = String(ownerSigPaste || '').trim().toLowerCase().replace(/^0x/, '');
-        let feeWinner = String(feeSigWinner || '').trim().toLowerCase().replace(/^0x/, '');
-        let feeLoser = String(feeSigLoser || '').trim().toLowerCase().replace(/^0x/, '');
-        if (xonly === poolPlan.owner) ownerSig = bytesToHex(await signInput(tx, 0, privHex));
-        if (xonly === poolPlan.feeKey) {
-          feeWinner = bytesToHex(await signInput(tx, 0, privHex));
-          feeLoser = bytesToHex(await signInput(tx, 1, privHex));
-        }
-        const seats = [
-          [feeWinner, poolPlan.inputs[0].sighash, poolPlan.feeKey, 'fee-sink signature on the winning ticket'],
-          [feeLoser, poolPlan.inputs[1].sighash, poolPlan.feeKey, 'fee-sink signature on the losing ticket'],
-          [ownerSig, poolPlan.inputs[0].sighash, poolPlan.owner, 'owner signature on the winning ticket'],
-        ];
-        for (const [sig, sighash, key, label] of seats) {
-          if (!verifyPoolSig(sig, sighash, key)) {
-            throw new Error(`Missing or wrong ${label}. It has to verify against the sighash for that input.`);
-          }
-        }
-        const image = hexToBytes(poolPlan.preimageHex);
-        const winnerSat = buildSatisfier({
-          kind: 'conditional_pool',
-          branch: 'claim',
-          feeSig65: hexToBytes(feeWinner),
-          ownerSig65: hexToBytes(ownerSig),
-          preimageBytes: image,
-        });
-        const loserSat = buildSatisfier({
-          kind: 'conditional_pool',
-          branch: 'concede',
-          feeSig65: hexToBytes(feeLoser),
-          preimageBytes: image,
-        });
-        tx.inputs[0].signatureScript = await assembleSigScript(poolPlan.inputs[0].redeemHex, winnerSat);
-        tx.inputs[1].signatureScript = await assembleSigScript(poolPlan.inputs[1].redeemHex, loserSat);
-        if (mode === 'export') {
-          const json = await exportSignedTxJson(tx);
-          setResult({ json });
-          setStatus({ kind: 'ok', msg: 'Signed two-ticket settlement exported.' });
-        } else {
-          const txid = await broadcast(tx, net, { nodeUrls: wrpcNodesFor(kit.network) });
-          setResult({ txid });
-          setStatus({ kind: 'ok', msg: 'Broadcast accepted by a Kaspa node.' });
-        }
-        return;
-      }
-      if (kind === 'parimutuel_bid' && branch === 'settle') {
-        const tx = await buildParimutuelTransaction(pariPlan);
-        const sat = buildSatisfier({
-          kind: 'parimutuel_bid',
-          branch: 'settle',
-          preimageBytes: hexToBytes(pariPlan.preimageHex),
-        });
-        for (let i = 0; i < pariPlan.inputs.length; i += 1) {
-          tx.inputs[i].signatureScript = await assembleSigScript(pariPlan.inputs[i].redeemHex, sat);
-        }
-        if (mode === 'export') {
-          const json = await exportSignedTxJson(tx);
-          setResult({ json });
-          setStatus({ kind: 'ok', msg: 'Roster settlement exported. It carries the preimage and no signature.' });
-        } else {
-          const txid = await broadcast(tx, net, { nodeUrls: wrpcNodesFor(kit.network) });
-          setResult({ txid });
-          setStatus({ kind: 'ok', msg: 'Broadcast accepted by a Kaspa node.' });
-        }
-        return;
-      }
+      if (kind === 'conditional_pool' && branch !== 'refund') throw new Error(CONDITIONAL_POOL_CLAIM_CLOSED);
+      if (kind === 'parimutuel_bid' && branch !== 'refund') throw new Error(PARIMUTUEL_RECOVERY_ONLY_REASON);
 
       const privHex = resolvePrivKey();
 
@@ -847,7 +730,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         const lt = usesLockTime && lockTime ? BigInt(lockTime) : undefined;
         const sq = usesSequence && sequence ? BigInt(sequence) : undefined;
         const tx = await buildUnsignedSpend({
-          utxo: { transactionId: firstUtxo.txid, index: firstUtxo.index, amount: utxoAmount },
+          utxo: { transactionId: selectedCoin.txid, index: selectedCoin.index, amount: utxoAmount },
           redeemHex: kit.redeem_script_hex,
           destAddr: dest,
           networkId: net,
@@ -863,7 +746,10 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         });
 
         // 3) Sign input 0 LOCALLY (the private key never leaves this function).
+        await recheck();
+        requireCurrent();
         const sig = await signInput(tx, 0, privHex);
+        requireCurrent();
 
         // 4) Build the satisfier for this kind+branch, then the full signature_script.
         let sat;
@@ -946,7 +832,11 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       };
 
       if (mode === 'export') {
-        const json = await exportSignedTxJson(await buildAndSign(spendFee));
+        const tx = await buildAndSign(spendFee);
+        await recheck();
+        requireCurrent();
+        const json = await exportSignedTxJson(tx);
+        requireCurrent();
         setResult({ json });
         setStatus({ kind: 'ok', msg: 'Signed transaction exported. Broadcast it from the cold-recovery tool or any Kaspa node.' });
       } else {
@@ -954,6 +844,8 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         // approves a fresh signature, and the quote belongs to this spend.
         const feeSompi = revised?.fee ?? spendFee;
         const tx = await buildAndSign(feeSompi);
+        await recheck();
+        requireCurrent();
         try {
           const txid = await broadcast(tx, net, { nodeUrls: wrpcNodesFor(kit.network) });
           setResult({ txid });
@@ -977,6 +869,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
     } catch (e) {
       setStatus({ kind: 'err', msg: e?.message || 'Could not complete the spend.' });
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
@@ -991,6 +884,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
   }
 
   const actionsDisabled = busy || !!blockReason;
+  const closedSettlement = (kind === 'conditional_pool' || kind === 'parimutuel_bid') && branch !== 'refund';
 
   return (
     <div className="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0c0e14] light:bg-white p-5 sm:p-6 space-y-5">
@@ -1027,82 +921,16 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
       {kind === 'conditional_pool' && (branch === 'claim' || branch === 'concede') && (
         <div data-pool-claim="closed" className="space-y-2 rounded-xl border border-white/10 light:border-slate-200 bg-transparent light:bg-slate-50 p-3">
           <p className="text-[12px] leading-relaxed text-[#f7f8fa]">{CONDITIONAL_POOL_CLAIM_CLOSED}</p>
-          <input value={otherId} onChange={(e) => setOtherId(e.target.value)} placeholder="Claim stays closed" spellCheck={false} disabled className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[12px] font-mono text-white disabled:cursor-not-allowed disabled:opacity-60" />
-          <button type="button" disabled onClick={async () => {
-            setPoolNote(CONDITIONAL_POOL_CLAIM_CLOSED);
-            return;
-            setPoolNote('');
-            setOtherTicket(null);
-            const id = otherId.trim();
-            if (!id) return;
-            try {
-              const response = await fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`));
-              const body = await response.json();
-              const row = body.covenant || body;
-              const redeem = row.redeem_script_hex;
-              const address = row.p2sh_address || row.address;
-              if (!redeem || !address) { setPoolNote('That covenant has no redeem script on record.'); return; }
-              const coins = await fetchAddressUtxos(address, row.network || kit.network || 'mainnet');
-              const coin = Array.isArray(coins) ? coins.find((item) => item && item.amountSompi) : null;
-              if (!coin) { setPoolNote('That address has no spendable coin.'); return; }
-              setOtherTicket({ redeemHex: redeem, txid: coin.txid, index: coin.index, amountSompi: coin.amountSompi });
-              setPoolNote('Other ticket loaded.');
-            } catch (e) {
-              setPoolNote(e && e.message ? e.message : 'The other ticket could not be loaded.');
-            }
-          }} className="min-h-11 rounded-xl border border-white/15 px-3 py-2 text-[12px] font-semibold text-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-60">Closed</button>
-          {poolNote ? <p className="text-[12px] text-[#f7f8fa]">{poolNote}</p> : null}
-          {poolPlan && !poolPlan.error ? (
-            <div className="space-y-2 text-[11px] font-mono text-[#49eacb] break-all">
-              <p>Output {poolPlan.outputSompi.toString()} sompi to {poolPlan.dest}</p>
-              <p>Winning sighash {poolPlan.inputs[0].sighash}</p>
-              <p>Losing sighash {poolPlan.inputs[1].sighash}</p>
-              <input value={feeSigWinner} onChange={(e) => setFeeSigWinner(e.target.value)} placeholder="fee-sink signature over the winning sighash" spellCheck={false} disabled className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-60" />
-              <input value={feeSigLoser} onChange={(e) => setFeeSigLoser(e.target.value)} placeholder="fee-sink signature over the losing sighash" spellCheck={false} disabled className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-60" />
-              <input value={ownerSigPaste} onChange={(e) => setOwnerSigPaste(e.target.value)} placeholder="owner signature over the winning sighash, if this key is not the owner" spellCheck={false} disabled className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white disabled:cursor-not-allowed disabled:opacity-60" />
-            </div>
-          ) : null}
         </div>
       )}
 
       {kind === 'parimutuel_bid' && branch === 'settle' && (
         <div data-pari-settle="closed" className="space-y-2 rounded-xl border border-white/10 light:border-slate-200 bg-transparent light:bg-slate-50 p-3">
           <p className="text-[12px] leading-relaxed text-[#f7f8fa]">{PARIMUTUEL_RECOVERY_ONLY_REASON}</p>
-          <textarea value={rosterIds} onChange={(e) => setRosterIds(e.target.value)} rows={4} placeholder="Settlement stays closed" spellCheck={false} disabled className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[12px] font-mono text-white disabled:cursor-not-allowed disabled:opacity-60" />
-          <button type="button" disabled onClick={async () => {
-            setRosterNote(PARIMUTUEL_RECOVERY_ONLY_REASON);
-            return;
-            setRosterNote('');
-            setRosterTickets(null);
-            const ids = rosterIds.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean);
-            if (!ids.length) { setRosterNote('Paste at least one covenant id.'); return; }
-            const found = [];
-            try {
-              for (const id of ids) {
-                const response = await fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`));
-                const body = await response.json();
-                const row = body.covenant || body;
-                const redeem = row.redeem_script_hex;
-                const address = row.p2sh_address || row.address;
-                if (!redeem || !address) throw new Error(`${id} has no redeem script on record.`);
-                const coins = await fetchAddressUtxos(address, row.network || kit.network || 'mainnet');
-                const coin = Array.isArray(coins) ? coins.find((item) => item && item.amountSompi) : null;
-                if (!coin) throw new Error(`${id} has no spendable coin.`);
-                found.push({ redeemHex: redeem, txid: coin.txid, index: coin.index, amountSompi: coin.amountSompi });
-              }
-              setRosterTickets(found);
-              setRosterNote(`Loaded ${found.length} ticket${found.length === 1 ? '' : 's'}.`);
-            } catch (e) {
-              setRosterNote(e && e.message ? e.message : 'The roster could not be loaded.');
-            }
-          }} className="min-h-11 rounded-xl border border-white/15 px-3 py-2 text-[12px] font-semibold text-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-60">Closed</button>
-          {rosterNote ? <p className="text-[12px] text-[#f7f8fa]">{rosterNote}</p> : null}
-          {pariPlan && !pariPlan.error ? (
-            <p className="text-[11px] font-mono text-[#49eacb] break-all">{pariPlan.inputs.length} inputs, {pariPlan.outputs.length} outputs, {pariPlan.yesWon ? 'YES' : 'NO'} arm.</p>
-          ) : null}
         </div>
       )}
 
+      {!closedSettlement && <>
       {/* HONEST per-kind gating. A kind this flow refuses says so here, in the same slot. */}
       {CONTINUATION_RECOVERY_CLOSED[kind] ? null : !kindSupported ? (
         <div className="rounded-xl border border-white/[0.08] bg-[#10131a] p-3 text-[12px] leading-relaxed text-[#f7f8fa]">
@@ -1133,24 +961,42 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
           believes one claim swept the address reads the remainder as lost funds. */}
       <div className="rounded-xl border border-white/10 light:border-slate-200 bg-transparent light:bg-slate-50 p-3">
         <div className="text-[10px] uppercase tracking-wider text-gray-500 light:text-slate-600 mb-1.5">This transaction spends</div>
-        {firstUtxo ? (
-          <>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="font-mono text-[11px] text-gray-300 light:text-slate-700 break-all min-w-0">{String(firstUtxo.txid || '').slice(0, 20)}…:{firstUtxo.index}</span>
-              <span className="shrink-0 tabular-nums text-[12px] font-bold text-kaspa-green">
-                {utxoAmount
-                  ? `${holdingKas(utxoAmount)} KAS`
-                  : 'amount unreadable'}
-              </span>
-            </div>
-            {utxoList.length > 1 && (
-              <p className="text-[11px] text-[#f7f8fa]/90 mt-2 leading-relaxed">
-                This address holds {utxoList.length} separate coins, and one transaction spends exactly ONE of them: the first, shown above. The others stay locked and claimable - run this claim again for each of them.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="text-[11.5px] text-gray-400 light:text-slate-600 leading-relaxed">No spendable coin is loaded for this address yet.</p>
+        {coins.length > 1 && (
+          <p className="text-[12px] leading-relaxed">
+            This address holds {coins.length} separate coins. A claim spends exactly one of them.
+          </p>
+        )}
+        {coins.length > 0 && (coins.length > 1 || !selectedCoin?.original) && (
+          <label className="mt-2 block text-sm">
+            Choose a payment
+            <select className="mt-2 block w-full min-h-11 rounded-xl border border-white/15 bg-surface-deep p-2 text-[13px] light:bg-white light:text-slate-900"
+              disabled={busy} value={selectedCoin?.binding || ''} onChange={event => choose(event.target.value)}>
+              <option value="">Select a transaction and output</option>
+              {coins.map(coin => <option key={coin.id} value={coin.binding}>
+                {holdingKas(coin.amountSompi)} KAS · {coin.txid.slice(0,10)}…{coin.txid.slice(-8)} · output {coin.index}
+              </option>)}
+            </select>
+          </label>
+        )}
+        {payments.ambiguous && (
+          <p className="mt-2 text-sm">This kit names a transaction with multiple payments. Check the original output number.</p>
+        )}
+        {origin && coins.length > 0 && !selectedCoin?.original && (
+          <p className="mt-2 text-sm break-all" role="status">
+            {selectedCoin ? 'You selected a different payment.' : coins.some(coin => coin.original)
+              ? 'The previous selection changed.' : 'The recorded output is unavailable.'}
+            {' '}Check the recorded output {origin} before choosing another payment.
+          </p>
+        )}
+        {selectedCoin ? (
+          <div className="mt-2 space-y-1" data-recovery-outpoint={selectedCoin.id}>
+            <p className="font-mono text-[12px] text-gray-300 light:text-slate-700 break-all">{selectedCoin.id}</p>
+            <p className="tabular-nums text-sm font-bold text-kaspa-green">
+              {holdingKas(utxoAmount)} KAS · {utxoAmount.toString()} sompi
+            </p>
+          </div>
+        ) : !coins.length && (
+          <p className="text-[12px] leading-relaxed">{paymentError || 'No spendable coin is loaded for this address yet.'}</p>
         )}
       </div>
 
@@ -1159,7 +1005,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         <input
           value={destAddr}
           onChange={(e) => { if (!CONTINUATION_RECOVERY_CLOSED[kind] && kind !== 'keep' && kind !== 'winner_bound' && kind !== 'escrow_bound') setDestAddr(e.target.value); }}
-          readOnly={kind === 'keep' || !!CONTINUATION_RECOVERY_CLOSED[kind]}
+          readOnly={kind === 'keep' || kind === 'winner_bound' || kind === 'escrow_bound' || !!CONTINUATION_RECOVERY_CLOSED[kind]}
           disabled={!!CONTINUATION_RECOVERY_CLOSED[kind]}
           placeholder="kaspa:..."
           spellCheck={false}
@@ -1340,6 +1186,7 @@ export function ClaimFlow({ kit, utxos, utxoStatus = null, initialBranch = '' })
         </div>
       )}
 
+      </>}
       <div className="pt-1 space-y-2">
         <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl bg-white/[0.06] text-kaspa-green">
           <Snowflake size={16} aria-hidden="true" /> Open the cold-recovery tool
@@ -1384,6 +1231,13 @@ function hexOrUtf8(s) {
 }
 
 export default function Recover() {
+  const {search} = useLocation();
+  return new URLSearchParams(search).get('rehearsal') === 'treasury'
+    ? <TreasuryRehearsal recover />
+    : <WalletRecover />;
+}
+
+function WalletRecover() {
   const [raw, setRaw] = useState('');
   // The landing state has TWO independent inputs, so it has TWO error slots: a message
   // renders beside the box that produced it. A single shared slot at the bottom of the page
@@ -1394,31 +1248,44 @@ export default function Recover() {
   const [kit, setKit] = useState(null);
   const [txid, setTxid] = useState('');
   const [looking, setLooking] = useState(false);
-  const [bal, setBal] = useState({ loading: false, kas: null, error: null, available: false, utxos: null });
+  const pendingLookup = useRef(null);
+  const clearLookup = () => {
+    pendingLookup.current?.abort();
+    pendingLookup.current = null;
+    setLooking(false);
+    setLookupError('');
+  };
+  const [reading, setReading] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const available = !!kit?.address && hasPublicApi(kit.network);
+  const bal = reading?.kit === kit && reading.refresh === refresh ? reading : { loading:available, available, utxos:null };
 
-  // When a kit loads, confirm the locked balance + UTXOs (read-only): this site's own node first,
-  // a PUBLIC Kaspa node when this site cannot answer, so the check survives this site being down.
+  // Read only the active kit. A late result for a previous lock cannot
+  // populate this claim, even when both kits use the same address.
   useEffect(() => {
-    if (!kit?.address || !hasPublicApi(kit.network)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setBal({ loading: false, kas: null, error: null, available: false, utxos: null });
-      return undefined;
-    }
+    if (!available) return undefined;
     const ac = new AbortController();
-    setBal({ loading: true, kas: null, error: null, available: true, utxos: null });
-    (async () => {
-      try {
-        const [sompi, utxos] = await Promise.all([
-          fetchAddressBalanceSompi(kit.address, kit.network, ac.signal),
-          fetchAddressUtxos(kit.address, kit.network, ac.signal).catch(() => null),
-        ]);
-        setBal({ loading: false, kas: holdingKas(sompi), error: null, available: true, utxos });
-      } catch (e) {
-        if (e.name !== 'AbortError') setBal({ loading: false, kas: null, error: 'Could not reach a Kaspa node for this network right now.', available: true, utxos: null });
+    boundedPageRead(signal => Promise.allSettled([
+      fetchAddressBalanceSompi(kit.address, kit.network, signal, { verifyLock:true }),
+      fetchAddressUtxos(kit.address, kit.network, signal, { verifyLock:true }),
+    ]), ac.signal, 15000).then(([balance, outputs]) => {
+      if (ac.signal.aborted) return;
+      if (outputs.status !== 'fulfilled') {
+        setReading({ kit, refresh, available, error:'Could not verify the current address outputs.' });
+        return;
       }
-    })();
+      try {
+        const utxos = outputs.value;
+        const total = recoveryHoldings(kit, utxos, balance.status === 'fulfilled' ? balance.value : null);
+        setReading({ kit, refresh, kas:holdingKas(total), available, utxos });
+      } catch (error) {
+        setReading({ kit, refresh, available, error:error.message });
+      }
+    }).catch(() => {
+      if (!ac.signal.aborted) setReading({ kit, refresh, available, error:'The payment check timed out. Refresh the outputs and try again.' });
+    });
     return () => ac.abort();
-  }, [kit]);
+  }, [kit, available, refresh]);
 
   const loadFromText = (text) => {
     setKitError('');
@@ -1427,9 +1294,10 @@ export default function Recover() {
     catch { setKitError('Could not read that as JSON. Paste the full contents of your covex-recovery-*.json file.'); return; }
     const n = normalizeKit(obj);
     if (!n || (!n.redeem_script_hex && !n.address)) {
-      setKitError('That JSON does not look like a Covex recovery kit (no redeem script or P2SH address found).');
+      setKitError('This kit has missing or conflicting payment details. Check the original transaction, address and redeem script.');
       return;
     }
+    clearLookup();
     setKit(n);
   };
 
@@ -1455,19 +1323,43 @@ export default function Recover() {
   const lookup = async (idArg) => {
     const id = covenantIdArg(idArg, txid);
     if (!id) return;
-    setLooking(true); setLookupError('');
+    pendingLookup.current?.abort();
+    const request = new AbortController();
+    pendingLookup.current = request;
+    const timer = setTimeout(() => request.abort(),15000);
+    setLooking(true);
+    setLookupError('');
+    let incomplete = false;
     try {
       for (const candidate of covenantIdCandidates(id)) {
-        const r = await fetch(apiUrl(`/covenants/${encodeURIComponent(candidate)}`));
+        const r = await fetch(apiUrl(`/covenants/${encodeURIComponent(candidate)}`), { signal:request.signal, cache:'no-store' });
+        request.signal.throwIfAborted();
+        if (r.status === 404) continue;
+        if (!r.ok) { incomplete = true; continue; }
         const c = await r.json();
+        request.signal.throwIfAborted();
+        const reference = recoveryLookupId(c, id);
         const n = normalizeKit(c);
-        if (n && n.address) { setKit(n); setLooking(false); return; }
+        if (!reference || !n) {
+          incomplete = true;
+          continue;
+        }
+        setKit({ ...n, tx_id:reference });
+        return;
       }
+      if (incomplete) throw new Error('Incomplete recovery lookup');
       setLookupError('Covenant not found, or it has no recovery data on record. Paste your saved kit instead.');
     } catch {
-      setLookupError('Lookup failed (the Covex API may be unreachable). That is exactly when your saved kit matters - paste it instead.');
+      if (pendingLookup.current === request) {
+        setLookupError('Lookup unavailable. We could not verify this transaction. Check the ID and try again, or paste your saved recovery kit.');
+      }
+    } finally {
+      clearTimeout(timer);
+      if (pendingLookup.current === request) {
+        pendingLookup.current = null;
+        setLooking(false);
+      }
     }
-    setLooking(false);
   };
 
   // Deep link: /recover?id=<txid> (e.g. from a covenant's Recover button) auto-loads that covenant.
@@ -1476,6 +1368,10 @@ export default function Recover() {
     const id = p.get('id') || p.get('txid');
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
     if (id) { setTxid(id); lookup(id); }
+    return () => {
+      pendingLookup.current?.abort();
+      pendingLookup.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1524,7 +1420,7 @@ export default function Recover() {
                   <Search size={15} className="text-gray-400 shrink-0" />
                   <input
                     value={txid}
-                    onChange={(e) => setTxid(e.target.value)}
+                    onChange={(e) => { clearLookup(); setTxid(e.target.value); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') lookup(); }}
                     id="recovery-transaction"
                     placeholder="Transaction ID"
@@ -1629,6 +1525,8 @@ export default function Recover() {
                     <span className="inline-flex items-center gap-2"><Coins size={13} className="text-kaspa-green shrink-0" /> Funds locked here</span>
                     <span className="sm:ml-auto normal-case tracking-normal text-[10px] text-gray-500">Read from the Covex node, or a public node if it is down</span>
                   </div>
+                  <button type="button" className="mt-2 min-h-11 rounded-xl border border-white/15 px-3 text-sm light:border-slate-300 disabled:opacity-60"
+                    disabled={bal.loading} onClick={() => setRefresh(n => n + 1)}>Refresh outputs</button>
                   {bal.loading && <div className="flex items-center gap-2 text-sm text-gray-400"><Loader2 size={14} className="animate-spin text-kaspa-green shrink-0" /> Checking the DAG</div>}
                   {bal.error && <div className="text-[12px] text-[#f7f8fa] leading-relaxed">{bal.error} You can still verify on the explorer above.</div>}
                   {bal.kas != null && (
@@ -1647,10 +1545,9 @@ export default function Recover() {
                     <div className="mt-5">
                       <div className="text-[10px] uppercase tracking-wider text-gray-500 light:text-slate-600 mb-1.5">Coins at this address ({bal.utxos.length} UTXO{bal.utxos.length === 1 ? '' : 's'})</div>
                       <div className="space-y-1">
-                        {bal.utxos.slice(0, 6).map((u, i) => (
+                        {bal.utxos.slice(0, 6).map((u) => (
                           <div key={`${u.txid}:${u.index}`} className="flex items-center justify-between gap-2 text-[10.5px]">
                             <span className="font-mono text-gray-400 light:text-slate-500 truncate flex-1 min-w-0">
-                              {i === 0 && <span className="text-kaspa-green font-bold not-italic">1st, </span>}
                               {String(u.txid || '').slice(0, 16)}…:{u.index}
                             </span>
                             <span className="shrink-0 tabular-nums text-gray-200 light:text-slate-700">
@@ -1663,7 +1560,7 @@ export default function Recover() {
                       </div>
                       {bal.utxos.length > 1 && (
                         <p className="text-[11px] text-[#f7f8fa]/90 mt-2 leading-relaxed">
-                          This claim spends the first coin only. Check the remaining outputs and their spending conditions separately.
+                          Each claim spends one payment. Review the selected transaction and output number below.
                         </p>
                       )}
                     </div>

@@ -49,17 +49,39 @@ Sources scanned:
 - backend/migrations/0028_attestor_waiting.sql
 - backend/migrations/0029_restore_zkmarket.sql
 - backend/migrations/0030_chain_ledger.sql
+- backend/migrations/0031_entitlement_pending_check.sql
+- backend/migrations/0032_genesis_covenant_id.sql
+- backend/migrations/rolling/0033_deploy_amount_sompi.sql
+- backend/src/argent.rs
 - backend/src/attested_name.rs
 - backend/src/balance_refresher.rs
+- backend/src/bound_submit.rs
 - backend/src/broadcast.rs
+- backend/src/capability_fixture.rs
+- backend/src/chain_discovery.rs
+- backend/src/chain_reads.rs
+- backend/src/chat.rs
+- backend/src/chess_mirror.rs
+- backend/src/chess_moves.rs
 - backend/src/chess_table.rs
+- backend/src/chess_tables.rs
+- backend/src/child_coins.rs
 - backend/src/compiler.rs
+- backend/src/compiler_capacity.rs
+- backend/src/compiler_limits.rs
 - backend/src/console.rs
 - backend/src/console_role_tests.rs
+- backend/src/continuation.rs
+- backend/src/contract_abi.rs
 - backend/src/covenant_builder.rs
 - backend/src/covenant_catalog.rs
+- backend/src/covenant_claim.rs
+- backend/src/covenant_exec.rs
+- backend/src/covenant_node_submit.rs
 - backend/src/covenant_types.rs
+- backend/src/covex_games.rs
 - backend/src/crawler.rs
+- backend/src/creator_hide.rs
 - backend/src/creator_images.rs
 - backend/src/csp_report.rs
 - backend/src/db.rs
@@ -67,52 +89,97 @@ Sources scanned:
 - backend/src/dev_wallets.rs
 - backend/src/disassembler.rs
 - backend/src/display_name.rs
+- backend/src/dotk_proxy.rs
 - backend/src/event_lifecycle.rs
+- backend/src/event_listings.rs
+- backend/src/event_templates.rs
+- backend/src/explore_allowlist.rs
+- backend/src/explore_bundle/catalog.rs
+- backend/src/explore_bundle.rs
 - backend/src/exposure_budget_tests.rs
 - backend/src/external_crosscheck.rs
+- backend/src/genesis_plan.rs
+- backend/src/genesis_record.rs
 - backend/src/http_integration.rs
 - backend/src/indexer.rs
 - backend/src/kaspa_msg.rs
+- backend/src/koracle_archive.rs
+- backend/src/koracle_keys.rs
 - backend/src/ledger.rs
+- backend/src/listing_reads.rs
 - backend/src/live.rs
 - backend/src/main.rs
 - backend/src/node_status.rs
+- backend/src/parimutuel/ticket_checks.rs
 - backend/src/parimutuel.rs
 - backend/src/parimutuel_script.rs
 - backend/src/payer_resolver.rs
+- backend/src/payment_credit.rs
 - backend/src/payment_verifier.rs
+- backend/src/pending_spend.rs
 - backend/src/placement.rs
+- backend/src/platform/tests/event_capacity.rs
+- backend/src/platform.rs
 - backend/src/pricing.rs
+- backend/src/protocol_limits.rs
 - backend/src/rate.rs
+- backend/src/removed_pages.rs
 - backend/src/resolve.rs
 - backend/src/retention.rs
+- backend/src/runtime_pair.rs
+- backend/src/scale_cache.rs
+- backend/src/scenario/bound.rs
+- backend/src/scenario/diagnostic/tests.rs
+- backend/src/scenario/diagnostic.rs
+- backend/src/scenario/multi/tests.rs
+- backend/src/scenario/multi.rs
+- backend/src/scenario/planned.rs
+- backend/src/scenario.rs
+- backend/src/silverscript_spend/meter.rs
+- backend/src/silverscript_spend.rs
 - backend/src/site_config.rs
+- backend/src/site_data.rs
+- backend/src/site_history.rs
+- backend/src/site_live.rs
+- backend/src/site_share.rs
+- backend/src/studio_ws.rs
+- backend/src/testnet_post.rs
+- backend/src/tier_intent.rs
+- backend/src/toccata_oracle.rs
 - backend/src/ui_generator.rs
 - backend/src/wallet_covenant_fixture.rs
 - backend/src/wallet_deploy_fixture.rs
 - backend/src/wallet_send_fixture.rs
+- backend/src/wallet_storage.rs
 - backend/src/wrpc.rs
 - backend/src/zk_chess_event.rs
 - backend/src/zk_market_escrow.rs
+- backend/src/zk_proof_gate.rs
 - backend/src/zkmarket.rs
 - frontend/src/lib/paidStatus.js
 - frontend/src/components/TierStatusNotice.jsx
 - frontend/src/components/PendingPaymentNotice.jsx
+- frontend/src/__tests__/eagerSmoke.render.test.jsx
 - frontend/src/components/CovexTerminal.jsx
+- frontend/src/components/HeaderTierMark.jsx
 - frontend/src/components/RenewalPrompt.jsx
 - frontend/src/components/TierTransparency.jsx
 - frontend/src/components/__tests__/TierTransparency.test.jsx
 - frontend/src/components/__tests__/renewalPrompt.test.jsx
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx
+- frontend/src/lib/__tests__/headerTierMark.test.js
+- frontend/src/lib/__tests__/paidStatus.eligibility.test.js
+- frontend/src/lib/eventOrder.js
+- frontend/src/lib/pendingTierPayment.js
 - frontend/src/lib/renewalPrompt/disclosure.js
 - frontend/src/pages/AddressPortfolio.jsx
 - frontend/src/pages/Pricing.jsx
 
-Counts: 6 states, 3 backend enum variants, 4 wire arms, 1 other match site(s), 8 transition functions carrying 8 distinct write statements, 5 side writers, 13 reader functions, 4 account-writing paths, 6 other surfaces rendering from the status body, 1 side-table writes from the pipeline, 53 tests pinning a state.
+Counts: 6 states, 3 backend enum variants, 4 wire arms, 1 other match site(s), 8 transition functions carrying 9 distinct write statements, 6 side writers, 15 reader functions, 4 account-writing paths, 9 other surfaces rendering from the status body, 1 side-table writes from the pipeline, 67 tests pinning a state.
 
 ## 1. States
 
-Client constants (frontend/src/lib/paidStatus.js): 6, of which 4 are listed in BACKEND_STATES as backend answers. Enum PaidTierStatus (backend/src/db.rs:2689): 3 variants. Wire function paid_status_json, served by paid_status_handler (GET /paid-status): 3 enum arms; 1 further wire state(s) found in other json bodies of the same shape (unavailable in paid_status_unavailable). The wire key carrying the state is `status`; keys carrying a state in the functions that match on the enum: `status`, `tier_status`.
+Client constants (frontend/src/lib/paidStatus.js): 6, of which 4 are listed in BACKEND_STATES as backend answers. Enum PaidTierStatus (backend/src/db.rs:3073): 3 variants. Wire function paid_status_json, served by paid_status_handler (GET /paid-status): 3 enum arms; 1 further wire state(s) found in other json bodies of the same shape (unavailable in paid_status_unavailable). The wire key carrying the state is `status`; keys carrying a state in the functions that match on the enum: `status`, `tier_status`.
 
 | State (wire value) | Client constant | Backend variant | Variant fields | Wire body | Copy branch |
 |---|---|---|---|---|---|
@@ -149,7 +216,7 @@ Ok(db::PaidTierStatus::Active { tier, expires_at, .. }) => (tier, "active", Some
 Copy (frontend/src/components/TierStatusNotice.jsx):
 
 - heading: `Your ${view.tier || 'paid'} tier is active`
-- line: instant ? `Paid Explorer placement runs until ${instant}${remaining ? ` (${remaining})` : ''}.` : 'Paid Explorer placement is running.'
+- line: instant ? `Placement runs until ${instant}${remaining ? ` (${remaining})` : ''}.` : 'Placement is running.'
 - line: payOnceLine(span)
 
 Pinned by tests (matched by the method in section 1b):
@@ -164,9 +231,11 @@ Pinned by tests (matched by the method in section 1b):
 - backend/src/http_integration.rs: paid_status_carries_a_renewal_object_that_tracks_the_window
 - backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
 - backend/src/http_integration.rs: paywall_paid_account_issues_token
+- backend/src/koracle_keys.rs: active_and_grace_keys_are_accepted_and_retired_keys_are_not
 - backend/src/main.rs: paid_status_active_reports_the_tier_and_when_it_ends
 - backend/src/payment_verifier.rs: a_final_payment_from_a_named_payer_credits_that_payer_and_writes_an_event
 - backend/src/payment_verifier.rs: a_payment_is_graded_against_the_lowest_figure_quoted_in_the_window
+- backend/src/tier_intent.rs: tier_of
 - frontend/src/components/__tests__/TierTransparency.test.jsx: uses the API-backed status notice as the only wallet verdict
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: asks the question for a tier that is ending, without saying it has ended
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: is not due, and so never complete, for every non-due body
@@ -177,6 +246,9 @@ Pinned by tests (matched by the method in section 1b):
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable
+- frontend/src/lib/__tests__/headerTierMark.test.js: renders nothing when the server did not name an instant
+- frontend/src/lib/__tests__/headerTierMark.test.js: renders the served day for an active tier
+- frontend/src/lib/__tests__/paidStatus.eligibility.test.js: rejects failures and contradictory tier, renewal or time evidence
 
 #### lapsed
 
@@ -202,9 +274,9 @@ Ok(db::PaidTierStatus::Lapsed { expired_at, .. }) => { ("FREE".to_string(), "lap
 Copy (frontend/src/components/TierStatusNotice.jsx):
 
 - heading: `Your ${view.lapsedTier || 'paid'} tier has lapsed`
-- line: instant ? `Its benefit window ended on ${instant}. Paid Explorer placement is no longer active on this wallet.` : 'Its benefit window has ended. Paid Explorer placement is no longer active on this wallet.'
+- line: instant ? `It ended on ${instant}.` : 'It has ended.'
 - line: 'Nothing else was taken away. A deployment credit you already paid for is not revoked by a lapse, every covenant you deployed stays on chain and stays claimable from your own wallet, and what you can build never depended on a tier.'
-- line: span ? `Pay again from this wallet to start another ${span} window.` : 'Pay again from this wallet to start another window.'
+- line: span ? `Pay again to start another ${span}.` : 'Pay again to start another period.'
 
 Pinned by tests (matched by the method in section 1b):
 
@@ -219,6 +291,7 @@ Pinned by tests (matched by the method in section 1b):
 - backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
 - backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers
 - backend/src/main.rs: paid_status_lapsed_says_what_lapsed_and_when
+- backend/src/tier_intent.rs: d3_duplicate_delivery_grants_one_window_then_lapses
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with no tier named, and with no handler to reach
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the amount missing: Price unavailable, no control, and the reason said
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the destination address missing
@@ -237,6 +310,7 @@ Pinned by tests (matched by the method in section 1b):
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: lapsed says what a lapse does not take away, per the shipped backend
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable
+- frontend/src/lib/__tests__/headerTierMark.test.js: renders nothing for free, lapsed, unavailable, and an unasked wallet
 
 #### free
 
@@ -261,9 +335,9 @@ Ok(db::PaidTierStatus::Free) => ("FREE".to_string(), "free", None)
 
 Copy (frontend/src/components/TierStatusNotice.jsx):
 
-- heading: 'No tier payment on this wallet'
-- line: 'This wallet has no confirmed tier payment on this network, so it is on Free. Building, deploying and claiming are all free and always were.'
-- line: payOnceLine(span)
+- heading: 'Free'
+- line: 'Building, deploying and claiming are free.'
+- line: paidPeriodLine(span)
 
 Pinned by tests (matched by the method in section 1b):
 
@@ -273,9 +347,13 @@ Pinned by tests (matched by the method in section 1b):
 - backend/src/http_integration.rs: paid_status_carries_a_renewal_object_that_tracks_the_window
 - backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
 - backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers
+- backend/src/tier_intent.rs: d3_paid_status_only_echoes_the_validated_account
+- frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: free names the plan plainly, without a negative headline
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: grants a tier only while it is in force
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable
+- frontend/src/lib/__tests__/headerTierMark.test.js: renders nothing for free, lapsed, unavailable, and an unasked wallet
+- frontend/src/lib/__tests__/paidStatus.eligibility.test.js: keeps the public duration without treating it as a connected account status
 
 #### unavailable
 
@@ -303,17 +381,22 @@ Err(_) => ("FREE".to_string(), "unavailable", None)
 Copy (frontend/src/components/TierStatusNotice.jsx):
 
 - heading: 'Tier status could not be read'
-- line: 'The tier service did not answer, so nothing about this wallet was graded. This says something is wrong on our side; it is not a verdict about your tier or about any payment you made.'
-- line: 'Reload the page or try again shortly. Your covenants are unaffected either way.'
+- line: 'The tier service did not answer. This is on our side and says nothing about your tier or payments.'
+- line: 'Reload the page or try again shortly.'
 - line (only when view.error): `Reason reported: ${view.error}`
 
 Pinned by tests (matched by the method in section 1b):
 
+- backend/src/covenant_claim.rs: a_shared_lock_with_two_matching_outputs_never_implies_the_largest
+- backend/src/covenant_claim.rs: resolve_live_follows_the_covenant_id
 - backend/src/covenant_types.rs: a_euro_file_with_no_rate_serves_euro_prices_and_null_kas_figures
 - backend/src/covenant_types.rs: no_pricing_file_means_nothing_is_for_sale_and_nothing_is_free
 - backend/src/http_integration.rs: paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
 - backend/src/http_integration.rs: the_unavailable_body_carries_renewal_as_an_explicit_null
 - backend/src/main.rs: lapsed_free_and_unavailable_are_three_distinguishable_answers
+- backend/src/removed_pages.rs: one_read_per_address_distinguishes_held_spent_and_unavailable_outpoints
+- backend/src/scenario/multi/tests.rs: no_verdict_for_unavailable_or_expired_simulation
+- backend/src/tier_intent.rs: d3_paid_status_only_echoes_the_validated_account
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: SIGNING IS UNREACHABLE with the amount missing: Price unavailable, no control, and the reason said
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: reads both prices off the served tier object, null-safe in every direction
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: says Price unavailable and withholds the control when both prices are absent
@@ -322,6 +405,8 @@ Pinned by tests (matched by the method in section 1b):
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders clean for every state
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: renders four different screens for active, lapsed, free and unavailable
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: unavailable is never rendered as free and never as expired
+- frontend/src/lib/__tests__/headerTierMark.test.js: renders nothing for free, lapsed, unavailable, and an unasked wallet
+- frontend/src/lib/__tests__/paidStatus.eligibility.test.js: rejects failures and contradictory tier, renewal or time evidence
 
 #### unknown
 
@@ -351,10 +436,16 @@ Pinned by tests (matched by the method in section 1b):
 
 ### 1b. Shared copy, client rules, other surfaces, and how test pins were matched
 
-Shared sentence payOnceLine (frontend/src/components/TierStatusNotice.jsx:76), carried by: active, free:
+Shared sentence payOnceLine (frontend/src/components/TierStatusNotice.jsx:75), carried by: active:
 
 ```
-return span ? `You pay once and nothing recurs: no payment method is stored and nothing auto-charges. One payment carries these add-ons for ${span}, then they lapse until you choose to pay again.` : 'You pay once and nothing recurs: no payment method is stored and nothing auto-charges. One payment carries these add-ons for a fixed period, then they lapse until you choose to pay again.';
+return span ? `You pay once for ${span}. Nothing renews and no payment method is stored.` : 'You pay once. Nothing renews and no payment method is stored.';
+```
+
+Shared sentence paidPeriodLine (frontend/src/components/TierStatusNotice.jsx:81), carried by: free:
+
+```
+return span ? `One payment, ${span}. Nothing renews.` : 'One payment. Nothing renews.';
 ```
 
 Client read rule (frontend/src/lib/paidStatus.js, readTierStatus): `const state = BACKEND_STATES.includes(reported) ? reported : TIER_STATE_UNAVAILABLE;`
@@ -363,27 +454,30 @@ Client entitlement rule (frontend/src/lib/paidStatus.js, entitledTier): `const v
 
 Other surfaces under frontend/src that render from the same status body, what they use, and what they say where they repeat the opening of a heading or a line the copy component renders. The match is on the first 40 characters of a run of at least 40 plain characters, and what is shown is the next 160 characters of the other file, so a surface that begins the same promise and then diverges is visible as a divergence:
 
-- frontend/src/components/CovexTerminal.jsx: uses entitledTier, tierStatusUnreachable
+- frontend/src/components/CovexTerminal.jsx: uses eligiblePaidStatus, entitledTier, formatValiditySpan, tierStatusUnreachable
+- frontend/src/components/HeaderTierMark.jsx: uses formatRemainingSpan, headerTierMark
 - frontend/src/components/RenewalPrompt.jsx: uses formatUtcInstant
-  - line 70 says: . Paid Explorer placement is no longer active on this wallet.` : 'Its window has ended. Paid Explorer placement is no longer active on this wallet.' : instant ?
-  - line 71 says: . Paid Explorer placement is no longer active on this wallet.' : instant ? `Its window ends on ${instant}. After that, paid Explorer placement stops until you c
 - frontend/src/components/TierTransparency.jsx: uses TierStatusNotice, formatValiditySpan, readTierStatus
+- frontend/src/lib/eventOrder.js: uses eligiblePaidStatus
+- frontend/src/lib/pendingTierPayment.js: uses eligiblePaidStatus
 - frontend/src/lib/renewalPrompt/disclosure.js: uses RENEWAL_DUE, formatValiditySpan, readRenewal
-- frontend/src/pages/AddressPortfolio.jsx: uses TIER_STATE_ACTIVE, TIER_STATE_FREE, TIER_STATE_LAPSED, TIER_STATE_UNAVAILABLE, formatRemainingSpan, formatUtcInstant, readTierStatus, tierStatusUnreachable
-- frontend/src/pages/Pricing.jsx: uses RENEWAL_DUE, TierStatusNotice, formatValiditySpan, readRenewal, readTierStatus, tierStatusUnreachable
-  - line 294 says: You pay once and nothing recurs: no payment method is stored and nothing auto-charges. {validitySpan ? ` Explorer placement runs for ${validitySpan} from this p
+- frontend/src/pages/AddressPortfolio.jsx: uses TIER_STATE_ACTIVE, formatRemainingSpan, readTierStatus, tierStatusUnreachable
+- frontend/src/pages/Pricing.jsx: uses RENEWAL_DUE, TierStatusNotice, eligiblePaidStatus, formatValiditySpan, readRenewal, readTierStatus, tierStatusUnreachable
 
 Backend test pins require the test body to mention one of: `/auth-session`, `/paid-status`, `PaidTierStatus`, `auth_session_handler`, `paid_status_handler`, `paid_status_json`, `status`, `tier_status`, and the state literal or enum variant. Frontend test pins require the state literal, its client constant, or one of these module-level fixtures inside the test callback; for a state the backend never sends, a callback that passes nothing to the copy component or to a client reader counts instead.
 
+- frontend/src/__tests__/eagerSmoke.render.test.jsx: (no fixtures)
 - frontend/src/components/__tests__/TierTransparency.test.jsx: (no fixtures)
 - frontend/src/components/__tests__/renewalPrompt.test.jsx: DUE_LAPSED (lapsed), DUE_ENDING (active)
 - frontend/src/components/__tests__/tierValidityDisclosure.test.jsx: ACTIVE (active), LAPSED (lapsed), FREE (free), UNAVAILABLE (unavailable)
+- frontend/src/lib/__tests__/headerTierMark.test.js: ACTIVE_MAX (active)
+- frontend/src/lib/__tests__/paidStatus.eligibility.test.js: (no fixtures)
 
 ## 2. How the backend decides the state
 
 Validity constant: PAID_TIER_VALIDITY_SECS = 2592000 seconds (30 days), backend/src/db.rs.
 
-Derivation (backend/src/db.rs:2718, get_paid_tier_status):
+Derivation (backend/src/db.rs:3102, get_paid_tier_status):
 
 ```
     if let Some((tier, paid_at, expires_at)) =
@@ -405,7 +499,7 @@ Derivation (backend/src/db.rs:2718, get_paid_tier_status):
     }
 ```
 
-It reads through highest_paid_tier_since (backend/src/db.rs:2573):
+It reads through highest_paid_tier_since (backend/src/db.rs:2957):
 
 ```
     let account_sql = match since {
@@ -464,14 +558,14 @@ Production functions that apply the validity constant:
 
 - window_end (backend/src/console.rs:657)
 - subscriptions_handler (backend/src/console.rs:1094)
-- tier_window_start_now (backend/src/db.rs:1294)
-- reconcile_placement_with_paid_window (backend/src/db.rs:1931)
-- highest_paid_tier_since (backend/src/db.rs:2573)
-- upgrade_account_exec (backend/src/db.rs:2885)
-- get_account_record (backend/src/db.rs:3072)
-- main (backend/src/main.rs:307)
-- paid_status_json (backend/src/main.rs:2341)
-- paid_status_unavailable (backend/src/main.rs:2450)
+- tier_window_start_now (backend/src/db.rs:1525)
+- reconcile_placement_with_paid_window (backend/src/db.rs:2083)
+- highest_paid_tier_since (backend/src/db.rs:2957)
+- upgrade_account_exec (backend/src/db.rs:3269)
+- get_account_record (backend/src/db.rs:3458)
+- main (backend/src/main.rs:372)
+- paid_status_json (backend/src/main.rs:3890)
+- paid_status_unavailable (backend/src/main.rs:3999)
 
 Every SQL read of accounts or payments outside tests, by the function that runs it:
 
@@ -483,27 +577,31 @@ Every SQL read of accounts or payments outside tests, by the function that runs 
   - payments @860: `SELECT status, count(*), min(timestamp) FROM app.payments WHERE network = $1 GROUP BY status ORDER BY status`
 - pending_payments (backend/src/console.rs:886)
   - payments @888: `SELECT from_address, to_address, amount_sompi, confirmations FROM app.payments WHERE network = $1 AND status = 'pending' ORDER BY timestamp ASC LIMIT 1000`
-- platform_stats (backend/src/db.rs:1383)
-  - payments @1532: `SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}`
-- is_payment_confirmed (backend/src/db.rs:2425)
-  - payments @2426: `SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'`
-- highest_paid_tier_since (backend/src/db.rs:2573)
-  - accounts @2590: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4`
-  - accounts @2596: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-  - payments @2623: `SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1`
-  - payments @2629: `SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1`
-- renewal_prompt_enabled (backend/src/db.rs:2781)
-  - accounts @2783: `SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2`
-- get_account_tier (backend/src/db.rs:2962)
-  - accounts @2964: `SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-- get_account_record (backend/src/db.rs:3072)
-  - accounts @3078: `SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2`
-- consume_auth_token (backend/src/db.rs:3894)
-  - accounts @3942: `SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2`
-- can_deploy (backend/src/db.rs:3957)
-  - accounts @3959: `SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-- deploy_capacity_handler (backend/src/main.rs:5546)
-  - accounts @5564: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- platform_stats (backend/src/db.rs:1605)
+  - payments @1753: `SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}`
+- is_payment_confirmed (backend/src/db.rs:2788)
+  - payments @2789: `SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'`
+- highest_paid_tier_since (backend/src/db.rs:2957)
+  - accounts @2974: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4`
+  - accounts @2980: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+  - payments @3007: `SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1`
+  - payments @3013: `SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1`
+- renewal_prompt_enabled (backend/src/db.rs:3165)
+  - accounts @3167: `SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2`
+- get_account_tier (backend/src/db.rs:3348)
+  - accounts @3350: `SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- get_account_record (backend/src/db.rs:3458)
+  - accounts @3464: `SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2`
+- consume_auth_token (backend/src/db.rs:4327)
+  - accounts @4375: `SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2`
+- can_deploy (backend/src/db.rs:4390)
+  - accounts @4392: `SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- deploy_capacity_handler (backend/src/main.rs:7122)
+  - accounts @7140: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- latest_payment (backend/src/tier_intent.rs:321)
+  - payments @330: `SELECT r.tx_id, r.payer, GREATEST(r.confirmations, p.confirmations), p.tx_id IS NOT NULL, r.seen_at, count(p.tx_id) OVER () FROM app.tier_tag_payments r JOIN app.tier_tags t ON t.intent_id = r.intent_id LEFT JOIN payments p ON p.tx_id = r.tx_id AND p.status = 'confirmed' AND p.from_address = t.beneficiary AND p.to_address = $2 AND p.network = t.network AND p.tier = t.tier AND p.amount_sompi = r.amount_sompi AND p.confirmations >= $3 WHERE r.intent_id = $1 AND r.amount_sompi = t.amount_sompi ORDER BY r.seen_at DESC, r.tx_id DESC LIMIT 1`
+- payment_status (backend/src/tier_intent.rs:612)
+  - payments @628: `WITH receipt AS ( SELECT beneficiary, tier, confirmations, payer, network, amount_sompi, 'note'::text AS via, NULL::text AS intent_id FROM app.tier_note_payments WHERE tx_id = $1 UNION ALL SELECT t.beneficiary, t.tier, r.confirmations, r.payer, t.network, r.amount_sompi, 'tag', t.intent_id FROM app.tier_tag_payments r JOIN app.tier_tags t ON t.intent_id = r.intent_id WHERE r.tx_id = $1 AND t.amount_sompi = r.amount_sompi ) SELECT r.beneficiary, r.tier, GREATEST(r.confirmations, p.confirmations), r.payer, r.network, r.amount_sompi, r.via, r.intent_id, p.tx_id IS NOT NULL FROM receipt r LEFT JOIN payments p ON p.tx_id = $1 AND p.status = 'confirmed' AND p.from_address = r.beneficiary AND p.to_address = $2 AND p.network = r.network AND p.tier = r.tier AND p.amount_sompi = r.amount_sompi AND p.confirmations >= $3`
 
 ## 3. Payment record labels and the copy while a payment is pending
 
@@ -516,12 +614,8 @@ payments is the state table with a label column, which is how this generator tel
 Copy in the rendered block of frontend/src/components/PendingPaymentNotice.jsx, in the order it appears there:
 
 - aria-label: Dismiss this payment notice
-- switch on `timedOut`: when true "Payment not credited yet"; when false "Payment broadcast - awaiting on-chain confirmation"
-- after-expression: PENDING
-- text: 75 seconds after broadcast, this payment has not been credited to the payer address. This page cannot see the chain from here: the transaction may already be confirmed, or the broadcast may have failed. Check it on the explorer; once it is on chain, the tier and priority placement activate for the payer address automatically, normally within a minute. If the explorer shows the transaction confirmed and this notice persists, the fault is on our side - contact covexstudio@gmail.com with the txid.
-- text: Your tier payment has been broadcast to a Kaspa node. Priority placement / featured listing activates automatically for the payer address as soon as the funding tx is included in the DAG. Every build feature is already free; no tier is granted client side.
-- switch on `timedOut`: when true "Check explorer"; when false "View transaction"
-- text: Paid from a different wallet than the one currently connected. The tier unlocks for the payer address.
+- text: Payment approved
+- text: The payment was credited to the selected placement address.
 
 ## 4. Transitions
 
@@ -529,108 +623,108 @@ Every function in backend/src/db.rs that writes accounts or payments, or compose
 every statement it runs, including the ones its composed functions run in the same call, which
 are marked via. A statement listed under two functions is the same statement.
 
-### insert_payment (backend/src/db.rs:2374)
+### insert_payment (backend/src/db.rs:2737)
 
-- insert-or-ignore payments @2387
+- insert-or-ignore payments @2750
   - inserts: tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, covenant_id, network, timestamp
   - conflict key: tx_id
   - sql: `INSERT INTO payments (tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, covenant_id, network, timestamp) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, extract(epoch from now())::bigint) ON CONFLICT (tx_id) DO NOTHING`
 Called outside tests and outside this set by:
-- credit_observed_payment (backend/src/payment_verifier.rs:239; no registered route)
-Test callers: 0
+- credit_observed_payment_with_order (backend/src/payment_verifier.rs:307; no registered route)
+Test callers: 1
 
-### confirm_payment_exec (backend/src/db.rs:2406)
+### confirm_payment_exec (backend/src/db.rs:2769)
 
-- update payments @2410
+- update payments @2773
   - updates: status, confirmations
   - where: `tx_id = $1`
   - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1`
 Called outside tests and outside this set by: NOTHING.
-Also composed by: confirm_payment, confirm_payment_and_upgrade
+Also composed by: confirm_payment
 Test callers: 0
 
-### confirm_payment (backend/src/db.rs:2418)
+### confirm_payment (backend/src/db.rs:2781)
 
 Composes: confirm_payment_exec
 
-- update payments @2410 (via confirm_payment_exec)
+- update payments @2773 (via confirm_payment_exec)
   - updates: status, confirmations
   - where: `tx_id = $1`
   - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1`
 Called outside tests and outside this set by: NOTHING.
 Test callers: 0
 
-### confirm_payment_and_upgrade (backend/src/db.rs:2511) - opens a transaction in its own body
+### confirm_payment_and_upgrade (backend/src/db.rs:2874) - opens a transaction in its own body
 
-Composes: confirm_payment_exec, upgrade_account_exec, upgrade_covenant_record_exec
+Composes: upgrade_account_exec, upgrade_covenant_record_exec
 
-- insert-or-ignore internal_effects @2540
+- update payments @2893
+  - updates: status, confirmations
+  - where: `tx_id = $1 AND status = 'pending' AND from_address = $3 AND tier = $4 AND network = $5 AND to_address = $6 AND amount_sompi = $7`
+  - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1 AND status = 'pending' AND from_address = $3 AND tier = $4 AND network = $5 AND to_address = $6 AND amount_sompi = $7`
+- insert-or-ignore internal_effects @2924
   - inserts: chain_fact_id, effect_kind, effect_key
   - conflict key: effect_kind, effect_key
   - sql: `INSERT INTO internal_effects (chain_fact_id, effect_kind, effect_key) VALUES ($1, 'tier_window', $2) ON CONFLICT (effect_kind, effect_key) DO NOTHING`
-- update payments @2410 (via confirm_payment_exec)
-  - updates: status, confirmations
-  - where: `tx_id = $1`
-  - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1`
-- insert-or-update accounts @2927 (via upgrade_account_exec)
+- insert-or-update accounts @3313 (via upgrade_account_exec)
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
-  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1`
-- update covenants @2339 (via upgrade_covenant_record_exec)
+  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, floor(extract(epoch from now()))::bigint, floor(extract(epoch from now()))::bigint + $6, 1, floor(extract(epoch from now()))::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = excluded.paid_at, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6, is_active = 1`
+- update covenants @2702 (via upgrade_covenant_record_exec)
   - updates: verified_tier, tier_rank, verified_payment_tx, verified_at, custom_ui_enabled, full_logic_summary, receiving_addresses
   - where: `tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)`
-  - sql: `UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 WHEN 'BUILDER' THEN 10 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)`
+  - sql: `UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)`
 Called outside tests and outside this set by:
-- credit_observed_payment (backend/src/payment_verifier.rs:278; no registered route)
+- credit_observed_payment_with_order (backend/src/payment_verifier.rs:355; no registered route)
 Test callers: 0
 
-### set_renewal_prompt_enabled (backend/src/db.rs:2798)
+### set_renewal_prompt_enabled (backend/src/db.rs:3182)
 
-- update accounts @2805
+- update accounts @3189
   - updates: renewal_prompt_enabled
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET renewal_prompt_enabled = $3 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- set_renewal_prompt_handler (backend/src/main.rs:5294; POST /paid-status/renewal-prompt)
+- set_renewal_prompt_handler (backend/src/main.rs:6870; POST /paid-status/renewal-prompt)
 Test callers: 4
 
-### upgrade_account_exec (backend/src/db.rs:2885)
+### upgrade_account_exec (backend/src/db.rs:3269)
 
-- insert-or-update accounts @2927
+- insert-or-update accounts @3313
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
-  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1`
+  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, floor(extract(epoch from now()))::bigint, floor(extract(epoch from now()))::bigint + $6, 1, floor(extract(epoch from now()))::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = excluded.paid_at, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6, is_active = 1`
 Called outside tests and outside this set by:
 - apply_output_credits (backend/src/ledger.rs:272; no registered route)
 Also composed by: confirm_payment_and_upgrade, upgrade_account
-Test callers: 0
+Test callers: 1
 
-### upgrade_account (backend/src/db.rs:2948)
+### upgrade_account (backend/src/db.rs:3334)
 
 Composes: upgrade_account_exec
 
-- insert-or-update accounts @2927 (via upgrade_account_exec)
+- insert-or-update accounts @3313 (via upgrade_account_exec)
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
-  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, extract(epoch from now())::bigint, extract(epoch from now())::bigint + $6, 1, extract(epoch from now())::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = extract(epoch from now())::bigint, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6, is_active = 1`
+  - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, floor(extract(epoch from now()))::bigint, floor(extract(epoch from now()))::bigint + $6, 1, floor(extract(epoch from now()))::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = excluded.paid_at, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6, is_active = 1`
 Called outside tests and outside this set by: NOTHING.
 Test callers: 10
 
-### consume_auth_token (backend/src/db.rs:3894) - opens a transaction in its own body
+### consume_auth_token (backend/src/db.rs:4327) - opens a transaction in its own body
 
-- update auth_tokens @3909
+- update auth_tokens @4342
   - updates: used_for_deploy
   - where: `token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4`
   - sql: `UPDATE auth_tokens SET used_for_deploy = 1 WHERE token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4`
-- update accounts @3932
+- update accounts @4365
   - updates: deployments_used
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET deployments_used = deployments_used + 1 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- consume_auth_token_handler (backend/src/main.rs:5517; POST /auth-session/consume)
+- consume_auth_token_handler (backend/src/main.rs:7093; POST /auth-session/consume)
 Test callers: 0
 
 ## 4b. Side-table writes
@@ -638,64 +732,75 @@ Test callers: 0
 Functions in backend/src/db.rs that write one of the scanned side tables (events, auth_tokens, visibilities) and thin wrappers
 around them. Checked at generation time: none of their statements writes accounts or payments.
 
-### record_event (backend/src/db.rs:764)
+### record_event (backend/src/db.rs:830)
 
-- insert events @773
+Composes: publish_and_trim
+
+- insert events @839
   - inserts: event_type, covenant_id, network, amount_kaspa, detail
   - sql: `INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) VALUES ($1, $2, $3, $4, $5)`
-- delete events @797
+- delete events @876 (via publish_and_trim)
   - where: `id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
   - sql: `DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
 Called outside tests and outside this set by:
-- insert_covenant_inner (backend/src/db.rs:435; no registered route)
-- flag_reorged_covenants (backend/src/db.rs:523; no registered route)
-Also composed by: record_event_once
+- insert_covenant_inner (backend/src/db.rs:486; no registered route)
+- flag_reorged_covenants (backend/src/db.rs:574; no registered route)
+Test callers: 1
+
+### publish_and_trim (backend/src/db.rs:853)
+
+- delete events @876
+  - where: `id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
+  - sql: `DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
+Called outside tests and outside this set by: NOTHING.
+Also composed by: record_event, record_event_once
 Test callers: 0
 
-### record_event_once (backend/src/db.rs:805)
+### record_event_once (backend/src/db.rs:889)
 
-Composes: record_event
+Composes: publish_and_trim
 
-- insert events @773 (via record_event)
+- insert events @912
   - inserts: event_type, covenant_id, network, amount_kaspa, detail
-  - sql: `INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) VALUES ($1, $2, $3, $4, $5)`
-- delete events @797 (via record_event)
+  - where: `NOT EXISTS (SELECT 1 FROM events WHERE event_type = $1 AND covenant_id = $2)`
+  - sql: `INSERT INTO events (event_type, covenant_id, network, amount_kaspa, detail) SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM events WHERE event_type = $1 AND covenant_id = $2)`
+- delete events @876 (via publish_and_trim)
   - where: `id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
   - sql: `DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 5000)`
 Called outside tests and outside this set by:
-- credit_observed_payment (backend/src/payment_verifier.rs:310; no registered route)
-Test callers: 0
+- credit_observed_payment_with_order (backend/src/payment_verifier.rs:391; no registered route)
+Test callers: 4
 
-### set_visibility (backend/src/db.rs:3412)
+### set_visibility (backend/src/db.rs:3798)
 
-- insert-or-update visibilities @3424
+- insert-or-update visibilities @3810
   - inserts: covenant_id, tier, featured, priority, custom_domain
   - conflict key: covenant_id
   - updates: tier, featured, priority, custom_domain
   - sql: `INSERT INTO visibilities (covenant_id, tier, featured, priority, custom_domain) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (covenant_id) DO UPDATE SET tier = excluded.tier, featured = excluded.featured, priority = excluded.priority, custom_domain = excluded.custom_domain`
 Called outside tests and outside this set by:
-- index_block_covenants (backend/src/crawler.rs:441; no registered route)
+- index_block_covenants (backend/src/crawler.rs:456; no registered route)
 - run_indexer (backend/src/indexer.rs:253; no registered route)
-- run_payment_verifier (backend/src/payment_verifier.rs:669; no registered route)
+- run_payment_verifier (backend/src/payment_verifier.rs:850; no registered route)
 Test callers: 0
 
-### create_auth_token (backend/src/db.rs:3807)
+### create_auth_token (backend/src/db.rs:4240)
 
 Composes: purge_expired_auth_tokens
 
-- insert auth_tokens @3820
+- insert auth_tokens @4253
   - inserts: token, address, network, tier, created_at, expires_at
   - sql: `INSERT INTO auth_tokens (token, address, network, tier, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $5 + 3600)`
-- delete auth_tokens @3842 (via purge_expired_auth_tokens)
+- delete auth_tokens @4275 (via purge_expired_auth_tokens)
   - where: `expires_at <= $1`
   - sql: `DELETE FROM auth_tokens WHERE expires_at <= $1`
 Called outside tests and outside this set by:
-- auth_session_handler (backend/src/main.rs:5433; POST /auth-session)
+- auth_session_handler (backend/src/main.rs:7009; POST /auth-session)
 Test callers: 0
 
-### purge_expired_auth_tokens (backend/src/db.rs:3840)
+### purge_expired_auth_tokens (backend/src/db.rs:4273)
 
-- delete auth_tokens @3842
+- delete auth_tokens @4275
   - where: `expires_at <= $1`
   - sql: `DELETE FROM auth_tokens WHERE expires_at <= $1`
 Called outside tests and outside this set by:
@@ -712,11 +817,12 @@ The columns that decide a state are the ones the derivation of section 2 names i
 
 | write | in | deciding columns it sets on insert | on conflict or update | other columns it touches |
 |---|---|---|---|---|
-| insert-or-ignore payments @2387 | insert_payment | from_address = $2; amount_sompi = $4; tier = $6; status = 'pending'; network = $8; timestamp = extract(epoch from now())::bigint | (none) | amount_kaspa, covenant_id, to_address, tx_id |
-| update payments @2410 | confirm_payment_exec | (none) | status = 'confirmed' | confirmations |
-| insert-or-update accounts @2927 | upgrade_account_exec | address = $1; tier = $2; network = $4; paid_at = extract(epoch from now())::bigint; expires_at = extract(epoch from now())::bigint + $6; is_active = 1; created_at = extract(epoch from now())::bigint | tier = excluded.tier; paid_at = extract(epoch from now())::bigint; expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), extract(epoch from now())::bigint ) + $6; is_active = 1 | deployments_used, max_deployments, payment_tx_id |
-| update accounts @2805 | set_renewal_prompt_enabled | (none) | (none) | renewal_prompt_enabled |
-| update accounts @3932 | consume_auth_token | (none) | (none) | deployments_used |
+| insert-or-ignore payments @2750 | insert_payment | from_address = $2; amount_sompi = $4; tier = $6; status = 'pending'; network = $8; timestamp = extract(epoch from now())::bigint | (none) | amount_kaspa, covenant_id, to_address, tx_id |
+| update payments @2773 | confirm_payment_exec | (none) | status = 'confirmed' | confirmations |
+| update payments @2893 | confirm_payment_and_upgrade | (none) | status = 'confirmed' | confirmations |
+| insert-or-update accounts @3313 | upgrade_account_exec | address = $1; tier = $2; network = $4; paid_at = floor(extract(epoch from now()))::bigint; expires_at = floor(extract(epoch from now()))::bigint + $6; is_active = 1; created_at = floor(extract(epoch from now()))::bigint | tier = excluded.tier; paid_at = excluded.paid_at; expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6; is_active = 1 | deployments_used, max_deployments, payment_tx_id |
+| update accounts @3189 | set_renewal_prompt_enabled | (none) | (none) | renewal_prompt_enabled |
+| update accounts @4365 | consume_auth_token | (none) | (none) | deployments_used |
 | migration update accounts | backend/migrations/0008_paid_tier_no_deployment_limit.sql | (none) | (none) | max_deployments |
 
 The derivation also compares each candidate row against a lower bound, computed by tier_window_start_now, highest_paid_tier_since from PAID_TIER_VALIDITY_SECS = 2592000 seconds. The bounds it applies:
@@ -757,11 +863,11 @@ Every production function that calls a transition writing accounts. For each: it
 | path | route | via | sets a deciding column | calls the refusal function | state readers called | constants referenced |
 |---|---|---|---|---|---|---|
 | apply_output_credits (backend/src/ledger.rs:242) | no registered route | upgrade_account_exec@272 | yes | NO | (none) | (none) |
-| set_renewal_prompt_handler (backend/src/main.rs:5232) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@5294 | no | NO | (none) | (none) |
-| consume_auth_token_handler (backend/src/main.rs:5471) | POST /auth-session/consume | consume_auth_token@5517 | no | NO | consume_auth_token | (none) |
-| credit_observed_payment (backend/src/payment_verifier.rs:204) | no registered route | confirm_payment_and_upgrade@278 | yes | yes | is_payment_confirmed | (none) |
+| set_renewal_prompt_handler (backend/src/main.rs:6808) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@6870 | no | NO | (none) | (none) |
+| consume_auth_token_handler (backend/src/main.rs:7047) | POST /auth-session/consume | consume_auth_token@7093 | no | NO | consume_auth_token | (none) |
+| credit_observed_payment_with_order (backend/src/payment_verifier.rs:268) | no registered route | confirm_payment_and_upgrade@355 | yes | yes | is_payment_confirmed | (none) |
 
-classify_tier_upgrade (backend/src/payment_verifier.rs:103); production callers: pending_reasons (backend/src/console.rs:918), credit_observed_payment (backend/src/payment_verifier.rs:261); return statements in its body: `return Err(TierRejection::UnknownPayer);`, `return Err(TierRejection::TreasuryCreditingItself);`, `return Err(TierRejection::BelowTheSmallestTier);`, `return Err(TierRejection::NotYetFinal);`:
+classify_tier_upgrade (backend/src/payment_verifier.rs:103); production callers: pending_reasons (backend/src/console.rs:918), credit_observed_payment_with_order (backend/src/payment_verifier.rs:333); return statements in its body: `return Err(TierRejection::UnknownPayer);`, `return Err(TierRejection::TreasuryCreditingItself);`, `return Err(TierRejection::BelowTheSmallestTier);`, `return Err(TierRejection::NotYetFinal);`:
 
 ```
     if from_address.is_empty() {
@@ -798,11 +904,11 @@ Public constants declared in the verifier and the resolver, and which of the pat
 Side-table writes whose call site sits inside a transition or inside a production caller of one,
 with the literal argument at the call when there is one.
 
-- events: tier_upgraded via record_event_once, from credit_observed_payment (backend/src/payment_verifier.rs:310)
+- events: tier_upgraded via record_event_once, from credit_observed_payment_with_order (backend/src/payment_verifier.rs:391)
 
 ## 9. Tables
 
-Parsed from backend/migrations/0001_schema.sql, with every ALTER and every data write on one of these tables in 23 later migration(s) applied.
+Parsed from backend/migrations/0001_schema.sql, with every ALTER and every data write on one of these tables in 26 later migration(s) applied.
 
 ### accounts
 
@@ -847,7 +953,7 @@ Rows written by later migrations:
 
 Indexes: idx_payments_tier (tier); idx_payments_status (status); idx_payments_from (from_address); idx_payments_network (network)
 
-Altered by later migrations: none.
+Altered by: backend/migrations/0031_entitlement_pending_check.sql (ADD CONSTRAINT payments_confirmed_has_txid CHECK (status <> 'confirmed' OR (tx_id IS NOT NULL AND btrim(tx_id) <> '')) NOT VALID); backend/migrations/0031_entitlement_pending_check.sql (VALIDATE CONSTRAINT payments_confirmed_has_txid)
 
 Rows written by later migrations: none.
 

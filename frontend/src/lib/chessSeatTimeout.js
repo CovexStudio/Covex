@@ -7,12 +7,13 @@ import { invalidatedCoin, pendingCoin } from './redeemer/coinStatus.js';
 import { submitCovenantSpend } from './submitCovenantSpend.js';
 
 export const SEAT_TIMEOUT_FEE = 4_000_000; // chess_moves.rs TIMEOUT_FEE
-const fields = [
+export const ROUTER_FIELDS = [
   ['mux_template',32], ['route_templates',256], ['white_player',32], ['black_player',32], ['board',64],
   ['turn'], ['status'], ['deposit'], ['castle_rights',4], ['en_passant_idx'], ['pending_src_idx'],
   ['pending_dst_idx'], ['pending_promo'], ['recent_castle'], ['draw_state'], ['white_left'], ['black_left'],
   ['last_move_daa'], ['ply'], ['fee_bps'], ['owner_pk',32],
 ];
+const fields = ROUTER_FIELDS;
 const hex = (h, bytes) => typeof h === 'string' && h.length === 2 * bytes && /^[0-9a-f]+$/.test(h);
 const id = h => hex(h,32) && h !== '0'.repeat(64);
 const positive = n => Number.isSafeInteger(n) && n > 0;

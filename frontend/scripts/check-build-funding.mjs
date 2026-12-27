@@ -122,6 +122,11 @@ for(const engine of process.argv.length>2 ? process.argv.slice(2) : ['chromium']
         if(url.origin==='https://funding.invalid' && route.request().method()==='GET') {
           if(url.pathname==='/build'||url.pathname==='/studio'||url.pathname.startsWith('/studio/w/')) return route.fulfill({contentType:'text/html',body:html});
           if(url.pathname==='/covex-wordmark.svg') return route.fulfill({path:'public/covex-wordmark.svg',contentType:'image/svg+xml'});
+          // Studio reads its installed preview SDK on mount. Serve the
+          // repository file only for a plain same-origin static request.
+          if(url.pathname==='/site-sdk/v1.js' && !url.search && !route.request().postData()) {
+            return route.fulfill({path:'public/site-sdk/v1.js',contentType:'text/javascript'});
+          }
           const asset=assets.get(url.pathname);
           if(asset) return route.fulfill({contentType:asset.fileName.endsWith('.css')?'text/css':'text/javascript',body:asset.code||asset.source});
         }

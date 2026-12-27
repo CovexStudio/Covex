@@ -13,8 +13,8 @@
 // /manifest.json lives at the root and is handled by the shell path, not here.
 // v8: the shell icons changed from the old cover art to the square mark, so the
 // previous generation is dropped rather than left to serve those files.
-const CACHE = 'covex-v9';
-const ASSET_RE = /\/assets\/.+\.(?:js|css|woff2?|ttf|png|jpe?g|svg|webp|gif|ico|wasm|bin|json)$/i;
+const CACHE = 'covex-v10';
+const ASSET_RE = /^\/assets\/.+\.(?:js|css|woff2?|ttf|png|jpe?g|svg|webp|gif|ico|wasm|bin|json)$/i;
 
 // Static app-shell pieces that make an installed PWA usable offline. These are
 // NOT content-hashed, so we refresh them opportunistically (the fetch handler
@@ -34,7 +34,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^covex-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -59,47 +59,46 @@ self.addEventListener('fetch', (event) => {
   // browser asks the network directly, so card data is never an old copy.
   if (url.pathname.startsWith('/api/')) return;
 
-  // Immutable content-hashed assets: cache-first, then network+store on a miss.
-  if (ASSET_RE.test(url.pathname)) {
-    event.respondWith(
-      caches.match(event.request).then((cached) =>
-        cached ||
-        fetch(event.request).then((res) => {
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(event.request, clone));
-          }
-          return res;
-        })
-      )
-    );
-    return;
-  }
+  // The hosted wallet, its release guards, offline tools and the DAG
+  // document have independent lifecycles. Never use them as app shells.
+  if (/^\/(?:wallet|tools|dag|dag-api|ws)(?:\/|$)/.test(url.pathname) ||
+      url.pathname === '/release.json' || url.pathname === '/sw.js') return;
 
-  // App shell / navigations: NETWORK-FIRST so deploys are picked up immediately;
-  // keep a cached copy only as an offline fallback.
-  //
-  // THE INDEX.HTML FALLBACK IS FOR NAVIGATIONS ONLY. Handing the app shell to a
-  // failed non-navigation request (a module script, a JSON file, an.address file
-  // read with ?raw) turns a transport failure into an HTML body that the caller
-  // parses as its own payload - a 200 that means nothing arrived. Those get the
-  // honest network error instead, which is what the caller's error handling was
-  // written against.
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.status === 200 && event.request.mode === 'navigate') {
-          const clone = res.clone();
-          caches.open(CACHE).then((c) => c.put('/index.html', clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        if (event.request.mode === 'navigate') {
-          return caches.match('/index.html').then((shell) => shell || Response.error());
-        }
-        return Response.error();
-      }))
-  );
+  // Scope every lookup to this worker. A quota error must not hide an
+  // otherwise successful HTTP response or leave a rejected promise behind.
+  const cached = key => caches.match(key, {cacheName:CACHE}).catch(() => undefined);
+  const asset = ASSET_RE.test(url.pathname);
+  const navigation = event.request.mode === 'navigate';
+  let writing;
+  const response = (async () => {
+    if (asset) {
+      const hit = await cached(event.request);
+      if (hit) return hit;
+    }
+    let result;
+    try {
+      result = await fetch(event.request);
+    } catch (error) {
+      if (asset) throw error;
+      const fallback = await cached(event.request);
+      if (fallback) return fallback;
+      if (navigation) return (await cached('/index.html')) || Response.error();
+      return Response.error();
+    }
+    if (result.status === 200 && !result.redirected) {
+      const mime = (result.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      // A server-side SPA fallback can return 200 text/html for a missing
+      // chunk. Caching that response would break reload even after repair.
+      const valid = /\.js$/i.test(url.pathname) ? /^(?:text|application)\/(?:java|ecma)script$/.test(mime)
+        : /\.css$/i.test(url.pathname) ? mime === 'text/css' : !!mime && mime !== 'text/html';
+      const key = asset ? (valid ? event.request : null) : navigation && mime === 'text/html' ? '/index.html' : null;
+      if (key) {
+        const copy = result.clone();
+        writing = caches.open(CACHE).then(c => c.put(key,copy)).catch(() => {});
+      }
+    }
+    return result;
+  })();
+  event.respondWith(response);
+  event.waitUntil?.(response.then(() => writing, () => {}));
 });

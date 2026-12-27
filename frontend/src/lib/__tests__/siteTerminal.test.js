@@ -763,3 +763,12 @@ describe('listed event fees', () => {
     expect(writtenZeroParts).not.toContain(pageId);
   });
 });
+
+it('keeps unavailable and limited activity distinct from a genuinely empty terminal history',()=>{
+  const read=(activityNotice,actions=[])=>runSiteCommand('activity',buildSiteTerminalContext({covenant:{},activityNotice,actions})).lines;
+  expect(read('Activity unavailable.')[0].value).toBe('Activity unavailable.');
+  expect(read('')[0].value).toMatch(/No indexed activity/);
+  const result=read('History limited.',[{action:'deployed'}]);
+  expect(result[0].value).toBe('History limited.');
+  expect(result[1].value).toContain('deployed');
+});

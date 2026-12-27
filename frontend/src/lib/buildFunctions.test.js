@@ -146,3 +146,17 @@ describe('build functions', () => {
     expect(whole).toContain('tx.outputs.length == 1');
   });
 });
+
+it('describes literal public bytes separately from hash images in Build', () => {
+  const known = BUILD_FUNCTIONS.find(rule => rule.id === 'known-bytes');
+  const hash = BUILD_FUNCTIONS.find(rule => rule.id === 'blake2b');
+  expect(known.fields[0].label).toBe('Public bytes');
+  expect(known.fields[0].help).toContain('exact bytes');
+  expect(known.fields[0].help).not.toMatch(/hash/i);
+  expect(hash.fields[0].label).toBe('Hash image');
+  for (const rule of [known, hash]) {
+    expect(resolveBuildValues(rule, {}).ok).toBe(false);
+    expect(resolveBuildValues(rule, {image:'1'.repeat(64)}).ok).toBe(false);
+    expect(resolveBuildValues(rule, {image:'ab'.repeat(32)}).ok).toBe(true);
+  }
+});

@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { apiUrl } from '../lib/apiBase';
 import { useWallet } from '../components/WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
-import { createBody, feePercent, kasText, shortId } from '../lib/covenantGames.js';
+import { createBody, EVENT_SEED_UNITS, feePercent, kasText, shortId, GUESS_PIPS_GAS_SOMPI } from '../lib/covenantGames.js';
 import { ChainId } from '../components/ChainId.jsx';
 import { eventFeeBps } from './siteKinds.js';
 import { newCommitPair, saveCommitSecret } from '../lib/commitReveal.js';
@@ -16,7 +16,7 @@ import {
   feeChoices, feeRangeText, fundText, minAmountSompi, stepError, timeKindOf, timeLimits,
 } from './siteKinds.js';
 
-const EVENT_SEED_SOMPI = 20000000;
+const EVENT_SEED_SOMPI = EVENT_SEED_UNITS * 1000000;
 
 function Choice({ on, children, onClick, label }) {
   return (
@@ -159,13 +159,13 @@ export default function SiteCreateFlow({ kind, game, kindsRow: kindsRowIn, daa }
                 <label className="cs-field" htmlFor={`${uid}-gseed`}>
                   <span className="cs-field-label">Starting seed pool, KAS (0.01 to 100,000)</span>
                   <input id={`${uid}-gseed`} className="cs-input" inputMode="decimal" value={form.initPoolKas} onChange={(e) => set('initPoolKas', e.target.value)} />
-                  <span className="cs-field-hint">Your wallet also adds 0.2 KAS step reserve so keyless close, propose and settle steps can pay fees. Returned if nobody guesses.</span>
+                  <span className="cs-field-hint">Your wallet also adds a {kasText(GUESS_PIPS_GAS_SOMPI)} step reserve so keyless close, propose and settle steps can pay fees. Returned if nobody guesses.</span>
                 </label>
               </>
             ) : kind === 'guess_cent' ? (
               <div className="cs-note">
-                <p className="cs-note-title">Nearest cent opens with a 0.2 KAS starting pool</p>
-                <p>Entrants guess the KAS price to the cent. The script fixes the starting pool at 20 units of 0.01 KAS, and the creator takes it back if nobody guesses.</p>
+                <p className="cs-note-title">Nearest cent opens with a {kasText(EVENT_SEED_SOMPI)} starting pool</p>
+                <p>Entrants guess the KAS price to the cent. The script fixes the starting pool at {EVENT_SEED_UNITS} units of {kasText(1000000)}, and the creator takes it back if nobody guesses.</p>
               </div>
             ) : null}
             {kind === 'tic_match' || GAME_KIND_SET.has(kind) ? (

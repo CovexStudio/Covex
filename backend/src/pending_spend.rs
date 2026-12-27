@@ -71,11 +71,18 @@ fn store() -> &'static Mutex<Store> {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn dir() -> String {
-    format!("{}/pending", std::env::var("COVEX_PLATFORM_DIR").unwrap_or_else(|_| "/srv/covex/data/platform".to_string()))
+    format!(
+        "{}/pending",
+        std::env::var("COVEX_PLATFORM_DIR")
+            .unwrap_or_else(|_| "/srv/covex/data/platform".to_string())
+    )
 }
 
 fn low_hex(s: &str, len: usize) -> Option<String> {
@@ -85,27 +92,58 @@ fn low_hex(s: &str, len: usize) -> Option<String> {
 
 /// The id every holder of the same unsigned spend computes: blake2b-256 keyed "CovexPartialSpend".
 pub fn partial_id(unsigned: &str) -> String {
-    hex::encode(blake2b_simd::Params::new().hash_length(32).key(ID_KEY).hash(unsigned.as_bytes()).as_bytes())
+    hex::encode(
+        blake2b_simd::Params::new()
+            .hash_length(32)
+            .key(ID_KEY)
+            .hash(unsigned.as_bytes())
+            .as_bytes(),
+    )
 }
 
 /// The x-only part of a slot signer (an ECDSA slot names the 33 byte compressed key).
 fn key_x(signer: &str) -> String {
-    if signer.len() == 66 { signer[2..].to_string() } else { signer.to_string() }
+    if signer.len() == 66 {
+        signer[2..].to_string()
+    } else {
+        signer.to_string()
+    }
 }
 
 /// True when `sig` (64 bytes) is a valid signature by the slot's key over `digest` (32 bytes).
 pub fn verify_sig(scheme: &str, signer: &str, sig_hex: &str, digest_hex: &str) -> bool {
-    let (Some(sig_hex), Some(digest_hex)) = (low_hex(sig_hex, 128), low_hex(digest_hex, 64)) else { return false };
-    let (Ok(sig), Ok(digest), Ok(key)) = (hex::decode(&sig_hex), hex::decode(&digest_hex), hex::decode(signer)) else { return false };
+    let (Some(sig_hex), Some(digest_hex)) = (low_hex(sig_hex, 128), low_hex(digest_hex, 64)) else {
+        return false;
+    };
+    let (Ok(sig), Ok(digest), Ok(key)) = (
+        hex::decode(&sig_hex),
+        hex::decode(&digest_hex),
+        hex::decode(signer),
+    ) else {
+        return false;
+    };
     let secp = secp256k1::Secp256k1::verification_only();
     match scheme {
         "schnorr" => {
-            let (Ok(s), Ok(k)) = (secp256k1::schnorr::Signature::from_slice(&sig), secp256k1::XOnlyPublicKey::from_slice(&key)) else { return false };
-            let Ok(m) = secp256k1::Message::from_digest_slice(&digest) else { return false };
+            let (Ok(s), Ok(k)) = (
+                secp256k1::schnorr::Signature::from_slice(&sig),
+                secp256k1::XOnlyPublicKey::from_slice(&key),
+            ) else {
+                return false;
+            };
+            let Ok(m) = secp256k1::Message::from_digest_slice(&digest) else {
+                return false;
+            };
             secp.verify_schnorr(&s, &m, &k).is_ok()
         }
         "ecdsa" => {
-            let (Ok(s), Ok(k), Ok(m)) = (secp256k1::ecdsa::Signature::from_compact(&sig), secp256k1::PublicKey::from_slice(&key), secp256k1::Message::from_digest_slice(&digest)) else { return false };
+            let (Ok(s), Ok(k), Ok(m)) = (
+                secp256k1::ecdsa::Signature::from_compact(&sig),
+                secp256k1::PublicKey::from_slice(&key),
+                secp256k1::Message::from_digest_slice(&digest),
+            ) else {
+                return false;
+            };
             secp.verify_ecdsa(&m, &s, &k).is_ok()
         }
         _ => false,
@@ -117,7 +155,8 @@ pub fn check_unsigned(unsigned: &str) -> Result<(Value, Vec<Value>), String> {
     if unsigned.len() > MAX_UNSIGNED {
         return Err("This spend is too large to keep here.".into());
     }
-    let u: Value = serde_json::from_str(unsigned).map_err(|_| "This spend is not readable.".to_string())?;
+    let u: Value =
+        serde_json::from_str(unsigned).map_err(|_| "This spend is not readable.".to_string())?;
     if u["v"] != 1 {
         return Err("This is not a Covex partly signed spend.".into());
     }
@@ -138,7 +177,9 @@ pub fn check_unsigned(unsigned: &str) -> Result<(Value, Vec<Value>), String> {
         let signer = s["signer"].as_str().unwrap_or("");
         let ok_key = match scheme {
             "schnorr" => low_hex(signer, 64).is_some(),
-            "ecdsa" => low_hex(signer, 66).map(|v| v.starts_with("02") || v.starts_with("03")).unwrap_or(false),
+            "ecdsa" => low_hex(signer, 66)
+                .map(|v| v.starts_with("02") || v.starts_with("03"))
+                .unwrap_or(false),
             _ => false,
         };
         if input >= inputs || !ok_key || s["sighash"].as_u64().is_none() {
@@ -150,7 +191,11 @@ pub fn check_unsigned(unsigned: &str) -> Result<(Value, Vec<Value>), String> {
 
 fn entry_from(id: &str, unsigned: &str, now: i64, hours: i64) -> Result<Entry, String> {
     let (u, slots) = check_unsigned(unsigned)?;
-    let mut signers: Vec<String> = slots.iter().filter_map(|s| s["signer"].as_str()).map(|s| key_x(&s.to_ascii_lowercase())).collect();
+    let mut signers: Vec<String> = slots
+        .iter()
+        .filter_map(|s| s["signer"].as_str())
+        .map(|s| key_x(&s.to_ascii_lowercase()))
+        .collect();
     signers.sort();
     signers.dedup();
     Ok(Entry {
@@ -160,7 +205,12 @@ fn entry_from(id: &str, unsigned: &str, now: i64, hours: i64) -> Result<Entry, S
         created_ms: now,
         updated_ms: now,
         expires_ms: now + hours.clamp(1, MAX_HOURS) * HOUR_MS,
-        project_id: u["meta"]["project_id"].as_str().unwrap_or("").chars().take(80).collect(),
+        project_id: u["meta"]["project_id"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(80)
+            .collect(),
         signers,
         slots: slots.len(),
     })
@@ -168,15 +218,32 @@ fn entry_from(id: &str, unsigned: &str, now: i64, hours: i64) -> Result<Entry, S
 
 /// Checks the signatures a sender offers. Returns (index, signature) pairs that verify, and how
 /// many were refused. A signature counts only for the slot it names, with the digest it names.
-pub fn accept_sigs(unsigned: &str, sigs: &Value, digests: &Value) -> (Vec<(String, String)>, usize) {
-    let Ok((_, slots)) = check_unsigned(unsigned) else { return (vec![], 0) };
+pub fn accept_sigs(
+    unsigned: &str,
+    sigs: &Value,
+    digests: &Value,
+) -> (Vec<(String, String)>, usize) {
+    let Ok((_, slots)) = check_unsigned(unsigned) else {
+        return (vec![], 0);
+    };
     let mut ok = vec![];
     let mut refused = 0usize;
     for (k, v) in sigs.as_object().into_iter().flatten() {
-        let slot = k.parse::<usize>().ok().filter(|_| k.len() <= 3).and_then(|i| slots.get(i));
+        let slot = k
+            .parse::<usize>()
+            .ok()
+            .filter(|_| k.len() <= 3)
+            .and_then(|i| slots.get(i));
         let digest = digests[k].as_str().unwrap_or("");
         match (slot, v.as_str()) {
-            (Some(s), Some(sig)) if verify_sig(s["scheme"].as_str().unwrap_or(""), s["signer"].as_str().unwrap_or(""), sig, digest) => {
+            (Some(s), Some(sig))
+                if verify_sig(
+                    s["scheme"].as_str().unwrap_or(""),
+                    s["signer"].as_str().unwrap_or(""),
+                    sig,
+                    digest,
+                ) =>
+            {
                 ok.push((k.clone(), sig.to_ascii_lowercase()))
             }
             _ => refused += 1,
@@ -199,8 +266,15 @@ fn ensure_loaded(s: &mut Store) {
     if let Ok(b) = std::fs::read(format!("{}/spends.json", dir())) {
         if let Ok(v) = serde_json::from_slice::<Vec<Value>>(&b) {
             for r in v {
-                let (Some(id), Some(unsigned)) = (r["id"].as_str(), r["unsigned"].as_str()) else { continue };
-                if let Ok(mut e) = entry_from(id, unsigned, r["created_ms"].as_i64().unwrap_or(0), DEFAULT_HOURS) {
+                let (Some(id), Some(unsigned)) = (r["id"].as_str(), r["unsigned"].as_str()) else {
+                    continue;
+                };
+                if let Ok(mut e) = entry_from(
+                    id,
+                    unsigned,
+                    r["created_ms"].as_i64().unwrap_or(0),
+                    DEFAULT_HOURS,
+                ) {
                     e.updated_ms = r["updated_ms"].as_i64().unwrap_or(e.created_ms);
                     e.expires_ms = r["expires_ms"].as_i64().unwrap_or(0);
                     for (k, v) in r["sigs"].as_object().into_iter().flatten() {
@@ -224,7 +298,8 @@ fn persist(s: &Store) -> Result<(), String> {
         .map(|e| json!({ "id": e.id, "unsigned": e.unsigned, "sigs": e.sigs, "created_ms": e.created_ms, "updated_ms": e.updated_ms, "expires_ms": e.expires_ms }))
         .collect();
     let tmp = format!("{d}/spends.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(&rows).map_err(|e| e.to_string())?).map_err(|e| format!("pending store: {e}"))?;
+    std::fs::write(&tmp, serde_json::to_vec(&rows).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("pending store: {e}"))?;
     std::fs::rename(&tmp, format!("{d}/spends.json")).map_err(|e| format!("pending store: {e}"))
 }
 
@@ -288,7 +363,15 @@ pub enum Put {
     Joined(Entry, usize, usize),
 }
 
-fn put_inner(s: &mut Store, id: &str, unsigned: &str, sigs: &Value, digests: &Value, hours: i64, now: i64) -> Result<Put, String> {
+fn put_inner(
+    s: &mut Store,
+    id: &str,
+    unsigned: &str,
+    sigs: &Value,
+    digests: &Value,
+    hours: i64,
+    now: i64,
+) -> Result<Put, String> {
     ensure_loaded(s);
     sweep(s, now);
     let (ok, refused) = accept_sigs(unsigned, sigs, digests);
@@ -296,14 +379,21 @@ fn put_inner(s: &mut Store, id: &str, unsigned: &str, sigs: &Value, digests: &Va
     if !existing {
         entry_from(id, unsigned, now, hours)?;
         if ok.is_empty() {
-            return Err(if refused > 0 { "None of the signatures check out for this spend.".into() } else { "Put your own signature on the spend first. Covex keeps only spends that a signer has signed.".into() });
+            return Err(if refused > 0 {
+                "None of the signatures check out for this spend.".into()
+            } else {
+                "Put your own signature on the spend first. Covex keeps only spends that a signer has signed.".into()
+            });
         }
     } else if ok.is_empty() && refused == 0 {
         // Nothing new to add. Joining without signatures is a plain read.
         let e = s.items.get(id).cloned().expect("exists");
         return Ok(Put::Joined(e, 0, 0));
     }
-    let writer = ok.first().and_then(|(k, _)| signer_of_slot(unsigned, k)).unwrap_or_default();
+    let writer = ok
+        .first()
+        .and_then(|(k, _)| signer_of_slot(unsigned, k))
+        .unwrap_or_default();
     if !ok.is_empty() {
         admit_write(s, &writer, now)?;
     }
@@ -312,10 +402,21 @@ fn put_inner(s: &mut Store, id: &str, unsigned: &str, sigs: &Value, digests: &Va
             return Err("Covex is holding as many waiting spends as it can right now. Share the link or file instead.".into());
         }
         let e = entry_from(id, unsigned, now, hours)?;
-        if !e.project_id.is_empty() && s.items.values().filter(|x| x.project_id == e.project_id).count() >= MAX_PER_EVENT {
+        if !e.project_id.is_empty()
+            && s.items
+                .values()
+                .filter(|x| x.project_id == e.project_id)
+                .count()
+                >= MAX_PER_EVENT
+        {
             return Err("This event already has as many waiting spends as Covex keeps.".into());
         }
-        if s.items.values().filter(|x| x.signers.contains(&writer)).count() >= MAX_PER_SIGNER {
+        if s.items
+            .values()
+            .filter(|x| x.signers.contains(&writer))
+            .count()
+            >= MAX_PER_SIGNER
+        {
             return Err("This key already has as many waiting spends as Covex keeps.".into());
         }
         s.items.insert(id.to_string(), e);
@@ -329,23 +430,41 @@ fn put_inner(s: &mut Store, id: &str, unsigned: &str, sigs: &Value, digests: &Va
     }
     e.updated_ms = now;
     let out = e.clone();
-    Ok(if existing { Put::Joined(out, added, refused) } else { Put::Created(out, refused) })
+    Ok(if existing {
+        Put::Joined(out, added, refused)
+    } else {
+        Put::Created(out, refused)
+    })
 }
 
 /// What a signer signs (text, SHA-256 hash) to close a waiting spend. Computed here, never sent,
 /// and tied to the spend id, so a signature stored with a spend can never be replayed to close it.
 pub fn close_digest(id: &str) -> String {
     use sha2::{Digest, Sha256};
-    hex::encode(Sha256::digest(format!("Covex close waiting spend {id}").as_bytes()))
+    hex::encode(Sha256::digest(
+        format!("Covex close waiting spend {id}").as_bytes(),
+    ))
 }
 
-pub fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -> Result<(), String> {
+fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -> Result<(), String> {
     ensure_loaded(s);
     sweep(s, now);
-    let e = s.items.get(id).ok_or("This spend is not here, or it has expired.")?;
+    let e = s
+        .items
+        .get(id)
+        .ok_or("This spend is not here, or it has expired.")?;
     let (_, slots) = check_unsigned(&e.unsigned)?;
-    let slot = index.parse::<usize>().ok().and_then(|i| slots.get(i)).ok_or("That is not a slot of this spend.")?;
-    if !verify_sig(slot["scheme"].as_str().unwrap_or(""), slot["signer"].as_str().unwrap_or(""), sig, &close_digest(id)) {
+    let slot = index
+        .parse::<usize>()
+        .ok()
+        .and_then(|i| slots.get(i))
+        .ok_or("That is not a slot of this spend.")?;
+    if !verify_sig(
+        slot["scheme"].as_str().unwrap_or(""),
+        slot["signer"].as_str().unwrap_or(""),
+        sig,
+        &close_digest(id),
+    ) {
         return Err("Only a signer of this spend can close it.".into());
     }
     s.items.remove(id);
@@ -355,7 +474,11 @@ pub fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -
 // ---- HTTP -------------------------------------------------------------------------------------
 
 fn bad(code: StatusCode, err: &str, msg: impl Into<String>) -> Response {
-    (code, Json(json!({ "ok": false, "error": err, "message": msg.into() }))).into_response()
+    (
+        code,
+        Json(json!({ "ok": false, "error": err, "message": msg.into() })),
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -368,21 +491,53 @@ pub struct CreateBody {
 }
 
 async fn create_handler(Json(b): Json<CreateBody>) -> Response {
-    let Some(id) = b.partial["id"].as_str().and_then(|s| low_hex(s, 64)) else { return bad(StatusCode::BAD_REQUEST, "bad_id", "The spend id is 64 hex characters.") };
-    let Some(unsigned) = b.partial["unsigned"].as_str() else { return bad(StatusCode::BAD_REQUEST, "bad_spend", "The spend has no unsigned part.") };
+    let Some(id) = b.partial["id"].as_str().and_then(|s| low_hex(s, 64)) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "The spend id is 64 hex characters.",
+        );
+    };
+    let Some(unsigned) = b.partial["unsigned"].as_str() else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_spend",
+            "The spend has no unsigned part.",
+        );
+    };
     if b.partial["covex_partial"] != 1 {
-        return bad(StatusCode::BAD_REQUEST, "bad_spend", "This is not a Covex partly signed spend.");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_spend",
+            "This is not a Covex partly signed spend.",
+        );
     }
     if unsigned.len() > MAX_UNSIGNED {
-        return bad(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "This spend is too large to keep here. Share the link or file instead.");
+        return bad(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "too_large",
+            "This spend is too large to keep here. Share the link or file instead.",
+        );
     }
     if partial_id(unsigned) != id {
-        return bad(StatusCode::BAD_REQUEST, "bad_id", "The id does not match the spend.");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "The id does not match the spend.",
+        );
     }
     let now = now_ms();
     let res = {
         let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
-        let r = put_inner(&mut g, &id, unsigned, &b.partial["sigs"], &b.digests, b.hours.unwrap_or(DEFAULT_HOURS), now);
+        let r = put_inner(
+            &mut g,
+            &id,
+            unsigned,
+            &b.partial["sigs"],
+            &b.digests,
+            b.hours.unwrap_or(DEFAULT_HOURS),
+            now,
+        );
         if r.is_ok() {
             if let Err(e) = persist(&g) {
                 tracing::warn!("{e}");
@@ -398,14 +553,24 @@ async fn create_handler(Json(b): Json<CreateBody>) -> Response {
 }
 
 async fn get_handler(Path(id): Path<String>) -> Response {
-    let Some(id) = low_hex(&id, 64) else { return bad(StatusCode::BAD_REQUEST, "bad_id", "The spend id is 64 hex characters.") };
+    let Some(id) = low_hex(&id, 64) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "The spend id is 64 hex characters.",
+        );
+    };
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
     ensure_loaded(&mut g);
     sweep(&mut g, now);
     match g.items.get(&id) {
         Some(e) => Json(json!({ "ok": true, "spend": view(e) })).into_response(),
-        None => bad(StatusCode::NOT_FOUND, "gone", "This spend is not waiting here. It may have expired or been closed."),
+        None => bad(
+            StatusCode::NOT_FOUND,
+            "gone",
+            "This spend is not waiting here. It may have expired or been closed.",
+        ),
     }
 }
 
@@ -418,20 +583,45 @@ pub struct SigBody {
 }
 
 async fn sigs_handler(Path(id): Path<String>, Json(b): Json<SigBody>) -> Response {
-    let Some(id) = low_hex(&id, 64) else { return bad(StatusCode::BAD_REQUEST, "bad_id", "The spend id is 64 hex characters.") };
+    let Some(id) = low_hex(&id, 64) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "The spend id is 64 hex characters.",
+        );
+    };
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
     ensure_loaded(&mut g);
     sweep(&mut g, now);
-    let Some(unsigned) = g.items.get(&id).map(|e| e.unsigned.clone()) else { return bad(StatusCode::NOT_FOUND, "gone", "This spend is not waiting here. It may have expired or been closed.") };
-    match put_inner(&mut g, &id, &unsigned, &b.sigs, &b.digests, DEFAULT_HOURS, now) {
+    let Some(unsigned) = g.items.get(&id).map(|e| e.unsigned.clone()) else {
+        return bad(
+            StatusCode::NOT_FOUND,
+            "gone",
+            "This spend is not waiting here. It may have expired or been closed.",
+        );
+    };
+    match put_inner(
+        &mut g,
+        &id,
+        &unsigned,
+        &b.sigs,
+        &b.digests,
+        DEFAULT_HOURS,
+        now,
+    ) {
         Ok(Put::Joined(e, added, refused)) => {
             if let Err(err) = persist(&g) {
                 tracing::warn!("{err}");
             }
-            Json(json!({ "ok": true, "added": added, "refused": refused, "spend": view(&e) })).into_response()
+            Json(json!({ "ok": true, "added": added, "refused": refused, "spend": view(&e) }))
+                .into_response()
         }
-        Ok(Put::Created(..)) => bad(StatusCode::INTERNAL_SERVER_ERROR, "internal", "Unexpected state."),
+        Ok(Put::Created(..)) => bad(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "Unexpected state.",
+        ),
         Err(m) => bad(StatusCode::BAD_REQUEST, "refused", m),
     }
 }
@@ -443,7 +633,13 @@ pub struct RetireBody {
 }
 
 async fn retire_handler(Path(id): Path<String>, Json(b): Json<RetireBody>) -> Response {
-    let Some(id) = low_hex(&id, 64) else { return bad(StatusCode::BAD_REQUEST, "bad_id", "The spend id is 64 hex characters.") };
+    let Some(id) = low_hex(&id, 64) else {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "The spend id is 64 hex characters.",
+        );
+    };
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
     match retire_inner(&mut g, &id, &b.index, &b.sig, now) {
@@ -464,13 +660,23 @@ pub struct ListQuery {
     limit: Option<usize>,
 }
 
-pub fn list_inner(s: &mut Store, signer: Option<&str>, project: Option<&str>, limit: usize, now: i64) -> Vec<Value> {
+fn list_inner(
+    s: &mut Store,
+    signer: Option<&str>,
+    project: Option<&str>,
+    limit: usize,
+    now: i64,
+) -> Vec<Value> {
     ensure_loaded(s);
     sweep(s, now);
     let mut rows: Vec<&Entry> = s
         .items
         .values()
-        .filter(|e| signer.map(|k| e.signers.iter().any(|x| x == k)).unwrap_or(true))
+        .filter(|e| {
+            signer
+                .map(|k| e.signers.iter().any(|x| x == k))
+                .unwrap_or(true)
+        })
         .filter(|e| project.map(|p| e.project_id == p).unwrap_or(true))
         .collect();
     rows.sort_by(|a, b| b.updated_ms.cmp(&a.updated_ms).then(a.id.cmp(&b.id)));
@@ -481,17 +687,33 @@ async fn list_handler(Query(q): Query<ListQuery>) -> Response {
     let signer = match q.signer.as_deref() {
         Some(s) => match low_hex(s, 64).or_else(|| low_hex(s, 66).map(|v| v[2..].to_string())) {
             Some(k) => Some(k),
-            None => return bad(StatusCode::BAD_REQUEST, "bad_signer", "A signer is a 64 hex character key."),
+            None => {
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_signer",
+                    "A signer is a 64 hex character key.",
+                )
+            }
         },
         None => None,
     };
     let project = q.project.as_deref().map(|p| p.trim().to_ascii_lowercase());
     if signer.is_none() && project.is_none() {
-        return bad(StatusCode::BAD_REQUEST, "need_filter", "Ask for the spends of one signer or one event.");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "need_filter",
+            "Ask for the spends of one signer or one event.",
+        );
     }
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
-    let rows = list_inner(&mut g, signer.as_deref(), project.as_deref(), q.limit.unwrap_or(30).clamp(1, 50), now);
+    let rows = list_inner(
+        &mut g,
+        signer.as_deref(),
+        project.as_deref(),
+        q.limit.unwrap_or(30).clamp(1, 50),
+        now,
+    );
     Json(json!({ "ok": true, "spends": rows, "now_ms": now })).into_response()
 }
 
@@ -516,7 +738,10 @@ mod tests {
     }
     fn schnorr_sig(k: &Keypair, digest: &[u8; 32]) -> String {
         let secp = Secp256k1::new();
-        hex::encode(secp.sign_schnorr_no_aux_rand(&Message::from_digest(*digest), k).as_ref())
+        hex::encode(
+            secp.sign_schnorr_no_aux_rand(&Message::from_digest(*digest), k)
+                .as_ref(),
+        )
     }
     fn unsigned(a: &Keypair, b: &Keypair, project: &str) -> String {
         let u = json!({
@@ -532,7 +757,9 @@ mod tests {
         u.to_string()
     }
     const D: [u8; 32] = [7u8; 32];
-    fn dh() -> String { hex::encode(D) }
+    fn dh() -> String {
+        hex::encode(D)
+    }
 
     #[test]
     fn the_id_is_the_keyed_hash_of_the_unsigned_part() {
@@ -552,14 +779,35 @@ mod tests {
         let none = put_inner(&mut s, &id, &u, &json!({}), &json!({}), 72, 1000);
         assert!(none.is_err(), "a spend nobody signed is refused");
         let forged = json!({ "0": schnorr_sig(&b, &D) });
-        assert!(put_inner(&mut s, &id, &u, &forged, &json!({ "0": dh() }), 72, 1000).is_err(), "slot 0 is a's key, b cannot fill it");
+        assert!(
+            put_inner(&mut s, &id, &u, &forged, &json!({ "0": dh() }), 72, 1000).is_err(),
+            "slot 0 is a's key, b cannot fill it"
+        );
         let good = json!({ "0": schnorr_sig(&a, &D) });
-        let Put::Created(e, _) = put_inner(&mut s, &id, &u, &good, &json!({ "0": dh() }), 72, 1000).unwrap() else { panic!("created") };
+        let Put::Created(e, _) =
+            put_inner(&mut s, &id, &u, &good, &json!({ "0": dh() }), 72, 1000).unwrap()
+        else {
+            panic!("created")
+        };
         assert_eq!(e.sigs.len(), 1);
         let more = json!({ "1": schnorr_sig(&b, &D), "0": "00".repeat(64) });
-        let Put::Joined(e2, added, refused) = put_inner(&mut s, &id, &u, &more, &json!({ "0": dh(), "1": dh() }), 72, 2000).unwrap() else { panic!("joined") };
+        let Put::Joined(e2, added, refused) = put_inner(
+            &mut s,
+            &id,
+            &u,
+            &more,
+            &json!({ "0": dh(), "1": dh() }),
+            72,
+            2000,
+        )
+        .unwrap() else {
+            panic!("joined")
+        };
         assert_eq!((added, refused, e2.sigs.len()), (1, 1, 2));
-        assert_eq!(e2.sigs["0"], e.sigs["0"], "a junk signature never replaces a real one");
+        assert_eq!(
+            e2.sigs["0"], e.sigs["0"],
+            "a junk signature never replaces a real one"
+        );
     }
 
     #[test]
@@ -569,14 +817,30 @@ mod tests {
         let id = partial_id(&u);
         let mut s = Store::default();
         s.loaded = true;
-        put_inner(&mut s, &id, &u, &json!({ "0": schnorr_sig(&a, &D) }), &json!({ "0": dh() }), 1, 0).unwrap();
+        put_inner(
+            &mut s,
+            &id,
+            &u,
+            &json!({ "0": schnorr_sig(&a, &D) }),
+            &json!({ "0": dh() }),
+            1,
+            0,
+        )
+        .unwrap();
         let rows = list_inner(&mut s, Some(&xonly(&b)), None, 30, 1000);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["note"], "Pay the designer");
         assert_eq!(rows[0]["signed"], 1);
-        assert_eq!(list_inner(&mut s, Some(&xonly(&kp(9))), None, 30, 1000).len(), 0);
+        assert_eq!(
+            list_inner(&mut s, Some(&xonly(&kp(9))), None, 30, 1000).len(),
+            0
+        );
         assert_eq!(list_inner(&mut s, None, Some("evt"), 30, 1000).len(), 1);
-        assert_eq!(list_inner(&mut s, None, Some("evt"), 30, HOUR_MS + 1).len(), 0, "gone after its hour");
+        assert_eq!(
+            list_inner(&mut s, None, Some("evt"), 30, HOUR_MS + 1).len(),
+            0,
+            "gone after its hour"
+        );
     }
 
     #[test]
@@ -586,10 +850,25 @@ mod tests {
         let id = partial_id(&u);
         let mut s = Store::default();
         s.loaded = true;
-        put_inner(&mut s, &id, &u, &json!({ "0": schnorr_sig(&a, &D) }), &json!({ "0": dh() }), 72, 0).unwrap();
+        put_inner(
+            &mut s,
+            &id,
+            &u,
+            &json!({ "0": schnorr_sig(&a, &D) }),
+            &json!({ "0": dh() }),
+            72,
+            0,
+        )
+        .unwrap();
         let cd: [u8; 32] = hex::decode(close_digest(&id)).unwrap().try_into().unwrap();
-        assert!(retire_inner(&mut s, &id, "1", &schnorr_sig(&kp(5), &cd), 1).is_err(), "a stranger cannot close it");
-        assert!(retire_inner(&mut s, &id, "1", &schnorr_sig(&b, &D), 1).is_err(), "a stored or replayed signature over another digest cannot close it");
+        assert!(
+            retire_inner(&mut s, &id, "1", &schnorr_sig(&kp(5), &cd), 1).is_err(),
+            "a stranger cannot close it"
+        );
+        assert!(
+            retire_inner(&mut s, &id, "1", &schnorr_sig(&b, &D), 1).is_err(),
+            "a stored or replayed signature over another digest cannot close it"
+        );
         assert!(retire_inner(&mut s, &id, "1", &schnorr_sig(&b, &cd), 1).is_ok());
         assert!(s.items.is_empty());
     }
@@ -599,9 +878,21 @@ mod tests {
         let secp = Secp256k1::new();
         let sk = secp256k1::SecretKey::from_slice(&[3u8; 32]).unwrap();
         let pk = secp256k1::PublicKey::from_secret_key(&secp, &sk);
-        let sig = secp.sign_ecdsa(&Message::from_digest(D), &sk).serialize_compact();
-        assert!(verify_sig("ecdsa", &hex::encode(pk.serialize()), &hex::encode(sig), &dh()));
-        assert!(!verify_sig("ecdsa", &hex::encode(pk.serialize()), &hex::encode(sig), &hex::encode([8u8; 32])));
+        let sig = secp
+            .sign_ecdsa(&Message::from_digest(D), &sk)
+            .serialize_compact();
+        assert!(verify_sig(
+            "ecdsa",
+            &hex::encode(pk.serialize()),
+            &hex::encode(sig),
+            &dh()
+        ));
+        assert!(!verify_sig(
+            "ecdsa",
+            &hex::encode(pk.serialize()),
+            &hex::encode(sig),
+            &hex::encode([8u8; 32])
+        ));
         assert!(!verify_sig("schnorr", "zz", &hex::encode(sig), &dh()));
         assert!(check_unsigned("{}").is_err());
         assert!(check_unsigned(&"x".repeat(MAX_UNSIGNED + 1)).is_err());
@@ -628,10 +919,18 @@ mod tests {
         let (ok, refused) = accept_sigs(unsigned, &fx["partial"]["sigs"], &fx["digests"]);
         assert_eq!((ok.len(), refused), (1, 0));
         let (ok2, refused2) = accept_sigs(unsigned, &fx["seller_sigs"], &fx["seller_digests"]);
-        assert!(ok2.len() >= 2 && refused2 == 0, "both signers' signatures verify: {} / {}", ok2.len(), refused2);
+        assert!(
+            ok2.len() >= 2 && refused2 == 0,
+            "both signers' signatures verify: {} / {}",
+            ok2.len(),
+            refused2
+        );
         // the same signature against another digest is refused
         let mut bad = fx["digests"].clone();
         bad["0"] = Value::String("00".repeat(32));
-        assert_eq!(accept_sigs(unsigned, &fx["partial"]["sigs"], &bad).0.len(), 0);
+        assert_eq!(
+            accept_sigs(unsigned, &fx["partial"]["sigs"], &bad).0.len(),
+            0
+        );
     }
 }

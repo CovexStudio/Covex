@@ -6,17 +6,13 @@
 
 use serde_json::{json, Value};
 
-const ENGINE: &str = "/home/kasparov/work/covex-target-toccata/debug/toccata-exec";
-
 fn engine() -> String {
-    if let Ok(path) = std::env::var("COVEX_TOCCATA_EXEC") {
-        let path = path.trim();
-        if !path.is_empty() {
-            return path.to_string();
-        }
-    }
-    ENGINE.to_string()
+    std::env::var("COVEX_TOCCATA_EXEC")
+        .ok()
+        .filter(|path| std::path::Path::new(path).is_absolute())
+        .expect("Set COVEX_TOCCATA_EXEC to the absolute path of the local toccata-exec test binary")
 }
+
 const SIM: &str = "0707070707070707070707070707070707070707070707070707070707070707";
 const PIN: &str = "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
 
@@ -258,7 +254,10 @@ fn require_tools() {
         "local toccata-exec is missing at {engine}"
     );
     let sha = crate::compiler::silverc_binary_sha256().expect("silverc file");
-    assert_eq!(sha, PIN, "this fixture ran a compiler other than the pinned silverc");
+    assert_eq!(
+        sha, PIN,
+        "this fixture ran a compiler other than the pinned silverc"
+    );
 }
 
 fn bytes_arg(raw: &[u8]) -> Value {
@@ -284,7 +283,11 @@ fn tag_push(abi: &Value, contract: &str, entry: &str) -> String {
     format!("04{tag}")
 }
 
-fn extra_leg(amount: u64, witness: &str, covenant_id: Option<&str>) -> crate::covenant_exec::CovenantInputIn {
+fn extra_leg(
+    amount: u64,
+    witness: &str,
+    covenant_id: Option<&str>,
+) -> crate::covenant_exec::CovenantInputIn {
     crate::covenant_exec::CovenantInputIn {
         amount: Some(amount),
         redeem_hex: None,
@@ -321,7 +324,10 @@ fn assert_route_open(body: &serde_json::Value, accepted: bool) {
         assert_eq!(body["engineAccepted"], true, "{body}");
         assert_eq!(body["success"], true, "{body}");
         let reason = body["reason"].as_str().unwrap_or("");
-        assert!(reason.contains("does not") && reason.contains("submit"), "{reason}");
+        assert!(
+            reason.contains("does not") && reason.contains("submit"),
+            "{reason}"
+        );
     } else {
         assert_eq!(body["engineAccepted"], false, "{body}");
         let reason = body["reason"].as_str().unwrap_or("");
@@ -345,7 +351,10 @@ fn run(args: &[String]) -> Result<String, String> {
         return Ok(stdout);
     }
     let err = String::from_utf8_lossy(&output.stderr);
-    let line = err.lines().find(|line| !line.trim().is_empty()).unwrap_or("engine rejected");
+    let line = err
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("engine rejected");
     Err(line.trim().to_string())
 }
 
@@ -387,7 +396,11 @@ fn joined_inputs(legs: &[(&str, &str, u64, [u8; 32])], outputs: &[Out]) -> Resul
     run(&args).map(|_| ())
 }
 
-fn amount_pair(program_hex: &str, witness_hex: &str, amount_redeem_hex: &str) -> Result<(), String> {
+fn amount_pair(
+    program_hex: &str,
+    witness_hex: &str,
+    amount_redeem_hex: &str,
+) -> Result<(), String> {
     run(&[
         "amount-pair".to_string(),
         program_hex.to_string(),
@@ -479,27 +492,56 @@ fn equal_pay_accepts_two_equal_outputs_and_refuses_the_wrong_ones() {
     let lock_b = spk_bytes(&[0x00]);
     let (redeem, abi) = compile(
         EQUAL_SOURCE,
-        json!([bytes_arg(&lock_a), bytes_arg(&lock_b), int_arg(500), int_arg(1000)]),
+        json!([
+            bytes_arg(&lock_a),
+            bytes_arg(&lock_b),
+            int_arg(500),
+            int_arg(1000)
+        ]),
     );
     let witness = tag_push(&abi, "EqualPay", "pay");
     let honest = [
-        Out { amount: 500, redeem_hex: "51".into() },
-        Out { amount: 500, redeem_hex: "00".into() },
+        Out {
+            amount: 500,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 500,
+            redeem_hex: "00".into(),
+        },
     ];
     spend(&redeem, &witness, 2_000, &honest).expect("equal outputs");
     let wrong_amount = [
-        Out { amount: 500, redeem_hex: "51".into() },
-        Out { amount: 1_000, redeem_hex: "00".into() },
+        Out {
+            amount: 500,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
     ];
     let amount = spend(&redeem, &witness, 2_000, &wrong_amount).expect_err("different amount");
     assert!(amount.contains("VerifyError"), "{amount}");
     let swapped = [
-        Out { amount: 500, redeem_hex: "00".into() },
-        Out { amount: 500, redeem_hex: "51".into() },
+        Out {
+            amount: 500,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 500,
+            redeem_hex: "51".into(),
+        },
     ];
     let script = spend(&redeem, &witness, 2_000, &swapped).expect_err("swapped lock");
     assert!(script.contains("VerifyError"), "{script}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "EqualPay", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "EqualPay",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
     assert_eq!(contract["opcodes_scope"], "entry");
 }
@@ -510,19 +552,42 @@ fn shares_accept_a_one_to_two_split_and_refuse_equal_amounts() {
     let (redeem, abi) = compile(SHARES_SOURCE, json!([int_arg(1000)]));
     let witness = int_witness(&[1, 2], &tag_push(&abi, "Shares", "split"));
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
     ];
     spend(&redeem, &witness, 4_000, &honest).expect("one to two");
     let equal = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 1_000, redeem_hex: "00".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
     ];
     let refused = spend(&redeem, &witness, 4_000, &equal).expect_err("equal amounts");
     assert!(refused.contains("VerifyError"), "{refused}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "Shares", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Shares",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
-    assert_eq!(contract["entries"][0]["args"].as_array().map(|rows| rows.len()), Some(2));
+    assert_eq!(
+        contract["entries"][0]["args"]
+            .as_array()
+            .map(|rows| rows.len()),
+        Some(2)
+    );
 }
 
 #[test]
@@ -531,27 +596,62 @@ fn thirds_accept_a_one_two_three_split_and_refuse_equal_amounts() {
     let (redeem, abi) = compile(THIRDS_SOURCE, json!([int_arg(1000)]));
     let witness = int_witness(&[1, 2, 3], &tag_push(&abi, "Thirds", "split"));
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 3_000, redeem_hex: "52".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 3_000,
+            redeem_hex: "52".into(),
+        },
     ];
     spend(&redeem, &witness, 7_000, &honest).expect("one two three");
     let equal = [
-        Out { amount: 2_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 2_000, redeem_hex: "52".into() },
+        Out {
+            amount: 2_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "52".into(),
+        },
     ];
     let refused = spend(&redeem, &witness, 7_000, &equal).expect_err("equal amounts");
     assert!(refused.contains("VerifyError"), "{refused}");
     let two = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
     ];
     let short = spend(&redeem, &witness, 7_000, &two).expect_err("two outputs");
     assert!(short.contains("VerifyError"), "{short}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "Thirds", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Thirds",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
-    assert_eq!(contract["entries"][0]["args"].as_array().map(|rows| rows.len()), Some(3));
+    assert_eq!(
+        contract["entries"][0]["args"]
+            .as_array()
+            .map(|rows| rows.len()),
+        Some(3)
+    );
 }
 
 #[test]
@@ -560,74 +660,201 @@ fn fourths_accept_a_one_two_three_four_split_and_refuse_equal_amounts() {
     let (redeem, abi) = compile(FOURTHS_SOURCE, json!([int_arg(1000)]));
     let witness = int_witness(&[1, 2, 3, 4], &tag_push(&abi, "Fourths", "split"));
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 3_000, redeem_hex: "52".into() },
-        Out { amount: 4_000, redeem_hex: "53".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 3_000,
+            redeem_hex: "52".into(),
+        },
+        Out {
+            amount: 4_000,
+            redeem_hex: "53".into(),
+        },
     ];
     spend(&redeem, &witness, 11_000, &honest).expect("one two three four");
     let equal = [
-        Out { amount: 2_500, redeem_hex: "51".into() },
-        Out { amount: 2_500, redeem_hex: "00".into() },
-        Out { amount: 2_500, redeem_hex: "52".into() },
-        Out { amount: 2_500, redeem_hex: "53".into() },
+        Out {
+            amount: 2_500,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_500,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 2_500,
+            redeem_hex: "52".into(),
+        },
+        Out {
+            amount: 2_500,
+            redeem_hex: "53".into(),
+        },
     ];
     let refused = spend(&redeem, &witness, 11_000, &equal).expect_err("equal amounts");
     assert!(refused.contains("VerifyError"), "{refused}");
     let three = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 3_000, redeem_hex: "52".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 3_000,
+            redeem_hex: "52".into(),
+        },
     ];
     let short = spend(&redeem, &witness, 11_000, &three).expect_err("three outputs");
     assert!(short.contains("VerifyError"), "{short}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "Fourths", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Fourths",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
-    assert_eq!(contract["entries"][0]["args"].as_array().map(|rows| rows.len()), Some(4));
+    assert_eq!(
+        contract["entries"][0]["args"]
+            .as_array()
+            .map(|rows| rows.len()),
+        Some(4)
+    );
 }
 
 #[test]
 fn eighths_accept_a_one_through_eight_split_and_refuse_equal_amounts() {
     require_tools();
     let (redeem, abi) = compile(EIGHTHS_SOURCE, json!([int_arg(1000)]));
-    let witness = int_witness(&[1, 2, 3, 4, 5, 6, 7, 8], &tag_push(&abi, "Eighths", "split"));
+    let witness = int_witness(
+        &[1, 2, 3, 4, 5, 6, 7, 8],
+        &tag_push(&abi, "Eighths", "split"),
+    );
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 3_000, redeem_hex: "52".into() },
-        Out { amount: 4_000, redeem_hex: "53".into() },
-        Out { amount: 5_000, redeem_hex: "54".into() },
-        Out { amount: 6_000, redeem_hex: "55".into() },
-        Out { amount: 7_000, redeem_hex: "56".into() },
-        Out { amount: 8_000, redeem_hex: "57".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 3_000,
+            redeem_hex: "52".into(),
+        },
+        Out {
+            amount: 4_000,
+            redeem_hex: "53".into(),
+        },
+        Out {
+            amount: 5_000,
+            redeem_hex: "54".into(),
+        },
+        Out {
+            amount: 6_000,
+            redeem_hex: "55".into(),
+        },
+        Out {
+            amount: 7_000,
+            redeem_hex: "56".into(),
+        },
+        Out {
+            amount: 8_000,
+            redeem_hex: "57".into(),
+        },
     ];
     spend(&redeem, &witness, 37_000, &honest).expect("one through eight");
     let equal = [
-        Out { amount: 4_500, redeem_hex: "51".into() },
-        Out { amount: 4_500, redeem_hex: "00".into() },
-        Out { amount: 4_500, redeem_hex: "52".into() },
-        Out { amount: 4_500, redeem_hex: "53".into() },
-        Out { amount: 4_500, redeem_hex: "54".into() },
-        Out { amount: 4_500, redeem_hex: "55".into() },
-        Out { amount: 4_500, redeem_hex: "56".into() },
-        Out { amount: 4_500, redeem_hex: "57".into() },
+        Out {
+            amount: 4_500,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "52".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "53".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "54".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "55".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "56".into(),
+        },
+        Out {
+            amount: 4_500,
+            redeem_hex: "57".into(),
+        },
     ];
     let refused = spend(&redeem, &witness, 37_000, &equal).expect_err("equal amounts");
     assert!(refused.contains("VerifyError"), "{refused}");
     let seven = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 2_000, redeem_hex: "00".into() },
-        Out { amount: 3_000, redeem_hex: "52".into() },
-        Out { amount: 4_000, redeem_hex: "53".into() },
-        Out { amount: 5_000, redeem_hex: "54".into() },
-        Out { amount: 6_000, redeem_hex: "55".into() },
-        Out { amount: 7_000, redeem_hex: "56".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 2_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 3_000,
+            redeem_hex: "52".into(),
+        },
+        Out {
+            amount: 4_000,
+            redeem_hex: "53".into(),
+        },
+        Out {
+            amount: 5_000,
+            redeem_hex: "54".into(),
+        },
+        Out {
+            amount: 6_000,
+            redeem_hex: "55".into(),
+        },
+        Out {
+            amount: 7_000,
+            redeem_hex: "56".into(),
+        },
     ];
     let short = spend(&redeem, &witness, 37_000, &seven).expect_err("seven outputs");
     assert!(short.contains("VerifyError"), "{short}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "Eighths", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Eighths",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
-    assert_eq!(contract["entries"][0]["args"].as_array().map(|rows| rows.len()), Some(8));
+    assert_eq!(
+        contract["entries"][0]["args"]
+            .as_array()
+            .map(|rows| rows.len()),
+        Some(8)
+    );
 }
 
 #[test]
@@ -635,10 +862,14 @@ fn steps_advance_then_finish_and_a_stuck_state_is_refused() {
     require_tools();
     let (redeem, abi) = compile(STEPS_SOURCE, json!([int_arg(0)]));
     let bytes = hex::decode(&redeem).unwrap();
-    let contract = crate::contract_abi::stable_contract("silverscript", "Steps", &bytes, &abi, None);
+    let contract =
+        crate::contract_abi::stable_contract("silverscript", "Steps", &bytes, &abi, None);
     assert!(contract.get("exec_verified").is_none());
     assert_eq!(contract["opcodes_scope"], "contract");
-    assert_eq!(contract["entries"].as_array().map(|rows| rows.len()), Some(2));
+    assert_eq!(
+        contract["entries"].as_array().map(|rows| rows.len()),
+        Some(2)
+    );
     assert_eq!(contract["state_layout"]["state_span"]["len"], 9);
     let advance_ops = contract["entries"]
         .as_array()
@@ -652,10 +883,26 @@ fn steps_advance_then_finish_and_a_stuck_state_is_refused() {
         .iter()
         .find(|row| row["name"] == "finish")
         .unwrap();
-    assert!(advance_ops["opcodes"].as_array().unwrap().iter().any(|row| row["data_hex"] == "1a41b11f"));
-    assert!(!advance_ops["opcodes"].as_array().unwrap().iter().any(|row| row["data_hex"] == "63d8e831"));
-    assert!(finish_ops["opcodes"].as_array().unwrap().iter().any(|row| row["data_hex"] == "63d8e831"));
-    assert!(!finish_ops["opcodes"].as_array().unwrap().iter().any(|row| row["data_hex"] == "1a41b11f"));
+    assert!(advance_ops["opcodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["data_hex"] == "1a41b11f"));
+    assert!(!advance_ops["opcodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["data_hex"] == "63d8e831"));
+    assert!(finish_ops["opcodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["data_hex"] == "63d8e831"));
+    assert!(!finish_ops["opcodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["data_hex"] == "1a41b11f"));
     let advance_plan = &advance_ops["next_output"];
     let finish_plan = &finish_ops["next_output"];
     assert_eq!(advance_plan["built"], false);
@@ -715,22 +962,41 @@ fn steps_advance_then_finish_and_a_stuck_state_is_refused() {
     let advance = tag_push(&abi, "Steps", "advance");
     let finish = tag_push(&abi, "Steps", "finish");
     let step1 = with_step(&redeem, 1);
-    let next = [Out { amount: 1_000, redeem_hex: step1.clone() }];
+    let next = [Out {
+        amount: 1_000,
+        redeem_hex: step1.clone(),
+    }];
     spend(&redeem, &advance, 2_000, &next).expect("step 0 to 1");
     let step2 = with_step(&redeem, 2);
     let step3 = with_step(&redeem, 3);
-    let second = [Out { amount: 1_000, redeem_hex: step2.clone() }];
+    let second = [Out {
+        amount: 1_000,
+        redeem_hex: step2.clone(),
+    }];
     spend(&step1, &advance, 2_000, &second).expect("step 1 to 2");
-    let skip_second = [Out { amount: 1_000, redeem_hex: step3 }];
-    let jumped_second = spend(&step1, &advance, 2_000, &skip_second).expect_err("skipped the second step");
+    let skip_second = [Out {
+        amount: 1_000,
+        redeem_hex: step3,
+    }];
+    let jumped_second =
+        spend(&step1, &advance, 2_000, &skip_second).expect_err("skipped the second step");
     assert!(jumped_second.contains("VerifyError"), "{jumped_second}");
-    let stuck = [Out { amount: 1_000, redeem_hex: redeem.clone() }];
+    let stuck = [Out {
+        amount: 1_000,
+        redeem_hex: redeem.clone(),
+    }];
     let same = spend(&redeem, &advance, 2_000, &stuck).expect_err("unchanged state");
     assert!(same.contains("VerifyError"), "{same}");
-    let skip = [Out { amount: 1_000, redeem_hex: step2 }];
+    let skip = [Out {
+        amount: 1_000,
+        redeem_hex: step2,
+    }];
     let jumped = spend(&redeem, &advance, 2_000, &skip).expect_err("skipped step");
     assert!(jumped.contains("VerifyError"), "{jumped}");
-    let stayed = [Out { amount: 1_000, redeem_hex: step1.clone() }];
+    let stayed = [Out {
+        amount: 1_000,
+        redeem_hex: step1.clone(),
+    }];
     spend(&step1, &finish, 2_000, &stayed).expect("finish from step 1");
     let early = spend(&redeem, &finish, 2_000, &stuck).expect_err("finish from step 0");
     assert!(early.contains("VerifyError"), "{early}");
@@ -743,13 +1009,25 @@ fn equal_pay_two_outputs_are_bound_on_the_exec_route() {
     let lock_b = spk_bytes(&[0x00]);
     let (redeem, abi) = compile(
         EQUAL_SOURCE,
-        json!([bytes_arg(&lock_a), bytes_arg(&lock_b), int_arg(500), int_arg(1000)]),
+        json!([
+            bytes_arg(&lock_a),
+            bytes_arg(&lock_b),
+            int_arg(500),
+            int_arg(1000)
+        ]),
     );
+    assert!(!redeem.is_empty());
     let witness = tag_push(&abi, "EqualPay", "pay");
-    let honest = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let honest = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(EQUAL_SOURCE.to_string()),
         entry: Some("pay".into()),
-        constructor_args: Some(json!([bytes_arg(&lock_a), bytes_arg(&lock_b), int_arg(500), int_arg(1000)])),
+        constructor_args: Some(json!([
+            bytes_arg(&lock_a),
+            bytes_arg(&lock_b),
+            int_arg(500),
+            int_arg(1000)
+        ])),
         script_hex: None,
         proof_hex: None,
         extra_inputs: Some(true),
@@ -774,10 +1052,16 @@ fn equal_pay_two_outputs_are_bound_on_the_exec_route() {
     assert_eq!(honest["outputCount"], 2);
     assert_eq!(honest["outputs"][0]["amount"], "500");
     assert_eq!(honest["outputs"][1]["amount"], "500");
-    let shifted = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let shifted = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(EQUAL_SOURCE.to_string()),
         entry: Some("pay".into()),
-        constructor_args: Some(json!([bytes_arg(&lock_a), bytes_arg(&lock_b), int_arg(500), int_arg(1000)])),
+        constructor_args: Some(json!([
+            bytes_arg(&lock_a),
+            bytes_arg(&lock_b),
+            int_arg(500),
+            int_arg(1000)
+        ])),
         script_hex: None,
         proof_hex: None,
         extra_inputs: Some(true),
@@ -799,7 +1083,10 @@ fn equal_pay_two_outputs_are_bound_on_the_exec_route() {
     assert_eq!(shifted["broadcast"], false, "{shifted}");
     assert_eq!(shifted["exec_verified"], false, "{shifted}");
     let reason = shifted["reason"].as_str().unwrap_or("");
-    assert!(reason.contains("VerifyError") || reason.contains("input "), "{reason}");
+    assert!(
+        reason.contains("VerifyError") || reason.contains("input "),
+        "{reason}"
+    );
 }
 
 #[test]
@@ -808,7 +1095,8 @@ fn a_one_output_lock_refuses_a_second_output_on_the_exec_route() {
     let (redeem, abi) = compile(STEPS_SOURCE, json!([int_arg(0)]));
     let witness = tag_push(&abi, "Steps", "advance");
     let step1 = with_step(&redeem, 1);
-    let refused = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let refused = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(STEPS_SOURCE.to_string()),
         entry: Some("advance".into()),
         constructor_args: Some(json!([int_arg(0)])),
@@ -833,7 +1121,10 @@ fn a_one_output_lock_refuses_a_second_output_on_the_exec_route() {
     assert_eq!(refused["broadcast"], false, "{refused}");
     assert_eq!(refused["exec_verified"], false, "{refused}");
     let reason = refused["reason"].as_str().unwrap_or("");
-    assert!(reason.contains("VerifyError") || reason.contains("input "), "{reason}");
+    assert!(
+        reason.contains("VerifyError") || reason.contains("input "),
+        "{reason}"
+    );
 }
 
 #[test]
@@ -843,7 +1134,8 @@ fn steps_wrong_state_is_refused_on_the_exec_route() {
     let witness = tag_push(&abi, "Steps", "advance");
     let step1 = with_step(&redeem, 1);
     let step2 = with_step(&redeem, 2);
-    let honest = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let honest = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(STEPS_SOURCE.to_string()),
         entry: Some("advance".into()),
         constructor_args: Some(json!([int_arg(0)])),
@@ -868,7 +1160,8 @@ fn steps_wrong_state_is_refused_on_the_exec_route() {
     assert_eq!(honest["exec_verified"], false, "{honest}");
     assert_eq!(honest["submitted"], false, "{honest}");
     assert_eq!(honest["broadcast"], false, "{honest}");
-    let same = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let same = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(STEPS_SOURCE.to_string()),
         entry: Some("advance".into()),
         constructor_args: Some(json!([int_arg(0)])),
@@ -889,7 +1182,8 @@ fn steps_wrong_state_is_refused_on_the_exec_route() {
         outputs: Some(vec![plan_output(1_000, &redeem)]),
     });
     assert_route_open(&same, false);
-    let skipped = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let skipped = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(STEPS_SOURCE.to_string()),
         entry: Some("advance".into()),
         constructor_args: Some(json!([int_arg(0)])),
@@ -920,45 +1214,68 @@ fn step_note_accepts_one_signed_step_and_refuses_a_skip() {
     let xonly = kp.x_only_public_key().0.serialize();
     let (redeem, abi) = compile(STEP_NOTE_SOURCE, json!([bytes_arg(&xonly), int_arg(0)]));
     let bytes = hex::decode(&redeem).unwrap();
-    let contract = crate::contract_abi::stable_contract("silverscript", "StepNote", &bytes, &abi, None);
+    let contract =
+        crate::contract_abi::stable_contract("silverscript", "StepNote", &bytes, &abi, None);
     assert!(contract.get("exec_verified").is_none());
     assert_eq!(contract["state_layout"]["state_span"]["len"], 9);
     assert_eq!(contract["entries"][0]["args"][0]["type"], "sig");
     let tag = tag_push(&abi, "StepNote", "advance");
     let step1 = with_step(&redeem, 1);
-    let honest = [Out { amount: 1_000, redeem_hex: step1.clone() }];
+    let honest = [Out {
+        amount: 1_000,
+        redeem_hex: step1.clone(),
+    }];
     let hash = sighash(&redeem, 2_000, &honest);
     let witness = sign_witness(&secret, &hash, &tag);
     assert!(witness.starts_with("41"));
     assert!(witness.contains(&format!("01{tag}")));
     spend(&redeem, &witness, 2_000, &honest).expect("signed step");
-    let stuck = [Out { amount: 1_000, redeem_hex: redeem.clone() }];
+    let stuck = [Out {
+        amount: 1_000,
+        redeem_hex: redeem.clone(),
+    }];
     let same_hash = sighash(&redeem, 2_000, &stuck);
     let same_witness = sign_witness(&secret, &same_hash, &tag);
     let same = spend(&redeem, &same_witness, 2_000, &stuck).expect_err("unchanged state");
     assert!(same.contains("VerifyError"), "{same}");
     let step2 = with_step(&redeem, 2);
-    let skip = [Out { amount: 1_000, redeem_hex: step2.clone() }];
+    let skip = [Out {
+        amount: 1_000,
+        redeem_hex: step2.clone(),
+    }];
     let skip_hash = sighash(&redeem, 2_000, &skip);
     let skip_witness = sign_witness(&secret, &skip_hash, &tag);
     let jumped = spend(&redeem, &skip_witness, 2_000, &skip).expect_err("skipped step");
     assert!(jumped.contains("VerifyError"), "{jumped}");
-    let second = [Out { amount: 1_000, redeem_hex: step2 }];
+    let second = [Out {
+        amount: 1_000,
+        redeem_hex: step2,
+    }];
     let second_hash = sighash(&step1, 2_000, &second);
     let second_witness = sign_witness(&secret, &second_hash, &tag);
     spend(&step1, &second_witness, 2_000, &second).expect("signed step 1 to 2");
     let step3 = with_step(&redeem, 3);
-    let skip_next = [Out { amount: 1_000, redeem_hex: step3 }];
+    let skip_next = [Out {
+        amount: 1_000,
+        redeem_hex: step3,
+    }];
     let skip_next_hash = sighash(&step1, 2_000, &skip_next);
     let skip_next_witness = sign_witness(&secret, &skip_next_hash, &tag);
-    let jumped_next = spend(&step1, &skip_next_witness, 2_000, &skip_next).expect_err("skipped the second step");
+    let jumped_next =
+        spend(&step1, &skip_next_witness, 2_000, &skip_next).expect_err("skipped the second step");
     assert!(jumped_next.contains("VerifyError"), "{jumped_next}");
     let other = [9u8; 31].into_iter().chain([8u8]).collect::<Vec<_>>();
     let mut wrong_secret = [0u8; 32];
     wrong_secret.copy_from_slice(&other);
     let wrong = sign_witness(&wrong_secret, &hash, &tag);
     let bad_key = spend(&redeem, &wrong, 2_000, &honest).expect_err("other key");
-    assert!(bad_key.contains("Verify") || bad_key.contains("Sig") || bad_key.contains("False") || bad_key.contains("Eval"), "{bad_key}");
+    assert!(
+        bad_key.contains("Verify")
+            || bad_key.contains("Sig")
+            || bad_key.contains("False")
+            || bad_key.contains("Eval"),
+        "{bad_key}"
+    );
 }
 
 #[test]
@@ -969,7 +1286,10 @@ fn attest_accepts_one_signature_and_refuses_a_different_amount() {
     let xonly = kp.x_only_public_key().0.serialize();
     let (redeem, abi) = compile(ATTEST_SOURCE, json!([bytes_arg(&xonly), int_arg(1000)]));
     let tag = tag_push(&abi, "Attest", "note");
-    let honest = [Out { amount: 1_000, redeem_hex: redeem.clone() }];
+    let honest = [Out {
+        amount: 1_000,
+        redeem_hex: redeem.clone(),
+    }];
     let hash = sighash(&redeem, 2_000, &honest);
     let witness = sign_witness(&secret, &hash, &tag);
     spend(&redeem, &witness, 2_000, &honest).expect("signed note");
@@ -978,13 +1298,28 @@ fn attest_accepts_one_signature_and_refuses_a_different_amount() {
     wrong_secret.copy_from_slice(&other);
     let wrong = sign_witness(&wrong_secret, &hash, &tag);
     let bad_key = spend(&redeem, &wrong, 2_000, &honest).expect_err("other key");
-    assert!(bad_key.contains("Verify") || bad_key.contains("Sig") || bad_key.contains("False") || bad_key.contains("Eval"), "{bad_key}");
-    let short = [Out { amount: 900, redeem_hex: redeem.clone() }];
+    assert!(
+        bad_key.contains("Verify")
+            || bad_key.contains("Sig")
+            || bad_key.contains("False")
+            || bad_key.contains("Eval"),
+        "{bad_key}"
+    );
+    let short = [Out {
+        amount: 900,
+        redeem_hex: redeem.clone(),
+    }];
     let short_hash = sighash(&redeem, 2_000, &short);
     let short_witness = sign_witness(&secret, &short_hash, &tag);
     let amount = spend(&redeem, &short_witness, 2_000, &short).expect_err("different amount");
     assert!(amount.contains("VerifyError"), "{amount}");
-    let contract = crate::contract_abi::stable_contract("silverscript", "Attest", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Attest",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
     assert_eq!(contract["entries"][0]["args"][0]["type"], "sig");
 }
@@ -999,7 +1334,10 @@ fn two_inputs_of_equal_value_share_one_covenant_id() {
         &redeem,
         &witness,
         1_000,
-        &[Out { amount: 1_000, redeem_hex: "51".into() }],
+        &[Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        }],
     )
     .expect_err("one input");
     assert!(alone.contains("VerifyError"), "{alone}");
@@ -1007,7 +1345,8 @@ fn two_inputs_of_equal_value_share_one_covenant_id() {
     let differ_witness = tag_push(&differ_abi, "Pair", "differ");
     let refused = amount_pair(&differ, &differ_witness, "51").expect_err("unequal requirement");
     assert!(refused.contains("VerifyError"), "{refused}");
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(PAIR_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(json!([])),
@@ -1029,7 +1368,8 @@ fn two_inputs_of_equal_value_share_one_covenant_id() {
     });
     assert_route_open(&closed, true);
     assert_eq!(closed["inputCount"], 2);
-    let lone = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let lone = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(PAIR_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(json!([])),
@@ -1051,7 +1391,8 @@ fn two_inputs_of_equal_value_share_one_covenant_id() {
     });
     assert_route_open(&lone, false);
     assert_eq!(lone["inputCount"], 1);
-    let unequal = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let unequal = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(PAIR_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(json!([])),
@@ -1083,27 +1424,53 @@ fn three_equal_inputs_pay_two_fixed_outputs_and_a_different_stake_is_refused() {
     let (redeem, abi) = compile(TRIO_SOURCE, json!([bytes_arg(&lock_a), bytes_arg(&lock_b)]));
     let witness = tag_push(&abi, "Trio", "match");
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 1_000, redeem_hex: "00".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
     ];
     equal_inputs(&redeem, &witness, 3, 1_000, 0, &honest).expect("three equal inputs");
     let short = equal_inputs(&redeem, &witness, 3, 1_000, 1, &honest).expect_err("last value");
-    assert!(short.contains("VerifyError") || short.contains("input "), "{short}");
-    let other = equal_inputs(&redeem, &witness, 3, 1_000, 2, &honest).expect_err("last covenant id");
-    assert!(other.contains("VerifyError") || other.contains("input "), "{other}");
+    assert!(
+        short.contains("VerifyError") || short.contains("input "),
+        "{short}"
+    );
+    let other =
+        equal_inputs(&redeem, &witness, 3, 1_000, 2, &honest).expect_err("last covenant id");
+    assert!(
+        other.contains("VerifyError") || other.contains("input "),
+        "{other}"
+    );
     let two = equal_inputs(&redeem, &witness, 2, 1_000, 0, &honest).expect_err("two inputs");
-    assert!(two.contains("VerifyError") || two.contains("input "), "{two}");
+    assert!(
+        two.contains("VerifyError") || two.contains("input "),
+        "{two}"
+    );
     let swapped = [
-        Out { amount: 1_000, redeem_hex: "00".into() },
-        Out { amount: 1_000, redeem_hex: "51".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
     ];
     let script = equal_inputs(&redeem, &witness, 3, 1_000, 0, &swapped).expect_err("swapped lock");
-    assert!(script.contains("VerifyError") || script.contains("input "), "{script}");
+    assert!(
+        script.contains("VerifyError") || script.contains("input "),
+        "{script}"
+    );
     let ninth = equal_inputs(&redeem, &witness, 9, 1_000, 0, &honest).expect_err("nine inputs");
     assert!(ninth.contains("2 to 8"), "{ninth}");
     let ctor = json!([bytes_arg(&lock_a), bytes_arg(&lock_b)]);
     let payout = vec![plan_output(1_000, "51"), plan_output(1_000, "00")];
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(TRIO_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(ctor.clone()),
@@ -1129,7 +1496,8 @@ fn three_equal_inputs_pay_two_fixed_outputs_and_a_different_stake_is_refused() {
     assert_route_open(&closed, true);
     assert_eq!(closed["inputCount"], 3);
     assert_eq!(closed["outputCount"], 2);
-    let short = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let short = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(TRIO_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(ctor.clone()),
@@ -1150,7 +1518,8 @@ fn three_equal_inputs_pay_two_fixed_outputs_and_a_different_stake_is_refused() {
         outputs: Some(payout.clone()),
     });
     assert_route_open(&short, false);
-    let unequal = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let unequal = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(TRIO_SOURCE.to_string()),
         entry: Some("match".into()),
         constructor_args: Some(ctor),
@@ -1174,7 +1543,13 @@ fn three_equal_inputs_pay_two_fixed_outputs_and_a_different_stake_is_refused() {
         outputs: Some(payout),
     });
     assert_route_open(&unequal, false);
-    let contract = crate::contract_abi::stable_contract("silverscript", "Trio", &hex::decode(&redeem).unwrap(), &abi, None);
+    let contract = crate::contract_abi::stable_contract(
+        "silverscript",
+        "Trio",
+        &hex::decode(&redeem).unwrap(),
+        &abi,
+        None,
+    );
     assert!(contract.get("exec_verified").is_none());
 }
 
@@ -1209,12 +1584,24 @@ fn four_through_eight_equal_inputs_pay_the_same_two_outputs() {
     let lock_a = spk_bytes(&[0x51]);
     let lock_b = spk_bytes(&[0x00]);
     let honest = [
-        Out { amount: 1_000, redeem_hex: "51".into() },
-        Out { amount: 1_000, redeem_hex: "00".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
     ];
     let swapped = [
-        Out { amount: 1_000, redeem_hex: "00".into() },
-        Out { amount: 1_000, redeem_hex: "51".into() },
+        Out {
+            amount: 1_000,
+            redeem_hex: "00".into(),
+        },
+        Out {
+            amount: 1_000,
+            redeem_hex: "51".into(),
+        },
     ];
     for count in 4..=8 {
         let name = format!("Stake{count}");
@@ -1264,7 +1651,8 @@ fn four_through_eight_equal_inputs_pay_the_same_two_outputs() {
     let source4 = stake_source(4);
     let (_redeem4, abi4) = compile(&source4, json!([bytes_arg(&lock_a), bytes_arg(&lock_b)]));
     let witness4 = tag_push(&abi4, "Stake4", "match");
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(source4),
         entry: Some("match".into()),
         constructor_args: Some(json!([bytes_arg(&lock_a), bytes_arg(&lock_b)])),
@@ -1302,27 +1690,62 @@ fn two_covenants_settle_only_when_each_names_the_other_id() {
     assert_ne!(left_redeem, right_redeem);
     let left_witness = tag_push(&left_abi, "Left", "settle");
     let right_witness = tag_push(&right_abi, "Right", "settle");
-    let honest = [Out { amount: 1_000, redeem_hex: "51".into() }];
+    let honest = [Out {
+        amount: 1_000,
+        redeem_hex: "51".into(),
+    }];
     let legs = [
-        (left_redeem.as_str(), left_witness.as_str(), 1_000u64, left_id),
-        (right_redeem.as_str(), right_witness.as_str(), 1_000u64, right_id),
+        (
+            left_redeem.as_str(),
+            left_witness.as_str(),
+            1_000u64,
+            left_id,
+        ),
+        (
+            right_redeem.as_str(),
+            right_witness.as_str(),
+            1_000u64,
+            right_id,
+        ),
     ];
     joined_inputs(&legs, &honest).expect("two covenants");
     let mut uneven = legs;
     uneven[1].2 = 999;
     let short = joined_inputs(&uneven, &honest).expect_err("uneven stake");
-    assert!(short.contains("VerifyError") || short.contains("input "), "{short}");
-    let low = [Out { amount: 900, redeem_hex: "51".into() }];
+    assert!(
+        short.contains("VerifyError") || short.contains("input "),
+        "{short}"
+    );
+    let low = [Out {
+        amount: 900,
+        redeem_hex: "51".into(),
+    }];
     let amount = joined_inputs(&legs, &low).expect_err("output amount");
-    assert!(amount.contains("VerifyError") || amount.contains("input "), "{amount}");
+    assert!(
+        amount.contains("VerifyError") || amount.contains("input "),
+        "{amount}"
+    );
     let (wrong_redeem, wrong_abi) = compile(LEFT_SOURCE, json!([bytes_arg(&[9u8; 32])]));
     let wrong_witness = tag_push(&wrong_abi, "Left", "settle");
     let wrong = [
-        (wrong_redeem.as_str(), wrong_witness.as_str(), 1_000u64, left_id),
-        (right_redeem.as_str(), right_witness.as_str(), 1_000u64, right_id),
+        (
+            wrong_redeem.as_str(),
+            wrong_witness.as_str(),
+            1_000u64,
+            left_id,
+        ),
+        (
+            right_redeem.as_str(),
+            right_witness.as_str(),
+            1_000u64,
+            right_id,
+        ),
     ];
     let partner = joined_inputs(&wrong, &honest).expect_err("wrong partner");
-    assert!(partner.contains("VerifyError") || partner.contains("input "), "{partner}");
+    assert!(
+        partner.contains("VerifyError") || partner.contains("input "),
+        "{partner}"
+    );
     let alone = spend(&left_redeem, &left_witness, 1_000, &honest).expect_err("one covenant");
     assert!(alone.contains("VerifyError"), "{alone}");
     let mut both = left_abi.clone();
@@ -1353,7 +1776,8 @@ fn two_covenants_settle_only_when_each_names_the_other_id() {
     assert!(right_contract.get("exec_verified").is_none());
     assert_eq!(left_contract["entries"].as_array().unwrap().len(), 1);
     assert_eq!(right_contract["entries"].as_array().unwrap().len(), 1);
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(LEFT_SOURCE.to_string()),
         entry: Some("settle".into()),
         constructor_args: Some(json!([bytes_arg(&right_id)])),
@@ -1408,7 +1832,10 @@ fn seat_source(count: usize, index: usize) -> String {
 #[test]
 fn three_through_eight_covenants_settle_only_as_a_full_ring() {
     require_tools();
-    let honest = [Out { amount: 1_000, redeem_hex: "51".into() }];
+    let honest = [Out {
+        amount: 1_000,
+        redeem_hex: "51".into(),
+    }];
     for count in 3..=8 {
         let mut seats = Vec::with_capacity(count);
         for index in 0..count {
@@ -1438,7 +1865,8 @@ fn three_through_eight_covenants_settle_only_as_a_full_ring() {
             .iter()
             .map(|(redeem, witness, id)| (redeem.as_str(), witness.as_str(), 1_000u64, *id))
             .collect::<Vec<_>>();
-        joined_inputs(&legs, &honest).unwrap_or_else(|err| panic!("{count} rejected the ring: {err}"));
+        joined_inputs(&legs, &honest)
+            .unwrap_or_else(|err| panic!("{count} rejected the ring: {err}"));
         let mut uneven = legs.clone();
         let last = count - 1;
         uneven[last].2 = 999;
@@ -1454,13 +1882,17 @@ fn three_through_eight_covenants_settle_only_as_a_full_ring() {
             "{count} dropped: {dropped}"
         );
         if count == 3 || count == 8 {
-            let low = [Out { amount: 900, redeem_hex: "51".into() }];
+            let low = [Out {
+                amount: 900,
+                redeem_hex: "51".into(),
+            }];
             let amount = joined_inputs(&legs, &low).expect_err("output amount");
             assert!(
                 amount.contains("VerifyError") || amount.contains("input "),
                 "{count} output: {amount}"
             );
-            let (wrong_redeem, wrong_abi) = compile(&seat_source(count, 0), json!([bytes_arg(&sim_id(1))]));
+            let (wrong_redeem, wrong_abi) =
+                compile(&seat_source(count, 0), json!([bytes_arg(&sim_id(1))]));
             let wrong_witness = tag_push(&wrong_abi, "Seat0", "settle");
             let mut wrong = legs.clone();
             wrong[0].0 = wrong_redeem.as_str();
@@ -1492,7 +1924,8 @@ fn three_through_eight_covenants_settle_only_as_a_full_ring() {
         let witness = tag_push(&abi, &format!("Seat{index}"), "settle");
         ring.push((source, redeem, witness, sim_id(8 + index as u8)));
     }
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(ring[0].0.clone()),
         entry: Some("settle".into()),
         constructor_args: Some(json!([bytes_arg(&sim_id(9))])),
@@ -1560,8 +1993,12 @@ fn two_through_eight_covenants_pay_proportional_outputs() {
         let parts = count * (count + 1) / 2;
         let input = parts as u64;
         let outputs = portion_outputs(count);
-        let pot: u64 = outputs.iter().map(|row| row.amount).sum();
-        assert_eq!(pot, input * count as u64, "{count} outputs do not meet the inputs");
+        let total: u64 = outputs.iter().map(|row| row.amount).sum();
+        assert_eq!(
+            total,
+            input * count as u64,
+            "{count} outputs do not meet the inputs"
+        );
         let mut seats = Vec::with_capacity(count);
         for index in 0..count {
             let id = sim_id(7 + index as u8);
@@ -1590,7 +2027,8 @@ fn two_through_eight_covenants_pay_proportional_outputs() {
             .iter()
             .map(|(redeem, witness, id)| (redeem.as_str(), witness.as_str(), input, *id))
             .collect::<Vec<_>>();
-        joined_inputs(&legs, &outputs).unwrap_or_else(|err| panic!("{count} rejected the split: {err}"));
+        joined_inputs(&legs, &outputs)
+            .unwrap_or_else(|err| panic!("{count} rejected the split: {err}"));
         let flat = input;
         let equal = (0..count)
             .map(|slot| Out {
@@ -1622,7 +2060,8 @@ fn two_through_eight_covenants_pay_proportional_outputs() {
             );
         }
         if count == 2 || count == 8 {
-            let (wrong_redeem, wrong_abi) = compile(&portion_source(count, 0), json!([bytes_arg(&sim_id(1))]));
+            let (wrong_redeem, wrong_abi) =
+                compile(&portion_source(count, 0), json!([bytes_arg(&sim_id(1))]));
             let wrong_witness = tag_push(&wrong_abi, "Portion0", "settle");
             let mut wrong = legs.clone();
             wrong[0].0 = wrong_redeem.as_str();
@@ -1654,7 +2093,8 @@ fn two_through_eight_covenants_pay_proportional_outputs() {
         let witness = tag_push(&abi, &format!("Portion{index}"), "settle");
         split.push((source, redeem, witness, sim_id(8 + index as u8)));
     }
-    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest { joined_sighash: None,
+    let closed = crate::covenant_exec::covenant_exec(&crate::covenant_exec::CovenantExecRequest {
+        joined_sighash: None,
         source: Some(split[0].0.clone()),
         entry: Some("settle".into()),
         constructor_args: Some(json!([bytes_arg(&sim_id(9))])),

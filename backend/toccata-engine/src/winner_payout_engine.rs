@@ -27,8 +27,6 @@ use kaspa_txscript::{pay_to_script_hash_script, pay_to_script_hash_signature_scr
 use secp256k1::{Keypair, Message, SecretKey, SECP256K1};
 use serde_json::Value;
 
-const SILVERC: &str = "/home/kasparov/.local/bin/silverc";
-const SILVERC_SHA256: &str = "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
 const SOURCE_JS: &str = include_str!("../../../frontend/src/lib/winnerPayout.js");
 
 const INPUT_SOMPI: u64 = 100_000_000;
@@ -82,16 +80,6 @@ fn winner_source() -> &'static str {
     assert!(source.contains("byte[32] verifyingKeyHash"));
     assert!(!source.contains("byte[] verifyingKey,"));
     source
-}
-
-fn assert_silverc_pin() {
-    let out = Command::new("sha256sum").arg(SILVERC).output().expect("sha256sum silverc");
-    assert!(out.status.success(), "sha256sum failed");
-    let text = String::from_utf8(out.stdout).expect("sha256sum utf8");
-    assert!(
-        text.starts_with(SILVERC_SHA256),
-        "silverc pin moved: {text}"
-    );
 }
 
 fn blake2b32(bytes: &[u8]) -> [u8; 32] {
@@ -164,7 +152,6 @@ fn json_bytes(bytes: &[u8]) -> String {
 }
 
 fn compile_redeem(vk_hash: &[u8; 32], funder: &[u8; 32], match_id: &[u8; 32]) -> Vec<u8> {
-    assert_silverc_pin();
     let dir: PathBuf = std::env::temp_dir().join(format!("winner-payout-engine-{}", std::process::id()));
     fs::create_dir_all(&dir).expect("temp dir");
     let source_path = dir.join("WinnerPayout.sil");
@@ -178,7 +165,7 @@ fn compile_redeem(vk_hash: &[u8; 32], funder: &[u8; 32], match_id: &[u8; 32]) ->
         json_bytes(match_id),
     );
     fs::write(&ctor_path, ctor).expect("write ctor");
-    let compiled = Command::new(SILVERC)
+    let compiled = Command::new(super::pinned_test_compiler())
         .arg(&source_path)
         .arg("--constructor-args")
         .arg(&ctor_path)

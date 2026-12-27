@@ -6,6 +6,8 @@ import { canonical, finalBody, isContractInput, keyX, readPartial, requestFor, t
 import { exactTiming, kas, MAX_INPUTS, MAX_OUTPUTS, MAX_FUNDING_COINS, MIN_CHANGE_SOMPI, NATIVE_SUBNETWORK } from './txSign.js';
 import { estimateSpendFee, FEE_SOMPI_PER_GRAM, genesisCovenantId, relayMass } from '../gamePlay.js';
 import { MAX_STORAGE_MASS, storageMass } from '../storageMass.js';
+import { invalidatedCoin, pendingCoin } from '../redeemer/coinStatus.js';
+import { safeUint } from '../exactUint.js';
 import { requestJson } from '../submitCovenantSpend.js';
 import { sighashWords } from '../../wallet/core/sighash.js';
 import { pendingChain } from '../../wallet/core/pendingChain.js';
@@ -230,7 +232,9 @@ export async function verifyCosignCoins(r, { signal, fetchImpl, timeoutMs = 1800
         const actual = row?.utxoEntry;
         const script = actual?.scriptPublicKey;
         requireRule(row && row.address === address && actual?.amount === String(c.value) && actual.isCoinbase === false &&
-          (c.daa === '0' || actual.blockDaaScore === c.daa) &&
+          !invalidatedCoin(row) && !invalidatedCoin(actual) && !pendingCoin(row) && !pendingCoin(actual) &&
+          typeof actual.blockDaaScore === 'string' && /^[1-9]\d*$/.test(actual.blockDaaScore) &&
+          safeUint(actual.blockDaaScore) !== null && (c.daa === '0' || actual.blockDaaScore === c.daa) &&
           script?.version === 0 && script.scriptPublicKey === c.scriptHex && (actual.covenantId ?? null) === c.covenant,
           `Could not match input ${inputs.indexOf(c)+1} to an unspent coin. Check its amount, lock, DAA score and covenant ID or wait for the node to index it.`);
       }

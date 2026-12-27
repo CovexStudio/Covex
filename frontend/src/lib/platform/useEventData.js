@@ -4,14 +4,20 @@ import { useEffect, useState } from 'react';
 import { readEventData } from './siteData.js';
 
 export function useEventData(id, enabled) {
-  const [data, setData] = useState(null);
+  const [response, setResponse] = useState(null);
   useEffect(() => {
-    if (!enabled || !id) { setData(null); return undefined; }
+    if (!enabled || !id) return undefined;
     let live = true;
-    const read = () => readEventData(id).then((d) => { if (live) setData(d); });
+    let request = 0;
+    const read = () => {
+      const current = ++request;
+      readEventData(id).then(data => {
+        if (live && request === current) setResponse({ id, data });
+      });
+    };
     read();
     const t = setInterval(() => { if (!document.hidden) read(); }, 30000);
     return () => { live = false; clearInterval(t); };
   }, [id, enabled]);
-  return data;
+  return enabled && id && response?.id === id ? response.data : null;
 }

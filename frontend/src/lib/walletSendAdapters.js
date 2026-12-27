@@ -1,3 +1,7 @@
+import { uint64 } from './exactUint.js';
+import { readSpendJson } from './spendJson.js';
+import { isCovenantWallet } from './covenantWalletOnly.js';
+import { requireCurrentSite } from './siteUpdate.js';
 import { walletReviewRequest } from './walletReviewRequest.js';
 // ── Per-wallet SEND-payment adapters (pure; no React, no DOM, no provider) ──
 //
@@ -179,17 +183,69 @@ export function extractTxId(raw) {
   return txIdFromObject(raw);
 }
 
-// Hosted and injected Covex return a transaction id after wallet submission.
-// A missing receipt is ambiguous. Other providers may legitimately resolve
-// without an id. Neither case permits a second send through another wallet.
-export function paymentReceipt(provider, raw) {
-  const txid = extractTxId(raw);
-  if ((provider?.isCovex === true || provider?.isCovexHosted === true) && !txid) {
-    const error = new Error('Payment status unknown. Covex Wallet did not return a transaction ID. Check wallet history before trying again.');
-    error.outcomeUnknown = true;
-    throw error;
+function unknownReceipt() {
+  const error = new Error('Payment status unknown. The wallet did not return a consistent transaction ID. Check wallet history before trying again.');
+  error.outcomeUnknown = true;
+  return error;
+}
+
+// Legacy wallets can return serialized transactions, structured receipts or no ID.
+// Check explicit payment assertions without interpreting an arbitrary output as change.
+function compatibleReceipt(raw, expected) {
+  if (raw === false) throw unknownReceipt();
+  if (typeof raw === 'string' && (raw.trim().startsWith('{') || raw.trim().startsWith('['))) raw = readSpendJson(raw);
+  if (!raw || typeof raw !== 'object') return extractTxId(raw);
+  const ids = new Set();
+  const amountSompi = uint64(expected.amountSompi);
+  const visit = (value, depth) => {
+    if (!value || typeof value !== 'object') return;
+    if (depth > 4) throw unknownReceipt();
+    if (Array.isArray(value)) {
+      if (value.length !== 1) throw unknownReceipt();
+      visit(value[0], depth + 1);
+      return;
+    }
+    const conflicts = (keys, accepts) => keys.some(key => Object.hasOwn(value, key) && !accepts(value[key]));
+    if (value.error != null ||
+        conflicts(['ok', 'success', 'accepted', 'sent', 'submitted'], flag => flag === true) ||
+        conflicts(['status'], status => typeof status === 'string' &&
+          /^(ok|success|accepted|sent|submitted|broadcast|confirmed)$/i.test(status)) ||
+        conflicts(['outcomeUnknown', 'signatureOutcomeUnknown', 'cancelled', 'rejected'], flag => flag === false) ||
+        conflicts(['network', 'networkId', 'network_id'], net => typeof net === 'string' &&
+          /^(?:kaspa[-_ ]?)?main(?:net)?(?:[-_ ]1)?$/i.test(net.trim())) ||
+        conflicts(['to', 'toAddress', 'recipient', 'to_address'], to => to === expected.recipient) ||
+        (expected.payer && conflicts(['payer', 'from', 'fromAddress', 'from_address'], from => from === expected.payer)) ||
+        conflicts(['amount', 'sompi', 'amountSompi', 'amount_sompi', 'amount_sompi_exact'], amount =>
+          amountSompi !== null && uint64(amount) === amountSompi)) throw unknownReceipt();
+    for (const key of ['id', 'transactionId', 'transaction_id', 'txId', 'txid']) {
+      if (!Object.hasOwn(value, key)) continue;
+      if (!isRealTxId(value[key])) throw unknownReceipt();
+      ids.add(value[key].trim().toLowerCase());
+    }
+    for (const key of ['tx', 'transaction', 'result', 'data']) visit(value[key], depth + 1);
+  };
+  visit(raw, 0);
+  if (ids.size > 1) throw unknownReceipt();
+  return [...ids][0] ?? null;
+}
+
+function covexReceiptRequired(provider, walletId) {
+  return isCovenantWallet(walletId) || provider?.isCovex === true || provider?.isCovexHosted === true;
+}
+
+// The Covex worker and hosted journal return only the ID after submission.
+// Snapshot the contract before the handoff so provider changes cannot downgrade it.
+export function paymentReceipt(provider, raw, expected = {}) {
+  if (expected.requireId || covexReceiptRequired(provider, expected.walletId)) {
+    if (typeof raw !== 'string' || !TXID_RE.test(raw.toLowerCase())) throw unknownReceipt();
+    return { sent: true, txid: raw.toLowerCase() };
   }
-  return { sent: true, txid };
+  try {
+    return { sent: true, txid: compatibleReceipt(raw, expected) };
+  } catch {
+    // A parse error after dispatch can never authorize a second payment.
+    throw unknownReceipt();
+  }
 }
 
 // Send a payment through a connected provider, in THAT wallet's own dialect.
@@ -208,8 +264,10 @@ export function paymentReceipt(provider, raw) {
 // @param {bigint} amountSompi  - amount in sompi
 // @returns {Promise<{ sent: true, txid: string|null }>}
 export async function sendWithProvider(provider, walletId, recipient, amountSompi, options = {}) {
+  requireCurrentSite();
   if (!provider) throw new Error('No wallet connected.');
   const amount = prepareSendAmount(walletId, amountSompi);
+  const expected = { recipient, amountSompi, payer: options?.payer, requireId: covexReceiptRequired(provider, walletId) };
   let raw;
   const note = typeof options?.note === 'string' ? options.note.trim() : '';
   if (note) {
@@ -223,7 +281,7 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
       throw error;
     }
     raw = await walletReviewRequest(options?.signal, () => provider.sendKaspaWithNote(recipient, amount, note));
-    return paymentReceipt(provider, raw);
+    return paymentReceipt(provider, raw, expected);
   }
   if (typeof provider.sendKaspa === 'function') {
     raw = await walletReviewRequest(options?.signal, () => provider.sendKaspa(recipient, amount));
@@ -234,5 +292,5 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
   } else {
     throw new Error('This wallet does not expose a send method.');
   }
-  return paymentReceipt(provider, raw);
+  return paymentReceipt(provider, raw, expected);
 }

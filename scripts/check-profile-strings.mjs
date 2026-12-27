@@ -25,14 +25,11 @@
 //     lines later. A line-scoped check calls that a violation, which is exactly backwards. The
 // unit here is therefore the whole `format!(... )` call.
 //
-// AND ONE THING THE TREE TAUGHT IT: there is not one escaper. There are three, all defined in
-// this repository: `html_escape` (ui_generator.rs), `og_escape` and `svg_escape` (main.rs), for
-// HTML, for the OG card and for SVG text nodes. The gate DERIVES that set by scanning for
-// `fn *_escape` definitions instead of naming them, so adding a fourth does not silently create
-// a hole, and so this file does not become the place the list rots.
+// The gate derives the set of string escapers from function signatures. It reviews each
+// interpolation separately because escaping one argument says nothing about adjacent ones.
 //
 // WHAT COUNTS AS TAINTED, and why it is not simply "every user-supplied column".
-// docs/profile/field-inventory.json marks 41 columns user-supplied, but most are structural
+// docs/profile/field-inventory.json marks many columns user-supplied, but most are structural
 // identifiers whose whole purpose is to be put in a link: an address belongs in an explorer URL,
 // a covenant id belongs in a route. Treating those as tainted would make this gate fire on
 // correct code, and a gate that fires on correct code gets switched off. So the tainted set is
@@ -282,17 +279,43 @@ function callSpan(src, open) {
   return null;
 }
 
-/** Every string literal inside a chunk of Rust, plain and raw. */
-function stringLiteralsIn(chunk) {
-  const out = [];
-  for (const m of chunk.matchAll(/r#*"([\s\S]*?)"#*|"((?:\\.|[^"\\])*)"/g)) out.push(m[1] ?? m[2] ?? '');
-  return out;
+// Raw templates may contain quotes. Only the matching number of hashes ends a raw literal.
+const RUST_STRING = /\br(#{0,255})"([\s\S]*?)"\1|"((?:\\[\s\S]|[^"\\])*)"/g;
+
+/** Keep implicit captures and unescaped arguments. Static markup is not an identifier.
+ * A named argument can override a capture. Only an entire escaped expression discharges
+ * that name. Other arguments remain visible, even when they have the same field name. */
+function markupValues(span, literals) {
+  const captures = new Set();
+  for (const literal of literals) {
+    for (const m of literal.matchAll(/\{\{|\{([a-zA-Z_]\w*)(?=[:}])/g)) {
+      if (m[1]) captures.add(m[1]);
+    }
+  }
+  let args = span.replace(RUST_STRING, (m) => ' '.repeat(m.length));
+  for (const escaper of escapers) {
+    const calls = new RegExp('\\b' + escaper + '\\s*\\(', 'g');
+    for (const call of args.matchAll(calls)) {
+      const open = call.index + call[0].length - 1;
+      const body = callSpan(args, open);
+      if (!body) continue;
+      const end = open + body.length;
+      let start = call.index;
+      const label = args.slice(0, start).match(/,\s*([a-zA-Z_]\w*)\s*=\s*(?:&\s*)?$/);
+      if (label && /^\s*[,)]/.test(args.slice(end))) {
+        captures.delete(label[1]);
+        start = label.index + 1;
+      }
+      args = args.slice(0, start) + ' '.repeat(end - start) + args.slice(end);
+    }
+  }
+  return { captures, args };
 }
 
 let backendFilesRead = 0;
 let markupTemplates = 0;
 const escapers = new Set();
-const rustFiles = existsSync(BACKEND) ? readdirSync(BACKEND).filter((f) => f.endsWith('.rs')).sort() : [];
+const rustFiles = existsSync(BACKEND) ? readdirSync(BACKEND, { recursive: true }).filter((f) => f.endsWith('.rs')).sort() : [];
 
 // Derive the escaper set from the tree rather than naming it here. The SIGNATURE is part of
 // the definition on purpose: an early version matched any `fn *_escape(` and so counted
@@ -310,14 +333,13 @@ for (const f of rustFiles) {
     const open = m.index + m[0].length - 1;
     const span = callSpan(src, open);
     if (!span) continue;
-    const literals = stringLiteralsIn(span);
+    const literals = [...span.matchAll(RUST_STRING)].map((s) => s[2] ?? s[3]);
     // Markup only counts inside a string literal, so Rust generics cannot look like a tag.
     if (!literals.some((s) => /<[a-zA-Z][^>]*>/.test(s))) continue;
     markupTemplates++;
-    const escaped = [...escapers].some((e) => new RegExp(`(?<![A-Za-z0-9_])${e}\\s*\\(`).test(span));
-    if (escaped) continue;
+    const { captures, args } = markupValues(span, literals);
     for (const name of FREE_TEXT_COLUMNS) {
-      if (!new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(span)) continue;
+      if (!captures.has(name) && !new RegExp('\\b' + name + '\\b').test(args)) continue;
       const line = src.slice(0, m.index).split('\n').length;
       flag(p, line, `this format! builds markup and interpolates ${name} without any of the escapers this repository defines (${[...escapers].sort().join(', ')})`);
     }

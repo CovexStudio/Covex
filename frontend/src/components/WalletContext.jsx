@@ -9,6 +9,8 @@ import { toast } from './ToastContext';
 import {
   connectProviderForUser,
   peekProviderAccounts,
+  currentProviderAccounts,
+  requireProviderIdentity,
   selectProviderNetwork,
   subscribeAccountsChanged,
   subscribeNetworkChanged,
@@ -1085,7 +1087,7 @@ function WalletBridge({ children }) {
     if (accountsUnsubRef.current) accountsUnsubRef.current();
     accountsUnsubRef.current = subscribeAccountsChanged(provider, (accounts) => {
       if (subscriptionRef.current !== subscription) return;
-      const list = Array.isArray(accounts) ? accounts : accounts ? [accounts] : [];
+      const list = currentProviderAccounts(Array.isArray(accounts) ? accounts : [accounts]);
       if (list.length === 0) {
         subscription.accountChanged = true;
         if (provider?.isCovex === true || provider?.isCovexHosted === true) {
@@ -1097,31 +1099,29 @@ function WalletBridge({ children }) {
         disconnectRef.current();
         return;
       }
-      const next = list[0] && (list[0].address || list[0]);
-      if (typeof next === 'string' && next) {
-        // The wallet repeats the same account after a reconnect or an unlock. Clearing the
-        // balance then left the header blank until the next 15 second poll, because the
-        // address did not change and so the poll effect did not run again.
-        const same = connectedSessionRef.current.address === next;
-        if (!same) {
-          subscription.accountChanged = true;
-          setActiveBalance(null);
-        }
-        rememberSession(connectedSessionRef.current.walletId, next);
-        setActiveAddress(next); // balance poll effect refreshes immediately on address change
-        // This is a no-op until the matching account is rendered. It also
-        // covers A → B → A within a single batched render.
-        balanceKickRef.current();
+      const next = list[0];
+      // The wallet repeats the same account after a reconnect or an unlock. Clearing the
+      // balance then left the header blank until the next 15 second poll, because the
+      // address did not change and so the poll effect did not run again.
+      const same = connectedSessionRef.current.address === next;
+      if (!same) {
+        subscription.accountChanged = true;
+        setActiveBalance(null);
       }
+      rememberSession(connectedSessionRef.current.walletId, next);
+      setActiveAddress(next); // balance poll effect refreshes immediately on address change
+      // This is a no-op until the matching account is rendered. It also
+      // covers A → B → A within a single batched render.
+      balanceKickRef.current();
     });
 
     if (networkUnsubRef.current) networkUnsubRef.current();
     networkUnsubRef.current = subscribeNetworkChanged(provider, (nextNet) => {
       if (subscriptionRef.current !== subscription) return;
       subscription.networkChanged = true;
-      const value = nextNet && typeof nextNet === 'object' ? (nextNet.network || nextNet.networkId || null) : nextNet;
+      const value = canonicalNetworkId(nextNet);
       const network = selectedNetwork.current;
-      subscription.wrongNetwork = canonicalNetworkId(value) !== canonicalNetworkId(network);
+      subscription.wrongNetwork = !value || value !== canonicalNetworkId(network);
       balanceRequest.current++;
       setBalanceLoading(false);
       setActiveBalance(null);
@@ -1673,6 +1673,7 @@ function WalletBridge({ children }) {
         (activeWalletId && activeWalletId !== walletId)) {
       throw new Error('Wallet account changed. Reconnect and review the transaction again.');
     }
+    requireProviderIdentity(walletId, provider);
     if (connectionRef.current || subscription?.provider !== provider || getActiveProvider() !== provider) {
       throw Object.assign(new Error('Wallet connection changed. Reconnect and review again.'), { name: 'AbortError' });
     }
@@ -1732,7 +1733,7 @@ function WalletBridge({ children }) {
         const amountSompi = paymentSompi(amountKas);
         const { txid } = await pay(provider, signal => sendWithProvider(
           provider, providerWalletId, recipient, amountSompi,
-          { note: meta.note, signal },
+          { note: meta.note, signal, payer: connectedSessionRef.current.address },
         ));
         // Covex Wallet requires a receipt. A separate wallet may resolve
         // without one. Never fall through to a second payment transport.
@@ -1806,7 +1807,7 @@ function WalletBridge({ children }) {
       signal, cancel,
       validate: () => {
         requireSession(provider);
-        checkInputs?.();
+        checkInputs?.(connectedSessionRef.current.address);
       },
     });
   }, [requireSession]);
@@ -2157,9 +2158,11 @@ function WalletBridge({ children }) {
         throw new Error('The payment amount must be an exact number of sompi.');
       }
       const amount = prepareSendAmount(activeWalletId, BigInt(amountSompi));
+      const expected = { walletId: activeWalletId, recipient, amountSompi, payer: activeAddress,
+        requireId: provider.isCovex === true || provider.isCovexHosted === true };
       return pay(provider, async signal => {
         const reply = await walletReviewRequest(signal, () => provider.sendKaspa(recipient, amount));
-        paymentReceipt(provider, reply);
+        paymentReceipt(provider, reply, expected);
         return reply;
       });
     },

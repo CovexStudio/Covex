@@ -34,6 +34,11 @@ function suffix(redeem) {
 // Independent encoding for response correlation with Rust replay_blob_v2.
 // The returned digest covers all outputs in order, witness, payload and budget.
 export function transitionWire(req) {
+  if (req?.context !== context || !Number.isInteger(req.budget) ||
+      !Array.isArray(req.outputs) || !req.outputs.length ||
+      req.outputs.some(o => typeof o?.bound !== 'boolean')) {
+    throw new Error('Provide the complete v1 test context, compute budget and output bindings.');
+  }
   const raw = [];
   function put(n, width) {
     let v = BigInt(n);
@@ -87,6 +92,11 @@ export function prepareTransition({ contract, entry, args = {}, coin, outputs, l
   if (!Array.isArray(outputs) || !outputs.length || outputs.length > 8) throw new Error('Choose one to eight outputs to test.');
   const id = coin?.covenant_id;
   if (typeof id !== 'string' || !/^[0-9a-f]{64}$/i.test(id)) throw new Error('This test needs a 32-byte covenant ID.');
+  // Invented sample coins can start at score one. Never fill a gap in
+  // an observed previous output with a synthetic score.
+  if (coin.observed === true && coin.daa_score == null) {
+    throw new Error('The previous output is missing its DAA score. Refresh the coin before testing.');
+  }
   const amount = whole(coin.value_sompi, 'Coin amount', max);
   let fee = BigInt(amount);
   const req = {

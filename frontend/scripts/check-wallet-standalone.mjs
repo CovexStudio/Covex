@@ -16,10 +16,11 @@ const account = encodeKaspaAddress(Buffer.from(point, 'hex'));
 const payee = encodeKaspaAddress(Buffer.alloc(32, 35));
 const txid = 'ab'.repeat(32);
 const balance = 1245678901;
-const init = { account, payee, point, txid, balance };
+const buildInfo = JSON.parse(readFileSync(new URL('build-info.json', root), 'utf8'));
+const init = { account, payee, point, txid, balance, buildInfo };
 
 // Installed before the app loads. No session keyring or broadcast code is run.
-function fixtures({ account, payee, point, txid, balance }) {
+function fixtures({ account, payee, point, txid, balance, buildInfo }) {
   const x = window.scenario = {
     state:{ address:account, network:'mainnet', hasVault:true, locked:false, settings:{autoLockMinutes:10} },
     actions:0, summaries:0, attempts:0, lookups:0,
@@ -38,7 +39,7 @@ function fixtures({ account, payee, point, txid, balance }) {
       x.summaries++;
       const built = x.plan({ ...params, changeAddress:x.state.address, senderXonlyHex:point });
       return { preview:{
-        from:x.state.address, to:params.toAddress, network:'mainnet', inputs:params.utxos,
+        feeQuote:built.feeQuote, from:x.state.address, to:params.toAddress, network:'mainnet', inputs:params.utxos,
         amountSompi:params.amountSompi, totalInSompi:String(built.totalInSompi),
         totalFeeSompi:String(built.feeSompi + built.foldedDustSompi), foldedDustSompi:String(built.foldedDustSompi),
         totalDebitSompi:String(built.totalInSompi - built.changeSompi), changeSompi:String(built.changeSompi),
@@ -50,6 +51,7 @@ function fixtures({ account, payee, point, txid, balance }) {
   };
   x.dapp = {
     refreshRequests:()=>{}, assertTopLevelApproval:()=>{},
+    setReceiptAccount(state) { x.receipts = state.locked ? null : state.address; },
     transactionJournal:{
       assertReady:()=>{},
       async submit({ sign }) {
@@ -69,7 +71,12 @@ function fixtures({ account, payee, point, txid, balance }) {
       x.resume = resolve;
       signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')), {once:true});
     });
-    if (path.endsWith('/build-info.json')) return Response.json({});
+    if (url.origin === window.location.origin && path === '/build-info.json') {
+      if (!url.searchParams.get('check')) throw new Error('Missing freshness challenge');
+      x.identityReads = (x.identityReads || 0) + 1;
+      if (x.noBuild) return new Response(null, {status:404});
+      return Response.json(x.staleBuild ? { ...buildInfo, protocol_version:buildInfo.protocol_version + 1 } : buildInfo);
+    }
     if (path.endsWith('/info/price')) return Response.json({price:0.038});
     if (path.endsWith('/balance')) return Response.json({balance});
     if (path.endsWith('/full-transactions')) {
@@ -80,7 +87,9 @@ function fixtures({ account, payee, point, txid, balance }) {
     }
     if (path.endsWith('/utxos')) {
       if (x.hold) await stall();
-      const entry = {amount:String(balance)};
+      x.coinReads = (x.coinReads || 0) + 1;
+      if (x.spent) return Response.json([]);
+      const entry = {amount:String(balance),scriptPublicKey:'20'+point+'ac'};
       if (x.badLock) entry.scriptPublicKey = '20'+'00'.repeat(32)+'ac';
       return Response.json([{outpoint:{transactionId:'cc'.repeat(32),index:1},utxoEntry:entry}]);
     }
@@ -134,6 +143,7 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
       await page.goto(wallet);
       await page.locator('#balance[data-state="ready"]').waitFor();
       await page.locator('#history-list .history-row').first().waitFor();
+      assert.equal(await prop('receipts'),account);
     };
     const prepare = async () => {
       await tab('send');
@@ -177,6 +187,12 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
         }), name+' decision covered at '+width);
       }
       assert.equal(await prop('actions'),0);
+      const detail = byId('send-preview').locator('details');
+      await detail.evaluate(el=>{el.open=true});
+      const fee = detail.getByText(/203600 sompi.*25%/);
+      await fee.scrollIntoViewIfNeeded();
+      assert.match(await fee.innerText(),/v0.*100 sompi/);
+      await capture(width,'fee');
       await cancel.click();
       assert.equal(await prop('unexpected'),undefined);
     }
@@ -242,6 +258,31 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
     await update({drift:true});
     await sign.click();
     await byId('error').waitFor();
+    assert.equal(await prop('actions'),0);
+
+    if (buildInfo.release) {
+      for (const fault of [{noBuild:true}, {staleBuild:true}]) {
+        await ready();
+        await review();
+        const priorReads = await prop('identityReads') || 0;
+        await update(fault);
+        await sign.click();
+        await page.getByText(/Could not verify the current wallet version/).first().waitFor();
+        assert(await prop('identityReads') > priorReads);
+        assert.equal(await prop('actions'),0);
+      }
+      console.log(name, 'absent or stale wallet identity blocked before signing');
+    } else {
+      console.log(name, 'local preview only. Release identity checks require a paired release build.');
+    }
+
+    await ready();
+    await review();
+    const reads = await prop('coinReads');
+    await update({spent:true});
+    await sign.click();
+    await byId('error').waitFor();
+    assert.equal(await prop('coinReads'),reads+1);
     assert.equal(await prop('actions'),0);
 
     await ready();

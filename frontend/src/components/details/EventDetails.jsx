@@ -10,7 +10,7 @@ import { useObservedRead } from '../useObservedRead.js';
 // deployed from Studio. It sits on the Covex page outside the creator's frame, so the creator's code
 // cannot change or hide it, and it renders only from the stored deploy (every contract's source, the
 // pinned compiler's output, the deploy log) and from the chain. Nothing here knows any event or kind.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChainId } from '../ChainId.jsx';
 import { apiUrl } from '../../lib/apiBase.js';
 import { getInstancesFull, getHistory, readIndexedTx } from '../../lib/platform/api.js';
@@ -40,6 +40,7 @@ function plainPayLine(p, contract, d) {
 }
 import './eventDetails.css';
 import PublishedSource from './PublishedSource.jsx';
+import { participationTerms } from './EventReviewFacts.jsx';
 
 // Owner rule: visitors never read the word template. Kaspa's builtin names contain it, so the code view
 // shows it as code (the legacy Details panel does the same). the code view, Copy
@@ -94,15 +95,15 @@ function SourceView({ c, focus, open }) {
   const selectedLine = useRef(null);
   const shown = useMemo(() => stripComments(c.source), [c.source]);
   const sha = useMemo(() => sha256Hex(new TextEncoder().encode(c.recordSource ?? c.source)), [c.recordSource, c.source]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // The sheet lives in a shadow root. Target the actual line, including on repeated jumps.
     const el = selectedLine.current;
     if (!focus || !el) return;
     const box = el.closest('details');
     if (box) box.open = true;
     el.focus({ preventScroll: true });
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'center', inline: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    // Keep focus and the visible line together on the first frame.
+    el.scrollIntoView({ block: 'center', inline: 'start', behavior: 'instant' });
   }, [focus]);
   const lines = shown.replace(/\n$/, '').split('\n');
   const copy = () => navigator.clipboard?.writeText(shown).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1400); }).catch(() => {});
@@ -544,6 +545,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     const checked = readEventHoldings(data, Date.now(), project);
     if (!checked.complete) return null;
     return {
+      receivedAt: Math.floor(Date.now() / 1000),
       instances: checked.coins.filter(coin => !coin.child),
       children: { sompi: childSompi(data), rows: childRows(data) },
     };
@@ -697,6 +699,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     return () => { window.clearTimeout(later); nav?.removeEventListener('scroll', fade); sc.removeEventListener('scroll', spy); ro?.disconnect(); window.removeEventListener('resize', fit); };
   }, [open, shown.length, d.contracts.length]);
   const text = overviewText(d);
+  const terms = participationTerms(d);
   return (
     <section className="ed" id="event-details" data-covex-details="event" aria-labelledby="event-details-title" ref={rootEl}>
       <div className="ed-head">
@@ -717,13 +720,18 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           <Section id="overview" title="Overview">
             <PublishedSource key={project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} view="overview" />
             <Rows rows={[
-              d.name ? ['Event', d.name] : null,
+              d.name ? ['Creator title', <bdi>{d.name}</bdi>] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
               ['Contracts', d.contracts.map((c) => c.name).join(', ')],
               ['Locked now', locked === null ? 'Awaiting complete data' : kasText(locked)],
+              ['Output data received', holdings?.receivedAt ? utcText(holdings.receivedAt) : 'Awaiting complete data'],
+              ['Refunds', terms.refund],
+              ['External conditions', terms.external],
             ]} />
             {replacedNote ? <p className="ed-lede" data-details-replaced="1">{replacedNote}</p> : null}
-            {text ? <p className="ed-overview-text" data-details-overview="1">{text}</p> : null}
+            {text ? <p className="ed-overview-text" data-details-overview="1">
+              <strong>{String(d.summary || '').trim() ? 'Creator description' : 'Code summary'}</strong> <bdi>{text}</bdi>
+            </p> : null}
           </Section>
 
           <Section id="value" title="Value">

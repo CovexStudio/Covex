@@ -24,7 +24,7 @@
 //!     and `=` are all rejected), so a script tag or an event-handler attribute cannot be
 //!     stored in the first place;
 //! * `:` is outside it, so a name can never be read as a scheme and can never be mistaken
-//!     for an address, which always carries one;
+//!   for an address, which always carries one;
 //!   * every non-ASCII code point is outside it, which excludes in one stroke the bidi
 //!     overrides that reverse rendered text, the zero-width characters that hide content, the
 //!     combining marks that stack into other rows, and the confusable letter forms that are how

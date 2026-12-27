@@ -639,8 +639,18 @@ fn attestor_daa(v: &Value, field: &str) -> Option<i64> {
     }
 
     let mut score = None;
-    for container in [Some(v), v.get("incident"), v.get("request"), v.get("lifecycle")].into_iter().flatten() {
-        let Some(value) = container.get(field) else { continue };
+    for container in [
+        Some(v),
+        v.get("incident"),
+        v.get("request"),
+        v.get("lifecycle"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let Some(value) = container.get(field) else {
+            continue;
+        };
         let next = parse(value)?;
         if score.is_some_and(|old| old != next) {
             return None;
@@ -995,27 +1005,29 @@ fn market_event_projection(
     settle_tx_id: Option<&str>,
     attestor_waiting: bool,
 ) -> crate::event_lifecycle::EventProjection {
-    let mut event = crate::event_lifecycle::project_market(crate::event_lifecycle::MarketSnapshot {
-        event_id: market_id,
-        market_id: Some(market_id),
-        state,
-        attestor_status,
-        funding_enabled: new_market_funding_enabled(),
-        admission_open,
-        has_locked_tickets,
-        ticket_chain_verified,
-        deadline_daa,
-        observed_daa,
-        settle_tx_id,
-        remaining_locked: has_locked_tickets,
-        attestor_waiting,
-        dummy_deadline: false,
-    });
+    let mut event =
+        crate::event_lifecycle::project_market(crate::event_lifecycle::MarketSnapshot {
+            event_id: market_id,
+            market_id: Some(market_id),
+            state,
+            attestor_status,
+            funding_enabled: new_market_funding_enabled(),
+            admission_open,
+            has_locked_tickets,
+            ticket_chain_verified,
+            deadline_daa,
+            observed_daa,
+            settle_tx_id,
+            remaining_locked: has_locked_tickets,
+            attestor_waiting,
+            dummy_deadline: false,
+        });
     // The funding flag stays true. Ticket buying on the projection does not.
     // Lifecycle and publication section stay so an existing event remains listed.
     if roster_funding_closed() {
         if event.buy_actions_enabled {
-            event.lifecycle_reason = "This market is listed for reference. New tickets are closed.".into();
+            event.lifecycle_reason =
+                "This market is listed for reference. New tickets are closed.".into();
         }
         event.buy_actions_enabled = false;
     }
@@ -1659,7 +1671,9 @@ async fn load_market(db: &Db, id: &str) -> Result<Value, String> {
         .await
         .map_err(|e| format!("bids: {e}"))?;
     let ticket_chain_verified = ticket_chain_status_error.is_none()
-        && bids.iter().all(|b| b.get::<String, _>(7) != "locked" || b.get::<bool, _>(10));
+        && bids
+            .iter()
+            .all(|b| b.get::<String, _>(7) != "locked" || b.get::<bool, _>(10));
     let bid_json: Vec<Value> = bids
         .into_iter()
         .map(|b| {
@@ -2927,7 +2941,11 @@ async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
         let key = if lifecycle == "resolution_overdue" {
             "overdue"
         } else if lifecycle == "settled" {
-            if market.pointer("/event/settlement_state").and_then(Value::as_str) == Some("settled_on_chain") {
+            if market
+                .pointer("/event/settlement_state")
+                .and_then(Value::as_str)
+                == Some("settled_on_chain")
+            {
                 "settled"
             } else {
                 "settlement_unverified"
@@ -4120,6 +4138,13 @@ async fn reconcile_or_submit_settlement(
                 return Err(error);
             }
             let submission_anchor = ensure_submission_anchor(db, &client, id, claim_token).await?;
+            // Never hand the prepared settlement to a stalled node. Keep the
+            // exact transaction available for reconciliation after recovery.
+            if !crate::wrpc::paired_mainnet(&client).await {
+                let error = crate::node_status::FRESHNESS_REFUSAL;
+                set_outbox_error(db, id, claim_token, "prepared", error).await?;
+                return Err(error.into());
+            }
             let submitted = client
                 .submit_transaction(plan.rpc_transaction.clone(), false)
                 .await;
@@ -4346,7 +4371,9 @@ impl RelayerWarnThrottle {
     const REPEAT_AFTER: std::time::Duration = std::time::Duration::from_secs(3600);
 
     fn new() -> Self {
-        Self { last: std::collections::HashMap::new() }
+        Self {
+            last: std::collections::HashMap::new(),
+        }
     }
 
     fn should_log(&mut self, key: &str, text: &str, now: std::time::Instant) -> bool {
@@ -4367,7 +4394,10 @@ impl RelayerWarnThrottle {
 /// An invalid or quarantined attestor result with no settlement outbox has nothing to settle, so the
 /// relayer skips the settlement attempt (ingestion still runs every pass and can recover the market).
 fn settlement_paused_for_attestation(state: &AttestationState, has_outbox: bool) -> bool {
-    matches!(state, AttestationState::Invalid(_) | AttestationState::Quarantined(_)) && !has_outbox
+    matches!(
+        state,
+        AttestationState::Invalid(_) | AttestationState::Quarantined(_)
+    ) && !has_outbox
 }
 
 fn settlement_not_ready(error: &str) -> bool {
@@ -4432,7 +4462,11 @@ pub fn spawn_relayer(db: Db, indexed_node: Arc<KaspaRpcClient>) {
                 let attestation = match ingest_attestation(&db, &id).await {
                     Ok(state) => state,
                     Err(error) => {
-                        if throttle.should_log(&format!("ingest:{id}"), &error, std::time::Instant::now()) {
+                        if throttle.should_log(
+                            &format!("ingest:{id}"),
+                            &error,
+                            std::time::Instant::now(),
+                        ) {
                             warn!(market = %id, error = %error, "parimutuel attestor ingestion failed (repeats of this message are not logged again for an hour)");
                         }
                         continue;
@@ -4453,7 +4487,11 @@ pub fn spawn_relayer(db: Db, indexed_node: Arc<KaspaRpcClient>) {
                     .await
                     .unwrap_or(true);
                     if settlement_paused_for_attestation(&attestation, has_outbox) {
-                        if throttle.should_log(&format!("paused:{id}"), &reason, std::time::Instant::now()) {
+                        if throttle.should_log(
+                            &format!("paused:{id}"),
+                            &reason,
+                            std::time::Instant::now(),
+                        ) {
                             warn!(market = %id, reason = %reason, "parimutuel settlement paused: the attestor result is invalid or quarantined; ingestion keeps checking every pass and settlement resumes if a valid result arrives");
                         }
                         continue;
@@ -4481,7 +4519,11 @@ pub fn spawn_relayer(db: Db, indexed_node: Arc<KaspaRpcClient>) {
                     Ok(_) => info!(market = %id, "parimutuel settlement submitted"),
                     Err(error) if settlement_not_ready(&error) => {}
                     Err(error) => {
-                        if throttle.should_log(&format!("settle:{id}"), &error, std::time::Instant::now()) {
+                        if throttle.should_log(
+                            &format!("settle:{id}"),
+                            &error,
+                            std::time::Instant::now(),
+                        ) {
                             warn!(market = %id, error = %error, "parimutuel settlement attempt failed (repeats of this message are not logged again for an hour)")
                         }
                     }
@@ -4511,7 +4553,10 @@ mod tests {
         explicit["fee_bps"] = json!(DEFAULT_FEE_BPS);
         explicit["tx_fee_sompi"] = json!(DEFAULT_TX_FEE_SOMPI);
         explicit["csv_daa"] = json!(DEFAULT_CSV_DAA);
-        assert_eq!(redeem_parimutuel_bid(&parse(&explicit).unwrap()).unwrap(), original);
+        assert_eq!(
+            redeem_parimutuel_bid(&parse(&explicit).unwrap()).unwrap(),
+            original
+        );
         for (key, wrong) in [
             ("fee_bps", json!(65_736)),
             ("csv_daa", json!(-1)),
@@ -4534,11 +4579,19 @@ mod tests {
         let t0 = std::time::Instant::now();
         assert!(t.should_log("m1", "unavailable", t0));
         assert!(!t.should_log("m1", "unavailable", t0 + std::time::Duration::from_secs(20)));
-        assert!(!t.should_log("m1", "unavailable", t0 + std::time::Duration::from_secs(3599)));
+        assert!(!t.should_log(
+            "m1",
+            "unavailable",
+            t0 + std::time::Duration::from_secs(3599)
+        ));
         // another market is independent, a changed text logs again, an hour later it repeats
         assert!(t.should_log("m2", "unavailable", t0));
         assert!(t.should_log("m1", "invalid", t0 + std::time::Duration::from_secs(40)));
-        assert!(t.should_log("m1", "invalid", t0 + std::time::Duration::from_secs(40 + 3600)));
+        assert!(t.should_log(
+            "m1",
+            "invalid",
+            t0 + std::time::Duration::from_secs(40 + 3600)
+        ));
         // clearing (the market recovered) makes the next failure log again
         t.clear("m2");
         assert!(t.should_log("m2", "unavailable", t0 + std::time::Duration::from_secs(60)));
@@ -4554,10 +4607,19 @@ mod tests {
         assert!(!settlement_paused_for_attestation(&invalid, true));
         assert!(!settlement_paused_for_attestation(&quarantined, true));
         // a usable, pending or closed result never pauses here
-        let usable = AttestationState::Usable { side: 0, secret: "s".into() };
+        let usable = AttestationState::Usable {
+            side: 0,
+            secret: "s".into(),
+        };
         assert!(!settlement_paused_for_attestation(&usable, false));
-        assert!(!settlement_paused_for_attestation(&AttestationState::Pending, false));
-        assert!(!settlement_paused_for_attestation(&AttestationState::ClosedUnusable, false));
+        assert!(!settlement_paused_for_attestation(
+            &AttestationState::Pending,
+            false
+        ));
+        assert!(!settlement_paused_for_attestation(
+            &AttestationState::ClosedUnusable,
+            false
+        ));
     }
 
     #[test]
@@ -4828,7 +4890,10 @@ mod tests {
         });
         let pending = parse_attestation_report(&v, Some(100));
         assert!(matches!(pending.state, AttestationState::Pending));
-        assert_eq!((pending.deadline_daa, pending.observed_tip_daa), (None, None));
+        assert_eq!(
+            (pending.deadline_daa, pending.observed_tip_daa),
+            (None, None)
+        );
         v["ok"] = json!(true);
         v["resolved"] = json!(true);
         v["settlement_usable"] = json!(true);
@@ -4875,7 +4940,6 @@ mod tests {
         ));
     }
 
-
     #[test]
     fn attestation_requires_agreeing_exact_scores_across_locations() {
         let mut v = json!({
@@ -4884,14 +4948,29 @@ mod tests {
             "attestation": { "outcome": 0 }, "revealed_secret": "abcd",
             "request": {"deadline_daa": "100"}
         });
-        assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Usable { .. }));
-        for bad in [json!(101), json!("100.00"), json!(100.0), json!(false), json!("+100")] {
+        assert!(matches!(
+            parse_attestation_report(&v, Some(100)).state,
+            AttestationState::Usable { .. }
+        ));
+        for bad in [
+            json!(101),
+            json!("100.00"),
+            json!(100.0),
+            json!(false),
+            json!("+100"),
+        ] {
             v["request"]["deadline_daa"] = bad;
-            assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Quarantined(_)));
+            assert!(matches!(
+                parse_attestation_report(&v, Some(100)).state,
+                AttestationState::Quarantined(_)
+            ));
         }
         v["request"]["deadline_daa"] = json!(100);
         v["observed_tip_daa"] = json!(9007199254740992.0);
-        assert!(matches!(parse_attestation_report(&v, Some(100)).state, AttestationState::Quarantined(_)));
+        assert!(matches!(
+            parse_attestation_report(&v, Some(100)).state,
+            AttestationState::Quarantined(_)
+        ));
         v["observed_tip_daa"] = json!("9223372036854775807");
         assert_eq!(attestor_daa(&v, "observed_tip_daa"), Some(i64::MAX));
         v["observed_tip_daa"] = json!("9223372036854775808");
@@ -5153,15 +5232,23 @@ mod tests {
         assert_eq!(catalogue["recovery_only"], json!(false));
         assert_eq!(catalogue["new_market_funding_enabled"], json!(true));
         assert_eq!(catalogue["settlement_broadcast_enabled"], json!(true));
-        assert_eq!(catalogue["capability_code"], json!(PARIMUTUEL_RECOVERY_ONLY_CODE));
-        assert_eq!(catalogue["capability_reason"], json!(PARIMUTUEL_RECOVERY_ONLY_REASON));
+        assert_eq!(
+            catalogue["capability_code"],
+            json!(PARIMUTUEL_RECOVERY_ONLY_CODE)
+        );
+        assert_eq!(
+            catalogue["capability_reason"],
+            json!(PARIMUTUEL_RECOVERY_ONLY_REASON)
+        );
         assert_eq!(catalogue["roster_funding_closed"], json!(true));
         let src = include_str!("parimutuel.rs");
         let self_at = src
             .find("fn roster_funding_actions_stay_closed_while_funding_flags_stay_on")
             .expect("self");
         let window = |needle: &str, len: usize| {
-            let start = src.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
+            let start = src
+                .find(needle)
+                .unwrap_or_else(|| panic!("missing {needle}"));
             assert!(start < self_at, "{needle} is only in this test");
             let end = (start + len).min(self_at);
             &src[start..end]
@@ -5203,16 +5290,23 @@ mod tests {
         assert!(!settle.contains("roster_funding_closed"));
         assert!(!settle.contains("stamp_roster_catalogue"));
         let between = |start_needle: &str, end_needle: &str| {
-            let start = src.find(start_needle).unwrap_or_else(|| panic!("missing {start_needle}"));
+            let start = src
+                .find(start_needle)
+                .unwrap_or_else(|| panic!("missing {start_needle}"));
             assert!(start < self_at, "{start_needle}");
             let rest = &src[start + start_needle.len()..self_at];
-            let end = rest.find(end_needle).unwrap_or_else(|| panic!("missing {end_needle}"));
+            let end = rest
+                .find(end_needle)
+                .unwrap_or_else(|| panic!("missing {end_needle}"));
             &rest[..end]
         };
         assert_eq!(
-            between("async fn create_handler", "async fn reconcile_market_ticket_spends")
-                .matches("stamp_roster_catalogue(")
-                .count(),
+            between(
+                "async fn create_handler",
+                "async fn reconcile_market_ticket_spends"
+            )
+            .matches("stamp_roster_catalogue(")
+            .count(),
             1
         );
         assert_eq!(
@@ -5228,9 +5322,12 @@ mod tests {
             1
         );
         assert_eq!(
-            between("async fn event_index_handler", "async fn attestor_monitor_handler")
-                .matches("stamp_roster_catalogue(")
-                .count(),
+            between(
+                "async fn event_index_handler",
+                "async fn attestor_monitor_handler"
+            )
+            .matches("stamp_roster_catalogue(")
+            .count(),
             1
         );
         assert_eq!(

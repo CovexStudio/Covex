@@ -110,7 +110,11 @@ describe('home hero doors and CTAs', () => {
     expect(hero).toContain('Rules written in');
     expect(hero).toContain('enforced by Kaspa.');
     expect(hero).toContain('Build the event interface around them in Studio');
-    expect(hero).toContain('and publish it all with one signature.');
+    expect(hero).not.toContain('publish it all with one signature');
+    expect(hero).toContain('Funding and publishing each need approval.');
+    for (const route of ['/studio?new=1', '/studio?import=1', '/explore']) {
+      expect(hero).toContain(`to="${route}"`);
+    }
     expect(hero).toContain('SilverScript');
     expect(hero).toContain('<br />');
     expect(hero).not.toContain('Index every covenant, interact with any of them, or design and verify your own.');

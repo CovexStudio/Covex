@@ -467,7 +467,8 @@
         "current_balance_kas",
         "balance_checked_at",
         "classification_source",
-        "genesis_covenant_id"
+        "genesis_covenant_id",
+        "deploy_amount_sompi"
       ],
       "class": "public-chain-derived",
       "public_via": "chain-or-site",

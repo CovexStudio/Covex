@@ -26,7 +26,8 @@ pub const MAX_EVENTS: usize = 200;
 
 fn no_store(v: Value) -> Response {
     let mut r = Json(v).into_response();
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    r.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     r
 }
 
@@ -39,6 +40,10 @@ pub fn covers_key(projects: &[Value]) -> String {
             h.update(p["id"].as_str().unwrap_or("").as_bytes());
             h.update(b":");
             h.update(p["cover"]["sha256"].as_str().unwrap_or("").as_bytes());
+            h.update(b":");
+            h.update(p["cover"]["type"].as_str().unwrap_or("").as_bytes());
+            h.update(p["digest"].as_str().unwrap_or("").as_bytes());
+            h.update(p["revision"].as_u64().unwrap_or(0).to_le_bytes());
             h.update(b";");
         }
     }
@@ -53,7 +58,9 @@ async fn fresh_bundle(db: Db, client: Arc<KaspaRpcClient>) -> Value {
         if let Some(id) = p["id"].as_str() {
             let (c, id) = (client.clone(), id.to_string());
             set.spawn(async move {
-                let v = crate::platform::instances_value(c, id.clone(), None).await.ok();
+                let v = crate::platform::instances_value(c, id.clone(), None)
+                    .await
+                    .ok();
                 (id, v)
             });
         }
@@ -68,11 +75,18 @@ async fn fresh_bundle(db: Db, client: Arc<KaspaRpcClient>) -> Value {
     json!({ "ok": true, "projects": projects, "removed": removed, "instances": instances, "covers_key": key })
 }
 
-async fn bundle_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> Response {
+async fn bundle_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+) -> Response {
     let key = format!("explore-bundle:{}", crate::platform::store_key());
     let v = crate::scale_cache::answer(&key, || fresh_bundle(db, client)).await;
     if v.is_null() {
-        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "ok": false, "error": "Explore could not be read. Try again." }))).into_response();
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "ok": false, "error": "Explore could not be read. Try again." })),
+        )
+            .into_response();
     }
     no_store(v)
 }
@@ -82,23 +96,39 @@ struct CoversQuery {
     v: Option<String>,
 }
 
-async fn covers_handler(Extension(client): Extension<Arc<KaspaRpcClient>>, Query(q): Query<CoversQuery>) -> Response {
+async fn covers_handler(
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Query(q): Query<CoversQuery>,
+) -> Response {
     let projects = crate::platform::public_projects(client).await;
     let key = covers_key(&projects);
     let mut covers = Map::new();
+    let mut complete = true;
     for p in projects.iter().take(MAX_EVENTS) {
-        if let Some((id, sha, t, bytes)) = crate::platform::cover_file(p) {
-            covers.insert(id, json!({ "sha256": sha, "type": t, "data": crate::site_share::b64(&bytes) }));
+        if let Some((id, sha, t, bytes)) = crate::platform::cover_file(p).await {
+            covers.insert(
+                id,
+                json!({ "sha256": sha, "type": t, "data": crate::site_share::b64(&bytes) }),
+            );
+        } else if p["cover"]["review"] == "passed" {
+            complete = false;
         }
     }
     let mut r = Json(json!({ "ok": true, "covers_key": key, "covers": covers })).into_response();
-    let cache = if q.v.as_deref() == Some(key.as_str()) { "public, max-age=31536000, immutable" } else { "no-cache" };
-    r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    let cache = if complete && q.v.as_deref() == Some(key.as_str()) {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-store"
+    };
+    r.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     r
 }
 
 pub fn routes() -> Router {
-    catalog::routes().route("/explore/bundle", get(bundle_handler)).route("/explore/covers", get(covers_handler))
+    catalog::routes()
+        .route("/explore/bundle", get(bundle_handler))
+        .route("/explore/covers", get(covers_handler))
 }
 
 #[cfg(test)]
@@ -106,12 +136,30 @@ mod tests {
     use super::*;
     #[test]
     fn explore_batch_covers_key_follows_every_cover_change() {
-        let a = vec![json!({"id":"aa","cover":{"review":"passed","sha256":"11"}}), json!({"id":"bb","cover":{"review":"pending","sha256":"22"}})];
-        let b = vec![json!({"id":"aa","cover":{"review":"passed","sha256":"12"}}), json!({"id":"bb","cover":{"review":"pending","sha256":"22"}})];
-        let c = vec![json!({"id":"aa","cover":{"review":"passed","sha256":"11"}}), json!({"id":"bb","cover":{"review":"passed","sha256":"22"}})];
+        let a = vec![
+            json!({"id":"aa","cover":{"review":"passed","sha256":"11"}}),
+            json!({"id":"bb","cover":{"review":"pending","sha256":"22"}}),
+        ];
+        let b = vec![
+            json!({"id":"aa","cover":{"review":"passed","sha256":"12"}}),
+            json!({"id":"bb","cover":{"review":"pending","sha256":"22"}}),
+        ];
+        let c = vec![
+            json!({"id":"aa","cover":{"review":"passed","sha256":"11"}}),
+            json!({"id":"bb","cover":{"review":"passed","sha256":"22"}}),
+        ];
         assert_ne!(covers_key(&a), covers_key(&b));
         assert_ne!(covers_key(&a), covers_key(&c));
         assert_eq!(covers_key(&a), covers_key(&a.clone()));
+        for field in ["revision", "digest"] {
+            let mut changed = a.clone();
+            changed[0][field] = if field == "digest" {
+                json!("abc")
+            } else {
+                json!(2)
+            };
+            assert_ne!(covers_key(&a), covers_key(&changed));
+        }
         assert_eq!(covers_key(&a).len(), 24);
     }
 }

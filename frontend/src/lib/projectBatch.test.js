@@ -13,6 +13,7 @@ import {findBatchCoins,planProjectBatch,exportProjectBatch,readBatchProject} fro
 import {openPartial,signMine} from './platform/cosign.js';
 import {cosignBody,inspectCosign} from './platform/cosignReview.js';
 import {previewSignPskt} from '../wallet/ext/signPskt.js';
+import {sampleObservation} from './partialRecovery.fixture.js';
 import {reviewPartial} from './partialRecovery.js';
 
 const network='mainnet'; // local wire format only
@@ -42,7 +43,8 @@ function setup(first=project('vault'),second=project('savings')){
     return Response.json(rows.filter(x=>x.address===who));
   };
   const lookup=()=>findBatchCoins(config,{fetchImpl});
-  const evidence=id=>JSON.stringify({network,spendId:id,coins:rows.map(({outpoint,utxoEntry:c})=>({
+  const evidence=id=>JSON.stringify({network,spendId:id,observation:sampleObservation(),coins:rows.map(({outpoint,utxoEntry:c})=>({
+    unspent:true,blockDaaScore:c.blockDaaScore,
     txid:outpoint.transactionId,index:outpoint.index,amountSompi:c.amount,version:0,
     scriptHex:c.scriptPublicKey.scriptPublicKey,isCoinbase:false,covenantId:null}))});
   return {config,rows,fetchImpl,lookup,evidence};

@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { isLocalProject, projectLink } from '../../lib/platform/studioDraftProject.js';
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
+const VprogWorkspace = lazy(() => import('./VprogWorkspace.jsx'));
 const IdePicker = lazy(() => import('./IdePicker.jsx'));
 import { useWallet } from '../../components/WalletContext';
 import './ide.css';
@@ -40,19 +42,22 @@ export default function StudioLanding({build = false}) {
     return <Navigate replace to={{pathname:'/design',search:params.toString(),hash}}/>;
   }
 
+  const vprog = !build && params.get('vprog');
   const spend = build && params.get('mode')==='spend';
   return createPortal(
     <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
-      {build && !spend && <h1 className="bd-heading">
+      {build && !spend && <div className="vp-build-title"><h1 className="bd-heading">
         <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="m2 5 7 7-7 7m10 0h10"/>
         </svg>
         Build a <strong>covenant</strong>
-      </h1>}
+      </h1><Link to="/studio?vprog=blank">Start a local vProg</Link></div>}
+      {build && params.has('file') && isLocalProject(params.get('studio')) &&
+        <Link className="ide-btn local-back" to={projectLink(params.get('studio'))}>Return to Studio to compare edits</Link>}
       <IdeNotice />
       <div id="workspace-main" tabIndex={-1} className="ide-picker-stage">
         <Suspense fallback={<div role="status">Opening workspace</div>}>
-          {spend ? <Spend key={JSON.stringify([address,appNetwork,!!networkMismatch])}/> : build && params.has('draft') ? <DraftFunding/> : build ? <SourceDesk id={params.get('file')}/> : <IdePicker/>}
+          {vprog ? <VprogWorkspace selection={vprog}/> : spend ? <Spend key={JSON.stringify([address,appNetwork,!!networkMismatch])}/> : build && params.has('draft') ? <DraftFunding/> : build ? <SourceDesk id={params.get('file')}/> : <IdePicker/>}
         </Suspense>
       </div>
     </div>,

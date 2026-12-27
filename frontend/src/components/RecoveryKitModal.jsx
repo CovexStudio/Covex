@@ -1,3 +1,4 @@
+import { explorePageKey } from '../lib/explorePageKey.js';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { X, ShieldCheck, Download, LifeBuoy, KeyRound, ArrowRight, Snowflake } from '../lib/routeIcons.js';
@@ -75,11 +76,15 @@ export default function RecoveryKitModal({ open, onClose, covenant }) {
     ? (covenant.oracle_pubkey || covenant.oracle_xonly_pubkey || covenant.xonly_pubkey || null)
     : null;
 
+  const point = explorePageKey(covenant.tx_id, covenant.outpoint_index);
+  const reference = covenant.outpoint_index === undefined || point?.explicit
+    ? covenant.tx_id : point ? point.hash + ':' + covenant.outpoint_index : null;
   const kit = {
     covex_recovery_kit_version: 2,
     note: 'Self-custody recovery data. This covenant is enforced by the Kaspa chain, not by Covex. With the redeem script below and the required key(s), the owner can build and broadcast the redeem transaction using ANY Kaspa node, independently of Covex. Contains no private keys.',
     covenant: {
       tx_id: covenant.tx_id || null,
+      ...(covenant.outpoint_index !== undefined ? {outpoint_index:covenant.outpoint_index} : {}),
       network: covenant.network || null,
       p2sh_address: covenant.address || null,
       redeem_kind: covenant.redeem_kind || null,
@@ -178,7 +183,7 @@ export default function RecoveryKitModal({ open, onClose, covenant }) {
             passes the route param through unchanged and was always right; these two
             links to the same page now agree. Recover.jsx additionally retries the
             alternate shape, so a bare-hash covenant works from either direction. */}
-        <Link to={covenant.tx_id ? `/recover?id=${encodeURIComponent(String(covenant.tx_id))}` : '/recover'} onClick={onClose} className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-kaspa-green/25 bg-kaspa-green/[0.05] text-kaspa-green text-[12px] font-semibold hover:bg-kaspa-green/[0.1] hover:border-kaspa-green/40 transition-colors">
+        <Link to={reference ? `/recover?id=${encodeURIComponent(String(reference))}` : '/recover'} onClick={onClose} className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-kaspa-green/25 bg-kaspa-green/[0.05] text-kaspa-green text-[12px] font-semibold hover:bg-kaspa-green/[0.1] hover:border-kaspa-green/40 transition-colors">
           Open the recovery page <ArrowRight size={13} />
         </Link>
         <a href="/tools/cold-recovery/" target="_blank" rel="noreferrer" className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 rounded-xl border border-white/10 bg-white/[0.03] text-gray-300 text-[12px] font-semibold hover:border-kaspa-green/30 hover:text-kaspa-green transition-colors">

@@ -19,7 +19,7 @@ import { cosignBody, inspectCosign, verifyCosignCoins } from '../cosignReview.js
 import { signPsktWithKey } from '../../../wallet/ext/signPskt.js';
 import { addressFromScriptHex } from '../../../wallet/core/txReview.js';
 import { localCoins, planRows, nodeRow } from './cosignNode.fixture.js';
-import { samplePartial } from '../../partialRecovery.fixture.js';
+import { samplePartial, sampleObservation } from '../../partialRecovery.fixture.js';
 import { reviewPartial } from '../../partialRecovery.js';
 import fixtures from './cosign.fixtures.json';
 
@@ -204,7 +204,9 @@ it('keeps ECDSA in the online request and refuses to downgrade it for a Schnorr-
   const { read, role, rows } = multiOwner();
   const evidence = {
     network:'mainnet', spendId:read.id,
+    observation:sampleObservation(),
     coins:rows.map(({ outpoint, utxoEntry:c }) => ({
+      unspent:true, blockDaaScore:c.blockDaaScore,
       txid:outpoint.transactionId, index:outpoint.index, amountSompi:c.amount,
       version:c.scriptPublicKey.version, scriptHex:c.scriptPublicKey.scriptPublicKey,
       isCoinbase:c.isCoinbase, covenantId:c.covenantId ?? null,
@@ -281,7 +283,9 @@ async function independentCopies() {
   expect(inspectCosign(read, body.transaction).fee).toBe(2800000n);
   const evidence = {
     network:'mainnet', spendId:again.id,
+    observation:sampleObservation(),
     coins:rows.map(({ outpoint, utxoEntry:c }) => ({
+      unspent:true, blockDaaScore:c.blockDaaScore,
       txid:outpoint.transactionId, index:outpoint.index, amountSompi:c.amount,
       version:c.scriptPublicKey.version, scriptHex:c.scriptPublicKey.scriptPublicKey,
       isCoinbase:c.isCoinbase, covenantId:c.covenantId ?? null,
@@ -591,7 +595,9 @@ it.each([[0,2,1,3],[2,0,3,1],[2,3,1,0]].map(order => [order]))(
     expect(read.u.tx.outputs.map(o => o.covenant.authorizingInput)).toEqual([order.indexOf(0),order.indexOf(1)]);
     const evidence = {
       network:'mainnet', spendId:read.id, payloadHex:plan.payload_hex,
+      observation:sampleObservation(),
       coins:[...plan.inputs,...plan.fee_inputs].map((c,n) => ({
+        unspent:true, blockDaaScore:c.daa_score && c.daa_score !== '0' ? c.daa_score : '11',
         txid:c.previous_outpoint.transaction_id, index:c.previous_outpoint.index,
         amountSompi:c.value_sompi, version:0, scriptHex:n < 2 ? c.script_public_key_hex : p2pkLock(c.signer),
         isCoinbase:false, covenantId:c.covenant_id ?? null,
@@ -664,7 +670,9 @@ it.skipIf(!existsSync(replay)).each(['01020304','0102030405'])(
     const { read, partial } = prepareCosignPlan({ plan:readSpendPlan(planText) });
     const evidence = JSON.stringify({
       network:'mainnet', spendId:read.id,
+      observation:sampleObservation(),
       coins:[...plan.inputs,...plan.fee_inputs].map((c,n) => ({
+        unspent:true, blockDaaScore:c.daa_score && c.daa_score !== '0' ? c.daa_score : '11',
         txid:c.previous_outpoint.transaction_id, index:c.previous_outpoint.index,
         amountSompi:c.value_sompi, version:0, scriptHex:n ? p2pkLock(c.signer) : lock,
         isCoinbase:false, covenantId:null,

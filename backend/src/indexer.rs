@@ -307,11 +307,20 @@ pub fn detail_annotation(
     let raw_hex = payload_hex
         .map(str::trim)
         .filter(|hex| !hex.is_empty())
-        .map(|hex| hex.trim_start_matches("0x").trim_start_matches("0X").to_ascii_lowercase());
+        .map(|hex| {
+            hex.trim_start_matches("0x")
+                .trim_start_matches("0X")
+                .to_ascii_lowercase()
+        });
     let decoded = match redeem_hex {
         Some(redeem) => {
-            let bytes = hex::decode(redeem.trim().trim_start_matches("0x").trim_start_matches("0X"))
-                .unwrap_or_default();
+            let bytes = hex::decode(
+                redeem
+                    .trim()
+                    .trim_start_matches("0x")
+                    .trim_start_matches("0X"),
+            )
+            .unwrap_or_default();
             let decoded = crate::decompiler::decompile(&bytes);
             if decoded.matched {
                 serde_json::json!({
@@ -405,7 +414,12 @@ mod tests {
         assert_eq!(opaque["covenant_id"], "abc");
         assert!(opaque["lineage"]["parent_id"].is_null());
         assert!(opaque["lineage"]["root_id"].is_null());
-        assert_eq!(opaque["lineage"]["successors"].as_array().map(|rows| rows.len()), Some(0));
+        assert_eq!(
+            opaque["lineage"]["successors"]
+                .as_array()
+                .map(|rows| rows.len()),
+            Some(0)
+        );
         assert_eq!(opaque["payload"]["raw_hex"], "deadbeef");
         assert_eq!(opaque["payload"]["decoded"]["recognized"], false);
         assert!(opaque["payload"]["decoded"].get("kind").is_none());
@@ -498,10 +512,16 @@ mod tests {
                 || payload
                     .map(crate::zk_proof_gate::script_hex_executes_op_zk)
                     .unwrap_or(false);
-            assert_eq!(ann["zk_tags"]["has_op_zk_precompile"], expect_zk, "{script}");
+            assert_eq!(
+                ann["zk_tags"]["has_op_zk_precompile"], expect_zk,
+                "{script}"
+            );
             let decoded = &ann["payload"]["decoded"];
             if decoded["recognized"] == false {
-                assert!(decoded.get("kind").is_none(), "unmatched redeem grew a kind: {decoded}");
+                assert!(
+                    decoded.get("kind").is_none(),
+                    "unmatched redeem grew a kind: {decoded}"
+                );
             } else if let Some(kind) = decoded.get("kind") {
                 let kind = kind.as_str().unwrap_or("");
                 assert!(!kind.is_empty());

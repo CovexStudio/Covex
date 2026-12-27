@@ -1,3 +1,4 @@
+import { homePath } from '../../../scripts/operator-paths.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +9,7 @@ const ENGINE = [
   process.env.COVEX_TOCCATA_EXEC,
   '/srv/covex/bin/toccata-exec',
   '/workspace/covex/wv1/toccata-exec',
-  '/home/kasparov/work/covex-studio/backend/toccata-engine/target/release/toccata-exec',
+  homePath('work/covex-studio/backend/toccata-engine/target/release/toccata-exec'),
 ].find((p) => p && existsSync(p)) || '/srv/covex/bin/toccata-exec';
 const REDEEM = new Uint8Array([0x51]);
 const LOCK = p2shScriptHex(REDEEM);

@@ -34,7 +34,7 @@ const mockApp = app.slice(0, boot) + `
       getState: async () => ({ ...window.fixtureState }),
       isConnected: async origin => origin === ${JSON.stringify(site)},
       accountsFor: async origin => origin === ${JSON.stringify(site)} ? [window.fixtureState.address] : [],
-      signPsktSummary: previewSignPskt,
+      signPsktSummary: reviewWalletPskt,
       signPskt: async () => { window.actionCount++; return { signedJson: 'test-click' }; },
     },
   });
@@ -60,6 +60,8 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
     const context = await browser.newContext({ serviceWorkers:'block', hasTouch:true });
     context.setDefaultTimeout(5000);
     const issues = [];
+    let servedIdentity = info;
+    let identityReads = 0;
     context.on('page', p => p.on('pageerror', () => issues.push('Page exception')));
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -68,6 +70,12 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
       }
       if (url.origin === wallet && route.request().method() === 'GET') {
         const path = url.pathname.slice(1) || 'index.html';
+        if (path === 'build-info.json') {
+          identityReads++;
+          if (!url.searchParams.get('check')) issues.push('Missing freshness challenge');
+          if (!servedIdentity) return route.fulfill({ status:404, body:'' });
+          return route.fulfill({ json:servedIdentity, headers:{'Cache-Control':'no-store'} });
+        }
         if (path === 'app.js') return route.fulfill({ contentType:'text/javascript', body:mockApp });
         if (/^(?:index\.html|style\.css|manifest\.webmanifest|(?:fonts|icons)\/[\w.-]+)$/.test(path)) {
           return route.fulfill({ path:new URL(path, root).pathname });
@@ -154,6 +162,14 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
       assert.equal(await submit.isEnabled(),true);
       await shot(width+'-consent');
       await ack.uncheck();
+      const detail = page.locator('.approval-technical:not(.review-inputs)');
+      await detail.evaluate(el => { el.open = true; });
+      const quote = detail.getByText(/sompi.*final witness/);
+      await quote.scrollIntoViewIfNeeded();
+      assert.match(await quote.innerText(),/v1.*100 sompi/);
+      await shot(width+'-floor');
+      assert(await detail.evaluate(el=>el.scrollWidth <= el.clientWidth+1));
+      await detail.evaluate(el => { el.open = false; });
       assert.equal(await submit.isDisabled(),true);
       await finish(false);
       assert.equal(await count(),0);
@@ -172,6 +188,33 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
       await shot('changed');
       await finish(false);
       await page.evaluate(initial => { window.fixtureState = initial; },initial);
+    }
+    if (info.release) {
+      // Only the intercepted wallet can supply this receipt. Check again at
+      // every decision, including after a previously successful fetch.
+      const changed = value => (value[0] === '0' ? '1' : '0') + value.slice(1);
+      const { wallet_commit, ...missingPin } = info;
+      for (const receipt of [
+        null, missingPin, { ...info, commit:changed(info.commit) },
+        { ...info, wallet_commit:changed(wallet_commit) },
+        { ...info, shell_hash:changed(info.shell_hash) },
+        { ...info, protocol_version:info.protocol_version + 1 },
+        { ...info, dirty:true },
+      ]) {
+        await open(script);
+        const before = identityReads;
+        servedIdentity = receipt;
+        await submit.click();
+        await page.getByText(/Could not verify the current wallet version/).waitFor();
+        assert(identityReads > before);
+        assert.equal(await count(),0);
+        assert(await page.getByRole('button',{name:'Review expired'}).isDisabled());
+        await finish(false);
+        servedIdentity = info;
+      }
+      console.log(name, 'missing, incomplete, stale site, wallet, shell, protocol and dirty identity refused');
+    } else {
+      console.log(name, 'local preview only. Release identity checks require a paired release build.');
     }
     await open('00006a');
     await finish(false);

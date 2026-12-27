@@ -21,7 +21,9 @@ export function rowPoint(row) {
 }
 
 export function acceptedRow(row) {
-  return !!row && !row.pending && !row.reorged && row.is_accepted !== false && row.isAccepted !== false;
+  return !!row && !row.pending && !row.reorged &&
+    (row.is_accepted === undefined || row.is_accepted === true) &&
+    (row.isAccepted === undefined || row.isAccepted === true);
 }
 
 export function p2shScript(address) {
@@ -57,7 +59,7 @@ export function verifiedPageCoins(rows, address) {
 export function boundedPageRead(read, parent, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
     const controller = new AbortController();
-    const deadline = Date.now() + timeoutMs;
+    const started = Date.now();
     const timeout = () => done(reject, new Error('The Kaspa check expired. Refresh the coin and review again.'));
     const timer = setTimeout(timeout, timeoutMs);
     function cancel() { done(reject, new Error('Coin review cancelled.')); }
@@ -69,8 +71,15 @@ export function boundedPageRead(read, parent, timeoutMs = 10000) {
     }
     if (parent?.aborted) return cancel();
     parent?.addEventListener('abort', cancel, { once: true });
-    Promise.resolve().then(() => read(controller.signal)).then(
-      result => Date.now() >= deadline ? timeout() : done(resolve, result),
+    Promise.resolve().then(() => {
+      controller.signal.throwIfAborted();
+      return read(controller.signal);
+    }).then(
+      result => {
+        const elapsed = Date.now() - started;
+        if (elapsed < 0 || elapsed >= timeoutMs) timeout();
+        else done(resolve, result);
+      },
       error => done(reject, error),
     );
   });

@@ -1,0 +1,9 @@
+/* Served as a single stylesheet inside the Details shadow root only.
+   Keep the fixed design after the shared components to override their defaults. */
+@import './detailsSheet.css';
+@import './eventDetails.css';
+@import './covenantDetails.css';
+@import '../ChainId.css';
+@import './detailsFixed.css';
+@import './publishedSource.css';
+@import './eventReplay.css';

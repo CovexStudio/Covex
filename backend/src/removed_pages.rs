@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use crate::chess_tables::{ChessChain, NodeChain};
+use crate::chain_reads::{p2sh_address, ChainRead, NodeChain, Utxo};
 use crate::db::Db;
 
 const PLATFORM_DIR_DEFAULT: &str = "/srv/covex/data/platform";
@@ -44,7 +44,11 @@ fn store_hash(name: &str) -> u64 {
 }
 
 fn low(v: &str) -> String {
-    v.trim().split(':').next().unwrap_or("").to_ascii_lowercase()
+    v.trim()
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// Honest notes for coins that are not Studio publishes and still hold KAS. Shown on their page.
@@ -80,9 +84,13 @@ pub const NOTES: &[(&str, &str)] = &[
     ),
 ];
 
+#[cfg(test)]
 pub fn note_for(id: &str) -> Option<&'static str> {
     let id = low(id);
-    NOTES.iter().find(|(p, _)| id.starts_with(p)).map(|(_, n)| *n)
+    NOTES
+        .iter()
+        .find(|(p, _)| id.starts_with(p))
+        .map(|(_, n)| *n)
 }
 
 /// One candidate page: the ids that open it, and whether its coin is still unspent on the node.
@@ -94,8 +102,54 @@ pub struct Candidate {
     pub kind: &'static str,
 }
 
+// Public links historically use a bare transaction for output zero. A
+// nonzero spent output must not hide a different page from that transaction.
+fn page_output(tx: &str, index: u32) -> String {
+    let tx = low(tx);
+    if index == 0 {
+        tx
+    } else {
+        format!("{tx}:{index}")
+    }
+}
+
+fn stored_index(coin: &Value) -> Option<u32> {
+    match coin.get("index") {
+        None => Some(0), // Historical records without an index used output zero.
+        Some(v) => u32::try_from(v.as_u64()?).ok(),
+    }
+}
+
+fn studio_coin_ids(coin: &Value) -> Vec<String> {
+    let mut ids = Vec::new();
+    if let Some(cid) = coin["covenant_id"].as_str().filter(|s| !s.is_empty()) {
+        ids.push(low(cid));
+    }
+    let tx = coin["txid"].as_str().unwrap_or("");
+    if let Some(index) = stored_index(coin).filter(|_| !tx.is_empty()) {
+        ids.push(page_output(tx, index));
+    }
+    if let Some(genesis) = coin["genesis_txid"].as_str().filter(|s| !s.is_empty()) {
+        // A successor's output index says nothing about the original coin.
+        let first = coin["history"].as_array().and_then(|history| {
+            history.iter().find(|row| {
+                row["txid"]
+                    .as_str()
+                    .is_some_and(|id| id.eq_ignore_ascii_case(genesis))
+            })
+        });
+        if let Some(index) = first.and_then(stored_index) {
+            ids.push(page_output(genesis, index));
+        }
+    }
+    ids
+}
+
 /// Ids of every Studio publish (project ids, and the covenant ids and coin txids of its coins).
-pub fn studio_ids(projects: &BTreeMap<String, Value>, coins: &BTreeMap<String, Value>) -> HashSet<String> {
+pub fn studio_ids(
+    projects: &BTreeMap<String, Value>,
+    coins: &BTreeMap<String, Value>,
+) -> HashSet<String> {
     let mut studio_projects = HashSet::new();
     let mut out = HashSet::new();
     for p in projects.values() {
@@ -111,21 +165,22 @@ pub fn studio_ids(projects: &BTreeMap<String, Value>, coins: &BTreeMap<String, V
         if !studio_projects.contains(&pid) {
             continue;
         }
-        for k in ["covenant_id", "txid", "genesis_txid"] {
-            if let Some(v) = c[k].as_str() {
-                if !v.is_empty() {
-                    out.insert(low(v));
-                }
-            }
-        }
+        out.extend(studio_coin_ids(c));
     }
     out
 }
 
 /// Coin ids of one project (its id included) when it has recorded coins and every one of them is
 /// proven spent on the node. None when it has no coin records, a coin is unspent, or a read failed.
-fn coin_ids_if_all_spent(pid: &str, coins: &BTreeMap<String, Value>, live: &dyn Fn(&Value) -> Option<bool>) -> Option<Vec<String>> {
-    let mine: Vec<&Value> = coins.values().filter(|c| low(c["project_id"].as_str().unwrap_or("")) == pid).collect();
+fn coin_ids_if_all_spent(
+    pid: &str,
+    coins: &BTreeMap<String, Value>,
+    live: &dyn Fn(&Value) -> Option<bool>,
+) -> Option<Vec<String>> {
+    let mine: Vec<&Value> = coins
+        .values()
+        .filter(|c| low(c["project_id"].as_str().unwrap_or("")) == pid)
+        .collect();
     if mine.is_empty() {
         return None;
     }
@@ -134,13 +189,7 @@ fn coin_ids_if_all_spent(pid: &str, coins: &BTreeMap<String, Value>, live: &dyn 
         if live(c) != Some(false) {
             return None;
         }
-        for k in ["covenant_id", "txid", "genesis_txid"] {
-            if let Some(v) = c[k].as_str() {
-                if !v.is_empty() {
-                    ids.push(low(v));
-                }
-            }
-        }
+        ids.extend(studio_coin_ids(c));
     }
     ids.sort();
     ids.dedup();
@@ -172,27 +221,41 @@ pub fn spent_non_studio(cands: &[Candidate], studio: &HashSet<String>) -> Vec<Ca
     cands
         .iter()
         .filter(|c| c.unspent == Some(false))
-        .filter(|c| !c.ids.iter().any(|i| studio.contains(&low(i))))
+        .filter(|c| !c.ids.iter().any(|i| studio.contains(i)))
         .cloned()
         .collect()
 }
 
 /// The node's answer for one coin: Some(true) unspent, Some(false) spent, None unknown. The bool is
 /// true when the node itself failed for a real address (counted, never "spent").
-async fn unspent_at(chain: &dyn ChessChain, address: &str, tx: &str, index: u32) -> (Option<bool>, bool) {
+async fn unspent_at(
+    chain: &dyn ChainRead,
+    address: &str,
+    tx: &str,
+    index: u32,
+) -> (Option<bool>, bool) {
     if address.is_empty() {
         return (None, false);
     }
     match chain.utxos(address).await {
-        Ok(list) => (Some(list.iter().any(|u| u.tx_id.eq_ignore_ascii_case(tx) && u.index == index)), false),
+        Ok(list) => (
+            Some(
+                list.iter()
+                    .any(|u| u.tx_id.eq_ignore_ascii_case(tx) && u.index == index),
+            ),
+            false,
+        ),
         Err(_) => (None, true),
     }
 }
 
 /// For each coin record: Some(unspent) from the node, None when its address could not be read.
 /// Also returns how many real addresses the node failed to answer.
-async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>) -> (std::collections::HashMap<String, Option<bool>>, usize) {
-    let mut by_addr: std::collections::HashMap<String, Option<Vec<crate::chess_tables::Utxo>>> = Default::default();
+async fn studio_live_map(
+    chain: &dyn ChainRead,
+    coins: &BTreeMap<String, Value>,
+) -> (std::collections::HashMap<String, Option<bool>>, usize) {
+    let mut by_addr: std::collections::HashMap<String, Option<Vec<Utxo>>> = Default::default();
     let mut out = std::collections::HashMap::new();
     let mut failed = 0usize;
     for (k, c) in coins {
@@ -205,8 +268,15 @@ async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>
             by_addr.insert(a.clone(), r);
         }
         let tx = c["txid"].as_str().unwrap_or("").to_ascii_lowercase();
-        let idx = c["index"].as_u64().unwrap_or(0) as u32;
-        let live = by_addr.get(&a).and_then(|o| o.as_ref()).map(|l| l.iter().any(|u| u.tx_id.eq_ignore_ascii_case(&tx) && u.index == idx));
+        let Some(idx) = stored_index(c) else {
+            failed += 1;
+            out.insert(k.clone(), None);
+            continue;
+        };
+        let live = by_addr.get(&a).and_then(|o| o.as_ref()).map(|l| {
+            l.iter()
+                .any(|u| u.tx_id.eq_ignore_ascii_case(&tx) && u.index == idx)
+        });
         out.insert(k.clone(), live);
     }
     (out, failed)
@@ -214,29 +284,49 @@ async fn studio_live_map(chain: &dyn ChessChain, coins: &BTreeMap<String, Value>
 
 /// Non Studio pages from the deploy record pages (the puck locks), the event template instances and
 /// the chess table games, each with the node's answer about its coin.
-async fn other_candidates(db: &Db, chain: &dyn ChessChain, failed: &mut usize) -> Vec<Candidate> {
+const DEPLOY_PAGES: &str = concat!(
+    "SELECT DISTINCT c.tx_id, p.p2sh_address, p.outpoint_index, coalesce(c.genesis_covenant_id,'')",
+    crate::explore_allowlist::published_deployment!()
+);
+
+// The deployment can be spent while its covenant still has an unspent
+// successor. A failed follow-up read is unknown, never proof of removal.
+async fn deployed_pages(db: &Db, chain: &dyn ChainRead, failed: &mut usize) -> Vec<Candidate> {
     let mut out = Vec::new();
-    // Deploy record pages with a page published by the deployer (the pucks).
-    if let Ok(rows) = sqlx::query_as::<_, (String, String, i64, Option<String>)>(
-        "SELECT DISTINCT c.tx_id, p.p2sh_address, p.outpoint_index, p.spent_tx_id
-           FROM app.covenants c
-           JOIN app.generated_uis g ON (g.covenant_id = c.tx_id OR g.covenant_id = split_part(c.tx_id, ':', 1))
-           JOIN app.p2sh_covenants p ON p.tx_id = split_part(c.tx_id, ':', 1)
-          WHERE c.classification_source = 'deploy-record'
-            AND g.tier = 'TERMINAL' AND g.is_published = 1
-            AND g.owner_address = c.creator_addr AND c.creator_addr <> ''",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|_| *failed += 1)
-    {
-        for (tx, addr, idx, _spent) in rows {
-            let bare = low(&tx);
-            let (unspent, f) = unspent_at(chain, &addr, &bare, idx.max(0) as u32).await;
-            *failed += f as usize;
-            out.push(Candidate { ids: vec![bare], unspent, kind: "deploy_page" });
+    let Ok(rows) = sqlx::query_as::<_, (String, String, i64, String)>(DEPLOY_PAGES)
+        .fetch_all(db)
+        .await
+    else {
+        *failed += 1;
+        return out;
+    };
+    for (tx, addr, idx, genesis_id) in rows {
+        let bare = low(&tx);
+        let Ok(index) = u32::try_from(idx) else {
+            *failed += 1;
+            continue;
+        };
+        let (mut unspent, _) = unspent_at(chain, &addr, &bare, index).await;
+        if unspent == Some(false) && !genesis_id.is_empty() {
+            unspent = match crate::genesis_record::read_current(db, &genesis_id).await {
+                Ok(Some(current)) => crate::genesis_record::coin_is_unspent(chain, &current).await,
+                Ok(None) => Some(false),
+                Err(_) => None,
+            };
         }
+        *failed += usize::from(unspent.is_none());
+        let id = page_output(&bare, index);
+        out.push(Candidate {
+            ids: vec![id],
+            unspent,
+            kind: "deploy_page",
+        });
     }
+    out
+}
+
+async fn other_candidates(db: &Db, chain: &dyn ChainRead, failed: &mut usize) -> Vec<Candidate> {
+    let mut out = deployed_pages(db, chain, failed).await;
     // Event template instances (tic tac toe openings, price, pool, guess, raffle).
     if let Ok(rows) = sqlx::query_as::<_, (String, String, String, i32, Option<String>, Option<i32>, Option<String>)>(
         "SELECT covenant_id, genesis_tx_id, redeem_hex, outpoint_index, last_tx_id, last_index, last_redeem_hex
@@ -248,12 +338,15 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain, failed: &mut usize) -
     {
         for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
             let redeem_hex = lredeem.unwrap_or(redeem);
-            let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
+            let addr = hex::decode(&redeem_hex).map(|r| p2sh_address(&r)).unwrap_or_default();
             let tx = ltx.unwrap_or(gtx.clone());
-            let idx = lidx.unwrap_or(gidx).max(0) as u32;
+            let (Ok(origin), Ok(idx)) = (u32::try_from(gidx), u32::try_from(lidx.unwrap_or(gidx))) else {
+                *failed += 1;
+                continue;
+            };
             let (unspent, f) = unspent_at(chain, &addr, &tx, idx).await;
             *failed += f as usize;
-            out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "event_template" });
+            out.push(Candidate { ids: vec![low(&cid), page_output(&gtx, origin)], unspent, kind: "event_template" });
         }
     }
     // Chess table games.
@@ -267,28 +360,44 @@ async fn other_candidates(db: &Db, chain: &dyn ChessChain, failed: &mut usize) -
     {
         for (cid, gtx, redeem, gidx, ltx, lidx, lredeem) in rows {
             let redeem_hex = lredeem.unwrap_or(redeem);
-            let addr = hex::decode(&redeem_hex).map(|r| crate::chess_tables::p2sh_address(&r)).unwrap_or_default();
+            let addr = hex::decode(&redeem_hex).map(|r| p2sh_address(&r)).unwrap_or_default();
             let tx = ltx.unwrap_or(gtx.clone());
-            let idx = lidx.unwrap_or(gidx).max(0) as u32;
+            let (Ok(origin), Ok(idx)) = (u32::try_from(gidx), u32::try_from(lidx.unwrap_or(gidx))) else {
+                *failed += 1;
+                continue;
+            };
             let (unspent, f) = unspent_at(chain, &addr, &tx, idx).await;
             *failed += f as usize;
-            out.push(Candidate { ids: vec![low(&cid), low(&gtx)], unspent, kind: "chess_game" });
+            out.push(Candidate { ids: vec![low(&cid), page_output(&gtx, origin)], unspent, kind: "chess_game" });
         }
     }
     out
 }
 
-async fn handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>) -> impl IntoResponse {
+async fn handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+) -> impl IntoResponse {
     let no_store = [(header::CACHE_CONTROL, "no-store")];
     // one computation per 4 s for every visitor, single flight.
-    let key = format!("removed-pages:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    let key = format!(
+        "removed-pages:{}:{}:{}",
+        platform_dir(),
+        store_hash("projects"),
+        store_hash("coins")
+    );
     let body = crate::scale_cache::answer(&key, || fresh_answer(db, client)).await;
     (StatusCode::OK, no_store, Json(body))
 }
 
 /// The removed pages answer, shared like the route's (for the Explore batch).
 pub async fn shared_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
-    let key = format!("removed-pages:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    let key = format!(
+        "removed-pages:{}:{}:{}",
+        platform_dir(),
+        store_hash("projects"),
+        store_hash("coins")
+    );
     crate::scale_cache::answer(&key, || fresh_answer(db, client)).await
 }
 
@@ -320,7 +429,11 @@ async fn fresh_answer(db: Db, client: Arc<KaspaRpcClient>) -> Value {
     removed.extend(other);
     let failed = st.failed + other_failed;
     // Notes: only for coins that are not removed and still hold KAS.
-    let removed_ids: HashSet<String> = removed.iter().flat_map(|r| r["ids"].as_array().cloned().unwrap_or_default()).filter_map(|v| v.as_str().map(low)).collect();
+    let removed_ids: HashSet<String> = removed
+        .iter()
+        .flat_map(|r| r["ids"].as_array().cloned().unwrap_or_default())
+        .filter_map(|v| v.as_str().map(low))
+        .collect();
     let notes: Vec<Value> = NOTES
         .iter()
         .filter(|(p, _)| !removed_ids.iter().any(|i| i.starts_with(p)))
@@ -352,14 +465,22 @@ pub struct StudioSpent {
     pub kept: usize,
 }
 
-pub async fn studio_spent_now(chain: &dyn ChessChain, projects: &BTreeMap<String, Value>, coins: &BTreeMap<String, Value>) -> StudioSpent {
+pub async fn studio_spent_now(
+    chain: &dyn ChainRead,
+    projects: &BTreeMap<String, Value>,
+    coins: &BTreeMap<String, Value>,
+) -> StudioSpent {
     let (live, failed) = studio_live_map(chain, coins).await;
     let live_of = |c: &Value| -> Option<bool> {
         let key = low(c["covenant_id"].as_str().unwrap_or(""));
         live.get(&key).copied().flatten()
     };
     let mut spent = studio_spent_projects(projects, coins, &live_of);
-    let extra = if failed == 0 { Vec::new() } else { merge_studio(&spent, &memory::studio(), coins, &live_of) };
+    let extra = if failed == 0 {
+        Vec::new()
+    } else {
+        merge_studio(&spent, &memory::studio(), coins, &live_of)
+    };
     // A Studio event whose followed coins are all spent can still hold KAS in live child coins
     // (a lobby continuation, an open table, a ticket stub). Such an event is never spent.
     let mut kids: BTreeMap<String, Option<bool>> = BTreeMap::new();
@@ -374,18 +495,34 @@ pub async fn studio_spent_now(chain: &dyn ChessChain, projects: &BTreeMap<String
     let failed = failed + child_failed;
     if failed == 0 {
         memory::set_studio(&spent);
-        return StudioSpent { spent, failed, kept: 0 };
+        return StudioSpent {
+            spent,
+            failed,
+            kept: 0,
+        };
     }
     let extra = keep_spent_without_children(extra, &kids);
     let kept = extra.len();
     spent.extend(extra);
-    StudioSpent { spent, failed, kept }
+    StudioSpent {
+        spent,
+        failed,
+        kept,
+    }
 }
 
 /// Whether event `pid` still holds KAS in live child coins: Some(true) yes, Some(false) proven no,
 /// None when the child coins could not be read (then the event is not treated as spent).
-async fn children_hold_kas(chain: &dyn ChessChain, projects: &BTreeMap<String, Value>, pid: &str) -> Option<bool> {
-    let p = projects.get(pid).or_else(|| projects.values().find(|p| low(p["id"].as_str().unwrap_or("")) == pid))?;
+async fn children_hold_kas(
+    chain: &dyn ChainRead,
+    projects: &BTreeMap<String, Value>,
+    pid: &str,
+) -> Option<bool> {
+    let p = projects.get(pid).or_else(|| {
+        projects
+            .values()
+            .find(|p| low(p["id"].as_str().unwrap_or("")) == pid)
+    })?;
     let view = ChainAsPlatform(chain);
     let a = crate::child_coins::read(&view, p).await?;
     let v = a.to_json();
@@ -402,7 +539,11 @@ async fn children_hold_kas(chain: &dyn ChessChain, projects: &BTreeMap<String, V
 /// `children` as the instances route reports it: holds KAS when count > 0 or sompi > 0.
 pub fn children_answer_holds(children: &Value) -> bool {
     let count = children["count"].as_u64().unwrap_or(0);
-    let sompi = children["sompi"].as_str().and_then(|s| s.parse::<u64>().ok()).or_else(|| children["sompi"].as_u64()).unwrap_or(0);
+    let sompi = children["sompi"]
+        .as_str()
+        .and_then(|s| s.parse::<u64>().ok())
+        .or_else(|| children["sompi"].as_u64())
+        .unwrap_or(0);
     count > 0 || sompi > 0
 }
 
@@ -412,20 +553,37 @@ pub fn keep_spent_without_children(
     spent: Vec<(String, Vec<String>)>,
     kids: &BTreeMap<String, Option<bool>>,
 ) -> Vec<(String, Vec<String>)> {
-    spent.into_iter().filter(|(pid, _)| kids.get(pid).copied().flatten() == Some(false)).collect()
+    spent
+        .into_iter()
+        .filter(|(pid, _)| kids.get(pid).copied().flatten() == Some(false))
+        .collect()
 }
 
-/// The child coin reader speaks PlatformChain; the removed pages reader speaks ChessChain. Both
+/// The child coin reader speaks PlatformChain; the removed pages reader speaks ChainRead. Both
 /// read the same node utxo set.
-struct ChainAsPlatform<'a>(&'a dyn ChessChain);
+struct ChainAsPlatform<'a>(&'a dyn ChainRead);
 
 impl crate::platform::PlatformChain for ChainAsPlatform<'_> {
-    fn utxos<'a>(&'a self, address: &'a str) -> crate::platform::BoxFut<'a, Result<Vec<crate::platform::Coin>, String>> {
+    fn utxos<'a>(
+        &'a self,
+        address: &'a str,
+    ) -> crate::platform::BoxFut<'a, Result<Vec<crate::platform::Coin>, String>> {
         Box::pin(async move {
-            self.0.utxos(address).await.map(|v| v.into_iter().map(|u| crate::platform::Coin { tx_id: u.tx_id, index: u.index, amount: u.amount }).collect())
+            self.0.utxos(address).await.map(|v| {
+                v.into_iter()
+                    .map(|u| crate::platform::Coin {
+                        tx_id: u.tx_id,
+                        index: u.index,
+                        amount: u.amount,
+                    })
+                    .collect()
+            })
         })
     }
-    fn covenant_ids<'a>(&'a self, address: &'a str) -> crate::platform::BoxFut<'a, Option<std::collections::HashMap<(String, u32), String>>> {
+    fn covenant_ids<'a>(
+        &'a self,
+        address: &'a str,
+    ) -> crate::platform::BoxFut<'a, Option<std::collections::HashMap<(String, u32), String>>> {
         Box::pin(async move { self.0.covenant_ids(address).await })
     }
 }
@@ -445,11 +603,14 @@ pub fn merge_studio(
             continue;
         }
         let old: HashSet<String> = ids.iter().map(|i| low(i)).collect();
-        let ok = coins.values().filter(|c| low(c["project_id"].as_str().unwrap_or("")) == *pid).all(|c| match live(c) {
-            Some(false) => true,
-            Some(true) => false,
-            None => old.contains(&low(c["covenant_id"].as_str().unwrap_or(""))),
-        });
+        let ok = coins
+            .values()
+            .filter(|c| low(c["project_id"].as_str().unwrap_or("")) == *pid)
+            .all(|c| match live(c) {
+                Some(false) => true,
+                Some(true) => false,
+                None => old.contains(&low(c["covenant_id"].as_str().unwrap_or(""))),
+            });
         if ok {
             out.push((pid.clone(), ids.clone()));
         }
@@ -459,13 +620,18 @@ pub fn merge_studio(
 
 /// Remembered non Studio removals that no current read shows unspent.
 pub fn merge_other(now: &[Value], last: &[Value], cands: &[Candidate]) -> Vec<Value> {
-    let have: HashSet<String> = now.iter().filter_map(|v| v["id"].as_str().map(low)).collect();
+    let have: HashSet<String> = now
+        .iter()
+        .filter_map(|v| v["id"].as_str().map(low))
+        .collect();
     last.iter()
         .filter(|v| {
             let id = low(v["id"].as_str().unwrap_or(""));
             !id.is_empty()
                 && !have.contains(&id)
-                && !cands.iter().any(|c| c.unspent == Some(true) && c.ids.iter().any(|i| low(i) == id))
+                && !cands
+                    .iter()
+                    .any(|c| c.unspent == Some(true) && c.ids.iter().any(|i| low(i) == id))
         })
         .cloned()
         .collect()
@@ -486,14 +652,22 @@ mod memory {
         at: i64,
     }
 
-    static LAST: Mutex<Last> = Mutex::new(Last { loaded: false, studio: Vec::new(), other: Vec::new(), at: 0 });
+    static LAST: Mutex<Last> = Mutex::new(Last {
+        loaded: false,
+        studio: Vec::new(),
+        other: Vec::new(),
+        at: 0,
+    });
 
     fn path() -> String {
         format!("{}/removed_pages_last_complete.json", platform_dir())
     }
 
     fn now() -> i64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
     }
 
     fn load(l: &mut Last) {
@@ -501,7 +675,12 @@ mod memory {
             return;
         }
         l.loaded = true;
-        let Some(v) = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return };
+        let Some(v) = std::fs::read(path())
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        else {
+            return;
+        };
         l.at = v["at"].as_i64().unwrap_or(0);
         l.other = v["other"].as_array().cloned().unwrap_or_default();
         l.studio = v["studio"]
@@ -510,7 +689,11 @@ mod memory {
                 a.iter()
                     .filter_map(|e| {
                         let pid = e["id"].as_str()?.to_string();
-                        let ids = e["ids"].as_array()?.iter().filter_map(|i| i.as_str().map(String::from)).collect();
+                        let ids = e["ids"]
+                            .as_array()?
+                            .iter()
+                            .filter_map(|i| i.as_str().map(String::from))
+                            .collect();
                         Some((pid, ids))
                     })
                     .collect()
@@ -582,6 +765,156 @@ pub fn routes() -> Router {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn one_read_per_address_distinguishes_held_spent_and_unavailable_outpoints() {
+        use crate::chain_reads::BoxFut;
+        use std::collections::HashMap;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct Snapshot(AtomicUsize);
+        impl ChainRead for Snapshot {
+            fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move {
+                    match address {
+                        "observed" => Ok(vec![Utxo {
+                            tx_id: "ab".repeat(32),
+                            index: 7,
+                            amount: 1,
+                        }]),
+                        "unavailable" => Err("The Kaspa node timed out.".into()),
+                        _ => panic!("unexpected address"),
+                    }
+                })
+            }
+            fn covenant_ids<'a>(
+                &'a self,
+                _: &'a str,
+            ) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
+                panic!("checking spent status requires only the unspent set")
+            }
+        }
+
+        let chain = Snapshot(AtomicUsize::new(0));
+        let coin = |address: &str, index: u32| json!({"address": address, "txid": "AB".repeat(32), "index": index});
+        let coins = BTreeMap::from([
+            ("held".into(), coin("observed", 7)),
+            ("spent".into(), coin("observed", 0)),
+            ("unknown-a".into(), coin("unavailable", 7)),
+            ("unknown-b".into(), coin("unavailable", 0)),
+        ]);
+        let (live, failures) = studio_live_map(&chain, &coins).await;
+        assert_eq!(chain.0.load(Ordering::SeqCst), 2);
+        assert_eq!(failures, 1);
+        assert_eq!(live["held"], Some(true));
+        assert_eq!(live["spent"], Some(false));
+        assert_eq!(live["unknown-a"], None);
+        assert_eq!(live["unknown-b"], None);
+    }
+
+    #[test]
+    fn spent_aliases_use_the_index_of_each_observed_output() {
+        let tx = "ab".repeat(32);
+        let first = "cd".repeat(32);
+        let coin = json!({
+            "txid":tx, "index":7, "genesis_txid":first,
+            "history":[{"txid":first,"index":3},{"txid":tx,"index":7}]
+        });
+        assert_eq!(
+            studio_coin_ids(&coin),
+            [format!("{tx}:7"), format!("{first}:3")]
+        );
+        assert_eq!(studio_coin_ids(&json!({"txid":tx})), [tx.clone()]);
+        assert_eq!(page_output(&tx, 0), tx);
+        assert!(studio_coin_ids(&json!({"txid":tx,"index":4294967296u64})).is_empty());
+        assert_eq!(
+            studio_coin_ids(&json!({"txid":tx,"index":7,"genesis_txid":first})),
+            [format!("{tx}:7")]
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn spent_deploy_does_not_hide_an_active_or_unreadable_successor(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        use crate::chain_reads::BoxFut;
+        use std::collections::HashMap;
+
+        struct View(Option<bool>);
+        impl ChainRead for View {
+            fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>> {
+                Box::pin(async move {
+                    match (address, self.0) {
+                        ("origin", _) => Ok(vec![]),
+                        ("next", Some(true)) => Ok(vec![Utxo {
+                            tx_id: "bb".repeat(32),
+                            index: 3,
+                            amount: 1,
+                        }]),
+                        ("next", Some(false)) => Ok(vec![]),
+                        ("next", None) => Err("offline".to_owned()),
+                        _ => panic!("unexpected address"),
+                    }
+                })
+            }
+            fn covenant_ids<'a>(
+                &'a self,
+                _: &'a str,
+            ) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
+                panic!("unexpected binding lookup")
+            }
+        }
+
+        let pool = pool_opts
+            .max_connections(1)
+            .connect_with(conn_opts.options([("search_path", "app,public")]))
+            .await
+            .unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+            .execute(&pool)
+            .await
+            .unwrap();
+        crate::db::apply_test_migrations(&pool).await;
+        sqlx::query(crate::genesis_record::DDL)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO app.covenants(tx_id, address, creator_addr, network, classification_source, genesis_covenant_id)
+             SELECT repeat('a',64)||suffix, 'origin', 'owner', 'mainnet', 'deploy-record', repeat('c',64)
+               FROM (VALUES (':0'), (':7')) AS outputs(suffix)",
+        ).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO app.p2sh_covenants(tx_id, network, p2sh_address, redeem_script_hex, redeem_kind,
+                    amount_sompi, outpoint_index, owner_addr, created_at, spent_tx_id)
+             VALUES (repeat('a',64), 'mainnet', 'origin', '51', 'kind', 1, 7, 'owner', 1, repeat('b',64))",
+        ).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO app.generated_uis(covenant_id,owner_address,tier,ui_html,slug)
+             SELECT tx_id, 'owner', 'TERMINAL', 'page', tx_id FROM app.covenants",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO app.covenant_current_coin(covenant_id,tx_id,outpoint_index,redeem_hex,address,value_sompi)
+             VALUES (repeat('c',64),repeat('b',64),3,'51','next',1)",
+        ).execute(&pool).await.unwrap();
+        for status in [Some(true), None, Some(false)] {
+            let mut failed = 0;
+            let pages = deployed_pages(&pool, &View(status), &mut failed).await;
+            assert_eq!(pages.len(), 1);
+            assert_eq!(pages[0].ids, [format!("{}:7", "a".repeat(64))]);
+            assert_eq!(pages[0].unspent, status);
+            assert_eq!(failed, usize::from(status.is_none()));
+            assert_eq!(
+                spent_non_studio(&pages, &HashSet::new()).len(),
+                usize::from(status == Some(false))
+            );
+        }
+    }
+
     #[test]
     fn unchanged_exclusion_store_reuses_one_snapshot_until_replaced() {
         let dir = std::env::temp_dir().join(format!("exclusions-{}", uuid::Uuid::new_v4()));
@@ -609,22 +942,40 @@ mod tests {
         for (_, n) in NOTES {
             assert!(!n.contains('\u{2014}') && !n.contains('\u{2013}'), "{n}");
         }
-        assert!(note_for("725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e").is_some());
+        assert!(
+            note_for("725ffa3076d999dcf5521e2934f612b17a6be8ad09fafe6c86ddd2f9a33e9f2e").is_some()
+        );
         assert!(note_for("ffff").is_none());
     }
 
     #[test]
     fn spent_non_studio_drops_only_proven_spent_and_never_studio() {
         let studio: HashSet<String> = ["aa".repeat(32)].into_iter().collect();
-        let c = |id: &str, u: Option<bool>| Candidate { ids: vec![id.to_string()], unspent: u, kind: "deploy_page" };
-        let cands = vec![c(&"bb".repeat(32), Some(false)), c(&"cc".repeat(32), Some(true)), c(&"dd".repeat(32), None), c(&"aa".repeat(32), Some(false))];
+        let c = |id: &str, u: Option<bool>| Candidate {
+            ids: vec![id.to_string()],
+            unspent: u,
+            kind: "deploy_page",
+        };
+        let cands = vec![
+            c(&"bb".repeat(32), Some(false)),
+            c(&"cc".repeat(32), Some(true)),
+            c(&"dd".repeat(32), None),
+            c(&"aa".repeat(32), Some(false)),
+        ];
         let out = spent_non_studio(&cands, &studio);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].ids[0], "bb".repeat(32));
     }
 
     fn coins_of(pid: &str, covs: &[&str]) -> BTreeMap<String, Value> {
-        covs.iter().map(|c| (c.to_string(), json!({ "project_id": pid, "covenant_id": c, "txid": format!("g{c}") }))).collect()
+        covs.iter()
+            .map(|c| {
+                (
+                    c.to_string(),
+                    json!({ "project_id": pid, "covenant_id": c, "txid": format!("g{c}") }),
+                )
+            })
+            .collect()
     }
 
     #[test]
@@ -633,7 +984,9 @@ mod tests {
         let (a, b) = ("aa".repeat(32), "bb".repeat(32));
         let coins = coins_of(&pid, &[&a, &b]);
         // one coin still unspent: the event stays
-        assert!(coin_ids_if_all_spent(&pid, &coins, &|c| Some(c["covenant_id"] == json!(a))).is_none());
+        assert!(
+            coin_ids_if_all_spent(&pid, &coins, &|c| Some(c["covenant_id"] == json!(a))).is_none()
+        );
         // node unreadable for a coin: the event stays (fail open)
         assert!(coin_ids_if_all_spent(&pid, &coins, &|_| None).is_none());
         // every coin spent: removed, with the project id and all coin ids for the route gate
@@ -648,8 +1001,13 @@ mod tests {
         let pid = "22".repeat(32);
         let a = "cc".repeat(32);
         let coins = coins_of(&pid, &[&a]);
-        let studio: HashSet<String> = [pid.clone(), a.clone()].into_iter().collect();
-        let cands = vec![Candidate { ids: vec![a], unspent: Some(false), kind: "event_template" }];
+        let studio: HashSet<String> = coins.keys().cloned().chain([pid.clone()]).collect();
+        assert!(studio.contains(&a));
+        let cands = vec![Candidate {
+            ids: vec![a],
+            unspent: Some(false),
+            kind: "event_template",
+        }];
         assert!(spent_non_studio(&cands, &studio).is_empty());
     }
 
@@ -694,8 +1052,12 @@ mod tests {
             { "txid": "e5".repeat(32), "index": 1, "value": 100000000 }
         ]});
         assert!(children_answer_holds(&children));
-        let kids: BTreeMap<String, Option<bool>> = [(pid.clone(), Some(children_answer_holds(&children)))].into();
-        assert!(keep_spent_without_children(candidates.clone(), &kids).is_empty(), "live child coins keep the event");
+        let kids: BTreeMap<String, Option<bool>> =
+            [(pid.clone(), Some(children_answer_holds(&children)))].into();
+        assert!(
+            keep_spent_without_children(candidates.clone(), &kids).is_empty(),
+            "live child coins keep the event"
+        );
 
         // child coins could not be read: not treated as spent either
         let unknown: BTreeMap<String, Option<bool>> = [(pid.clone(), None)].into();
@@ -706,8 +1068,12 @@ mod tests {
         // no live child coins left: the event is spent and removed
         let empty = json!({ "count": 0, "sompi": "0", "complete": true, "coins": [] });
         assert!(!children_answer_holds(&empty));
-        let none_live: BTreeMap<String, Option<bool>> = [(pid.clone(), Some(children_answer_holds(&empty)))].into();
-        assert_eq!(keep_spent_without_children(candidates, &none_live), vec![(pid.clone(), ids)]);
+        let none_live: BTreeMap<String, Option<bool>> =
+            [(pid.clone(), Some(children_answer_holds(&empty)))].into();
+        assert_eq!(
+            keep_spent_without_children(candidates, &none_live),
+            vec![(pid.clone(), ids)]
+        );
 
         // sompi alone (count missing) still counts as holding KAS
         assert!(children_answer_holds(&json!({ "sompi": "1" })));
@@ -716,26 +1082,55 @@ mod tests {
     #[test]
     fn explore_fix_1216_other_removals_kept_unless_a_read_shows_them_unspent() {
         let (x, y) = ("dd".repeat(32), "ee".repeat(32));
-        let last = vec![json!({ "id": x, "ids": [x], "source": "deploy_page" }), json!({ "id": y, "ids": [y], "source": "chess_game" })];
-        let cands = vec![Candidate { ids: vec![x.clone()], unspent: None, kind: "deploy_page" }, Candidate { ids: vec![y.clone()], unspent: Some(true), kind: "chess_game" }];
+        let last = vec![
+            json!({ "id": x, "ids": [x], "source": "deploy_page" }),
+            json!({ "id": y, "ids": [y], "source": "chess_game" }),
+        ];
+        let cands = vec![
+            Candidate {
+                ids: vec![x.clone()],
+                unspent: None,
+                kind: "deploy_page",
+            },
+            Candidate {
+                ids: vec![y.clone()],
+                unspent: Some(true),
+                kind: "chess_game",
+            },
+        ];
         let out = merge_other(&[], &last, &cands);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0]["id"], json!(x));
     }
 }
 
-
 /// Studio project ids whose recorded coins are all proven spent on the node. When the
 /// node fails, the last complete read still counts, so /platform/projects does
 /// not bring spent events back while kaspad is down.
-pub async fn spent_studio_project_ids(chain: &dyn ChessChain) -> HashSet<String> {
+pub async fn spent_studio_project_ids(chain: &dyn ChainRead) -> HashSet<String> {
     // the public event list asks this on every load; share it for 4 s.
-    let key = format!("spent-studio-ids:{}:{}:{}", platform_dir(), store_hash("projects"), store_hash("coins"));
+    let key = format!(
+        "spent-studio-ids:{}:{}:{}",
+        platform_dir(),
+        store_hash("projects"),
+        store_hash("coins")
+    );
     let v = crate::scale_cache::answer(&key, || async {
         let projects = load_platform("projects");
         let coins = load_platform("coins");
-        json!(studio_spent_now(chain, &projects, &coins).await.spent.into_iter().map(|(pid, _)| pid).collect::<Vec<String>>())
+        json!(studio_spent_now(chain, &projects, &coins)
+            .await
+            .spent
+            .into_iter()
+            .map(|(pid, _)| pid)
+            .collect::<Vec<String>>())
     })
     .await;
-    v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }

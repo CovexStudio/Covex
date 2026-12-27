@@ -214,6 +214,10 @@ const MIG_DIR = 'backend/migrations';
 const migDirAbs = path.join(ROOT, MIG_DIR);
 if (!existsSync(migDirAbs) || !statSync(migDirAbs).isDirectory()) die(2, `CANNOT VERIFY: scan source missing: ${MIG_DIR}`);
 const migFiles = readdirSync(migDirAbs).filter((f) => /^\d+_[^/]*\.sql$/.test(f)).sort();
+// These additive changes must remain readable by the previous binary.
+// Scan them after ordinary SQLx migrations, in backend startup order.
+migFiles.push(...readdirSync(path.join(migDirAbs, 'rolling'))
+  .filter((f) => /\.sql$/.test(f)).sort().map((f) => `rolling/${f}`));
 if (migFiles.length === 0) die(2, `CANNOT VERIFY: zero migration files under ${MIG_DIR}`);
 
 const tables = new Map(); // name -> { name, columns: [], created_in, rows_note }

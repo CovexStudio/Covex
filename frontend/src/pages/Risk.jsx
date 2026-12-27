@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 
 /* Risk Disclosure, v1.8, effective 2026-12-10.
@@ -9,12 +10,12 @@ function H2({ children }) {
 
 export default function Risk() {
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="risk" className="relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Risk</p>
           <h1 className="h-display text-white light:text-slate-900"><span className="text-kaspa-green light:text-teal-700">Risk</span> Disclosure</h1>
-          <p className="mt-4 font-mono text-[12px] uppercase tracking-[0.16em] text-[#8b919a] light:text-slate-500">
+          <p className="doc-version mt-4 font-mono text-[12px] uppercase tracking-[0.08em] text-[#adb8c6] light:text-slate-500">
             Version 1.8. Effective 2026-12-10.
           </p>
         </header>

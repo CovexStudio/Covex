@@ -29,7 +29,6 @@ export function verifyWalletBuilds({ site, wallet, paths }) {
     NODE_PATH:dependencies,
     RAYON_NUM_THREADS:process.env.RAYON_NUM_THREADS ?? '2',
     SOURCE_DATE_EPOCH:process.env.SOURCE_DATE_EPOCH ?? '0',
-    COVEX_COMMIT_SHA:process.env.COVEX_COMMIT_SHA || 'dev',
   };
   if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
 
@@ -44,7 +43,9 @@ export function verifyWalletBuilds({ site, wallet, paths }) {
     function run(script, ...args) {
       execFileSync(process.execPath, ['../wallet/'+script, ...args], { cwd, env, stdio:['ignore','ignore','inherit'] });
     }
-    run('web/build.mjs');
+    // These are isolated source copies without Git metadata. Production
+    // provenance is verified separately by the paired release builds.
+    run('web/build.mjs', '--preview');
     run('extension/build.mjs');
     run('extension/build.mjs', '--target', 'firefox-android');
     run('extension/verify-firefox-android.mjs');

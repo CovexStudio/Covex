@@ -23,7 +23,6 @@ use kaspa_txscript::{
     TxScriptEngine, pay_to_script_hash_script, pay_to_script_hash_signature_script_with_flags,
 };
 
-const SILVERC: &str = "/home/kasparov/.local/bin/silverc";
 const SOURCE_JS: &str = include_str!("../../../frontend/src/lib/covenantCatalog.js");
 const PAY_TAG: [u8; 4] = [0x24, 0x9d, 0x2e, 0xbf];
 const SIBLING_TAG: [u8; 4] = [0xe8, 0x4d, 0xb6, 0xb0];
@@ -227,7 +226,7 @@ fn compile_named(source_text: &str, file: &str, ctor_json: &str, contract: &str)
     let out = dir.join("out.json");
     fs::write(&source, source_text).expect("source");
     fs::write(&ctor, ctor_json).expect("ctor");
-    let ran = Command::new(SILVERC)
+    let ran = Command::new(super::pinned_test_compiler())
         .arg(&source)
         .arg("--constructor-args")
         .arg(&ctor)

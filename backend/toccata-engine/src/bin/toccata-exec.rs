@@ -42,6 +42,24 @@
 //! `sim-satisfier <redeem-hex> <32-byte-secret-hex>` prints the witness prefix
 //! `execute_p2sh` checks for that pair. It does not spend and it is not an API mode.
 
+#[path = "toccata-exec/joined.rs"]
+mod joined;
+
+fn estimate_compute(script: &[u8], args: &mut impl Iterator<Item = String>) -> Result<(), String> {
+    let witness = decode_hex(&args.next().unwrap_or_default())?;
+    if args.next().is_some() || script.is_empty() {
+        return Err("estimate-compute expects a redeem and an optional synthetic satisfier".into());
+    }
+    let estimate = covex_toccata_engine::estimate_simulation(script, &witness)?;
+    let warning = estimate.used_sig_ops > 15 || estimate.scanned_sig_ops > 15;
+    println!(
+        r#"{{"script_units":{},"compute_budget":{},"used_sig_ops":{},"scanned_sig_ops":{},"sig_ops_warning":{},"compute_budget_max":{}}}"#,
+        estimate.script_units, estimate.compute_budget, estimate.used_sig_ops,
+        estimate.scanned_sig_ops, warning, u16::MAX,
+    );
+    Ok(())
+}
+
 fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -120,6 +138,9 @@ fn covenant_shape(
 }
 
 fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
+    if !s.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("expected hexadecimal bytes".to_string());
+    }
     if s.len() % 2 != 0 {
         return Err("hex length must be even".to_string());
     }
@@ -202,6 +223,38 @@ fn parse_witness(redeem: &[u8], args: &mut impl Iterator<Item = String>) -> Resu
     covex_toccata_engine::execute_ordered_witness(redeem, lock_time, sequence, sigop_raw[0], &items)
 }
 
+// A zero-fee shape can be inspected for historical comparisons. It is
+// never eligible for a network operation.
+fn reviewed_fee(input: u64, outputs: &[covex_toccata_engine::CovenantOutput]) -> Result<u64, String> {
+    use kaspa_consensus_core::constants::MAX_SOMPI;
+    if !(1..=MAX_SOMPI).contains(&input) || !(1..=8).contains(&outputs.len()) {
+        return Err("invalid covenant input or output count".into());
+    }
+    outputs.iter().try_fold(input, |remaining, output| {
+        if output.value == 0 || output.redeem.is_empty() {
+            return Err("each output needs a positive amount and a redeem".into());
+        }
+        remaining.checked_sub(output.value).ok_or_else(|| "outputs exceed the input".to_string())
+    })
+}
+
+fn continuation_approval(reader: impl std::io::Read) -> Result<([u8; 32], [u8; 64]), String> {
+    use std::io::Read;
+    // Read exactly one fixed-size approval. Never accept a secret key, invent
+    // an identity, or place the external signature in the command line.
+    let mut bytes = Vec::new();
+    reader.take(97).read_to_end(&mut bytes).map_err(|_| "could not read approval")?;
+    if bytes.len() != 96 {
+        return Err("continuation requires the 32-byte public key and 64-byte signature on stdin".into());
+    }
+    let mut pubkey = [0; 32];
+    let mut signature = [0; 64];
+    pubkey.copy_from_slice(&bytes[..32]);
+    signature.copy_from_slice(&bytes[32..]);
+    secp256k1::XOnlyPublicKey::from_slice(&pubkey).map_err(|_| "invalid approval public key")?;
+    Ok((pubkey, signature))
+}
+
 fn covenant_submit(redeem: &[u8], args: &mut impl Iterator<Item = String>, open_socket: bool) -> Result<(), String> {
     let url = args.next().unwrap_or_default();
     let version_hex = args.next().unwrap_or_default();
@@ -258,6 +311,10 @@ fn covenant_submit(redeem: &[u8], args: &mut impl Iterator<Item = String>, open_
             value: u64::from_le_bytes(raw),
         });
     }
+    let fee = reviewed_fee(input_value, &outputs)?;
+    if open_socket && fee == 0 {
+        return Err("a covenant transaction must leave a fee".into());
+    }
     let seen = covex_toccata_engine::inspect_covenant_output(
         covenant_id,
         redeem,
@@ -273,9 +330,12 @@ fn covenant_submit(redeem: &[u8], args: &mut impl Iterator<Item = String>, open_
         println!("sighash={}", hex_of(&seen.sighash));
         println!("covenant_id={}", hex_of(&seen.covenant_id));
         println!("signature_matches={}", seen.signature_matches);
-        println!("may_submit={}", seen.may_submit);
+        println!("may_submit={}", seen.may_submit && fee > 0 && seen.covenant_id == covenant_id);
         println!("simulation_outpoint={}", seen.simulation_outpoint);
         return Ok(());
+    }
+    if seen.covenant_id != covenant_id {
+        return Err("the reviewed covenant id differs from the derived id".into());
     }
     covex_toccata_engine::submit_guard(seen.version, seen.signature_matches, &seen.outpoint, &url)?;
     let rpc = covex_toccata_engine::prepare_covenant_rpc_with_witness(
@@ -338,6 +398,13 @@ fn covenant_continue(redeem: &[u8], args: &mut impl Iterator<Item = String>, ope
     wide.copy_from_slice(&value_raw);
     let output_value = u64::from_le_bytes(wide);
     let outputs = vec![covex_toccata_engine::CovenantOutput { redeem: output_redeem, value: output_value }];
+    let fee = reviewed_fee(input_value, &outputs)?;
+    if open_socket && fee == 0 {
+        return Err("a continuation must leave a fee".into());
+    }
+    if args.next().is_some() {
+        return Err("unexpected continuation argument".into());
+    }
     let seen = covex_toccata_engine::inspect_continuation_output(
         covenant_id, redeem, input_value, lock_time, 1, outpoint, &outputs, None, None,
     )?;
@@ -352,14 +419,7 @@ fn covenant_continue(redeem: &[u8], args: &mut impl Iterator<Item = String>, ope
     if !(trimmed.starts_with("ws://") || trimmed.starts_with("wss://")) {
         return Err("the node url must be an explicit websocket url".to_string());
     }
-    // The probe script does not check this key. It is not printed and it is not a wallet key.
-    let secret = secp256k1::SecretKey::from_slice(&[0x3cu8; 32]).map_err(|err| err.to_string())?;
-    let kp = secp256k1::Keypair::from_secret_key(secp256k1::SECP256K1, &secret);
-    let msg = secp256k1::Message::from_digest_slice(&seen.sighash).map_err(|err| err.to_string())?;
-    let sig = kp.sign_schnorr(msg);
-    let pubkey = kp.x_only_public_key().0.serialize();
-    let mut signature = [0u8; 64];
-    signature.copy_from_slice(sig.as_ref());
+    let (pubkey, signature) = continuation_approval(std::io::stdin().lock())?;
     let rpc = covex_toccata_engine::prepare_continuation_rpc(
         covenant_id, redeem, input_value, lock_time, 1, outpoint, &outputs, &pubkey, &signature, trimmed, &witness,
     )?;
@@ -560,6 +620,9 @@ fn main() {
     };
     let flags = covex_toccata_engine::post_toccata_flags();
     let result = match mode.as_str() {
+        "equal-inputs" => joined::equal_inputs(&script, &mut args),
+        "joined-inputs" => joined::joined_inputs(&script, &mut args),
+        "estimate-compute" => estimate_compute(&script, &mut args),
         "standalone" => covex_toccata_engine::execute_standalone(&script, flags),
         "covenant" => {
             let witness_hex = args.next().unwrap_or_default();
@@ -1082,5 +1145,27 @@ fn main() {
     if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn continuation_has_no_fallback_identity() {
+        for size in [0, 1, 32, 64, 95, 96, 97, 4096] {
+            assert!(continuation_approval(vec![0xff; size].as_slice()).is_err());
+        }
+    }
+
+    #[test]
+    fn external_amounts_are_bounded_and_exact() {
+        let out = |value| covex_toccata_engine::CovenantOutput { redeem: vec![0x51], value };
+        assert_eq!(reviewed_fee(12_345_678, &[out(2_341_678), out(10_000_000)]).unwrap(), 4_000);
+        assert!(reviewed_fee(12_345_678, &[out(0)]).is_err());
+        assert!(reviewed_fee(12_345_678, &[out(12_345_678), out(1)]).is_err());
+        assert!(reviewed_fee(12_345_678, &[out(1), out(u64::MAX)]).is_err());
+        assert!(reviewed_fee(u64::MAX, &[out(1)]).is_err());
     }
 }

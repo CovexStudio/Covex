@@ -40,6 +40,23 @@ describe('DAA reads used for action availability', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+  it('stays unavailable through offline focus and timer ticks until a new connection sample', async () => {
+    start();
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('pageshow'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    requests[0].resolve(reply('mainnet', 444));
+    await vi.advanceTimersByTimeAsync(61000);
+    expect(requests).toHaveLength(1);
+    expect(daaReached(latest, 444)).toBeNull();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(requests).toHaveLength(2);
+    requests[1].resolve(reply('mainnet', 445));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(daaReached(latest, 445)).toBe(true);
+  });
   it('cancels superseded checks, ignores late replies and reads the selected network only', async () => {
     start();
     expect(requests[0].cache).toBe('no-store');

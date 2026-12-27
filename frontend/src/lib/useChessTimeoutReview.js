@@ -8,9 +8,12 @@ export function useChessTimeoutReview(me, data) {
   useLayoutEffect(() => { current.current = me; }, [me]);
   useLayoutEffect(() => {
     if (!request) return;
-    if (data.error || data.row?.current_coin?.unspent !== true || data.row.status !== 'live' ||
+    if (data.error || data.row?.current_coin?.unspent !== true || data.row.status !== (request.payout ? 'ended' : 'live') ||
         data.row.current_coin.tx_id !== request.row.current_coin.tx_id ||
         data.row.current_coin.redeem_hex !== request.row.current_coin.redeem_hex ||
+        data.row.current_coin.index !== request.row.current_coin.index ||
+        data.row.current_coin.value_sompi !== request.row.current_coin.value_sompi ||
+        data.row.covenant_id !== request.row.covenant_id ||
         me.networkMismatch || me.address !== request.address) request.finish(false);
   }, [request, data, me]);
   const ask = (details,signal) => new Promise(resolve => {

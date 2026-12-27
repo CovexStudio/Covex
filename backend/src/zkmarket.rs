@@ -1579,7 +1579,7 @@ mod tests {
         // binding) passes the arity check and the flow reaches the later gates.
         use rand::SeedableRng;
         let mut rng = rand::rngs::StdRng::seed_from_u64(99);
-        let (pk, vk) = ark_groth16::Groth16::<Bn254>::circuit_specific_setup(
+        let (_, vk) = ark_groth16::Groth16::<Bn254>::circuit_specific_setup(
             PayoutBindCircuit { x: None },
             &mut rng,
         )

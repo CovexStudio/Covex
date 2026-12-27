@@ -1,5 +1,6 @@
 // Local / DEV fixture of an in-progress chess game for layout review.
 // No spending. Not linked from production navigation.
+import { p2shAddressFromRedeem } from '../lib/studio/deadmanScript.js';
 import { ChessGameView } from '../components/ChessGamePage.jsx';
 import { TOKENS } from '../components/ExploreCovenantGames.jsx';
 import '../components/ExploreCovenantGames.css';
@@ -37,7 +38,7 @@ const row = {
   status: 'active',
   state: { member: 'router', fields },
   current_coin: {
-    address: 'kaspa:qpfixtureaddressnotreal000000000000000000000000000000',
+    address: p2shAddressFromRedeem(Uint8Array.of(0)),
     tx_id: 'f000000000000000000000000000000000000000000000000000000000000006',
     index: 0,
     value_sompi: 1000000000,

@@ -26,7 +26,7 @@ describe('every event page has a Details section', () => {
     const page = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(page).toMatch(/import EventDetails from '\.\.\/components\/details\/EventDetails\.jsx'/);
     // CC-111: no platform strip above the event; the Details sheet is held by the compact icon control.
-    const at = page.indexOf('<DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded ');
+    const at = page.indexOf('<DetailsSheet icon>{project ? <EventDetails project={project} embedded ');
     expect(at).toBeGreaterThan(0);
     expect(page).not.toContain('<SiteBackBar');
     expect(page).not.toContain('ps-trust');
@@ -64,4 +64,39 @@ describe('every event page has a Details section', () => {
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<CovenantDetails kind="chess"/);
   });
+});
+
+it('the creator cannot remove the host Details control by reporting its own', () => {
+  const page = strip(SRC('sites/CreatorEventPage.jsx'));
+  expect(page).not.toContain('hideTrigger=');
+  expect(page.indexOf('<DetailsSheet icon>')).toBeGreaterThan(0);
+  expect(page.indexOf('<DetailsSheet icon>')).toBeLessThan(page.indexOf('<iframe'));
+});
+
+it('separates creator refund claims from the supplied entry points', () => {
+  const project = detailsFixture();
+  project.record.name = 'Guaranteed refund';
+  project.record.summary = 'Everyone gets their deposit back.';
+  const html = renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  expect(html).toContain('Creator title');
+  expect(html).toContain('Creator description');
+  expect(html).toContain('No refund branch identified');
+  expect(html).not.toMatch(/<button[^>]*>Refund/i);
+  project.record.contracts[0].source = '';
+  const missing = renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  expect(missing).toContain('Source unavailable');
+  expect(missing).not.toContain('No refund branch identified');
+});
+
+it('shows full wallet cost, returned value, refund limits and declared external evidence', async () => {
+  const {default:EventReviewFacts} = await import('../components/details/EventReviewFacts.jsx');
+  const summary={fromWallet:1200000001n,networkFee:100001n,rows:[
+    {to:'your wallet (change)',sompi:700000000n},{to:'your wallet',sompi:100000000n},
+  ]};
+  const review = renderToStaticMarkup(h(EventReviewFacts,{project:detailsFixture(),summary}));
+  expect(review).toContain('12.00000001 KAS');
+  expect(review).toContain('11.00000001 KAS');
+  expect(review).toContain('No refund branch identified');
+  expect(review).toContain('signed data source');
+  expect(review).toContain('Wallet fees');
 });

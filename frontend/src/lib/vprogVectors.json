@@ -1,0 +1,238 @@
+{
+  "schema": "covex.local-grant.v1",
+  "unit": "fictional credits",
+  "grant_id": "042",
+  "request": 250,
+  "cases": [
+    {
+      "id": "VP2a-0-0",
+      "reviewers": [],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": false,
+      "available_after": 1000,
+      "reserved_after": 0,
+      "processed_after": false,
+      "verdict": "pending"
+    },
+    {
+      "id": "VP2a-0-1",
+      "reviewers": [
+        "Mira"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": false,
+      "available_after": 1000,
+      "reserved_after": 0,
+      "processed_after": false,
+      "verdict": "pending"
+    },
+    {
+      "id": "VP2a-0-2",
+      "reviewers": [
+        "Leo"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": false,
+      "available_after": 1000,
+      "reserved_after": 0,
+      "processed_after": false,
+      "verdict": "pending"
+    },
+    {
+      "id": "VP2a-0-3",
+      "reviewers": [
+        "Mira",
+        "Leo"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": true,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "accepted"
+    },
+    {
+      "id": "VP2a-0-4",
+      "reviewers": [
+        "Kai"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": false,
+      "available_after": 1000,
+      "reserved_after": 0,
+      "processed_after": false,
+      "verdict": "pending"
+    },
+    {
+      "id": "VP2a-0-5",
+      "reviewers": [
+        "Mira",
+        "Kai"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": true,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "accepted"
+    },
+    {
+      "id": "VP2a-0-6",
+      "reviewers": [
+        "Leo",
+        "Kai"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": true,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "accepted"
+    },
+    {
+      "id": "VP2a-0-7",
+      "reviewers": [
+        "Mira",
+        "Leo",
+        "Kai"
+      ],
+      "processed_before": false,
+      "available_before": 1000,
+      "reserved_before": 0,
+      "accept": true,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "accepted"
+    },
+    {
+      "id": "VP2a-1-0",
+      "reviewers": [],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-1",
+      "reviewers": [
+        "Mira"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-2",
+      "reviewers": [
+        "Leo"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-3",
+      "reviewers": [
+        "Mira",
+        "Leo"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-4",
+      "reviewers": [
+        "Kai"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-5",
+      "reviewers": [
+        "Mira",
+        "Kai"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-6",
+      "reviewers": [
+        "Leo",
+        "Kai"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    },
+    {
+      "id": "VP2a-1-7",
+      "reviewers": [
+        "Mira",
+        "Leo",
+        "Kai"
+      ],
+      "processed_before": true,
+      "available_before": 750,
+      "reserved_before": 250,
+      "accept": false,
+      "available_after": 750,
+      "reserved_after": 250,
+      "processed_after": true,
+      "verdict": "replay"
+    }
+  ]
+}

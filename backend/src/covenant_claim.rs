@@ -24,6 +24,7 @@
 //! covenant ids at the addresses already known for the claim. The record also keeps a site
 //! `subtitle` and `theme`. Nothing here moves a coin or holds a key.
 
+use crate::chess_tables::{ChessChain, NodeChain};
 use axum::{
     extract::{Path, Query},
     http::StatusCode,
@@ -34,7 +35,6 @@ use axum::{
 use kaspa_addresses::{Address, Prefix, Version};
 use kaspa_rpc_core::api::rpc::RpcApi;
 use kaspa_wrpc_client::KaspaRpcClient;
-use crate::chess_tables::{ChessChain, NodeChain};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -74,14 +74,22 @@ fn save_store(map: &BTreeMap<String, Value>, event: &Value) -> Result<(), String
     std::fs::write(&tmp, body).map_err(|e| format!("claim store: {e}"))?;
     std::fs::rename(&tmp, &fin).map_err(|e| format!("claim store: {e}"))?;
     use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{dir}/claims.log.jsonl")) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(format!("{dir}/claims.log.jsonl"))
+    {
         let _ = writeln!(f, "{}", event);
     }
     Ok(())
 }
 
 fn bad(status: StatusCode, code: &str, msg: impl Into<String>) -> Response {
-    (status, Json(json!({ "ok": false, "code": code, "error": msg.into() }))).into_response()
+    (
+        status,
+        Json(json!({ "ok": false, "code": code, "error": msg.into() })),
+    )
+        .into_response()
 }
 
 fn now() -> i64 {
@@ -142,16 +150,29 @@ pub fn script_pushes(script: &[u8]) -> Vec<(usize, Vec<u8>)> {
         let (len, hdr) = match op {
             0x01..=0x4b => (op as usize, 1usize),
             0x4c => {
-                if i + 1 >= script.len() { break; }
+                if i + 1 >= script.len() {
+                    break;
+                }
                 (script[i + 1] as usize, 2)
             }
             0x4d => {
-                if i + 2 >= script.len() { break; }
-                (u16::from_le_bytes([script[i + 1], script[i + 2]]) as usize, 3)
+                if i + 2 >= script.len() {
+                    break;
+                }
+                (
+                    u16::from_le_bytes([script[i + 1], script[i + 2]]) as usize,
+                    3,
+                )
             }
             0x4e => {
-                if i + 4 >= script.len() { break; }
-                (u32::from_le_bytes([script[i + 1], script[i + 2], script[i + 3], script[i + 4]]) as usize, 5)
+                if i + 4 >= script.len() {
+                    break;
+                }
+                (
+                    u32::from_le_bytes([script[i + 1], script[i + 2], script[i + 3], script[i + 4]])
+                        as usize,
+                    5,
+                )
             }
             _ => {
                 i += 1;
@@ -189,6 +210,33 @@ pub fn claim_message(hash: &str, nonce: &str) -> String {
     format!("covex-claim:{hash}:{nonce}")
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimOutput {
+    tx_id: String,
+    index: u32,
+}
+
+impl ClaimOutput {
+    fn valid(&self) -> bool {
+        is_hex64(&self.tx_id) && self.tx_id == self.tx_id.to_ascii_lowercase()
+    }
+
+    fn matches(&self, coin: &Value) -> bool {
+        coin["tx_id"] == self.tx_id && coin["index"].as_u64() == Some(u64::from(self.index))
+    }
+}
+
+fn proof_challenge(hash: &str, nonce: &str, output: Option<&ClaimOutput>) -> (String, String) {
+    match output {
+        Some(point) => {
+            let binding = format!("claim-output:{hash}:{}:{}", point.tx_id, point.index);
+            (format!("covex-{binding}:{nonce}"), binding)
+        }
+        None => (claim_message(hash, nonce), format!("claim:{hash}")),
+    }
+}
+
 pub fn site_message(hash: &str, digest: &str, nonce: &str) -> String {
     format!("covex-claim-site:{hash}:{digest}:{nonce}")
 }
@@ -202,7 +250,12 @@ fn sha256_hex(b: &[u8]) -> String {
 /// and an em or en dash is refused outright (site copy rule).
 pub fn clean_site(v: &Value) -> Result<Value, String> {
     let s = |k: &str, max: usize| -> Result<String, String> {
-        let t = v.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+        let t = v
+            .get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
         if t.contains('\u{2014}') || t.contains('\u{2013}') {
             return Err(format!("{k}: dashes are not allowed in site copy"));
         }
@@ -212,15 +265,30 @@ pub fn clean_site(v: &Value) -> Result<Value, String> {
     let description = s("description", 600)?;
     let subtitle = s("subtitle", 180)?;
     let theme = s("theme", 24)?.to_ascii_lowercase();
-    let theme = if THEMES.contains(&theme.as_str()) { theme } else { String::new() };
+    let theme = if THEMES.contains(&theme.as_str()) {
+        theme
+    } else {
+        String::new()
+    };
     let accent = s("accent", 7)?;
-    let accent = if accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()) { accent } else { String::new() };
+    let accent = if accent.len() == 7
+        && accent.starts_with('#')
+        && accent[1..].chars().all(|c| c.is_ascii_hexdigit())
+    {
+        accent
+    } else {
+        String::new()
+    };
     let listed = v.get("listed").and_then(|x| x.as_bool()).unwrap_or(false);
     let label_map = |k: &str| -> Result<Value, String> {
         let mut m = serde_json::Map::new();
         if let Some(o) = v.get(k).and_then(|x| x.as_object()) {
             for (kk, vv) in o.iter().take(64) {
-                let key: String = kk.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(64).collect();
+                let key: String = kk
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(64)
+                    .collect();
                 let val = vv.as_str().unwrap_or("").trim();
                 if val.contains('\u{2014}') || val.contains('\u{2013}') {
                     return Err(format!("{k}: dashes are not allowed in site copy"));
@@ -235,7 +303,20 @@ pub fn clean_site(v: &Value) -> Result<Value, String> {
     let hidden: Vec<Value> = v
         .get("hidden_entries")
         .and_then(|x| x.as_array())
-        .map(|a| a.iter().filter_map(|e| e.as_str()).take(64).map(|e| Value::String(e.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(64).collect())).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|e| e.as_str())
+                .take(64)
+                .map(|e| {
+                    Value::String(
+                        e.chars()
+                            .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                            .take(64)
+                            .collect(),
+                    )
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let out = json!({
         "name": name,
@@ -258,7 +339,11 @@ pub fn clean_site(v: &Value) -> Result<Value, String> {
             out["design"] = clean;
         }
     }
-    if serde_json::to_vec(&out).map(|b| b.len()).unwrap_or(usize::MAX) > MAX_SITE_BYTES {
+    if serde_json::to_vec(&out)
+        .map(|b| b.len())
+        .unwrap_or(usize::MAX)
+        > MAX_SITE_BYTES
+    {
         return Err("site settings are too large".into());
     }
     Ok(out)
@@ -273,7 +358,11 @@ pub fn clean_design(v: &Value, depth: usize) -> Result<Value, String> {
         Value::Object(o) => {
             let mut m = serde_json::Map::new();
             for (k, x) in o.iter().take(64) {
-                let key: String = k.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(64).collect();
+                let key: String = k
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(64)
+                    .collect();
                 if key.is_empty() {
                     continue;
                 }
@@ -284,16 +373,32 @@ pub fn clean_design(v: &Value, depth: usize) -> Result<Value, String> {
             }
             Value::Object(m)
         }
-        Value::Array(a) => Value::Array(a.iter().take(24).map(|x| clean_design(x, depth + 1)).collect::<Result<Vec<_>, _>>()?.into_iter().filter(|x| !x.is_null()).collect()),
+        Value::Array(a) => Value::Array(
+            a.iter()
+                .take(24)
+                .map(|x| clean_design(x, depth + 1))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .filter(|x| !x.is_null())
+                .collect(),
+        ),
         Value::String(t) => {
             if t.contains('\u{2014}') || t.contains('\u{2013}') {
                 return Err("design: dashes are not allowed in site copy".into());
             }
             let low = t.to_ascii_lowercase();
-            if low.contains("javascript:") || low.contains("data:") || low.contains('<') || low.contains('>') {
+            if low.contains("javascript:")
+                || low.contains("data:")
+                || low.contains('<')
+                || low.contains('>')
+            {
                 return Ok(Value::Null);
             }
-            let t: String = t.chars().filter(|c| !c.is_control() || *c == '\n').take(600).collect();
+            let t: String = t
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\n')
+                .take(600)
+                .collect();
             Value::String(t.trim().to_string())
         }
         Value::Number(_) | Value::Bool(_) => v.clone(),
@@ -303,24 +408,89 @@ pub fn clean_design(v: &Value, depth: usize) -> Result<Value, String> {
 
 async fn live_coins(client: &KaspaRpcClient, addr: &str) -> Result<Vec<Value>, String> {
     let a = Address::try_from(addr).map_err(|e| e.to_string())?;
-    let utxos = client.get_utxos_by_addresses(vec![a]).await.map_err(|e| format!("node read failed: {e}"))?;
+    let utxos = client
+        .get_utxos_by_addresses(vec![a])
+        .await
+        .map_err(|e| format!("node read failed: {e}"))?;
     let mut v: Vec<Value> = utxos
         .iter()
-        .map(|u| json!({
-            "tx_id": u.outpoint.transaction_id.to_string(),
-            "index": u.outpoint.index,
-            "value_sompi": u.utxo_entry.amount,
-            "block_daa_score": u.utxo_entry.block_daa_score,
-        }))
+        .map(|u| {
+            json!({
+                "tx_id": u.outpoint.transaction_id.to_string(),
+                "index": u.outpoint.index,
+                "value_sompi": u.utxo_entry.amount,
+                "block_daa_score": u.utxo_entry.block_daa_score,
+            })
+        })
         .collect();
     v.sort_by_key(|c| std::cmp::Reverse(c["value_sompi"].as_u64().unwrap_or(0)));
     Ok(v)
+}
+
+// Retain the numeric wire format where JavaScript can read it exactly.
+fn wire_amount(value: u64) -> Value {
+    if value > 9_007_199_254_740_991 {
+        json!(value.to_string())
+    } else {
+        json!(value)
+    }
+}
+
+fn exact_balance(coins: &mut [Value]) -> Option<Value> {
+    let mut total = 0u64;
+    let mut seen = std::collections::HashSet::new();
+    for coin in coins {
+        let tx = coin["tx_id"].as_str()?;
+        let index = u32::try_from(coin["index"].as_u64()?).ok()?;
+        let value = coin["value_sompi"].as_u64()?;
+        if !is_hex64(tx) || value == 0 || !seen.insert((tx.to_string(), index)) {
+            return None;
+        }
+        total = total.checked_add(value)?;
+        coin["value_sompi"] = wire_amount(value);
+    }
+    Some(wire_amount(total))
+}
+
+fn tag_covenants(coins: &mut [Value], ids: &std::collections::HashMap<(String, u32), String>) {
+    for coin in coins {
+        let Some(tx) = coin["tx_id"].as_str() else {
+            continue;
+        };
+        let Some(index) = coin["index"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+            continue;
+        };
+        if let Some(id) = ids.get(&(tx.to_ascii_lowercase(), index)) {
+            coin["covenant_id"] = json!(id);
+        }
+    }
+}
+
+fn select_claim_coin<'a>(
+    coins: &'a [Value],
+    output: Option<&ClaimOutput>,
+    cid: Option<&str>,
+) -> Result<&'a Value, &'static str> {
+    let mut eligible = coins.iter().filter(|coin| {
+        output.is_none_or(|point| point.valid() && point.matches(coin))
+            && cid.is_none_or(|id| coin["covenant_id"].as_str() == Some(id))
+    });
+    let selected = eligible.next().ok_or("output_mismatch")?;
+    if eligible.next().is_some() {
+        return Err("ambiguous_output");
+    }
+    Ok(selected)
 }
 
 fn public_claim(c: &Value, with_source: bool) -> Value {
     let mut c = c.clone();
     if let Some(o) = c.as_object_mut() {
         o.remove("proof_signature");
+        if let Some(coin) = o.get_mut("coin_at_claim") {
+            if let Some(value) = coin["value_sompi"].as_u64() {
+                coin["value_sompi"] = wire_amount(value);
+            }
+        }
         // Old records predate subtitle and theme: read them as empty, never as missing.
         if let Some(site) = o.get_mut("site").and_then(|x| x.as_object_mut()) {
             site.entry("subtitle").or_insert_with(|| json!(""));
@@ -345,10 +515,15 @@ pub fn find_key(map: &BTreeMap<String, Value>, typed: &str) -> Option<String> {
     if map.contains_key(&k) {
         return Some(k);
     }
-    if let Some((key, _)) = map.iter().find(|(_, v)| v["covenant_id"].as_str() == Some(k.as_str())) {
+    if let Some((key, _)) = map
+        .iter()
+        .find(|(_, v)| v["covenant_id"].as_str() == Some(k.as_str()))
+    {
         return Some(key.clone());
     }
-    map.iter().find(|(_, v)| v["latest_script_hash"].as_str() == Some(k.as_str())).map(|(key, _)| key.clone())
+    map.iter()
+        .find(|(_, v)| v["latest_script_hash"].as_str() == Some(k.as_str()))
+        .map(|(key, _)| key.clone())
 }
 
 /// Only by covenant id (the by-cid route).
@@ -357,7 +532,9 @@ pub fn find_key_by_cid(map: &BTreeMap<String, Value>, cid: &str) -> Option<Strin
     if !is_hex64(&k) {
         return None;
     }
-    map.iter().find(|(_, v)| v["covenant_id"].as_str() == Some(k.as_str())).map(|(key, _)| key.clone())
+    map.iter()
+        .find(|(_, v)| v["covenant_id"].as_str() == Some(k.as_str()))
+        .map(|(key, _)| key.clone())
 }
 
 /// Where a claim's newest coin was last seen to be.
@@ -375,23 +552,52 @@ pub struct LiveRef {
 }
 
 fn stored_latest(rec: &Value) -> (String, String) {
-    let h = rec["latest_script_hash"].as_str().or(rec["script_hash"].as_str()).unwrap_or("").to_string();
-    let a = rec["latest_address"].as_str().or(rec["address"].as_str()).unwrap_or("").to_string();
+    let h = rec["latest_script_hash"]
+        .as_str()
+        .or(rec["script_hash"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let a = rec["latest_address"]
+        .as_str()
+        .or(rec["address"].as_str())
+        .unwrap_or("")
+        .to_string();
     (h, a)
 }
 
 /// Resolve the newest live coin of a claim. `current` is the lineage index entry for the claim's
 /// covenant id (the caller reads it), `hints` are extra addresses to try first. Reads the chain
 /// only; never writes.
-pub async fn resolve_live(chain: &dyn ChessChain, rec: &Value, current: Option<crate::genesis_record::CurrentCoin>, hints: &[String]) -> LiveRef {
+pub async fn resolve_live(
+    chain: &dyn ChessChain,
+    rec: &Value,
+    current: Option<crate::genesis_record::CurrentCoin>,
+    hints: &[String],
+) -> LiveRef {
     let (sh, sa) = stored_latest(rec);
-    let cid = rec["covenant_id"].as_str().filter(|c| is_hex64(c)).map(|c| c.to_ascii_lowercase());
+    let cid = rec["covenant_id"]
+        .as_str()
+        .filter(|c| is_hex64(c))
+        .map(|c| c.to_ascii_lowercase());
     let Some(cid) = cid else {
-        return LiveRef { covenant_id: None, script_hash: sh, address: sa, coin: None, status: "address" };
+        return LiveRef {
+            covenant_id: None,
+            script_hash: sh,
+            address: sa,
+            coin: None,
+            status: "address",
+        };
     };
     if let Some(c) = current.filter(|c| c.covenant_id == cid) {
         if let Ok(u) = chain.utxos(&c.address).await {
-            if u.iter().any(|x| x.tx_id == c.tx_id && x.index == c.index) {
+            let mut matches = u
+                .iter()
+                .filter(|x| x.tx_id == c.tx_id && x.index == c.index);
+            if matches
+                .next()
+                .is_some_and(|coin| coin.amount == c.value_sompi && coin.amount > 0)
+                && matches.next().is_none()
+            {
                 // The address is the P2SH of the coin's real lock, so its hash is the one to trust.
                 // The lineage index can carry a redeem that does not hash to that address (seen on a
                 // second call of a stateful counter, 2026-12-02), so a redeem is only a fallback.
@@ -401,15 +607,27 @@ pub async fn resolve_live(chain: &dyn ChessChain, rec: &Value, current: Option<c
                     .or_else(|| {
                         // An empty redeem (a coin followed by the lineage rule before its script was
                         // known) decodes fine and hashes to the hash of nothing: never use that.
-                        hex::decode(hex_clean(&c.redeem_hex)).ok().filter(|b| !b.is_empty()).map(|b| script_hash_of(&b))
+                        hex::decode(hex_clean(&c.redeem_hex))
+                            .ok()
+                            .filter(|b| !b.is_empty())
+                            .map(|b| script_hash_of(&b))
                     })
                     .unwrap_or_default();
-                return LiveRef { covenant_id: Some(cid), script_hash: hash, address: c.address.clone(), coin: Some((c.tx_id.clone(), c.index)), status: "lineage" };
+                return LiveRef {
+                    covenant_id: Some(cid),
+                    script_hash: hash,
+                    address: c.address.clone(),
+                    coin: Some((c.tx_id.clone(), c.index)),
+                    status: "lineage",
+                };
             }
         }
     }
     let mut cands: Vec<String> = Vec::new();
-    for a in hints.iter().cloned().chain([sa.clone(), rec["address"].as_str().unwrap_or("").to_string()]) {
+    for a in hints.iter().cloned().chain([
+        sa.clone(),
+        rec["address"].as_str().unwrap_or("").to_string(),
+    ]) {
         let a = a.trim().to_string();
         if !a.is_empty() && !cands.contains(&a) {
             cands.push(a);
@@ -431,14 +649,36 @@ pub async fn resolve_live(chain: &dyn ChessChain, rec: &Value, current: Option<c
             unavailable = true;
             continue;
         };
-        let mut hit: Vec<&crate::chess_tables::Utxo> = utxos.iter().filter(|u| ids.get(&(u.tx_id.clone(), u.index)).map(|i| *i == cid).unwrap_or(false)).collect();
-        hit.sort_by_key(|u| std::cmp::Reverse(u.amount));
-        if let Some(u) = hit.first() {
+        let mut hit = utxos
+            .iter()
+            .filter(|u| ids.get(&(u.tx_id.clone(), u.index)) == Some(&cid));
+        if let Some(u) = hit.next() {
+            if hit.next().is_some() || u.amount == 0 {
+                return LiveRef {
+                    covenant_id: Some(cid),
+                    script_hash: sh,
+                    address: sa,
+                    coin: None,
+                    status: "unavailable",
+                };
+            }
             let hash = resolve_target(a).ok().map(|x| x.0).unwrap_or_default();
-            return LiveRef { covenant_id: Some(cid), script_hash: hash, address: a.clone(), coin: Some((u.tx_id.clone(), u.index)), status: "node" };
+            return LiveRef {
+                covenant_id: Some(cid),
+                script_hash: hash,
+                address: a.clone(),
+                coin: Some((u.tx_id.clone(), u.index)),
+                status: "node",
+            };
         }
     }
-    LiveRef { covenant_id: Some(cid), script_hash: sh, address: sa, coin: None, status: if unavailable { "unavailable" } else { "none" } }
+    LiveRef {
+        covenant_id: Some(cid),
+        script_hash: sh,
+        address: sa,
+        coin: None,
+        status: if unavailable { "unavailable" } else { "none" },
+    }
 }
 
 /// Copy a resolved live coin onto the record. True when anything changed.
@@ -446,7 +686,11 @@ pub fn apply_live(rec: &mut Value, live: &LiveRef) -> bool {
     if live.status != "lineage" && live.status != "node" {
         return false;
     }
-    let coin = live.coin.as_ref().map(|(t, i)| json!({"tx_id": t, "index": i})).unwrap_or(Value::Null);
+    let coin = live
+        .coin
+        .as_ref()
+        .map(|(t, i)| json!({"tx_id": t, "index": i}))
+        .unwrap_or(Value::Null);
     let same = rec["latest_script_hash"].as_str() == Some(live.script_hash.as_str())
         && rec["latest_address"].as_str() == Some(live.address.as_str())
         && rec["latest_coin"] == coin;
@@ -455,7 +699,12 @@ pub fn apply_live(rec: &mut Value, live: &LiveRef) -> bool {
     }
     // A stored newest redeem only stays while it still hashes to the live script.
     if let Some(h) = rec["latest_script_hex"].as_str() {
-        if hex::decode(hex_clean(h)).ok().map(|b| script_hash_of(&b)).as_deref() != Some(live.script_hash.as_str()) {
+        if hex::decode(hex_clean(h))
+            .ok()
+            .map(|b| script_hash_of(&b))
+            .as_deref()
+            != Some(live.script_hash.as_str())
+        {
             rec.as_object_mut().map(|o| o.remove("latest_script_hex"));
         }
     }
@@ -491,7 +740,15 @@ pub fn apply_script_hex(rec: &mut Value, hex_clean_value: &str) -> bool {
 /// The stored newest redeem, only when it hashes to `latest_hash`.
 pub fn live_script_hex(rec: &Value, latest_hash: &str) -> Value {
     match rec["latest_script_hex"].as_str() {
-        Some(h) if hex::decode(hex_clean(h)).ok().map(|b| script_hash_of(&b)).as_deref() == Some(latest_hash) => json!(h),
+        Some(h)
+            if hex::decode(hex_clean(h))
+                .ok()
+                .map(|b| script_hash_of(&b))
+                .as_deref()
+                == Some(latest_hash) =>
+        {
+            json!(h)
+        }
         _ => Value::Null,
     }
 }
@@ -517,8 +774,12 @@ async fn persist_script_hex(key: &str, hex_value: &str, live_hash: &str) {
     }
     let _g = store_lock().lock().await;
     let mut map = load_store();
-    let Some(mut rec) = map.get(key).cloned() else { return };
-    if rec["latest_script_hash"].as_str() == Some(live_hash) && apply_script_hex(&mut rec, hex_value) {
+    let Some(mut rec) = map.get(key).cloned() else {
+        return;
+    };
+    if rec["latest_script_hash"].as_str() == Some(live_hash)
+        && apply_script_hex(&mut rec, hex_value)
+    {
         map.insert(key.to_string(), rec);
         let ev = json!({"at": now(), "event": "script_hex", "script_hash": key, "latest_script_hash": live_hash, "source": "lineage-index"});
         let _ = save_store(&map, &ev);
@@ -531,7 +792,9 @@ async fn persist_live(key: &str, live: &LiveRef) {
     }
     let _g = store_lock().lock().await;
     let mut map = load_store();
-    let Some(mut rec) = map.get(key).cloned() else { return };
+    let Some(mut rec) = map.get(key).cloned() else {
+        return;
+    };
     if apply_live(&mut rec, live) {
         map.insert(key.to_string(), rec);
         let ev = json!({"at": now(), "event": "advance", "script_hash": key, "latest_script_hash": live.script_hash, "status": live.status});
@@ -542,45 +805,97 @@ async fn persist_live(key: &str, live: &LiveRef) {
 /// Known redeem bytes for a script hash, from Covex's own records: a deploy or claim row, an
 /// event instance (current or genesis coin) or an event receipt. Returns (redeem hex, record).
 /// The bytes are only used after their hash is checked against the P2SH.
-async fn known_redeem_rec(db: &crate::db::Db, coins: &[Value], hash: &str) -> Option<(String, Value)> {
-    let ok = |r: &str| hex::decode(r).ok().map(|b| script_hash_of(&b) == hash).unwrap_or(false);
-    for c in coins.iter().take(8) {
-        let tx = c["tx_id"].as_str().unwrap_or("").to_string();
-        if let Some(row) = crate::db::get_p2sh_covenant(db, &tx).await {
+async fn known_redeem_rec(
+    db: &crate::db::Db,
+    coins: &[Value],
+    hash: &str,
+) -> Option<(String, Value)> {
+    let ok = |r: &str| !r.is_empty() && hex::decode(r).is_ok_and(|b| script_hash_of(&b) == hash);
+    for coin in coins.iter().take(8) {
+        let Some(tx) = coin["tx_id"].as_str().filter(|s| is_hex64(s)) else {
+            continue;
+        };
+        let Some(index) = coin["index"].as_u64().and_then(|n| u32::try_from(n).ok()) else {
+            continue;
+        };
+        let value = &coin["value_sompi"];
+        let Some(amount) = value
+            .as_u64()
+            .or_else(|| value.as_str()?.parse().ok())
+            .filter(|n| *n > 0)
+        else {
+            continue;
+        };
+        if let Some(row) = crate::db::get_p2sh_covenant(db, tx).await {
             let r = hex_clean(&row.redeem_script_hex);
-            if ok(&r) {
-                return Some((r, json!({"origin": "deploy", "redeem_kind": row.redeem_kind})));
+            if row.outpoint_index == index
+                && row.amount_sompi == amount
+                && row.spent_tx_id.is_none()
+                && matches!(row.network.as_str(), "mainnet" | "mainnet-1")
+                && p2sh_address_of_hash(hash).as_deref() == Some(row.p2sh_address.as_str())
+                && ok(&r)
+            {
+                return Some((
+                    r,
+                    json!({"origin": "deploy", "redeem_kind": row.redeem_kind,
+                    "tx_id": tx, "index": index}),
+                ));
             }
         }
-        let inst: Option<(String, String, String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT kind, covenant_id, redeem_hex, last_redeem_hex, last_tx_id, ctor_json FROM app.event_template_instances WHERE last_tx_id = $1 OR genesis_tx_id = $1 ORDER BY seq DESC LIMIT 1",
+        let (Ok(index), Ok(amount)) = (i32::try_from(index), i64::try_from(amount)) else {
+            continue;
+        };
+        // A successor's script, index and amount belong together. Match the
+        // genesis tuple separately, even if both share a transaction hash.
+        let inst: Option<(String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT kind, covenant_id,
+                    CASE WHEN last_tx_id = $1 AND last_index = $2 AND last_value_sompi = $3
+                         THEN COALESCE(last_redeem_hex, redeem_hex) ELSE redeem_hex END,
+                    ctor_json
+             FROM app.event_template_instances
+             WHERE (last_tx_id = $1 AND last_index = $2 AND last_value_sompi = $3)
+                OR (genesis_tx_id = $1 AND outpoint_index = $2 AND value_sompi = $3)
+             ORDER BY seq DESC LIMIT 1",
         )
-        .bind(&tx)
+        .bind(tx)
+        .bind(index)
+        .bind(amount)
         .fetch_optional(db)
         .await
         .ok()
         .flatten();
-        if let Some((kind, cid, r0, rl, _ltx, ctor)) = inst {
-            for r in [rl.unwrap_or_default(), r0] {
-                let r = hex_clean(&r);
-                if !r.is_empty() && ok(&r) {
-                    let ctor_v: Value = ctor.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null);
-                    return Some((r, json!({"origin": "event", "kind": kind, "covenant_id": cid, "ctor": ctor_v})));
-                }
+        let same_id = |id: &str| coin["covenant_id"].as_str().is_none_or(|found| found == id);
+        if let Some((kind, cid, script, ctor)) = inst {
+            let r = hex_clean(&script);
+            if ok(&r) && same_id(&cid) {
+                let args: Option<Value> =
+                    ctor.as_deref().and_then(|t| serde_json::from_str(t).ok());
+                return Some((
+                    r,
+                    json!({"origin": "event", "kind": kind, "covenant_id": cid,
+                    "ctor": args, "tx_id": tx, "index": index}),
+                ));
             }
         }
-        let rc: Option<(String, String, String)> = sqlx::query_as(
-            "SELECT kind, covenant_id, redeem_hex FROM app.event_template_receipts WHERE tx_id = $1 LIMIT 1",
+        let receipt: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT kind, covenant_id, redeem_hex FROM app.event_template_receipts
+             WHERE tx_id = $1 AND outpoint_index = $2 AND value_sompi = $3",
         )
-        .bind(&tx)
+        .bind(tx)
+        .bind(index)
+        .bind(amount)
         .fetch_optional(db)
         .await
         .ok()
         .flatten();
-        if let Some((kind, cid, r)) = rc {
-            let r = hex_clean(&r);
-            if ok(&r) {
-                return Some((r, json!({"origin": "event_receipt", "kind": kind, "covenant_id": cid})));
+        if let Some((kind, cid, script)) = receipt {
+            let r = hex_clean(&script);
+            if ok(&r) && same_id(&cid) {
+                return Some((
+                    r,
+                    json!({"origin": "event_receipt", "kind": kind,
+                    "covenant_id": cid, "tx_id": tx, "index": index}),
+                ));
             }
         }
     }
@@ -606,31 +921,56 @@ async fn lookup_handler(
         Ok(x) => x,
         Err(e) => return bad(StatusCode::BAD_REQUEST, "bad_target", e),
     };
-    let coins = match live_coins(&client, &addr).await {
+    let mut coins = match live_coins(&client, &addr).await {
         Ok(c) => c,
         Err(e) => return bad(StatusCode::SERVICE_UNAVAILABLE, "node_unavailable", e),
     };
-    let balance: u64 = coins.iter().map(|c| c["value_sompi"].as_u64().unwrap_or(0)).sum();
-    // The node's own covenant id for the coin here (best effort; the node reader may be down).
-    let node_cids = if coins.is_empty() { None } else { NodeChain(client.clone()).covenant_ids(&addr).await };
-    let covenant_id: Option<String> = node_cids.as_ref().and_then(|m| {
-        coins.iter().find_map(|c| m.get(&(c["tx_id"].as_str().unwrap_or("").to_ascii_lowercase(), c["index"].as_u64().unwrap_or(0) as u32)).cloned())
-    });
+    let Some(balance) = exact_balance(&mut coins) else {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "invalid_coins",
+            "The node returned inconsistent coin data. Read the address again.",
+        );
+    };
+    if !coins.is_empty() {
+        if let Some(ids) = NodeChain(client.clone()).covenant_ids(&addr).await {
+            tag_covenants(&mut coins, &ids);
+        }
+    }
+    let covenant_id = match coins.as_slice() {
+        [one] => one["covenant_id"].as_str().map(str::to_owned),
+        _ => None,
+    };
     let claim = {
         let map = load_store();
-        let key = find_key(&map, &hash).or_else(|| covenant_id.as_deref().and_then(|c| find_key_by_cid(&map, c)));
+        let key = find_key(&map, &hash).or_else(|| {
+            covenant_id
+                .as_deref()
+                .and_then(|c| find_key_by_cid(&map, c))
+        });
         key.and_then(|k| map.get(&k).map(|c| public_claim(c, false)))
     };
     let rec = known_redeem_rec(&db, &coins, &hash).await;
     let covex_record = rec.as_ref().map(|x| x.1.clone());
-    let redeem = match claim.as_ref().and_then(|c| c["redeem_hex"].as_str().map(|s| s.to_string())) {
-        Some(r) => Some(r),
-        None => rec.map(|x| x.0),
-    };
+    let redeem = claim
+        .as_ref()
+        .and_then(|c| {
+            [c["latest_script_hex"].as_str(), c["redeem_hex"].as_str()]
+                .into_iter()
+                .flatten()
+                .map(hex_clean)
+                .find(|s| !s.is_empty() && hex::decode(s).is_ok_and(|b| script_hash_of(&b) == hash))
+        })
+        .or_else(|| rec.map(|x| x.0));
     let keys: Vec<Value> = redeem
         .as_deref()
         .and_then(|r| hex::decode(r).ok())
-        .map(|b| named_keys(&b).into_iter().map(|(o, k)| json!({"offset": o, "xonly_hex": k})).collect())
+        .map(|b| {
+            named_keys(&b)
+                .into_iter()
+                .map(|(o, k)| json!({"offset": o, "xonly_hex": k}))
+                .collect()
+        })
         .unwrap_or_default();
     Json(json!({
         "ok": true,
@@ -654,23 +994,61 @@ async fn lookup_handler(
 struct ChallengeQuery {
     purpose: Option<String>,
     digest: Option<String>,
+    tx_id: Option<String>,
+    index: Option<u32>,
 }
 
 async fn challenge_handler(Path(hash): Path<String>, Query(q): Query<ChallengeQuery>) -> Response {
     let hash = hex_clean(&hash);
     if !is_hex64(&hash) {
-        return bad(StatusCode::BAD_REQUEST, "bad_target", "script hash must be 64 hex");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_target",
+            "script hash must be 64 hex",
+        );
     }
     let nonce = uuid::Uuid::new_v4().to_string();
     let (message, binding) = match q.purpose.as_deref() {
         Some("site") => {
             let d = hex_clean(q.digest.as_deref().unwrap_or(""));
             if !is_hex64(&d) {
-                return bad(StatusCode::BAD_REQUEST, "bad_digest", "digest must be the sha256 of the site settings");
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_digest",
+                    "digest must be the sha256 of the site settings",
+                );
             }
-            (site_message(&hash, &d, &nonce), format!("claim-site:{hash}:{d}"))
+            (
+                site_message(&hash, &d, &nonce),
+                format!("claim-site:{hash}:{d}"),
+            )
         }
-        _ => (claim_message(&hash, &nonce), format!("claim:{hash}")),
+        Some("output") => {
+            let (Some(tx_id), Some(index)) = (q.tx_id, q.index) else {
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_output",
+                    "Supply the transaction and output index.",
+                );
+            };
+            let output = ClaimOutput { tx_id, index };
+            if !output.valid() {
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_output",
+                    "Invalid output transaction.",
+                );
+            }
+            proof_challenge(&hash, &nonce, Some(&output))
+        }
+        _ if q.tx_id.is_some() || q.index.is_some() => {
+            return bad(
+                StatusCode::BAD_REQUEST,
+                "bad_output",
+                "An output requires an output challenge.",
+            )
+        }
+        _ => proof_challenge(&hash, &nonce, None),
     };
     crate::record_ownership_nonce(&nonce, &binding);
     Json(json!({ "ok": true, "nonce": nonce, "message": message, "ttl_secs": 300 })).into_response()
@@ -679,6 +1057,8 @@ async fn challenge_handler(Path(hash): Path<String>, Query(q): Query<ChallengeQu
 #[derive(Deserialize)]
 struct ProveRequest {
     target: String,
+    #[serde(default)]
+    outpoint: Option<ClaimOutput>,
     #[serde(default)]
     redeem_hex: Option<String>,
     #[serde(default)]
@@ -700,40 +1080,68 @@ struct ProveRequest {
 
 /// Recompile `source` with `ctor` and compare it to `redeem`. Returns (exact, compiled_hex,
 /// compiler info) or a refusal.
-async fn source_check(source: &str, ctor: Option<&Value>, redeem: Option<&[u8]>) -> Result<(bool, Vec<u8>, Value), String> {
+async fn source_check(
+    source: &str,
+    ctor: Option<&Value>,
+    redeem: Option<&[u8]>,
+) -> Result<(bool, Vec<u8>, Value), String> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err("source too large (max 64 KB)".into());
     }
-    let _permit = crate::take_compile_slot().await.map_err(|_| "the compiler is busy, try again in a moment".to_string())?;
+    let _permit = crate::take_compile_slot()
+        .await
+        .map_err(|_| "the compiler is busy, try again in a moment".to_string())?;
     let src = source.to_string();
     let ctor = ctor.cloned();
-    let out = tokio::task::spawn_blocking(move || crate::compiler::compile_source(&src, ctor.as_ref()))
-        .await
-        .map_err(|_| "compiler unavailable".to_string())?
-        .map_err(|e| {
-            let s = e.to_string();
-            s.strip_prefix("COMPILE_FAILED_DIAG:").unwrap_or(&s).to_string()
-        })?;
+    let out =
+        tokio::task::spawn_blocking(move || crate::compiler::compile_source(&src, ctor.as_ref()))
+            .await
+            .map_err(|_| "compiler unavailable".to_string())?
+            .map_err(|e| {
+                let s = e.to_string();
+                s.strip_prefix("COMPILE_FAILED_DIAG:")
+                    .unwrap_or(&s)
+                    .to_string()
+            })?;
     if out.language != "silverscript" {
         return Err("only SilverScript source can verify a covenant".into());
     }
     let bc = out.bytecode.clone();
-    let contract = out.abi_json.get("contracts").and_then(|c| c.as_object()).and_then(|m| m.values().next()).cloned().unwrap_or(Value::Null);
-    let span = contract.pointer("/compiled/state_span").cloned().unwrap_or(Value::Null);
+    let contract = out
+        .abi_json
+        .get("contracts")
+        .and_then(|c| c.as_object())
+        .and_then(|m| m.values().next())
+        .cloned()
+        .unwrap_or(Value::Null);
+    let span = contract
+        .pointer("/compiled/state_span")
+        .cloned()
+        .unwrap_or(Value::Null);
     let info = json!({
         "contract": out.contract_name,
         "compiler_version": out.abi_json.get("compiler_version").cloned().unwrap_or(Value::Null),
         "state_span": span,
     });
-    let Some(r) = redeem else { return Ok((true, bc, info)); };
+    let Some(r) = redeem else {
+        return Ok((true, bc, info));
+    };
     if r == bc.as_slice() {
         return Ok((true, bc, info));
     }
     // Same code, other state: prefix and suffix around the state span equal, same length.
-    let off = span.get("offset").and_then(|x| x.as_u64()).map(|x| x as usize);
+    let off = span
+        .get("offset")
+        .and_then(|x| x.as_u64())
+        .map(|x| x as usize);
     let len = span.get("len").and_then(|x| x.as_u64()).map(|x| x as usize);
     if let (Some(o), Some(n)) = (off, len) {
-        if n > 0 && r.len() == bc.len() && o + n <= bc.len() && r[..o] == bc[..o] && r[o + n..] == bc[o + n..] {
+        if n > 0
+            && r.len() == bc.len()
+            && o + n <= bc.len()
+            && r[..o] == bc[..o]
+            && r[o + n..] == bc[o + n..]
+        {
             return Ok((false, bc, info));
         }
     }
@@ -753,24 +1161,56 @@ async fn prove_handler(
     let signer = req.signer_address.trim().to_string();
     let sig = req.signature.trim().to_string();
     let nonce = req.nonce.trim().to_string();
+    if req.outpoint.as_ref().is_some_and(|point| !point.valid()) {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_output",
+            "Invalid claim output.",
+        );
+    }
     if signer.is_empty() || sig.is_empty() || nonce.is_empty() {
-        return bad(StatusCode::BAD_REQUEST, "unsigned", "a claim must be signed by your wallet");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "unsigned",
+            "a claim must be signed by your wallet",
+        );
     }
     let signer_addr = match Address::try_from(signer.as_str()) {
         Ok(a) if a.version == Version::PubKey && a.prefix == Prefix::Mainnet => a,
-        _ => return bad(StatusCode::BAD_REQUEST, "bad_signer", "the signer must be a mainnet Kaspa wallet address (kaspa:q...)"),
+        _ => {
+            return bad(
+                StatusCode::BAD_REQUEST,
+                "bad_signer",
+                "the signer must be a mainnet Kaspa wallet address (kaspa:q...)",
+            )
+        }
     };
     let signer_xonly = hex::encode(signer_addr.payload.as_slice());
 
     // 1. The redeem bytes: supplied, or compiled from the source.
-    let supplied: Option<Vec<u8>> = match req.redeem_hex.as_deref().map(hex_clean).filter(|s| !s.is_empty()) {
+    let supplied: Option<Vec<u8>> = match req
+        .redeem_hex
+        .as_deref()
+        .map(hex_clean)
+        .filter(|s| !s.is_empty())
+    {
         Some(h) => match hex::decode(&h) {
             Ok(b) if !b.is_empty() && b.len() <= MAX_REDEEM_BYTES => Some(b),
-            _ => return bad(StatusCode::BAD_REQUEST, "bad_redeem", "redeem script must be hex, at most 20000 bytes"),
+            _ => {
+                return bad(
+                    StatusCode::BAD_REQUEST,
+                    "bad_redeem",
+                    "redeem script must be hex, at most 20000 bytes",
+                )
+            }
         },
         None => None,
     };
-    let source = req.source.as_deref().map(|s| s.to_string()).filter(|s| !s.trim().is_empty());
+    let source = req
+        .source
+        .as_deref()
+        .map(|s| s.to_string())
+        .filter(|s| !s.trim().is_empty());
     let mut source_info = Value::Null;
     let mut source_exact = false;
     let redeem: Vec<u8> = if let Some(src) = source.as_deref() {
@@ -798,11 +1238,15 @@ async fn prove_handler(
         if source.is_some() && supplied.is_none() {
             return bad(StatusCode::UNPROCESSABLE_ENTITY, "source_mismatch", "this source and these constructor values compile, but not to the script at this address");
         }
-        return bad(StatusCode::UNPROCESSABLE_ENTITY, "hash_mismatch", "this script does not hash to the covenant's P2SH address");
+        return bad(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hash_mismatch",
+            "this script does not hash to the covenant's P2SH address",
+        );
     }
 
     // 3. The coin must be on chain now.
-    let coins = match live_coins(&client, &addr).await {
+    let mut coins = match live_coins(&client, &addr).await {
         Ok(c) => c,
         Err(e) => return bad(StatusCode::SERVICE_UNAVAILABLE, "node_unavailable", e),
     };
@@ -811,35 +1255,80 @@ async fn prove_handler(
     }
 
     // 3b. The covenant id: the one the caller names must be the node's own id for a coin here;
-    // without one, take the node's id for the largest coin when it has one.
-    let genesis_tx: Option<String> = match req.genesis_tx_id.as_deref().map(hex_clean).filter(|s| !s.is_empty()) {
+    // require a unique match even when a legacy client supplied no output.
+    let genesis_tx: Option<String> = match req
+        .genesis_tx_id
+        .as_deref()
+        .map(hex_clean)
+        .filter(|s| !s.is_empty())
+    {
         Some(g) if is_hex64(&g) => Some(g),
-        Some(_) => return bad(StatusCode::BAD_REQUEST, "bad_genesis_tx", "genesis_tx_id must be 64 hex"),
-        None => None,
-    };
-    let want_cid: Option<String> = match req.covenant_id.as_deref().map(hex_clean).filter(|s| !s.is_empty()) {
-        Some(c) if is_hex64(&c) => Some(c),
-        Some(_) => return bad(StatusCode::BAD_REQUEST, "bad_covenant_id", "covenant_id must be 64 hex"),
-        None => None,
-    };
-    let node_cids = NodeChain(client.clone()).covenant_ids(&addr).await;
-    let seen_cid: Option<String> = node_cids.as_ref().and_then(|m| {
-        coins.iter().find_map(|c| m.get(&(c["tx_id"].as_str().unwrap_or("").to_ascii_lowercase(), c["index"].as_u64().unwrap_or(0) as u32)).cloned())
-    });
-    let cid: Option<String> = match &want_cid {
-        Some(w) => {
-            if node_cids.is_none() {
-                return bad(StatusCode::SERVICE_UNAVAILABLE, "covenant_unverified", "the node's covenant ids could not be read right now, so this covenant id cannot be checked. Try again in a moment.");
-            }
-            let found = node_cids.as_ref().map(|m| m.values().any(|v| v == w)).unwrap_or(false)
-                && coins.iter().any(|c| node_cids.as_ref().and_then(|m| m.get(&(c["tx_id"].as_str().unwrap_or("").to_ascii_lowercase(), c["index"].as_u64().unwrap_or(0) as u32))).map(|v| v == w).unwrap_or(false));
-            if !found {
-                return bad(StatusCode::UNPROCESSABLE_ENTITY, "covenant_id_mismatch", "the node shows no coin with this covenant id at this address");
-            }
-            Some(w.clone())
+        Some(_) => {
+            return bad(
+                StatusCode::BAD_REQUEST,
+                "bad_genesis_tx",
+                "genesis_tx_id must be 64 hex",
+            )
         }
-        None => seen_cid.clone(),
+        None => None,
     };
+    let want_cid: Option<String> = match req
+        .covenant_id
+        .as_deref()
+        .map(hex_clean)
+        .filter(|s| !s.is_empty())
+    {
+        Some(c) if is_hex64(&c) => Some(c),
+        Some(_) => {
+            return bad(
+                StatusCode::BAD_REQUEST,
+                "bad_covenant_id",
+                "covenant_id must be 64 hex",
+            )
+        }
+        None => None,
+    };
+    if exact_balance(&mut coins).is_none() {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "invalid_coins",
+            "The coin list changed. Read the address again.",
+        );
+    }
+    if let Some(ids) = NodeChain(client.clone()).covenant_ids(&addr).await {
+        tag_covenants(&mut coins, &ids);
+    } else if want_cid.is_some() {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "covenant_unverified",
+            "The node could not verify the covenant id. Try again.",
+        );
+    }
+    let selected = match select_claim_coin(&coins, req.outpoint.as_ref(), want_cid.as_deref()) {
+        Ok(one) => one,
+        Err("ambiguous_output") => {
+            return bad(
+                StatusCode::CONFLICT,
+                "ambiguous_output",
+                "Choose one specific unspent output at this address.",
+            )
+        }
+        Err(_) if want_cid.is_some() => {
+            return bad(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "covenant_id_mismatch",
+                "The selected output does not match this covenant id.",
+            )
+        }
+        Err(_) => {
+            return bad(
+                StatusCode::CONFLICT,
+                "output_mismatch",
+                "The selected output is no longer available. Read the address again.",
+            )
+        }
+    };
+    let cid = selected["covenant_id"].as_str().map(str::to_owned);
 
     // 4. Which proof applies. A key named by the script is the strongest proof. Source alone is
     // accepted too, but when the script pushes any value a wallet could hold a key for, a source
@@ -854,12 +1343,23 @@ async fn prove_handler(
     let provisional = mode == "source" && !keys.is_empty();
 
     // 5. The signature over this server's challenge, single use.
-    match crate::kaspa_msg::verify_message(&signer, &claim_message(&hash, &nonce), &sig) {
+    let (message, binding) = proof_challenge(&hash, &nonce, req.outpoint.as_ref());
+    match crate::kaspa_msg::verify_message(&signer, &message, &sig) {
         Ok(true) => {}
-        _ => return bad(StatusCode::FORBIDDEN, "bad_signature", "the signature does not match this wallet and this challenge"),
+        _ => {
+            return bad(
+                StatusCode::FORBIDDEN,
+                "bad_signature",
+                "the signature does not match this wallet and this challenge",
+            )
+        }
     }
-    if !crate::consume_ownership_nonce(&nonce, &format!("claim:{hash}")) {
-        return bad(StatusCode::FORBIDDEN, "stale_challenge", "this challenge expired or was already used. Start the proof again.");
+    if !crate::consume_ownership_nonce(&nonce, &binding) {
+        return bad(
+            StatusCode::FORBIDDEN,
+            "stale_challenge",
+            "this challenge expired or was already used. Start the proof again.",
+        );
     }
 
     let site = match req.site.as_ref().map(clean_site).transpose() {
@@ -872,9 +1372,23 @@ async fn prove_handler(
     let mut map = load_store();
     let mut took_over: Option<String> = None;
     // A stateful covenant that moved: its covenant id finds the claim made at an older hash.
-    let prev_key: Option<String> = if map.contains_key(&hash) { Some(hash.clone()) } else { cid.as_deref().and_then(|c| find_key_by_cid(&map, c)) };
+    let prev_key: Option<String> = if map.contains_key(&hash) {
+        Some(hash.clone())
+    } else {
+        cid.as_deref().and_then(|c| find_key_by_cid(&map, c))
+    };
     let store_key = prev_key.clone().unwrap_or_else(|| hash.clone());
     if let Some(prev) = prev_key.as_ref().and_then(|k| map.get(k)) {
+        if prev["covenant_id"]
+            .as_str()
+            .is_some_and(|id| Some(id) != cid.as_deref())
+        {
+            return bad(
+                StatusCode::CONFLICT,
+                "covenant_id_mismatch",
+                "The existing claim names another covenant. Recheck its current output.",
+            );
+        }
         let by = prev["claimer_address"].as_str().unwrap_or("").to_string();
         let prev_source = prev["proof"].as_str() == Some("source");
         let prev_provisional = prev["provisional"].as_bool().unwrap_or(false);
@@ -890,19 +1404,30 @@ async fn prove_handler(
             rec["constructor_args"] = json!(req.constructor_args);
             rec["updated_at"] = json!(now());
             if rec["covenant_id"].is_null() {
-                if let Some(c) = cid.as_deref() { attach_cid(&mut rec, c, genesis_tx.as_deref(), &hash, &addr); }
+                if let Some(c) = cid.as_deref() {
+                    attach_cid(&mut rec, c, genesis_tx.as_deref(), &hash, &addr);
+                }
             }
             map.insert(store_key.clone(), rec.clone());
             let ev = json!({"at": now(), "event": "source_added", "script_hash": store_key, "by": signer});
             if let Err(e) = save_store(&map, &ev) {
                 return bad(StatusCode::INTERNAL_SERVER_ERROR, "store_error", e);
             }
-            return Json(json!({ "ok": true, "code": "source_added", "claim": public_claim(&rec, true) })).into_response();
+            return Json(
+                json!({ "ok": true, "code": "source_added", "claim": public_claim(&rec, true) }),
+            )
+            .into_response();
         }
         // The claimer may attach the covenant id later (a claim made before ids were recorded).
         if mine && prev["covenant_id"].is_null() && cid.is_some() {
             let mut rec = prev.clone();
-            attach_cid(&mut rec, cid.as_deref().unwrap_or(""), genesis_tx.as_deref(), &hash, &addr);
+            attach_cid(
+                &mut rec,
+                cid.as_deref().unwrap_or(""),
+                genesis_tx.as_deref(),
+                &hash,
+                &addr,
+            );
             map.insert(store_key.clone(), rec.clone());
             let ev = json!({"at": now(), "event": "covenant_id_added", "script_hash": store_key, "by": signer});
             if let Err(e) = save_store(&map, &ev) {
@@ -922,7 +1447,11 @@ async fn prove_handler(
         took_over = Some(by);
     }
     if map.len() >= MAX_CLAIMS {
-        return bad(StatusCode::SERVICE_UNAVAILABLE, "store_full", "the claim store is full");
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "store_full",
+            "the claim store is full",
+        );
     }
     let src_sha = source.as_deref().map(|s| sha256_hex(s.as_bytes()));
     let rec = json!({
@@ -941,17 +1470,17 @@ async fn prove_handler(
         "source_matches": if source.is_some() { Value::String(if source_exact { "exact".into() } else { "code".into() }) } else { Value::Null },
         "source_compile": source_info,
         "constructor_args": req.constructor_args,
-        "coin_at_claim": coins.first().cloned(),
+        "coin_at_claim": selected,
         "claimed_at": now(),
         "updated_at": now(),
         "site": site,
-        "proof_message": claim_message(&hash, &nonce),
+        "proof_message": message,
         "proof_signature": sig,
         "covenant_id": cid,
         "genesis_tx_id": genesis_tx,
         "latest_script_hash": hash,
         "latest_address": addr,
-        "latest_coin": coins.first().map(|c| json!({"tx_id": c["tx_id"], "index": c["index"]})),
+        "latest_coin": {"tx_id": selected["tx_id"], "index": selected["index"]},
     });
     map.insert(store_key.clone(), rec.clone());
     let ev = json!({"at": now(), "event": if took_over.is_some() { "claim_takeover" } else { "claim" }, "script_hash": hash, "by": signer, "proof": mode, "provisional": provisional});
@@ -976,7 +1505,11 @@ async fn site_handler(Path(typed): Path<String>, Json(req): Json<SiteRequest>) -
     // the record is stored under its original script hash.
     let typed = hex_clean(&typed);
     if !is_hex64(&typed) {
-        return bad(StatusCode::BAD_REQUEST, "bad_target", "give the 64 hex script hash or covenant id");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_target",
+            "give the 64 hex script hash or covenant id",
+        );
     }
     let site = match clean_site(&req.site) {
         Ok(s) => s,
@@ -987,26 +1520,53 @@ async fn site_handler(Path(typed): Path<String>, Json(req): Json<SiteRequest>) -
     let _g = store_lock().lock().await;
     let mut map = load_store();
     let Some(hash) = find_key(&map, &typed) else {
-        return bad(StatusCode::NOT_FOUND, "not_claimed", "this covenant is not claimed yet");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "not_claimed",
+            "this covenant is not claimed yet",
+        );
     };
     let Some(prev) = map.get(&hash).cloned() else {
-        return bad(StatusCode::NOT_FOUND, "not_claimed", "this covenant is not claimed yet");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "not_claimed",
+            "this covenant is not claimed yet",
+        );
     };
     if prev["claimer_address"].as_str().unwrap_or("") != signer {
-        return bad(StatusCode::FORBIDDEN, "not_claimer", "only the wallet that claimed this covenant can change its site");
+        return bad(
+            StatusCode::FORBIDDEN,
+            "not_claimer",
+            "only the wallet that claimed this covenant can change its site",
+        );
     }
-    match crate::kaspa_msg::verify_message(signer, &site_message(&typed, &digest, req.nonce.trim()), req.signature.trim()) {
+    match crate::kaspa_msg::verify_message(
+        signer,
+        &site_message(&typed, &digest, req.nonce.trim()),
+        req.signature.trim(),
+    ) {
         Ok(true) => {}
-        _ => return bad(StatusCode::FORBIDDEN, "bad_signature", "the signature does not match this wallet and these settings"),
+        _ => {
+            return bad(
+                StatusCode::FORBIDDEN,
+                "bad_signature",
+                "the signature does not match this wallet and these settings",
+            )
+        }
     }
     if !crate::consume_ownership_nonce(req.nonce.trim(), &format!("claim-site:{typed}:{digest}")) {
-        return bad(StatusCode::FORBIDDEN, "stale_challenge", "this challenge expired or was already used. Save again.");
+        return bad(
+            StatusCode::FORBIDDEN,
+            "stale_challenge",
+            "this challenge expired or was already used. Save again.",
+        );
     }
     let mut rec = prev;
     rec["site"] = site;
     rec["updated_at"] = json!(now());
     map.insert(hash.clone(), rec.clone());
-    let ev = json!({"at": now(), "event": "site", "script_hash": hash, "by": signer, "digest": digest});
+    let ev =
+        json!({"at": now(), "event": "site", "script_hash": hash, "by": signer, "digest": digest});
     if let Err(e) = save_store(&map, &ev) {
         return bad(StatusCode::INTERNAL_SERVER_ERROR, "store_error", e);
     }
@@ -1037,11 +1597,23 @@ async fn list_handler(Query(q): Query<ListQuery>) -> Response {
     let _ = q.listed.as_deref();
     let mut v: Vec<Value> = load_store()
         .values()
-        .filter(|c| c.pointer("/site/listed").and_then(|x| x.as_bool()).unwrap_or(false))
-        .filter(|c| q.claimer.as_deref().map(|a| c["claimer_address"].as_str() == Some(a.trim())).unwrap_or(true))
+        .filter(|c| {
+            c.pointer("/site/listed")
+                .and_then(|x| x.as_bool())
+                .unwrap_or(false)
+        })
+        .filter(|c| {
+            q.claimer
+                .as_deref()
+                .map(|a| c["claimer_address"].as_str() == Some(a.trim()))
+                .unwrap_or(true)
+        })
         .map(|c| {
             let mut p = public_claim(c, false);
-            if let Some(o) = p.as_object_mut() { o.remove("redeem_hex"); o.remove("proof_message"); }
+            if let Some(o) = p.as_object_mut() {
+                o.remove("redeem_hex");
+                o.remove("proof_message");
+            }
             p
         })
         .collect();
@@ -1051,10 +1623,19 @@ async fn list_handler(Query(q): Query<ListQuery>) -> Response {
 
 /// Shared body of GET /claims/:key and GET /claims/by-cid/:cid. Resolves the newest live coin
 /// (when the claim has a covenant id) so a moved covenant never leaves the site on a spent hash.
-async fn claim_response(db: &crate::db::Db, client: &Arc<KaspaRpcClient>, key: String, c: Value, hints: &[String]) -> Response {
+async fn claim_response(
+    db: &crate::db::Db,
+    client: &Arc<KaspaRpcClient>,
+    key: String,
+    c: Value,
+    hints: &[String],
+) -> Response {
     let live = if c["covenant_id"].as_str().is_some() {
         let cid = c["covenant_id"].as_str().unwrap_or("").to_ascii_lowercase();
-        let current = crate::genesis_record::read_current(db, &cid).await.ok().flatten();
+        let current = crate::genesis_record::read_current(db, &cid)
+            .await
+            .ok()
+            .flatten();
         // The newest redeem the lineage index holds, only when it hashes to the coin's own address.
         let index_redeem = current
             .as_ref()
@@ -1071,22 +1652,36 @@ async fn claim_response(db: &crate::db::Db, client: &Arc<KaspaRpcClient>, key: S
     } else {
         None
     };
-    let c = if live.as_ref().map(|l| l.status == "lineage" || l.status == "node").unwrap_or(false) {
+    let c = if live
+        .as_ref()
+        .map(|l| l.status == "lineage" || l.status == "node")
+        .unwrap_or(false)
+    {
         let mut c2 = load_store().get(&key).cloned().unwrap_or_else(|| c.clone());
-        if let Some(l) = &live { apply_live(&mut c2, l); }
+        if let Some(l) = &live {
+            apply_live(&mut c2, l);
+        }
         c2
     } else {
         c
     };
     let (latest_hash, latest_addr) = match &live {
-        Some(l) if l.status == "lineage" || l.status == "node" => (l.script_hash.clone(), l.address.clone()),
+        Some(l) if l.status == "lineage" || l.status == "node" => {
+            (l.script_hash.clone(), l.address.clone())
+        }
         _ => stored_latest(&c),
     };
-    let (coins, node_error) = match live_coins(client, &latest_addr).await {
+    let (mut coins, node_error) = match live_coins(client, &latest_addr).await {
         Ok(v) => (v, Value::Null),
         Err(e) => (vec![], Value::String(e)),
     };
-    let balance: u64 = coins.iter().map(|x| x["value_sompi"].as_u64().unwrap_or(0)).sum();
+    let Some(balance) = exact_balance(&mut coins) else {
+        return bad(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "invalid_coins",
+            "The node returned inconsistent coin data. Read the address again.",
+        );
+    };
     Json(json!({
         "ok": true,
         "claim": public_claim(&c, true),
@@ -1105,14 +1700,26 @@ async fn claim_response(db: &crate::db::Db, client: &Arc<KaspaRpcClient>, key: S
 
 /// GET /claims/:key  one claim with its source and live coins. `key` is the script hash the claim
 /// was made at or its covenant id.
-async fn one_handler(Extension(db): Extension<crate::db::Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(typed): Path<String>) -> Response {
+async fn one_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(typed): Path<String>,
+) -> Response {
     let typed = hex_clean(&typed);
     if !is_hex64(&typed) {
-        return bad(StatusCode::BAD_REQUEST, "bad_target", "give the 64 hex script hash or covenant id");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_target",
+            "give the 64 hex script hash or covenant id",
+        );
     }
     let map = load_store();
     let Some(key) = find_key(&map, &typed) else {
-        return bad(StatusCode::NOT_FOUND, "not_claimed", "nobody has claimed this covenant on Covex");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "not_claimed",
+            "nobody has claimed this covenant on Covex",
+        );
     };
     let c = map.get(&key).cloned().unwrap_or(Value::Null);
     drop(map);
@@ -1120,14 +1727,26 @@ async fn one_handler(Extension(db): Extension<crate::db::Db>, Extension(client):
 }
 
 /// GET /claims/by-cid/:cid  the claim for a covenant id, 404 when unknown.
-async fn by_cid_handler(Extension(db): Extension<crate::db::Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(cid): Path<String>) -> Response {
+async fn by_cid_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(cid): Path<String>,
+) -> Response {
     let cid = hex_clean(&cid);
     if !is_hex64(&cid) {
-        return bad(StatusCode::BAD_REQUEST, "bad_target", "the covenant id must be 64 hex");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_target",
+            "the covenant id must be 64 hex",
+        );
     }
     let map = load_store();
     let Some(key) = find_key_by_cid(&map, &cid) else {
-        return bad(StatusCode::NOT_FOUND, "not_claimed", "nobody has claimed a covenant with this id on Covex");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "not_claimed",
+            "nobody has claimed a covenant with this id on Covex",
+        );
     };
     let c = map.get(&key).cloned().unwrap_or(Value::Null);
     drop(map);
@@ -1149,26 +1768,47 @@ struct AdvanceRequest {
 /// POST /claims/by-cid/:cid/advance  tell the server where a moved covenant is now. Nothing is
 /// trusted: the node must show an unspent coin with this exact covenant id at that address, and
 /// only then is the claim's latest coin updated. No signature needed, nothing can be taken over.
-async fn advance_handler(Extension(db): Extension<crate::db::Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(cid): Path<String>, Json(req): Json<AdvanceRequest>) -> Response {
+async fn advance_handler(
+    Extension(db): Extension<crate::db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(cid): Path<String>,
+    Json(req): Json<AdvanceRequest>,
+) -> Response {
     let cid = hex_clean(&cid);
     if !is_hex64(&cid) {
-        return bad(StatusCode::BAD_REQUEST, "bad_target", "the covenant id must be 64 hex");
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_target",
+            "the covenant id must be 64 hex",
+        );
     }
-    let typed = req.address.as_deref().or(req.script_hash.as_deref()).unwrap_or("");
+    let typed = req
+        .address
+        .as_deref()
+        .or(req.script_hash.as_deref())
+        .unwrap_or("");
     let addr = match resolve_target(typed) {
         Ok((_, a)) => a,
         Err(e) => return bad(StatusCode::BAD_REQUEST, "bad_target", e),
     };
     let map = load_store();
     let Some(key) = find_key_by_cid(&map, &cid) else {
-        return bad(StatusCode::NOT_FOUND, "not_claimed", "nobody has claimed a covenant with this id on Covex");
+        return bad(
+            StatusCode::NOT_FOUND,
+            "not_claimed",
+            "nobody has claimed a covenant with this id on Covex",
+        );
     };
     let c = map.get(&key).cloned().unwrap_or(Value::Null);
     drop(map);
     let chain = NodeChain(client.clone());
-    let l = resolve_live(&chain, &c, None, &[addr.clone()]).await;
+    let l = resolve_live(&chain, &c, None, std::slice::from_ref(&addr)).await;
     if (l.status != "node" && l.status != "lineage") || l.address != addr {
-        return bad(StatusCode::CONFLICT, "not_live_here", "the node shows no unspent coin with this covenant id at that address");
+        return bad(
+            StatusCode::CONFLICT,
+            "not_live_here",
+            "the node shows no unspent coin with this covenant id at that address",
+        );
     }
     let mut c = c;
     let mut store_hex = None;
@@ -1219,7 +1859,8 @@ mod tests {
     #[test]
     fn pushes_and_keys() {
         // OP_DATA_32 <G x> OP_CHECKSIG, plus a 32 byte non point push and a pushdata1.
-        let g = hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
+        let g = hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
+            .unwrap();
         let mut s = vec![0x20];
         s.extend(&g);
         s.push(0xac);
@@ -1288,8 +1929,17 @@ mod tests {
                 Ok(self.utxos.get(address).cloned().unwrap_or_default())
             })
         }
-        fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
-            Box::pin(async move { if self.down { None } else { self.ids.get(address).cloned() } })
+        fn covenant_ids<'a>(
+            &'a self,
+            address: &'a str,
+        ) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
+            Box::pin(async move {
+                if self.down {
+                    None
+                } else {
+                    self.ids.get(address).cloned()
+                }
+            })
         }
     }
 
@@ -1301,7 +1951,10 @@ mod tests {
         let mut m = BTreeMap::new();
         // an old record: no covenant_id, subtitle or theme
         m.insert("d9".repeat(32), json!({"script_hash": "d9".repeat(32), "address": "kaspa:old", "site": {"name": "Old", "accent": ""}}));
-        m.insert(OLD.to_string(), json!({"script_hash": OLD, "address": "kaspa:a1", "covenant_id": CID, "site": {}}));
+        m.insert(
+            OLD.to_string(),
+            json!({"script_hash": OLD, "address": "kaspa:a1", "covenant_id": CID, "site": {}}),
+        );
         m
     }
 
@@ -1310,7 +1963,10 @@ mod tests {
         let m = store();
         let legacy = "d9".repeat(32);
         assert_eq!(find_key(&m, &legacy).as_deref(), Some(legacy.as_str()));
-        assert_eq!(find_key(&m, &format!("0x{}", legacy.to_uppercase())).as_deref(), Some(legacy.as_str()));
+        assert_eq!(
+            find_key(&m, &format!("0x{}", legacy.to_uppercase())).as_deref(),
+            Some(legacy.as_str())
+        );
         assert_eq!(find_key(&m, OLD).as_deref(), Some(OLD));
         assert_eq!(find_key(&m, CID).as_deref(), Some(OLD));
         assert_eq!(find_key(&m, "zz"), None);
@@ -1334,14 +1990,23 @@ mod tests {
         assert_eq!(p["site"]["name"], "Old");
         assert!(p.get("covenant_id").is_none());
         let (h, a) = stored_latest(&m["d9".repeat(32).as_str()]);
-        assert_eq!((h.as_str(), a.as_str()), ("d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9", "kaspa:old"));
+        assert_eq!(
+            (h.as_str(), a.as_str()),
+            (
+                "d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9d9",
+                "kaspa:old"
+            )
+        );
     }
 
     #[test]
     fn design_is_kept_clean_and_optional() {
         let plain = clean_site(&json!({"name": "V"})).unwrap();
         assert!(plain.get("design").is_none());
-        assert!(clean_site(&json!({"name": "V", "design": {}})).unwrap().get("design").is_none());
+        assert!(clean_site(&json!({"name": "V", "design": {}}))
+            .unwrap()
+            .get("design")
+            .is_none());
         let s = clean_site(&json!({"name": "V", "design": {
             "style": {"preset": "paper", "accent": "#B4532A"},
             "links": [{"label": "Docs", "url": "https://example.org"}, {"label": "x", "url": "javascript:alert(1)"}],
@@ -1358,7 +2023,9 @@ mod tests {
 
     #[test]
     fn subtitle_and_theme_rules() {
-        let s = clean_site(&json!({"name": "V", "subtitle": "  A calm vault  ", "theme": "Midnight"})).unwrap();
+        let s =
+            clean_site(&json!({"name": "V", "subtitle": "  A calm vault  ", "theme": "Midnight"}))
+                .unwrap();
         assert_eq!(s["subtitle"], "A calm vault");
         assert_eq!(s["theme"], "midnight");
         for t in THEMES {
@@ -1371,10 +2038,25 @@ mod tests {
         assert!(clean_site(&json!({"subtitle": "one \u{2014} two"})).is_err());
         assert!(clean_site(&json!({"subtitle": "one \u{2013} two"})).is_err());
         let long = "x".repeat(400);
-        assert_eq!(clean_site(&json!({"subtitle": long})).unwrap()["subtitle"].as_str().unwrap().chars().count(), 180);
+        assert_eq!(
+            clean_site(&json!({"subtitle": long})).unwrap()["subtitle"]
+                .as_str()
+                .unwrap()
+                .chars()
+                .count(),
+            180
+        );
         // existing fields unchanged
         let s = clean_site(&json!({"name": "N", "description": "D", "accent": "#49EACB", "listed": true, "entry_labels": {"a": "b"}, "readout_labels": {"c": "d"}, "hidden_entries": ["e"]})).unwrap();
-        assert_eq!((s["name"].as_str(), s["description"].as_str(), s["accent"].as_str(), s["listed"].as_bool()), (Some("N"), Some("D"), Some("#49EACB"), Some(true)));
+        assert_eq!(
+            (
+                s["name"].as_str(),
+                s["description"].as_str(),
+                s["accent"].as_str(),
+                s["listed"].as_bool()
+            ),
+            (Some("N"), Some("D"), Some("#49EACB"), Some(true))
+        );
         assert_eq!(s["entry_labels"]["a"], "b");
         assert_eq!(s["readout_labels"]["c"], "d");
         assert_eq!(s["hidden_entries"][0], "e");
@@ -1385,6 +2067,255 @@ mod tests {
         (h.clone(), p2sh_address_of_hash(&h).unwrap())
     }
 
+    #[test]
+    fn one_claim_output_binds_the_node_id_value_and_challenge() {
+        let tx = "ab".repeat(32);
+        let other_id = "ef".repeat(32);
+        let mut coins = vec![
+            json!({"tx_id": tx, "index": 0, "value_sompi": 9_007_199_254_740_993u64}),
+            json!({"tx_id": tx, "index": 7, "value_sompi": 100_000_001}),
+        ];
+        assert_eq!(exact_balance(&mut coins), Some(json!("9007199354740994")));
+        assert_eq!(coins[0]["value_sompi"], "9007199254740993");
+        assert_eq!(coins[1]["value_sompi"], 100_000_001);
+        tag_covenants(
+            &mut coins,
+            &HashMap::from([
+                ((tx.clone(), 7), CID.to_string()),
+                ((tx.clone(), 0), other_id.clone()),
+            ]),
+        );
+        let output = ClaimOutput {
+            tx_id: tx.clone(),
+            index: 7,
+        };
+        let sibling = ClaimOutput {
+            index: 0,
+            tx_id: tx.clone(),
+        };
+        for _ in 0..2 {
+            assert_eq!(
+                select_claim_coin(&coins, None, None),
+                Err("ambiguous_output")
+            );
+            assert_eq!(
+                select_claim_coin(&coins, Some(&output), Some(&other_id)),
+                Err("output_mismatch")
+            );
+            assert_eq!(
+                select_claim_coin(&coins, Some(&output), None).unwrap()["index"],
+                7
+            );
+            assert_eq!(
+                select_claim_coin(&coins, None, Some(CID)).unwrap()["index"],
+                7
+            );
+            assert_eq!(
+                select_claim_coin(&coins, Some(&output), Some(CID)).unwrap()["value_sompi"],
+                100_000_001
+            );
+            coins.reverse();
+        }
+        let (proof, binding) = proof_challenge(CID, "nonce", Some(&output));
+        assert_eq!(proof, format!("covex-claim-output:{CID}:{tx}:7:nonce"));
+        for alternative in [Some(&sibling), None] {
+            let (other, key) = proof_challenge(CID, "nonce", alternative);
+            assert_ne!(other, proof);
+            assert_ne!(key, binding);
+        }
+        coins.pop();
+        assert_eq!(
+            select_claim_coin(&coins, Some(&output), None),
+            Err("output_mismatch")
+        );
+        assert_eq!(select_claim_coin(&coins, None, None).unwrap()["index"], 0);
+    }
+
+    #[test]
+    fn inconsistent_coin_reads_and_invalid_output_indices_fail_closed() {
+        let tx = "ab".repeat(32);
+        let one = json!({"tx_id": tx, "index": 1, "value_sompi": 1});
+        let max = json!({"tx_id": tx, "index": 7, "value_sompi": u64::MAX});
+        assert_eq!(
+            exact_balance(&mut [max.clone()]),
+            Some(json!(u64::MAX.to_string()))
+        );
+        assert!(exact_balance(&mut [one.clone(), max]).is_none());
+        assert!(exact_balance(&mut [one.clone(), one]).is_none());
+        for index in [json!(-1), json!(4294967296u64), json!("7"), Value::Null] {
+            assert!(
+                serde_json::from_value::<ClaimOutput>(json!({"tx_id": tx, "index": index}))
+                    .is_err()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn output_challenge_rejects_missing_transaction_or_index_and_cannot_be_reused() {
+        let tx = "bb".repeat(32);
+        for (hash, index, status) in [
+            (None, Some(0), StatusCode::BAD_REQUEST),
+            (Some(tx.clone()), None, StatusCode::BAD_REQUEST),
+            (Some("short".to_string()), Some(1), StatusCode::BAD_REQUEST),
+            (Some(tx.clone()), Some(7), StatusCode::OK),
+        ] {
+            let response = challenge_handler(
+                Path(CID.to_string()),
+                Query(ChallengeQuery {
+                    purpose: Some("output".into()),
+                    tx_id: hash,
+                    index,
+                    digest: None,
+                }),
+            )
+            .await;
+            assert_eq!(response.status(), status);
+            if status == StatusCode::OK {
+                let body = axum::body::to_bytes(response.into_body(), 4096)
+                    .await
+                    .unwrap();
+                let parsed: Value = serde_json::from_slice(&body).unwrap();
+                let nonce = parsed["nonce"].as_str().unwrap();
+                let binding = format!("claim-output:{CID}:{tx}:7");
+                assert_eq!(parsed["message"], format!("covex-{binding}:{nonce}"));
+                assert!(crate::consume_ownership_nonce(nonce, &binding));
+                assert!(!crate::consume_ownership_nonce(nonce, &binding));
+            }
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn stored_metadata_requires_the_matching_origin_and_value(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = pool_opts
+            .max_connections(1)
+            .connect_with(conn_opts.options([("search_path", "app,public")]))
+            .await
+            .unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+            .execute(&pool)
+            .await
+            .unwrap();
+        crate::db::apply_test_migrations(&pool).await;
+        sqlx::raw_sql(crate::event_templates::DDL)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let hash = script_hash_of(&[0x51]);
+        let addr = p2sh_address_of_hash(&hash).unwrap();
+        let tx = "ab".repeat(32);
+        crate::db::insert_p2sh_covenant(
+            &pool,
+            &tx,
+            "mainnet-1",
+            &addr,
+            "51",
+            "example",
+            100_000_001,
+            7,
+            "owner",
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO app.event_template_instances
+            (kind,template_hash,genesis_tx_id,outpoint_index,covenant_id,redeem_hex,value_sompi,
+             last_tx_id,last_index,last_redeem_hex,last_value_sompi)
+            VALUES ('event','hash',$1,3,$2,'51',100000003,$1,4,'51',100000004)",
+        )
+        .bind(&tx)
+        .bind(CID)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO app.event_template_receipts
+            (kind,covenant_id,tx_id,outpoint_index,redeem_hex,value_sompi)
+            VALUES ('receipt',$1,$2,5,'51',100000005)",
+        )
+        .bind(CID)
+        .bind(&tx)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for (index, amount, origin) in [
+            (7, 100_000_001, "deploy"),
+            (3, 100_000_003, "event"),
+            (4, 100_000_004, "event"),
+            (5, 100_000_005, "event_receipt"),
+        ] {
+            for (n, value, valid) in [
+                (0, amount, false),
+                (index, amount + 1, false),
+                (index, amount, true),
+            ] {
+                let coins = [json!({"tx_id": tx, "index": n, "value_sompi": value})];
+                let rec = known_redeem_rec(&pool, &coins, &hash).await;
+                assert_eq!(rec.is_some(), valid, "{origin} index {n} amount {value}");
+                if let Some((_, info)) = rec {
+                    assert_eq!(info["origin"], origin);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_shared_lock_with_two_matching_outputs_never_implies_the_largest() {
+        let (hash, address) = addr_for(1);
+        let rec = json!({"script_hash": hash, "address": address, "covenant_id": CID});
+        let tx = "11".repeat(32);
+        let utxos = HashMap::from([(
+            address.clone(),
+            vec![
+                Utxo {
+                    tx_id: tx.clone(),
+                    index: 1,
+                    amount: 300_000_001,
+                },
+                Utxo {
+                    tx_id: tx.clone(),
+                    index: 7,
+                    amount: 100_000_000,
+                },
+            ],
+        )]);
+        let ids = HashMap::from([(
+            address.clone(),
+            HashMap::from([
+                ((tx.clone(), 1), CID.to_string()),
+                ((tx.clone(), 7), CID.to_string()),
+            ]),
+        )]);
+        let chain = FakeChain {
+            utxos,
+            ids,
+            down: false,
+        };
+        let ambiguous = resolve_live(&chain, &rec, None, &[]).await;
+        assert_eq!(ambiguous.status, "unavailable");
+        assert!(ambiguous.coin.is_none());
+        let current = crate::genesis_record::CurrentCoin {
+            covenant_id: CID.into(),
+            tx_id: tx.clone(),
+            index: 7,
+            redeem_hex: "51".into(),
+            address,
+            value_sompi: 100_000_000,
+        };
+        let verified = resolve_live(&chain, &rec, Some(current.clone()), &[]).await;
+        assert_eq!(verified.coin, Some((tx, 7)));
+        let wrong_value = crate::genesis_record::CurrentCoin {
+            value_sompi: 100_000_001,
+            ..current
+        };
+        assert!(resolve_live(&chain, &rec, Some(wrong_value), &[])
+            .await
+            .coin
+            .is_none());
+    }
+
     #[tokio::test]
     async fn resolve_live_follows_the_covenant_id() {
         let (h1, a1) = addr_for(1);
@@ -1393,23 +2324,52 @@ mod tests {
         // state moved to a2: the node shows the id there only
         let tx = "11".repeat(32);
         let mut utxos = HashMap::new();
-        utxos.insert(a2.clone(), vec![Utxo { tx_id: tx.clone(), index: 0, amount: 5 }]);
+        utxos.insert(
+            a2.clone(),
+            vec![Utxo {
+                tx_id: tx.clone(),
+                index: 0,
+                amount: 5,
+            }],
+        );
         let mut ids = HashMap::new();
-        ids.insert(a2.clone(), HashMap::from([((tx.clone(), 0u32), CID.to_string())]));
-        let chain = FakeChain { utxos, ids, down: false };
+        ids.insert(
+            a2.clone(),
+            HashMap::from([((tx.clone(), 0u32), CID.to_string())]),
+        );
+        let chain = FakeChain {
+            utxos,
+            ids,
+            down: false,
+        };
         // 1. nothing known at a1, no hint: none
         let l = resolve_live(&chain, &rec, None, &[]).await;
         assert_eq!(l.status, "none");
         assert_eq!(l.script_hash, h1);
         // 2. a hint (advance) finds it
         let l = resolve_live(&chain, &rec, None, &[a2.clone()]).await;
-        assert_eq!((l.status, l.script_hash.as_str(), l.address.as_str()), ("node", h2.as_str(), a2.as_str()));
+        assert_eq!(
+            (l.status, l.script_hash.as_str(), l.address.as_str()),
+            ("node", h2.as_str(), a2.as_str())
+        );
         assert_eq!(l.coin, Some((tx.clone(), 0)));
         // 3. a hint carrying a different covenant id is refused
         let other = json!({"script_hash": h1, "address": a1, "covenant_id": "ee".repeat(32)});
-        assert_eq!(resolve_live(&chain, &other, None, &[a2.clone()]).await.status, "none");
+        assert_eq!(
+            resolve_live(&chain, &other, None, &[a2.clone()])
+                .await
+                .status,
+            "none"
+        );
         // 4. the lineage index coin wins when unspent
-        let cur = crate::genesis_record::CurrentCoin { covenant_id: CID.into(), tx_id: tx.clone(), index: 0, redeem_hex: "51".into(), address: a2.clone(), value_sompi: 5 };
+        let cur = crate::genesis_record::CurrentCoin {
+            covenant_id: CID.into(),
+            tx_id: tx.clone(),
+            index: 0,
+            redeem_hex: "51".into(),
+            address: a2.clone(),
+            value_sompi: 5,
+        };
         let l = resolve_live(&chain, &rec, Some(cur.clone()), &[]).await;
         assert_eq!(l.status, "lineage");
         assert_eq!(l.address, a2);
@@ -1417,34 +2377,80 @@ mod tests {
         assert_eq!(l.script_hash, h2);
         // 4b. a coin followed before its script was known has an EMPTY redeem: that must never be turned
         // into the hash of nothing (the bug behind the counter that "stopped hashing" after call 2)
-        let cur_empty = crate::genesis_record::CurrentCoin { covenant_id: CID.into(), tx_id: tx.clone(), index: 0, redeem_hex: String::new(), address: "kaspa:not-a-p2sh".into(), value_sompi: 5 };
+        let cur_empty = crate::genesis_record::CurrentCoin {
+            covenant_id: CID.into(),
+            tx_id: tx.clone(),
+            index: 0,
+            redeem_hex: String::new(),
+            address: "kaspa:not-a-p2sh".into(),
+            value_sompi: 5,
+        };
         let mut u2 = HashMap::new();
-        u2.insert("kaspa:not-a-p2sh".to_string(), vec![Utxo { tx_id: tx.clone(), index: 0, amount: 5 }]);
-        let chain_odd = FakeChain { utxos: u2, ids: HashMap::new(), down: false };
+        u2.insert(
+            "kaspa:not-a-p2sh".to_string(),
+            vec![Utxo {
+                tx_id: tx.clone(),
+                index: 0,
+                amount: 5,
+            }],
+        );
+        let chain_odd = FakeChain {
+            utxos: u2,
+            ids: HashMap::new(),
+            down: false,
+        };
         let l = resolve_live(&chain_odd, &rec, Some(cur_empty), &[]).await;
         assert_eq!(l.status, "lineage");
-        assert_eq!(l.script_hash, "", "no redeem and no resolvable address: no hash, not the hash of an empty script");
+        assert_eq!(
+            l.script_hash, "",
+            "no redeem and no resolvable address: no hash, not the hash of an empty script"
+        );
         assert_ne!(l.script_hash, script_hash_of(&[]));
         // 5. a spent lineage coin falls through to the node search
         let spent = crate::genesis_record::CurrentCoin { index: 9, ..cur };
-        assert_eq!(resolve_live(&chain, &rec, Some(spent), &[]).await.status, "none");
+        assert_eq!(
+            resolve_live(&chain, &rec, Some(spent), &[]).await.status,
+            "none"
+        );
         // 6. a record with no covenant id keeps the old behaviour: its own address, no chain read
         let old = json!({"script_hash": h1, "address": a1});
         let l = resolve_live(&chain, &old, None, &[a2.clone()]).await;
-        assert_eq!((l.status, l.script_hash.as_str(), l.address.as_str()), ("address", h1.as_str(), a1.as_str()));
+        assert_eq!(
+            (l.status, l.script_hash.as_str(), l.address.as_str()),
+            ("address", h1.as_str(), a1.as_str())
+        );
         // 7. node down is reported, not guessed
-        let down = FakeChain { utxos: HashMap::new(), ids: HashMap::new(), down: true };
-        assert_eq!(resolve_live(&down, &rec, None, &[]).await.status, "unavailable");
+        let down = FakeChain {
+            utxos: HashMap::new(),
+            ids: HashMap::new(),
+            down: true,
+        };
+        assert_eq!(
+            resolve_live(&down, &rec, None, &[]).await.status,
+            "unavailable"
+        );
     }
 
     #[test]
     fn apply_live_updates_latest_only_when_live() {
         let (h2, a2) = addr_for(2);
         let mut rec = json!({"script_hash": "aa", "address": "kaspa:a1", "covenant_id": CID});
-        let none = LiveRef { covenant_id: Some(CID.into()), script_hash: "aa".into(), address: "kaspa:a1".into(), coin: None, status: "none" };
+        let none = LiveRef {
+            covenant_id: Some(CID.into()),
+            script_hash: "aa".into(),
+            address: "kaspa:a1".into(),
+            coin: None,
+            status: "none",
+        };
         assert!(!apply_live(&mut rec, &none));
         assert!(rec["latest_script_hash"].is_null());
-        let live = LiveRef { covenant_id: Some(CID.into()), script_hash: h2.clone(), address: a2.clone(), coin: Some(("11".repeat(32), 0)), status: "node" };
+        let live = LiveRef {
+            covenant_id: Some(CID.into()),
+            script_hash: h2.clone(),
+            address: a2.clone(),
+            coin: Some(("11".repeat(32), 0)),
+            status: "node",
+        };
         assert!(apply_live(&mut rec, &live));
         assert_eq!(rec["latest_script_hash"], json!(h2));
         assert_eq!(rec["script_hash"], "aa"); // the storage key never changes
@@ -1455,7 +2461,10 @@ mod tests {
     fn script_hex_is_checked_against_the_live_hash_and_stored() {
         let redeem = hex::encode([0x51u8, 0x52, 0x93]);
         let hash = script_hash_of(&hex::decode(&redeem).unwrap());
-        assert_eq!(check_script_hex(&redeem.to_uppercase(), &hash).unwrap(), redeem);
+        assert_eq!(
+            check_script_hex(&redeem.to_uppercase(), &hash).unwrap(),
+            redeem
+        );
         assert!(check_script_hex(&redeem, &"00".repeat(32)).is_err());
         assert!(check_script_hex("zz", &hash).is_err());
         assert!(check_script_hex("", &hash).is_err());
@@ -1465,13 +2474,25 @@ mod tests {
         assert_eq!(live_script_hex(&rec, &hash), json!(redeem));
         assert!(live_script_hex(&rec, &"11".repeat(32)).is_null());
         // a coin that moved on drops the stale hex
-        let live = LiveRef { covenant_id: Some(CID.into()), script_hash: "22".repeat(32), address: "kaspa:a9".into(), coin: Some(("33".repeat(32), 0)), status: "node" };
+        let live = LiveRef {
+            covenant_id: Some(CID.into()),
+            script_hash: "22".repeat(32),
+            address: "kaspa:a9".into(),
+            coin: Some(("33".repeat(32), 0)),
+            status: "node",
+        };
         assert!(apply_live(&mut rec, &live));
         assert!(rec["latest_script_hex"].is_null());
         // the same hash keeps it
         let mut rec2 = json!({"script_hash": "aa", "covenant_id": CID});
         apply_script_hex(&mut rec2, &redeem);
-        let same = LiveRef { covenant_id: Some(CID.into()), script_hash: hash.clone(), address: "kaspa:a2".into(), coin: Some(("44".repeat(32), 0)), status: "node" };
+        let same = LiveRef {
+            covenant_id: Some(CID.into()),
+            script_hash: hash.clone(),
+            address: "kaspa:a2".into(),
+            coin: Some(("44".repeat(32), 0)),
+            status: "node",
+        };
         apply_live(&mut rec2, &same);
         assert_eq!(rec2["latest_script_hex"], json!(redeem));
     }

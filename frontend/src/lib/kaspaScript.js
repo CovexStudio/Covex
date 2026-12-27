@@ -1,3 +1,4 @@
+import { opcodeReadiness } from './opcodePolicy.js';
 // A redeem script Kaspa can lock, pasted as hex. This is not a SilverScript
 // compile and it does not build a proof. The lock is the P2SH commitment
 // aa20 || blake2b256(redeem) || 87, the same bytes expectedP2shScriptHex builds.
@@ -34,6 +35,9 @@ function scan(scriptHex, checkPolicy) {
     const op = bytes[i++];
     if (checkPolicy) {
       const row = instructionSet.get(op);
+      if (op === 0xa6) {
+        return { error: 'Unsupported Kaspa opcode 0xa6 at byte ' + start + '. ' + opcodeReadiness(op,'compile').reason };
+      }
       if (!row?.engine_executable) {
         const why = row?.class === 'disabled' ? 'disabled' : row?.class === 'always-illegal' ? 'always illegal' : 'unassigned';
         return { error: 'Unsupported Kaspa opcode ' + (row?.name || 'unknown') + ' (0x' + op.toString(16).padStart(2, '0') +

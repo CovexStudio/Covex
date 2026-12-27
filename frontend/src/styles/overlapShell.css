@@ -94,3 +94,29 @@ html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Event pages use a separate bar. Keep the labels intact and reserve a full
+   motion target, including when the regular site header is hidden. */
+#covex-explore-return [data-dag-pause-variant="header"] {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+#covex-explore-return :is(a, [data-site-terminal="open"]) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-height: 48px;
+}
+@media (max-width: 389px) {
+  #covex-explore-return > div {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+  #covex-explore-return :is(a, [data-site-terminal="open"]) {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+}
+
+/* The notice precedes the app's stacking context. Keep it in the document
+   below the scrim while the Details dialog occupies the viewport. */
+body:has(#site-terminal-sheet) .welcome-notice { z-index: 0; }

@@ -140,7 +140,7 @@ html body #explorer-results > .ev-directory.ev-discovery {
   background:transparent!important;
 }
 html body .explorer-live-sites > .ev-dir-card > article.cs-xcard {
-  margin:0!important;padding:0!important;
+  height:auto!important;margin:0!important;padding:0!important;
 }
 .explorer-live-sites > .ev-dir-card .cs-xcard-body {min-width:0;}
 
@@ -238,3 +238,8 @@ html body #explorer-results .ev-ended-empty .ev-view-active {
   html body #explorer-results .ev-ended-empty h2 {font-size:max(1.125rem,13.5pt);}
   html body #explorer-results .ev-ended-empty :is(p,.ev-view-active) {font-size:max(.9375rem,10.5pt);margin-top:4px;}
 }
+
+.ev-balance-detail {font-size:14px;color:var(--ed-dim);overflow-wrap:anywhere}
+.ev-balance-detail summary {cursor:pointer;min-height:44px;padding-block:12px}
+.ev-balance-detail summary:focus-visible {outline:2px solid var(--ed-mint)}
+.ev-balance-detail p {margin:0 0 6px}

@@ -1,5 +1,6 @@
-import { onMainnet, personalFormat } from './personalDisplay.js';
-import { displayBalanceKas, fundingState } from './covenantFunding.js';
+import { mainnetAddress, onMainnet, personalFormat, timestamp } from './personalDisplay.js';
+import { fundingState } from './covenantFunding.js';
+import { legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
 
 const contractId=id=>typeof id==='string' && /^[a-f0-9]{64}(?::[0-9]{1,10})?$/i.test(id);
 const scoped=(data,address)=>data?.address===address && !data.error && !data.network_unsupported &&
@@ -27,30 +28,55 @@ export function portfolioRows(body, address, offset, network) {
       body.covenants.some(x=>!contractId(x.tx_id) || x.creator_addr!==address || !onMainnet(x.network))))
     throw new Error('Address data unavailable');
   if (network===undefined) return body;
-  const seen=new Set();
-  return {...body,covenants:body.covenants.map(row=>{
-    if(seen.has(row.tx_id))throw new Error('Duplicate portfolio row');
-    seen.add(row.tx_id);
-    // Reject contradictory or partial balance evidence without hiding the
-    // rest of an otherwise valid contract listing.
-    const empty=fundingState(row)==='empty';
-    const value=row.current_balance_kas;
-    if(empty && value!==0 && !(typeof value==='string' && /^0(?:\.0{1,8})?$/.test(value)))
-      return {...row,funding_state:'unverified',current_balance_kas:null};
-    return row;
-  })};
+  if (body.covenants.length !== Math.min(100, Math.max(0, body.total_covenants - offset)))
+    throw new Error('Incomplete portfolio page');
+  const seen = new Map();
+  for (const row of body.covenants) {
+    // Deployed records can identify output zero by either txid or txid:0.
+    const [txid,index='0'] = row.tx_id.toLowerCase().split(':');
+    if (Number(index) > 0xffffffff) throw new Error('Invalid portfolio output');
+    const key = txid + ':' + Number(index);
+    const previous = seen.get(key);
+    if (previous) {
+      if (!row.address || row.address !== previous.address || row.balance_checked_at !== previous.balance_checked_at ||
+          row.current_balance_kas !== previous.current_balance_kas || fundingState(row) !== fundingState(previous))
+        throw new Error('Conflicting portfolio rows');
+      continue;
+    }
+    const value = row.current_balance_kas;
+    const inconsistent = fundingState(row) === 'empty' && value !== 0 &&
+      !(typeof value === 'string' && /^0(?:\.0{1,8})?$/.test(value));
+    seen.set(key, inconsistent ? {...row,funding_state:'unverified',current_balance_kas:null} : row);
+  }
+  return {...body,covenants:[...seen.values()]};
 }
 
 function balanceValue(row) {
   const state = fundingState(row);
   if (state === 'empty') return '0';
-  if (state !== 'funded' || !['string','number'].includes(typeof row.current_balance_kas)) return null;
-  const amount = displayBalanceKas(row);
-  if (!(amount >= 1e-8)) return null;
-  // An index reading is an estimate, never a claimable wallet total.
-  const value = Number.isFinite(row.current_balance_kas) ? amount : row.current_balance_kas;
-  if (typeof value === 'string' && !/^\d{1,20}(?:\.\d{1,8})?$/.test(value)) return null;
-  return value;
+  if (state !== 'funded') return null;
+  const raw = row.current_balance_kas;
+  const text = typeof raw === 'number' ? legacyKasDecimal(raw) : raw;
+  if (typeof text !== 'string' || text.trim() !== text || !lockedSompiFromKas(text)) return null;
+  return text;
+}
+
+// The index reads the whole script address, so even distinct outputs may
+// refer to the same balance. A partial sum would overstate what we know.
+export function portfolioSubtotal(rows) {
+  const byAddress = new Map();
+  const unavailable = {sompi:null, addresses:0};
+  for (const row of rows) {
+    if (!timestamp(row.balance_checked_at) || !mainnetAddress(row.address)) return unavailable;
+    const address = row.address.trim().toLowerCase();
+    const amount = lockedSompiFromKas(balanceValue(row));
+    if (amount === null || (byAddress.has(address) && byAddress.get(address) !== amount)) return unavailable;
+    byAddress.set(address,amount);
+  }
+  if (!byAddress.size) return unavailable;
+  let sompi = 0n;
+  for (const amount of byAddress.values()) sompi += amount;
+  return {sompi,addresses:byAddress.size};
 }
 
 export function checkedAmount(row, display=personalFormat()) {

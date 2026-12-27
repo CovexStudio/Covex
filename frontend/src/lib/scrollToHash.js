@@ -41,6 +41,19 @@ export function isLegacyExploreLink(pathname, hash) {
   return (p === '/' || p === '') && hashTargetId(hash) === 'explorer-results';
 }
 
+// A programmatic jump can be painted before WebKit delivers its scroll event.
+// Use the actual post-jump offset so a fragment near the top keeps the DAG visible.
+export function syncHeaderScroll(doc) {
+  const root = doc?.documentElement;
+  if (!root?.dataset) return;
+  const y = doc.defaultView?.scrollY ?? root.scrollTop ?? doc.body?.scrollTop ?? 0;
+  if (y > 4) {
+    if (root.dataset.headerScrolled !== '1') root.dataset.headerScrolled = '1';
+  } else if (root.dataset.headerScrolled) {
+    delete root.dataset.headerScrolled;
+  }
+}
+
 /**
  * Scroll a fragment's target into view ONCE.
  * @returns true when a target was found and scrolled, false otherwise.
@@ -53,7 +66,9 @@ export function scrollToHash(hash, doc) {
   if (!el || typeof el.scrollIntoView !== 'function') return false;
   // No smooth behaviour: this fires on arrival, and the target already carries
   // scroll-mt-24 for the fixed header offset.
+  if (el.hasAttribute?.('data-focus-fragment')) el.focus?.({ preventScroll: true });
   el.scrollIntoView({ block: 'start' });
+  syncHeaderScroll(d);
   return true;
 }
 
@@ -123,7 +138,10 @@ export function followHash(hash, { doc, schedule, attempts = 60, settleFrames = 
     const el = target();
     if (el && typeof el.getBoundingClientRect === 'function' && typeof el.scrollIntoView === 'function') {
       const drift = el.getBoundingClientRect().top - marginOf(el);
-      if (Math.abs(drift) > 2 && !(drift > 0 && atBottom(el))) el.scrollIntoView({ block: 'start' });
+      if (Math.abs(drift) > 2 && !(drift > 0 && atBottom(el))) {
+        el.scrollIntoView({ block: 'start' });
+        syncHeaderScroll(el.ownerDocument || doc);
+      }
     }
     settleLeft -= 1;
     if (settleLeft > 0) run(settle);

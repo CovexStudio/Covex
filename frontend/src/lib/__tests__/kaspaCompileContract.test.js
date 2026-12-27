@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ATLAS from '../../generated/covenant-atlas.json';
-import { resolveKaspaScript } from '../opcodeScript.js';
+import { decodeKaspaScript, resolveKaspaScript } from '../opcodeScript.js';
 import { compiledReceiverBound } from '../receiverBinding.js';
 
 const table = ATLAS.opcodes.table;
@@ -41,10 +41,17 @@ describe('Kaspa compile contract', () => {
     expect(refused.filter((row) => row.class === 'reserved-unknown')).toHaveLength(38);
   });
 
-  it('assembles every executable name as one instruction of that byte', () => {
+  it('preserves every executable atlas name and only assembles current instructions', () => {
     for (const row of table) {
       if (row.engine_executable !== true) continue;
+      expect(decodeKaspaScript(row.name), row.name).toEqual({ ok: true, hex: expectedHex(row) });
       const result = resolveKaspaScript(row.name);
+      if (row.byte === 0xa6) {
+        expect(result.ok).toBe(false);
+        expect(result.hex).toBeUndefined();
+        expect(result.error).toMatch(/historical/i);
+        continue;
+      }
       expect(result.ok, row.name).toBe(true);
       expect(result.hex, row.name).toBe(expectedHex(row));
     }

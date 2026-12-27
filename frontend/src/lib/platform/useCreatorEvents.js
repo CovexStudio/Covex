@@ -3,12 +3,14 @@
 // passed review; the shared sort places them.
 import { useEffect, useState } from 'react';
 import { sha256Hex } from './codec.js';
-import { readEventHoldings } from './eventCoins.js';
+import { instanceAmount, readEventHoldings } from './eventCoins.js';
 import { snapshotStatus } from '../discoveryObservation.js';
 import { listProjects, getInstancesFull, coverUrl, getExploreBundle, getExploreCovers, setCoverData } from './api.js';
 import { isSvgCover, prefetchCovers, primeSvgCover } from './movingCover.js';
-import { childSompi, childRows, withChildSompi } from './childCoins.js';
-import { readAddressTargets, ownAddressCoins, extraAddressSompi } from './eventAddressCoins.js';
+import { uint64 } from '../exactUint.js';
+import { activePlacementRank } from '../explorerSort.js';
+import { freshListing } from '../listingSchedule.js';
+import { readAddressTargets, ownAddressCoins } from './eventAddressCoins.js';
 import { apiUrl } from '../apiBase.js';
 import { creatorEventRow, eventListNote, isListedStudioEvent } from './creatorEvents.js';
 import { fetchRemovedPages, isRemovedPage, acceptRemovedPagesBody } from '../removedPages.js';
@@ -36,6 +38,69 @@ export function cardWindow(listed) {
   }
   const all = [...eligible.values()];
   return { projects: all.slice(0, 200), remaining: all.slice(200), cardLimit: all.length >= 200, truncated: all.length > 200 };
+}
+
+// The registry may include a numeric legacy value alongside the exact
+// decimal observation. Build cards and rankings from the checked outputs.
+export function eventListing(project, {got, unread, fromCache, received}, now) {
+  const snapshot = snapshotStatus(project.id,got,fromCache,received);
+  const observed = readEventHoldings(got,now,project);
+  const ok = !unread && !fromCache && !snapshot.problem && observed.complete &&
+    uint64(observed.value) !== null && observed.coins.every(c=>c.project_id == null || c.project_id === project.id);
+  const instances = Array.isArray(got?.instances) ? got.instances.filter(Boolean) : [];
+  const row = creatorEventRow(project, instances);
+  row.snapshot = snapshot;
+  if (!ok) return {...row, coinsUnread:true, sompi:null, tvl_kas:null};
+  row.sompi = String(observed.value);
+  row.tvl_kas = Number(observed.value) / 1e8;
+  row.childRows = observed.coins.filter(c=>c.child);
+  row.child_coins = row.childRows.length;
+  return row;
+}
+
+// Address outputs are already parsed by addressOutputs. They can overlap
+// tracked outputs or another compiled address on the same project.
+export function addressEstimate(row, own) {
+  let total = uint64(row.sompi);
+  if (own === null || total === null) return null;
+  const key = coin => String(coin.txid).toLowerCase()+':'+coin.index;
+  const seen = new Map();
+  for (const coin of [...row.instances,...row.childRows]) {
+    const ref = key(coin);
+    if (seen.has(ref)) return null;
+    seen.set(ref,coin.unspent ? instanceAmount(coin) : null);
+  }
+  let count = 0;
+  for (const outputs of Object.values(own)) for (const coin of outputs) {
+    const ref = key(coin);
+    const value = uint64(coin.amount);
+    if (!value) return null;
+    if (seen.has(ref)) {
+      if (value !== seen.get(ref)) return null;
+      continue;
+    }
+    seen.set(ref,value);
+    count++;
+    total += value;
+  }
+  return uint64(total) === null ? null : {sompi:String(total),extra_coins:count};
+}
+
+// Retain prior observations in this mounted list only. A stale value must
+// never enter the ranking or creator-supplied card code as a fresh reading.
+export function rememberBalance(row, previous) {
+  if (!row.coinsUnread || row.project.id !== previous?.project?.id) return row;
+  const prior = previous.coinsUnread ? previous.prior :
+    {sompi:previous.sompi,received:previous.snapshot?.received};
+  return prior?.received && uint64(prior.sompi) !== null ? {...row,prior} : row;
+}
+
+export function currentListing(row, checkedAt, placementNow) {
+  const ranked = row.creator_tier && !activePlacementRank(row,placementNow)
+    ? {...row, creator_tier:undefined, placement_rank:undefined, placement_expires_at:undefined}
+    : row;
+  if (ranked.coinsUnread || freshListing(ranked.snapshot?.received, checkedAt)) return ranked;
+  return rememberBalance({...ranked,coinsUnread:true}, ranked);
 }
 
 export function useCreatorEvents() {
@@ -144,18 +209,7 @@ export function useCreatorEvents() {
           const { got, unread, fromCache, received } = index < projects.length
             ? await coinsOf(p.id, isRemovedPage(removed, [p.id]), batched, request)
             : { got:batched, unread:!batched, received:Date.now() };
-          // The card counts the event's unspent child coins (ticket stubs, entry
-          // deposits) the server reads from its node, so it shows all the KAS the covenant holds.
-          const row = withChildSompi(creatorEventRow(p, (got && got.instances) || []), childSompi(got));
-          row.snapshot = snapshotStatus(p.id,got,fromCache,received);
-          const observation = readEventHoldings(got, Date.now(), p);
-          if (unread || fromCache || row.snapshot.problem || !observation.complete ||
-              observation.value > BigInt(Number.MAX_SAFE_INTEGER)) row.coinsUnread = true;
-          // The number of child coins, so the card's coins figure counts them too.
-          const kids = got && got.children && Number(got.children.count);
-          if (kids > 0) row.child_coins = kids;
-          row.childRows = childRows(got);
-          return row;
+          return eventListing(p, {got,unread,fromCache,received}, Date.now());
         }));
         // Coins at the event's own contract addresses that the registry does not follow (a stateless
         // fee vault), attributed to this event only, so the card shows the same locked figure as the
@@ -172,13 +226,15 @@ export function useCreatorEvents() {
           for (const r of read) {
             if (r.coinsUnread) continue;
             const own = ownAddressCoins(r.project, atById.get(r.project?.id), r.instances, projects);
-            if (own === null) { r.coinsUnread = true; continue; }
-            const extra = extraAddressSompi(own, [...(Array.isArray(r.instances) ? r.instances : []), ...(r.childRows || [])]);
-            if (extra > 0n) {
-              const sompi = BigInt(r.sompi || 0) + extra;
-              r.sompi = Number(sompi);
-              r.tvl_kas = Number(sompi) / 1e8;
+            const estimate = addressEstimate(r,own);
+            if (!estimate) {
+              r.coinsUnread = true;
+              r.sompi = r.tvl_kas = null;
+              continue;
             }
+            r.sompi = estimate.sompi;
+            r.tvl_kas = Number(estimate.sompi) / 1e8;
+            r.extra_coins = estimate.extra_coins;
           }
         }
         // a Studio event whose coins are all spent shows no cover and no event anywhere. The
@@ -191,13 +247,16 @@ export function useCreatorEvents() {
           r.listNote = eventListNote(r, all, r.spent);
           r.replaced = !!r.listNote && /Replaced by a newer version/.test(r.listNote);
         }
-        if (alive && !controller.signal.aborted) setState({ rows, loading: false, failed: false });
+        if (alive && !controller.signal.aborted) setState(prev => {
+          const prior = new Map(prev.rows.map(row=>[row.project.id,row]));
+          return {rows:rows.map(row=>rememberBalance(row,prior.get(row.project.id))), loading:false, failed:false};
+        });
       } catch {
         // failed: the list could not be read, so a count taken from it would be wrong.
         if (controller.signal.aborted) return;
         if (alive && first) setState({ rows: [], loading: false, failed: true });
         else if (alive) setState((prev) => ({ ...prev, loading: false, failed: true,
-          rows:prev.rows.map(row=>({...row,coinsUnread:true,snapshot:snapshotStatus(row.project.id,null,true)})),
+          rows:prev.rows.map(row=>rememberBalance({...row,coinsUnread:true,snapshot:snapshotStatus(row.project.id,null,true)},row)),
         }));
       } finally {
         window.removeEventListener('beforeunload', cancelRead);

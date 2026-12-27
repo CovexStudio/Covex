@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { explorerBase } from '../lib/explorer.js';
 import BlockDagViz from '../components/BlockDagViz';
 import ToccataStatus from '../components/ToccataStatus';
@@ -100,7 +101,7 @@ function Prose({ children }) {
 
 export default function WhatIsKaspaPage() {
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="whatiskaspa" className="relative pb-24">
       <article className="mx-auto w-full max-w-3xl px-5 sm:px-8">
         <header className="pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Kaspa</p>

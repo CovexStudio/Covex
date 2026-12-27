@@ -54,6 +54,7 @@ const fixture = `
     localStorage.setItem('covex_hosted_wallet_address', 'fixture');
     touchWalletSession();
   } else {
+    window.testChain = pendingChain;
     window.synthetic = encodeKaspaAddress(new Uint8Array(32).fill(42));
     window.mixed = {
       version:1,
@@ -137,6 +138,9 @@ async function handle(route) {
     if (url.pathname.includes('/balance/')) return route.fulfill({ json:{ balance:0 } });
   }
   if (url.origin === wallet && file === 'app.js') return js(consent);
+  if (url.origin === wallet && file === 'build-info.json' && route.request().method() === 'GET') {
+    return route.fulfill({ path:new URL(file, walletRoot).pathname, headers:{'Cache-Control':'no-store'} });
+  }
   if (url.origin === wallet && /^(?:index\.html|style\.css|manifest\.webmanifest|(?:fonts|icons)\/[\w.-]+)$/.test(file)) {
     return route.fulfill({ path:new URL(file, walletRoot).pathname });
   }
@@ -327,6 +331,47 @@ async function injected(context) {
   await page.close();
 }
 
+// Exercise a real browser origin and its Web Locks. Each click reselects
+// a different coin for the same initial lock. The relay is an inert counter.
+async function competingFunding(context) {
+  const dispatched = [];
+  await context.exposeFunction('recordFundingAttempt', id => dispatched.push(id));
+  const pages = await Promise.all([context.newPage(), context.newPage()]);
+  for (const page of pages) {
+    await page.goto(site + '/injected');
+    await page.waitForFunction(() => !!window.testChain);
+  }
+  const attempt = n => {
+    const id = String(500 + n).padStart(64,'0');
+    const tx = {
+      version:1,
+      inputs:[{previousOutpoint:{transactionId:String(n).padStart(64,'0'),index:0},
+        signatureScript:'41' + 'ee'.repeat(64) + '01'}],
+      outputs:[{amount:'200123457',scriptPublicKey:{version:0,scriptPublicKey:'aa20'+'8a'.repeat(32)+'87'},
+        covenant:{authorizingInput:0,covenantId:id}}],
+    };
+    return window.testChain.submit(id,tx,async () => {
+      await window.recordFundingAttempt(id);
+      throw new Error('simulated loss of relay response');
+    },window.synthetic).then(() => 'unexpected success', error =>
+      error.outcomeUnknown ? error.txid : error.beforeDispatch && /Another tab/.test(error.message) ? 'busy' : 'unexpected error');
+  };
+  const results = await Promise.all([pages[0].evaluate(attempt,1), pages[0].evaluate(attempt,2), pages[1].evaluate(attempt,3)]);
+  assert.equal(dispatched.length,1);
+  assert(results.every(value => value === dispatched[0] || value === 'busy'));
+  const [first, second] = pages;
+  await first.close();
+  await second.addInitScript(() => {
+    const now = Date.now;
+    Date.now = () => now() + 86400000;
+  });
+  await second.reload();
+  await second.waitForFunction(() => !!window.testChain);
+  assert.equal(await second.evaluate(attempt,4), dispatched[0]);
+  assert.equal(dispatched.length,1);
+  await second.close();
+}
+
 async function hosted(context) {
   const page = await context.newPage();
   await page.goto(route);
@@ -388,6 +433,8 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
     await context.routeWebSocket('**/*', ws => ws.close());
     await context.route('**/*', handle);
     await injected(context);
+    await competingFunding(context);
+    console.log(name, 'two tabs, double activation, reselected funding coins and 24-hour reload held one uncertain attempt');
     await hosted(context);
     assert.deepEqual(errors, []);
     console.log(name, 'passed injected withdrawal, switch, expiry, retry, stale balance, mixed reservation, missing receipt, disconnect during payment, frame refusal and hosted reload, approval, rejection and cancellation');

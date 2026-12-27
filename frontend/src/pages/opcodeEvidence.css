@@ -35,7 +35,8 @@
 }
 .lx-directory .lx-evidence dt {color:var(--lx-ink-2);font-weight:500}
 .lx-directory .lx-evidence dd {color:var(--lx-ink);overflow-wrap:anywhere;margin:0}
-.lx-op-open .lx-op-name {white-space:normal;overflow-wrap:anywhere}
+.lx-directory .lx-op-top {flex-wrap:wrap}
+.lx-directory .lx-op-name {white-space:normal;overflow-wrap:anywhere}
 .light .lx-directory .lx-evidence-filter select {background:white;color:#0c1c23}
 @media (max-width:640px) {
   .lx-directory .lx-evidence-filter select {font-size:16px}

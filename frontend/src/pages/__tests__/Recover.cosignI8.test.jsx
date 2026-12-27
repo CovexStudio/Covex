@@ -1,3 +1,4 @@
+import { recoveryLockFixture } from './recoveryLockFixture.js';
 // Recover.cosignI8.test.jsx - SSR gate for multi-party plan I8 on the Recover page:
 //
 // 1. The co-signer surface is reachable without any recovery kit: the Recover
@@ -14,6 +15,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { schnorr } from '@noble/curves/secp256k1';
 
@@ -36,12 +38,13 @@ const PK2 = hex(schnorr.getPublicKey('22'.repeat(32)));
 const PK3 = hex(schnorr.getPublicKey('33'.repeat(32)));
 const REDEEM_2OF3 = '52' + [PK1, PK2, PK3].map((p) => '20' + p).join('') + '53ae';
 
-const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: 300000000 };
+const lock = recoveryLockFixture(REDEEM_2OF3);
+const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: 300000000, scriptHex:lock.scriptHex };
 
 const multisigKit = {
   tx_id: '9'.repeat(64),
   network: 'mainnet',
-  address: 'kaspa:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxpwqv8e5a',
+  address: lock.address,
   redeem_kind: 'multisig:3',
   redeem_script_hex: REDEEM_2OF3,
 };
@@ -51,7 +54,7 @@ const renderClaim = (kit, utxos = [UTXO]) =>
 
 describe('the Recover landing state carries the co-signer surface (no kit needed)', () => {
   it('renders the Co-sign a spend request panel alongside lookup and kit paste', () => {
-    const html = renderToStaticMarkup(React.createElement(Recover));
+    const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/recover']}><Recover /></MemoryRouter>);
     expect(html).toMatch(/co-sign a (multisig )?spend request/i);
     expect(html).toMatch(/blind[- ]sign/i);
   });

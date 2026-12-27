@@ -1,13 +1,16 @@
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (e.g. a Provider plus its useX hook). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from './ToastContext';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Terminal, Settings, Code2, Gavel, Save, ExternalLink, ToggleLeft, ToggleRight, Radio, Shield, Cpu, AlertTriangle, CheckCircle2, Key, Palette, Upload, Eye, EyeOff, Play, Clipboard, Check, ArrowLeft } from '../lib/routeIcons.js';
 import { copyWithFeedback } from '../lib/copy';
 // Shared kaspa: payment URI dialect + the ONE standardized tier note (lib/mobileWallet.js):
 // the in-terminal tier payment must encode exactly what the Pricing page encodes.
 import { buildKaspaUri, tierPaymentMessage } from '../lib/mobileWallet.js';
-import { isRealTxId } from '../lib/walletSendAdapters.js';
+import { availableTierPrice, formatKasPrice, readTierQuote, tierSaleDeadline } from '../lib/tierQuote.js';
+import { exactKasFromSompi, lockedSompiFromKas } from '../lib/deployQuote.js';
+import { createTierIntent, readTierIntent } from '../lib/tierIntent.js';
+import { requireAcceptance } from '../lib/legalGate.js';
 // The treasury address is NOT written in this file. It comes from the single committed source of
 // truth (src/config/mainnet-treasury.address) that the backend payment verifier is gated against:
 // a backend watching any other address refuses to boot. See deploy/TREASURY-ADDRESS-MISMATCH.md.
@@ -23,11 +26,10 @@ import { Button } from './ui/Button';
 // Covenant Studio Integration
 import { useCovenantConfig } from '../lib/covenant-config/useCovenantConfig';
 import ResolutionSimulator from '../lib/covenant-config/ResolutionSimulator';
-import { ExplorerLink } from './ExplorerLink.jsx';
 import { apiUrl } from '../lib/apiBase';
 import { signCovenantOwnership } from '../lib/ownership';
 import { TOPUPS_CLOSED_REASON, topupsAllowedFor } from '../lib/depositSafety.js';
-import { entitledTier, tierStatusUnreachable } from '../lib/paidStatus.js';
+import { eligiblePaidStatus, entitledTier, formatValiditySpan, tierStatusUnreachable } from '../lib/paidStatus.js';
 import { CREATOR_FRAME_SRC, creatorDocumentKey, sendCreatorDocument } from '../lib/creatorFrame.js';
 import CovenantMakers from './CovenantMakers';
 
@@ -243,11 +245,199 @@ function ResolutionCard({ icon: Icon, title, desc, selected, onClick, accent = '
   );
 }
 
+const PLAN_NAMES = ['BUILDER', 'PRO', 'MAX'];
+const planButton = 'min-h-11 rounded-xl border border-white/15 px-4 py-2 text-sm font-medium hover:border-kaspa-green focus-visible:outline-2 focus-visible:outline-kaspa-green disabled:opacity-60';
+const secondsNow = () => Math.floor(Date.now() / 1000);
+
+async function placementTerms(address, signal) {
+  async function get(path) {
+    const response = await fetch(apiUrl(path), { cache: 'no-store', signal });
+    if (!response.ok) throw new Error('Terms unavailable');
+    return response.json();
+  }
+  const [status, tiers] = await Promise.all([
+    get(`/paid-status?address=${encodeURIComponent(address)}&network=mainnet`),
+    get('/tiers'),
+  ]);
+  if (!eligiblePaidStatus(status, address)) throw new Error('Status unavailable');
+  return { status, quote: readTierQuote(tiers), now: secondsNow() };
+}
+
+function placementOffer({ status, quote, now }, id) {
+  const price = availableTierPrice(quote, id, now);
+  if (!price || entitledTier(status) !== 'FREE') return null;
+  const row = quote.byName[id];
+  return { id, price, currency: quote.currency, rate: quote.rate, deadline: quote.quoteValidUntil,
+    euro: row.priceEur, period: status.validity_secs, state: status.status, expiry: status.expires_at };
+}
+
+// A different wallet, provider or network remounts this subtree immediately.
+// Closing a review also invalidates reads still waiting for the legal dialog.
+function TerminalPlacement({ address, mainnet, activeWalletId }) {
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+  return <PlacementReview key={revision} address={address} mainnet={mainnet} activeWalletId={activeWalletId} refresh={refresh} />;
+}
+
+function PlacementReview({ address, mainnet, activeWalletId, refresh }) {
+  const [terms, setTerms] = useState(null);
+  const [order, setOrder] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef(null);
+  useEffect(() => {
+    if (!address || !mainnet) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    placementTerms(address, signal)
+      .then(data => { if (!signal.aborted) setTerms(data); })
+      .catch(() => { if (!signal.aborted) setError('Could not verify the plan and price for this wallet.'); });
+    return () => controller.abort();
+  }, [address, mainnet]);
+
+  const status = terms?.status;
+  const quote = terms?.quote;
+  const deadline = tierSaleDeadline(quote);
+  const active = entitledTier(status) !== 'FREE';
+  const refreshAt = active ? status.expires_at : deadline;
+  useEffect(() => {
+    if (!refreshAt || refreshAt <= terms.now) return;
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      const remaining = refreshAt * 1000 - Date.now();
+      if (remaining <= 0) refresh();
+      else timer = setTimeout(check, Math.min(2147483647, remaining));
+    }
+    check();
+    window.addEventListener('pageshow', check);
+    return () => { clearTimeout(timer); window.removeEventListener('pageshow', check); };
+  }, [refreshAt, terms, refresh]);
+
+  const options = terms ? PLAN_NAMES.map(id => placementOffer(terms, id)).filter(Boolean) : [];
+  async function review(tier) {
+    const signal = request.current.signal;
+    if (busy || signal.aborted) return;
+    setBusy(true);
+    try {
+      if (!(await requireAcceptance()) || signal.aborted) return;
+      const current = await placementTerms(address, signal);
+      if (signal.aborted) return;
+      const approved = placementOffer(current, tier.id);
+      if (JSON.stringify(approved) !== JSON.stringify(tier)) {
+        setError('The plan or price changed. Refresh and review the current terms.');
+        return;
+      }
+      // Use the same exact beneficiary tag as the external-wallet option on
+      // Pricing. An untagged transfer could be credited to a different input.
+      const intent = await createTierIntent({ beneficiary:address, tier:tier.id, quotedKas:tier.price },
+        (url, init) => fetch(url, { ...init, signal }));
+      if (signal.aborted) return;
+      if (intent.status !== 'waiting' || !availableTierPrice(quote, tier.id, secondsNow())) {
+        setError('Check your plan and payment history before making another payment.');
+        return;
+      }
+      const uri = buildKaspaUri({
+        address: MAINNET_TREASURY_ADDRESS,
+        amountKas: intent.amount_kas,
+        message: tierPaymentMessage(tier.id),
+      });
+      const tag = exactKasFromSompi(lockedSompiFromKas(intent.amount_kas) - lockedSompiFromKas(intent.price_kas));
+      setOrder({ intent, uri, tag });
+    } catch {
+      if (!signal.aborted) setError('Payment details could not be verified. Check your plan before trying again.');
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  async function checkPayment() {
+    const signal = request.current.signal;
+    setBusy(true);
+    try {
+      const { intent } = order;
+      const result = await readTierIntent(intent.intent_id,
+        (url, init) => fetch(url, { ...init, signal }), intent.as_of, intent);
+      if (signal.aborted) return;
+      if (result.status === 'confirmed') refresh();
+      else setOrder({ ...order, intent: result, checked: true });
+    } catch {
+      if (!signal.aborted) setError('Payment status is unavailable. Check your wallet before paying again.');
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  const intent = order?.intent;
+  const waiting = intent?.status === 'waiting' && !order.checked;
+  const retry = <button type="button" className={planButton} onClick={refresh}>Refresh plan</button>;
+  return (
+    <>
+      <TierTransparency paidStatus={status || (error && !terms ? tierStatusUnreachable() : null)}
+        tierQuote={options.length ? quote : null} />
+      {address && !active && (
+        <section className={SECTION_BASE} aria-label="Optional placement">
+          <h3 className={SECTION_HEADER}><Shield size={16} /> Explore placement</h3>
+          {!mainnet ? <p role="status">Switch your wallet to Kaspa mainnet to review placement.</p>
+            : error ? <><p role="alert">{error}</p>{retry}</>
+            : !terms ? <p role="status">Checking your plan and current prices…</p>
+            : intent ? (
+              <div className="space-y-3 text-sm text-gray-300 light:text-slate-700">
+                <p className="font-semibold">{intent.tier} placement for {formatValiditySpan(status.validity_secs)}</p>
+                <p className="font-mono break-all text-xs">{intent.beneficiary}</p>
+                {waiting ? (
+                  <>
+                    <dl className="max-w-lg space-y-2 tabular-nums">
+                      <div className="flex flex-wrap justify-between gap-1"><dt>Plan price</dt><dd className="break-all">{intent.price_kas} KAS</dd></div>
+                      <div className="flex flex-wrap justify-between gap-1"><dt>Amount tag</dt><dd>+ {order.tag} KAS</dd></div>
+                      <div className="flex flex-wrap justify-between gap-1 border-t border-white/15 pt-2 font-bold text-white light:text-slate-900"><dt>Send exactly</dt><dd className="break-all">{intent.amount_kas} KAS</dd></div>
+                    </dl>
+                    <p className="max-w-prose">Keep every decimal. The tag identifies this plan and address. The network fee is separate.</p>
+                    <p className="break-all">Treasury <span className="font-mono text-xs">{intent.treasury_address}</span></p>
+                    <code className="block break-all rounded-lg bg-black/30 p-3 text-xs text-kaspa-green light:bg-slate-100 light:text-teal-700">{order.uri}</code>
+                    <p className="max-w-prose">Paste this link into a compatible wallet. kaspa: links do not open in normal browsers. Prefer a QR code? Scan with your Kaspa wallet app on <Link className="underline" to="/pricing">Pricing</Link>.</p>
+                    <button type="button" disabled={busy} className={planButton} onClick={() => {
+                      if (!availableTierPrice(quote, intent.tier, secondsNow())) return refresh();
+                      copyWithFeedback(order.uri, { label:'Payment link copied' });
+                    }}>Copy payment link</button>
+                  </>
+                ) : <p role="status">{intent.status === 'seen'
+                  ? `Payment seen. ${intent.confirmations} of ${intent.required_confirmations} confirmations.`
+                  : 'No payment seen yet.'} Check again before sending another payment.</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={planButton} disabled={busy} onClick={checkPayment}>Check payment</button>
+                  <button type="button" className={planButton} onClick={refresh}>Close</button>
+                </div>
+              </div>
+            ) : options.length ? (
+              <>
+                <p className="text-sm text-gray-300 light:text-slate-600">Review a plan for {formatValiditySpan(status.validity_secs)}. The next step shows the plan price plus a small amount tag that identifies your address.</p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {options.map(tier => (
+                    <button type="button" className={`${planButton} text-left`} disabled={busy}
+                      key={tier.id} onClick={() => review(tier)}>
+                      <span className="block font-bold text-kaspa-green light:text-teal-700">{tier.id}</span>
+                      <span className="block break-all">{formatKasPrice(tier.price)} KAS</span>
+                    </button>
+                  ))}
+                </div>
+                {busy && <p role="status">Checking payment details…</p>}
+              </>
+            ) : <><p role="status">Paid plans are unavailable right now. You can still build for free.</p>{retry}</>}
+        </section>
+      )}
+      {mainnet && <PendingPaymentNotice network="mainnet" connectedAddress={address}
+        connectedProvider={activeWalletId} onTierConfirmed={refresh} />}
+    </>
+  );
+}
+
 export default function CovexTerminal({ covenant }) {
   const navigate = useNavigate();
 
   // ── Wallet (for signing ownership challenges) ──
-  const { address: connectedAddress, signMessage, sendPayment, prepareWalletWindow } = useWallet();
+  const { address: connectedAddress, signMessage, activeWalletId, network, appNetwork, networkMismatch, prepareWalletWindow } = useWallet();
 
   // Covenant Config + Studio Integration
   // `loadOrCreate` and `updateConfig` are gone from this destructure on purpose: the only
@@ -287,56 +477,8 @@ export default function CovexTerminal({ covenant }) {
   const [potReturnPercent, setPotReturnPercent] = useState(2);
   const [reusable, setReusable] = useState(true);
 
-  // Covex is mainnet-only. Real funds: strong warnings apply to every action.
-  const [kaspaNetwork, setKaspaNetwork] = useState(() => (typeof window !== 'undefined' ? (localStorage.getItem('kaspaNetwork') || 'mainnet') : 'mainnet'));
-
-  // Keep localStorage + notify the rest of the app (global nav switcher, Explorer, Deploy pages etc.)
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('kaspaNetwork', kaspaNetwork);
-      window.dispatchEvent(new CustomEvent('kaspa-network-change', { detail: kaspaNetwork }));
-    }
-  }, [kaspaNetwork]);
-
-  // React to any app-level kaspa-network-change events (mainnet is pinned app-wide).
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.detail && typeof e.detail === 'string') {
-        setKaspaNetwork(e.detail);
-      }
-    };
-    window.addEventListener('kaspa-network-change', handler);
-    return () => window.removeEventListener('kaspa-network-change', handler);
-  }, []);
-
-  // ── Tier model: ALL build capability is FREE for everyone on every network.
-  // The live SilverScript editor, the resolution options, the custom UI designer and
-  // any lock amount are available to a FREE-tier wallet with no cap. Paid tiers buy ONLY
-  // priority placement / featured listing of the covenant and its website on Covex;
-  // they never unlock a build feature.
-  // paidStatus is still read from the backend (/api/paid-status) purely to drive that
-  // placement priority and the featured-listing badge, not to gate the builder.
-  //
-  // The WHOLE body is kept, not just highest_tier. The response also carries `status`,
-  // `expires_at_iso`, `expires_in_secs`, `lapsed_tier` and `validity_secs`, and those are
-  // the only fields that separate a tier that lapsed from a wallet that never paid from a
-  // backend that could not answer. Reading highest_tier alone is what made all three look
-  // identical here. lib/paidStatus.js owns the reading; TierStatusNotice renders it.
-  const [paidStatus, setPaidStatus] = useState(null);
-  const [checkingPaid, setCheckingPaid] = useState(false);
-  // Tier access is decided ONLY by the backend (paidStatus from /api/paid-status), never by
-  // client-side localStorage (trusting localStorage let anyone self-grant a paid tier).
-  // entitledTier still fails closed to FREE on every non-active answer, which is the
-  // behaviour this line always had; what changed is that failing closed is now only an
-  // entitlement decision and no longer decides what the customer is told.
-  const currentTier = entitledTier(paidStatus);
-  const hasPaidAccess = currentTier !== 'FREE';
-  // How long a tier payment carries the two add-ons, read off the same response rather
-  // than typed in, so this copy cannot outlive a change to the server rule.
-
-  // For reliable unlock after real tier payment tx
-  const [paymentSuccess, setPaymentSuccess] = useState(null);
-
+  const kaspaNetwork = 'mainnet';
+  const mainnet = network === kaspaNetwork && appNetwork === kaspaNetwork && !networkMismatch;
 
   // Visual live editor integrated directly here (no separate page)
   const [visualConfig, setVisualConfig] = useState({
@@ -348,34 +490,6 @@ export default function CovexTerminal({ covenant }) {
     refundIfNoMatch: true,
   });
   const [liveSilverScript, setLiveSilverScript] = useState('');
-
-  useEffect(() => {
-    if (!connectedAddress) {
-      // No address means nothing was asked, so there is no answer to show. Substituting a
-      // FREE body here (what this line used to do) manufactured a verdict about a wallet
-      // the backend was never asked about.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setPaidStatus(null);
-      return;
-    }
-    setCheckingPaid(true);
-    const net = kaspaNetwork;
-    fetch(apiUrl(`/paid-status?address=${encodeURIComponent(connectedAddress)}&network=${net}`))
-      // A failed read is reported as a failed read. It used to become "FREE", which is why
-      // an outage and a lapsed tier were indistinguishable on this screen.
-      .then(r => r.ok ? r.json() : tierStatusUnreachable(`the tier status service answered HTTP ${r.status}`))
-      .then(data => setPaidStatus(data))
-      .catch(() => setPaidStatus(tierStatusUnreachable()))
-      .finally(() => setCheckingPaid(false));
-  }, [connectedAddress, kaspaNetwork]);
-
-  // ── Pending broadcast banner ─────────────────────────────────────────────────
-  // The banner, its stored-payer-address polling and its 75s visible timeout moved
-  // to components/PendingPaymentNotice.jsx so the surface a payer actually LANDS on
-  // after Pricing.jsx (the Build page, via /premium -> /sandbox?paid=1) can mount it
-  // too. It lived only here, inside the creator-only Terminal tab of a covenant
-  // detail page, so a real broadcast was acknowledged nowhere the payer could see.
-  // Behaviour is unchanged: it says broadcast, never confirmed, and grants nothing.
 
   // Preload metadata from explicit URL params (?kind=, ?name=, ?desc).
   useEffect(() => {
@@ -394,138 +508,9 @@ export default function CovexTerminal({ covenant }) {
   }, []);
 
 
-  // Live tier prices, keyed by tier name. `null` until the call answers; a tier missing from
-  // this map is simply not offered, because quoting a price we are not sure of is how a customer
-  // sends the wrong amount and gets credited nothing.
-  const [servedTierPrices, setServedTierPrices] = useState(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetch(apiUrl('/tiers'))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => {
-        const byName = {};
-        for (const t of d?.tiers || []) {
-          if (typeof t.price_kas === 'number' && t.price_kas > 0) byName[t.name] = t.price_kas;
-        }
-        if (!cancelled) setServedTierPrices(byName);
-      })
-      .catch(() => { if (!cancelled) setServedTierPrices({}); });
-    return () => { cancelled = true; };
-  }, []);
-
-  // Tiers buy ONLY priority placement / featured listing on Covex. Every build
-  // capability (the resolution options, the editor, the designer) is already free.
-  const TIERS = [
-    // Prices come from GET /api/tiers (see servedTierPrices below), never from this file: the
-    // backend reads them from a file it re-reads on change, so an operator's edit reaches this
-    // panel without a frontend build. A tier whose price is not known yet is not offered.
-    { id: 'BUILDER', name: 'BUILDER', accent: '#3B82F6', desc: 'Listed placement on Covex' },
-    { id: 'PRO', name: 'PRO', accent: '#E8AF34', desc: 'Priority placement + featured' },
-    { id: 'MAX', name: 'MAX', accent: '#A855F7', desc: 'Top placement + max visibility' },
-  ]
-    .map((t) => ({ ...t, price: servedTierPrices?.[t.id] ?? null }))
-    .filter((t) => typeof t.price === 'number');
-
-  // Mainnet-only config. Real mainnet seeds ONLY via secure env, never hardcoded.
-  const getNetConfig = () => ({
-    treasury: MAINNET_TREASURY_ADDRESS,
-    seeds: [],
-    warning: 'REAL KAS - PRODUCTION'
-  });
-  const netConfig = getNetConfig(kaspaNetwork);
   const [allowTopups, setAllowTopups] = useState(false);
   // t14u: top-ups only on a kind where no single key can move what other wallets add.
   const topupsOk = topupsAllowedFor(covenant);
-
-  // ── In-terminal payment (tied to current wallet only)
-  const [payingTier, setPayingTier] = useState(null);
-  const [, setLastPaidCheck] = useState(null);
-
-  const startPaymentForTier = (tier) => {
-    const treasury = netConfig.treasury;
-    // Shared validated builder (lib/mobileWallet.js buildKaspaUri, which handles the kaspa:
-    // prefix clean-then-rebuild itself) + the ONE standardized tier note every payment surface
-    // uses (Pricing URI + sendPayment memo). The note is informational: the backend payment
-    // verifier grants the tier from the payer address + amount, never from the message.
-    const uri = buildKaspaUri({
-      address: treasury,
-      amountKas: tier.price,
-      message: tierPaymentMessage(tier.id),
-    });
-    setPayingTier({ ...tier, uri, treasury });
-  };
-
-  const cancelPayment = () => setPayingTier(null);
-
-  const checkPaymentNow = async () => {
-    if (!connectedAddress) return;
-    setCheckingPaid(true);
-    try {
-      const net = kaspaNetwork;
-      const r = await fetch(apiUrl(`/paid-status?address=${encodeURIComponent(connectedAddress)}&network=${net}`));
-      const data = await r.json();
-      setPaidStatus(data);
-      setLastPaidCheck(Date.now());
-      if (data?.highest_tier && data.highest_tier !== 'FREE') {
-        // auto clear pay UI
-        setPayingTier(null);
-      }
-    } catch {
-      // ignore
-    } finally {
-      setCheckingPaid(false);
-    }
-  };
-
-  // Dev-wallet payment seam: kept wired to sendPayment for the dev/test flow even though no
-  // current button invokes it (the live tier flow uses the payment URI above). Retained intentionally
-  // rather than deleted so the dev affordance stays one line from being re-attached.
-  // eslint-disable-next-line no-unused-vars -- intentional unwired dev-only payment seam
-  const payWithDevWallet = async (tier) => {
-    if (!sendPayment || !connectedAddress) {
-      toast.error('Dev send not available');
-      return;
-    }
-    const treasury = netConfig.treasury;
-    const memo = tierPaymentMessage(tier.id);
-    let txid = 'dev-tx-' + Date.now();
-    try {
-      const res = await sendPayment(treasury, tier.price, { memo });
-      if (res && res.txid) txid = res.txid;
-      if (res && res.success === false) {
-        toast.error('Dev payment broadcast failed: ' + (res.error || 'Unknown error from signer. Check balance/UTXOs and that your wallet has funds.'));
-        setPayingTier(null);
-        return;
-      }
-      // The tx broadcast succeeded (the backend signer credited the payer's account synchronously
-      // via insert_payment + upgrade_account). Show the confirmation card and let the BACKEND be
-      // the source of truth for tier access: poll /api/paid-status, which sets paidStatus from the
-      // server. We do NOT write covex_paid_tier to localStorage; feature access must never trust
-      // client storage (that was a self-grant hole).
-      setPayingTier(null);
-      setPaymentSuccess({ tier: tier.id, txid });
-      sessionStorage.setItem('payment_broadcast_tx', JSON.stringify({
-        tier: tier.name || tier.id,
-        id: tier.id,
-        network: kaspaNetwork,
-        address: connectedAddress,
-        txid,
-        broadcastAt: Date.now()
-      }));
-      // Poll the backend a few times to reflect the credited tier (signer credits synchronously).
-      setTimeout(checkPaymentNow, 300);
-      setTimeout(checkPaymentNow, 1500);
-      setTimeout(checkPaymentNow, 4000);
-    } catch (e) {
-      // NEVER self-grant a tier on error. If the tx really did broadcast, the backend credited it
-      // and the paid-status poll will activate the priority placement; otherwise the user simply
-      // retries. The builder is free regardless, so nothing capability-related is blocked here.
-      setPayingTier(null);
-      toast.error('Payment failed: ' + (e?.message || e) + '\n\nNo tier was granted. Every build feature stays free. If your transaction did broadcast, priority placement will activate automatically once the backend confirms it.');
-      setTimeout(checkPaymentNow, 1500);
-      setTimeout(checkPaymentNow, 5000);
-    }
-  };
 
   // Visual live SilverScript editor (integrated directly in the terminal - one place only)
   const rebuildLiveScript = useCallback((cfg) => {
@@ -846,7 +831,7 @@ ${gameMeta.outcomeBranches}
     }
   }, [
     covenantId, name, description, feePercent, potReturnPercent, reusable, allowTopups,
-    customUICode, resolutionMode, customOracleKey,
+    customUICode, resolutionMode, customOracleKey, topupsOk,
     connectedAddress, signMessage, prepareWalletWindow, configRevision,
   ]);
 
@@ -891,7 +876,7 @@ ${gameMeta.outcomeBranches}
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-300 sm:[&_:focus]:scroll-mb-28">
       {/* ─── Terminal Header ─── */}
       <div className="flex items-center gap-4 mb-2">
         <div className="p-2.5 rounded-xl bg-kaspa-green/10 border border-kaspa-green/30">
@@ -996,90 +981,8 @@ ${gameMeta.outcomeBranches}
         </div>
       </details>
 
-      {/* ─── Tier transparency: ALWAYS visible, every tier, all the time. Same component
-            and copy as the Pricing page so the message can never drift. Honesty rule:
-            building any covenant is free; paid adds only priority placement and the premium
-            Explorer placement, never a technical capability. ─── */}
-      <TierTransparency paidStatus={paidStatus} />
-
-      {/* ─── Optional priority placement / featured listing (every build feature is already free) ─── */}
-      {!hasPaidAccess && connectedAddress && (
-        <section className={`${SECTION_BASE} border-amber-500/30 bg-amber-500/[0.03] ring-1 ring-amber-500/20 light:border-amber-300 light:bg-amber-50`}>
-          <div className="flex items-center gap-2 text-amber-400 light:text-amber-700 font-semibold text-sm">
-            <Shield size={16} /> EXPLORER PLACEMENT (OPTIONAL)
-          </div>
-          <p className="text-xs text-gray-300 light:text-slate-600 mt-1">Choose a placement tier for this connected wallet. Payment must come from this address.</p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-            {TIERS.map((t) => (
-              <button key={t.id} onClick={() => startPaymentForTier(t)} className="p-3 rounded-xl border text-left transition hover:scale-[1.01]" style={{ borderColor: t.accent + '40', background: t.accent + '08' }}>
-                <div className="font-bold text-sm" style={{ color: t.accent }}>{t.name}</div>
-                <div className="text-[11px] text-gray-300 light:text-slate-600">{t.price} KAS, {t.desc}</div>
-              </button>
-            ))}
-          </div>
-
-          {payingTier && (
-            <div className="mt-4 p-4 rounded-xl bg-black/60 border border-amber-500/30 light:bg-white light:border-amber-300">
-              <div className="text-sm font-semibold mb-1 light:text-slate-900">Pay exactly {payingTier.price} KAS for {payingTier.name} from {connectedAddress}</div>
-              <div className="font-mono text-[10px] break-all text-gray-400 light:text-slate-500 mb-2">{payingTier.treasury}</div>
-              <div className="text-xs space-y-1 light:text-slate-700">
-                <div>Scan with your Kaspa wallet app on another device, or copy this URI into the connected wallet app. The payment must come from the address above; a different wallet credits that address instead. kaspa: links do not open in normal browsers:</div>
-                <div className="font-mono break-all bg-black/40 p-1 rounded text-amber-300 light:bg-slate-50 light:text-amber-700">{payingTier.uri}</div>
-                <button onClick={() => copyWithFeedback(payingTier.uri, { label: 'Payment URI copied' })} className="text-[10px] underline light:text-slate-600">Copy URI</button>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <button onClick={checkPaymentNow} disabled={checkingPaid} className="flex-1 py-2 rounded bg-amber-600 text-black text-xs font-bold disabled:opacity-60">
-                  {checkingPaid ? 'CHECKING PAYMENT FROM YOUR WALLET...' : 'I SENT THE PAYMENT - REFRESH STATUS'}
-                </button>
-                <button onClick={cancelPayment} className="px-3 py-2 text-xs border border-white/20 rounded light:border-slate-300 light:text-slate-700">Cancel</button>
-              </div>
-              <div className="text-[10px] text-gray-400 light:text-slate-500 mt-2">Payment must come from the wallet shown above. It will be auto-detected on-chain. Real KAS on Kaspa.</div>
-            </div>
-          )}
-          {!connectedAddress && <p className="text-xs text-amber-400 light:text-amber-700 mt-2">Connect a wallet to see payment options for this network.</p>}
-        </section>
-      )}
-
-      {/* Honest pending banner (components/PendingPaymentNotice.jsx): a tier payment
-          has been BROADCAST but the tier has not been credited. The component polls
-          the STORED payer address on this network, drops itself the instant the tier
-          upgrade lands, and switches to a "Payment not credited yet" hint after 75s.
-          It is mounted on the Build page too, which is where a payer actually lands. */}
-      <PendingPaymentNotice
-        network={kaspaNetwork}
-        connectedAddress={connectedAddress}
-        tierGranted={currentTier !== 'FREE'}
-        onTierConfirmed={setPaidStatus}
-      />
-
-      {paymentSuccess && (
-        <div className="mb-4 p-5 rounded-2xl bg-gradient-to-br from-emerald-500/[0.12] to-[#49EACB]/[0.05] border border-emerald-500/30 shadow-[0_0_34px_-12px_rgba(16,185,129,0.45)] animate-[slide-up_0.4s_cubic-bezier(0.16,1,0.3,1)_both] light:from-emerald-100 light:to-emerald-50 light:border-emerald-300">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 light:bg-emerald-200/60 light:border-emerald-400/60">
-              <CheckCircle2 size={22} className="text-emerald-400 light:text-emerald-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-base font-bold text-white light:text-slate-900">{paymentSuccess.tier} placement active</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold tracking-wide light:bg-emerald-200 light:text-emerald-800 light:border-emerald-400/60">PAID</span>
-              </div>
-              <p className="text-xs text-gray-300 light:text-slate-600 mt-1 leading-relaxed light:text-slate-700">
-                Payment broadcast on-chain. Your covenant and its interface now get {paymentSuccess.tier} Explorer placement on Covex. Every build feature (live SilverScript editor, the resolution options and custom UI designer) is and always was free for this wallet on this network.
-              </p>
-              {/* Only a REAL 64-hex transaction id gets an explorer link. A wallet that
-                  broadcast successfully but reported no readable id leaves a synthetic local
-                  correlation marker here, and linking that to an explorer is a dead link. */}
-              {isRealTxId(paymentSuccess.txid) && (
-                <ExplorerLink kind="txid" value={paymentSuccess.txid} network={paymentSuccess.network ?? kaspaNetwork}
-                  className="inline-flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-mono text-emerald-300 hover:text-emerald-200 hover:border-emerald-500/50 transition-colors light:bg-emerald-100 light:text-emerald-800 light:border-emerald-400/60 light:hover:text-emerald-900">
-                  <ExternalLink size={12} /> View transaction: {String(paymentSuccess.txid).slice(0, 20)}…
-                </ExplorerLink>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <TerminalPlacement key={JSON.stringify([activeWalletId, connectedAddress, network, appNetwork, mainnet])}
+        address={connectedAddress} mainnet={mainnet} activeWalletId={activeWalletId} />
 
       <CovenantMakers covenant={covenant} network={kaspaNetwork} />
 
@@ -1639,7 +1542,7 @@ ${gameMeta.outcomeBranches}
       </section>
 
       {/* ─── Section E: Action Bar ─── */}
-      <section className="sticky bottom-0 z-30 bg-[#0A0A0D]/95 backdrop-blur-xl border border-white/[0.06] rounded-2xl p-4 flex items-center justify-between shadow-[0_-4px_20px_rgba(0,0,0,0.5)]">
+      <section className="sm:sticky bottom-0 z-30 bg-[#0A0A0D]/95 backdrop-blur-xl border border-white/[0.06] rounded-2xl p-4 flex flex-wrap gap-2 items-center justify-between shadow-[0_-4px_20px_rgba(0,0,0,0.5)]">
         <div className="flex items-center gap-4">
           {/* Status Indicator */}
           {saveStatus === 'saved' && (
@@ -1672,7 +1575,7 @@ ${gameMeta.outcomeBranches}
           <Button
             onClick={handleSave}
             disabled={saveStatus === 'saving'}
-            className="px-8 h-11 uppercase tracking-wider"
+            className="px-3 sm:px-8 min-h-11 uppercase tracking-wider"
           >
             <Save size={16} />
             {saveStatus === 'saving' ? 'Saving...' : 'Save All Changes'}

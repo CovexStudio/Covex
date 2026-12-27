@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { explorerTxUrl, explorerAddressUrl } from '@/lib/explorer';
@@ -155,7 +156,7 @@ export default function Treasury() {
   const explorerUrl = explorerAddressUrl(treasury, network);
 
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="treasury" className="relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Placement payments</p>
@@ -171,7 +172,7 @@ export default function Treasury() {
 
 
           <div className="cx-treasury mt-8 max-w-[44rem] lg:mt-0">
-            <section id="address" className="scroll-mt-28">
+            <section id="address" data-focus-fragment="" tabIndex={-1} className="scroll-mt-28">
               <H2 kicker="1.">Address</H2>
               <div className="cx-addr-well mt-5">
                 <span className="cx-addr-well-tag">Tier payments</span>
@@ -196,7 +197,7 @@ export default function Treasury() {
               <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">Covenant fees still pay this key. Tier payments use the address above.</p>
             </section>
 
-            <section id="balance" className="mt-12 scroll-mt-28">
+            <section id="balance" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="2.">Balance</H2>
               <div className="cx-stat-grid mt-6">
                 <div className="cx-stat">
@@ -218,12 +219,12 @@ export default function Treasury() {
               </div>
             </section>
 
-            <section id="ranking" className="mt-12 scroll-mt-28">
+            <section id="ranking" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="3.">Explore ranking</H2>
               <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
                 Explore ranks listed events by tier. While a paid window is open, MAX stays above PRO, PRO stays above BUILDER, and BUILDER stays above everyone else. A higher amount locked never lifts a lower tier.
               </p>
-              <ol className="cx-ladder mt-5" aria-label="Explorer order">
+              <ol className="doc-ranks mt-5" aria-label="Explorer order">
                 <li data-rank="max"><b>MAX</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
                 <li data-rank="pro"><b>PRO</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
                 <li data-rank="builder"><b>BUILDER</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
@@ -234,7 +235,7 @@ export default function Treasury() {
               </p>
             </section>
 
-            <section id="payments" className="mt-12 scroll-mt-28">
+            <section id="payments" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="4.">Recent tier payments</H2>
               <VolumeSparkline upgrades={upgrades} />
               {upgrades === null ? <p role="status">Checking recent payments</p>

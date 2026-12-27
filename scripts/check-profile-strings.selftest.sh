@@ -15,6 +15,7 @@
 # red 7 (exit 2): a frontend with no URL or markup positions at all (non-vacuity).
 # red 8 (exit 2): a backend with no markup-building format! at all (non-vacuity).
 # red 9 (exit 2): the parser is not installed.
+# red 4b-d (exit 1): mixed escaping, raw literals and nested modules.
 # green A: the SAME Rust markup, escaped, passes - so the escaper is what makes the
 #                   difference, not the absence of the name.
 # green B: the real tree.
@@ -101,6 +102,24 @@ pub fn unsafe_page(display_name: &str) -> String {
 }'
 expect "server markup without the escaper" 1 "without any of the escapers" "$TMP/r4/fe" "$TMP/r4/be" "$INVENTORY"
 
+# Probe named captures, positional arguments and unrelated escapers separately.
+make_backend "$TMP/r4/be" '
+pub fn unsafe_capture(description: &str, display_name: &str) -> String {
+    format!(r#"<p>{description} {}</p>"#, html_escape(display_name))
+}'
+expect "capture beside unrelated escaped value" 1 "interpolates description" "$TMP/r4/fe" "$TMP/r4/be" "$INVENTORY"
+make_backend "$TMP/r4/be" '
+pub fn unsafe_argument(description: &str, display_name: &str) -> String {
+    format!("<p>{} {safe}</p>", description, safe = html_escape(display_name))
+}'
+expect "argument beside unrelated escaped value" 1 "interpolates description" "$TMP/r4/fe" "$TMP/r4/be" "$INVENTORY"
+make_backend "$TMP/r4/be" ''
+make_backend "$TMP/r4/be/nested" '
+pub fn unsafe_raw(description: &str) -> String {
+    format!(r##"<meta name="description" content="{}">"##, description)
+}'
+expect "raw string template inside nested module" 1 "interpolates description" "$TMP/r4/fe" "$TMP/r4/be" "$INVENTORY"
+
 # ── green A: the same template, escaped, passes ───────────────────────────────────────────────
 # This is the half of the proof that matters: it shows red 4 was caused by the MISSING ESCAPER
 # and not merely by the name being present.
@@ -108,6 +127,12 @@ make_frontend "$TMP/gA/fe" ''
 make_backend "$TMP/gA/be" '
 pub fn now_safe_page(display_name: &str) -> String {
     format!("<h1>{}</h1>", html_escape(display_name))
+}
+pub fn escaped_and_literal(description: &str) -> String {
+    format!(r#"<meta name="description" content="{description}">{{description}}"#, description = html_escape(description))
+}
+pub fn static_name() -> String {
+    format!("<meta name=\"description\" content=\"{{description}}\">")
 }'
 out=$(run_gate "$TMP/gA/fe" "$TMP/gA/be" "$INVENTORY")
 rc=$?
@@ -171,4 +196,4 @@ rc=$?
 echo "$out" | grep -q "no person-composed string reaches any of them" || fail "real tree: the pass line is missing"
 echo "ok   [real tree]: green"
 
-echo "SELFTEST PASS: nine refusal paths seen red, and the escaped twin of the server violation seen green."
+echo "SELFTEST PASS: twelve refusal paths seen red, and the escaped twin of the server violation seen green."

@@ -9,6 +9,7 @@
 //   5. sends only when the player taps Send after an engine Accepted.
 // It never holds a key, never signs and never decides an outcome; the script does.
 
+import { RECEIPT_VALUE_SOMPI } from './eventReceipt.js';
 import { safeUint } from './exactUint.js';
 import { invalidatedCoin, pendingCoin } from './redeemer/coinStatus.js';
 import { walletRequestFromPlan, broadcastBodyFromSigned } from './redeemer/v1PlanSigning.js';
@@ -18,7 +19,7 @@ import { expectedP2shScriptHex, hexToBytes, bytesToHex } from './redeemer/covena
 import { blake2b } from '@noble/hashes/blake2b';
 import { schnorr } from '@noble/curves/secp256k1';
 import { pendingChain } from '../wallet/core/pendingChain.js';
-import { requestJson, submitCovenantSpend } from './submitCovenantSpend.js';
+import { affirmativeCheck, requestJson, submitCovenantSpend } from './submitCovenantSpend.js';
 import { commitOfSecret, joinerIsFirst, randomHex32 } from './commitReveal.js';
 
 // s1: a covenant spend that carries the player's own fee or deposit coin (join, move,
@@ -439,9 +440,9 @@ export function spendBroadcastBody(plan, signed, { txJsonString, xonly, checkOnl
   return body;
 }
 
-export async function postJson(path, body, fetchImpl = globalThis.fetch) {
+export async function postJson(path, body, fetchImpl = globalThis.fetch, { accountAddress } = {}) {
   if (path === '/covenant/broadcast') {
-    const out = await submitCovenantSpend(body, { fetchImpl });
+    const out = await submitCovenantSpend(body, { fetchImpl, accountAddress });
     return { ok: true, status: 200, body: out };
   }
   return requestJson(path, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }, { fetchImpl });
@@ -453,8 +454,7 @@ export function verdictOf(reply) {
   // a check_only pass from POST /covenant/broadcast is
   // { checked: true, may_submit: true, accepted: false } because nothing was submitted;
   // reading only `accepted` refused every create, join and move on every event site.
-  const accepted = reply?.ok === true && b.checked === true && b.may_submit === true &&
-    b.accepted !== true && b.submitted !== true && !b.error;
+  const accepted = reply?.ok === true && affirmativeCheck(b);
   return { accepted, reason: String(b.reason || b.error || (accepted ? 'The network engine accepted this transaction.' : 'The server engine did not accept this transaction.')) };
 }
 
@@ -502,13 +502,14 @@ export function ticPaysVault(row) {
 
 export function ticClaimOutputs(state, networkFee = NETWORK_FEE_SOMPI, coinValueSompi = null, vaultHash = null) {
   if (vaultHash) {
+    if (typeof vaultHash !== 'string' || !HEX32.test(vaultHash.toLowerCase())) throw new Error('Invalid game fee vault.');
     const c = ticClaimOutputs(state, networkFee, coinValueSompi, null);
     if (!c.nextState) return c;
     const v = { script_public_key_hex: `aa20${String(vaultHash).toLowerCase()}87`, value_sompi: c.successorValue };
     return { nextState: null, outputs: [v, ...c.outputs] };
   }
   const amount = exactNumber(state.amount), feeBps = exactNumber(state.fee_bps), winner = exactNumber(state.winner);
-  if (feeBps > 10000 || ![1,2,3].includes(winner)) throw new Error('Check the game fee and recorded result before claiming.');
+  if (amount < 100 || amount > 10000000 || feeBps > 5000 || ![1,2,3].includes(winner)) throw new Error('Check the game fee and recorded result before claiming.');
   exactNumber(2n * BigInt(amount) * BigInt(UNIT));
   const one = amount * UNIT;
   const feeUnits = Math.floor((amount * 2 * feeBps) / 10000);
@@ -518,6 +519,8 @@ export function ticClaimOutputs(state, networkFee = NETWORK_FEE_SOMPI, coinValue
   const nf = exactNumber(networkFee);
   const pool = amount * 2 * UNIT;
   const avail = coinValueSompi == null ? pool : exactNumber(coinValueSompi);
+  if (!nf || nf > 5000000 || avail > pool || avail < pool - TIC_FORFEIT_FEE_SOMPI ||
+      avail <= nf + feeUnits * UNIT) throw new Error('The game amount cannot cover this payout and fee.');
   if (winner === 3 && half > 0) {
     const keep = half * 2 * UNIT;
     const each = Math.min(one - half * UNIT, Math.floor((avail - keep) / 2)) - Math.ceil(nf / 2);
@@ -537,7 +540,7 @@ export function ticClaimOutputs(state, networkFee = NETWORK_FEE_SOMPI, coinValue
 // ── Event deposits (price_event, guess_cent) ──
 
 /** The receipt coin every deposit creates; the script returns it with the payout. */
-export const RECEIPT_VALUE_SOMPI = 50000000;
+export { RECEIPT_VALUE_SOMPI };
 
 /** USD text such as 0.12 to whole cents, or null. */
 export function usdToCents(text) {
@@ -604,9 +607,9 @@ export function ticSpendRequest(row, entry, { xonly, cell, secret, joinerSalt } 
   }
   if (entry === 'move') return { path: 'prepare-move', body: { ...base, entry, args: { cell: Number(cell) }, next_state: ticMoveState(st, cell), successor_value_sompi: pool } };
   if (entry === 'resign') return { path: 'prepare-move', body: { ...base, entry, args: {}, next_state: { phase: 2, winner: Number(st.turn) === 1 ? 2 : 1 }, successor_value_sompi: pool } };
-  if (entry === 'timeout') return { path: 'prepare-move', body: { ...base, entry, args: {}, next_state: { phase: 2, winner: Number(st.turn) === 1 ? 2 : 1 }, successor_value_sompi: pool } };
+  if (entry === 'timeout') return { path: 'prepare-move', body: { ...base, entry, lock_time: exactNumber(st.play_deadline), args: {}, next_state: { phase: 2, winner: Number(st.turn) === 1 ? 2 : 1 }, successor_value_sompi: pool } };
   if (entry === 'cancel' || entry === 'refund') {
-    return { path: 'prepare-move', body: { ...base, entry, args: {}, ...(entry === 'refund' && st.join_deadline != null ? { lock_time: Number(st.join_deadline) } : {}), outputs: [{ script_public_key_hex: p2pkScript(st.x_pk), value_sompi: Number(coin.value_sompi) - NETWORK_FEE_SOMPI }] } };
+    return { path: 'prepare-move', body: { ...base, entry, args: {}, ...(entry === 'refund' ? { lock_time: exactNumber(st.join_deadline) } : {}), outputs: [{ script_public_key_hex: p2pkScript(st.x_pk), value_sompi: Number(coin.value_sompi) - NETWORK_FEE_SOMPI }] } };
   }
   if (entry === 'claim') {
     const c = ticClaimOutputs(st, NETWORK_FEE_SOMPI, base.coin_value_sompi, ticPaysVault(row) ? st.owner_pk : null);

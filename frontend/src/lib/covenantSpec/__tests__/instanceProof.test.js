@@ -8,6 +8,11 @@ const txid = 'a4'.repeat(32);
 const other = 'b7'.repeat(32);
 const pin = '19'.repeat(32);
 const cid = '21'.repeat(32);
+const archive = {
+  source_sha256:cid, source_url:'/covenant-src/v/' + cid + '.sil',
+  compiled_template_hash:pin, pin_template_hash:pin,
+  checks:[{ok:true,want:cid,got:cid},{ok:true,want:pin,got:pin}],
+};
 const script = '010151';
 const lock = p2shOf(script);
 const build = { success: true, compiler: 'silverscript', compiler_release: 'pinned', compiler_sha256: pin,
@@ -30,12 +35,25 @@ describe('Covenant evidence', () => {
     for (const invalid of ['0','5g',null,'','0a0',[],22]) expect(p2shOf(invalid)).toBe('');
   });
   it('binds identical workers to their originating table', () => {
-    const worker = { verified: true, prefix_hex: '01', state_len: 1, suffix_hex: '51' };
-    const tables = ['A','B'].map((h) => ({ template_hash: h, table: {}, linked: [worker] }));
+    const worker = { ...archive, verified: true, prefix_hex: '01', state_len: 1, suffix_hex: '51' };
+    const tables = [txid,other].map(h => ({ ...archive, verified:true, template_hash:h,
+      compiled_template_hash:h, pin_template_hash:h, checks:[archive.checks[0],{ok:true,want:h,got:h}],
+      table:{}, linked:[worker] }));
     expect(matchContract(tables, script)).toBeNull();
-    expect(matchContract(tables, script,'B').version).toBe(tables[1]);
-    expect(matchContract(tables, script,'C')).toBeNull();
+    expect(matchContract(tables, script,other).version).toBe(tables[1]);
+    expect(matchContract(tables, script,pin)).toBeNull();
     expect(matchContract([{ ...worker, verified: false }], script)).toBeNull();
+  });
+  it('rejects a failed archive even when its byte pattern or one linked worker matches', () => {
+    const worker = { ...archive, verified: true, prefix_hex: '01', state_len: 1, suffix_hex: '51' };
+    const bad = { ...worker, legacy: true, pin_template_hash: pin, compiled_template_hash: other };
+    const naked = { verified:true, prefix_hex:'01', state_len:1, suffix_hex:'51' };
+    expect(matchContract([naked], script)).toBeNull();
+    expect(matchContract([{ linked:[worker] }], script)).toBeNull();
+    expect(matchContract([bad], script)).toBeNull();
+    expect(matchContract([{...bad, verified:false, linked:[worker]}], script)).toBeNull();
+    expect(matchContract([{...bad, compiled_template_hash:pin, checks:[{ok:false}]}], script)).toBeNull();
+    expect(matchContract([{...bad, compiled_template_hash:pin, checks:archive.checks}], script)).not.toBeNull();
   });
   it('uses the exact accepted outpoint and rejects another output or ID', () => {
     expect(acceptedOutput(tx,txid,2)).toBe(tx.outputs[0]);

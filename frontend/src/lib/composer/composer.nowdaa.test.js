@@ -32,6 +32,45 @@ const entry = (over = {}) => ({
 const payload = (over = {}, net = NET) => ({ node_sync: { [net]: entry(over) } });
 
 describe('nowDaa: reading the existing /api/status node_sync shape', () => {
+  it('rejects a stale, unadvanced or lagged sample even when HTTP still reports connected', () => {
+    for (const edit of [{ submit_ready:false }, { submit_ready:'true' }, { behind_daa:20_001 }, { tip_unchanged_secs:601 }]) {
+      const reading = readNowDaaFromStatus(payload({ last_ok_age_secs:32, ...edit }), NET, 1000);
+      expect(reading.state).toBe('unavailable');
+      expect(reading.reason).toContain('32');
+    }
+    const current = payload({ submit_ready:true, last_ok_age_secs:0, tip_unchanged_secs:1, behind_daa:0 });
+    expect(readNowDaaFromStatus(current, NET, 2000).state).toBe('live');
+  });
+
+  it('uses the earliest review or observation expiry and denies contradictory readiness', () => {
+    const paired = {
+      network: 'mainnet', node_connected: true, submit_ready: true,
+      runtime_pair: { schema:'covex.runtime-pair.v1', matched:true, reason:'matched', observed_at:100, expires_at:500 },
+      ...payload({ submit_policy:'covex.chain-observation.v1', submit_ready:true, chain_ready:true,
+        last_ok_age_secs:2, behind_daa:78, tip_unchanged_secs:2 }, 'mainnet'),
+    };
+    const read = raw => readNowDaaFromStatus(raw, 'mainnet', 170000);
+    const good = read(paired);
+    expect(isNowDaaUsable(good, 189999)).toBe(true);
+    expect(isNowDaaUsable(good, 190000)).toBe(false);
+    const short = read({ ...paired, runtime_pair:{...paired.runtime_pair,expires_at:176} });
+    expect(isNowDaaUsable(short, 175999)).toBe(true);
+    expect(isNowDaaUsable(short, 176000)).toBe(false);
+    for (const patch of [{ matched:false },{ matched:'true' },{ reason:'engine_mismatch' },{ schema:'other' },
+      { observed_at:171 },{ observed_at:80 },{ expires_at:170 },{ expires_at:null }]) {
+      const bad = read({ ...paired, runtime_pair:{...paired.runtime_pair,...patch} });
+      expect(bad.state).toBe('unavailable');
+      expect(bad.reason).toContain('2 seconds');
+    }
+    for (const patch of [{ submit_ready:false },{ runtime_pair:undefined },{ runtime_pair:null }]) {
+      expect(read({ ...paired, ...patch }).state).toBe('unavailable');
+    }
+    for (const patch of [{ chain_ready:false },{ submit_ready:false },{ scanned_daa:12_345_679 },{ behind_daa:0 }]) {
+      const bad = read({ ...paired, node_sync:{mainnet:{...paired.node_sync.mainnet,...patch}} });
+      expect(bad.state).toBe('unavailable');
+    }
+  });
+
   it('pins the endpoint to the status feed the app already uses, via the shared API base', () => {
     // The literal '/api/status' was replaced by apiUrl('/status'): callers pass the BARE backend
     // path and lib/apiBase.js owns the prefix (VITE_API_BASE, default '/api'). With no

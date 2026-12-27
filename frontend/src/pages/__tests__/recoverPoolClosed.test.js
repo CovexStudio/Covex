@@ -37,7 +37,10 @@ describe('conditional pool claim and concede stay closed', () => {
     const runBody = sliceBetween(recover, 'const run = async (mode', 'const actionsDisabled');
     const runGate = runBody.indexOf("if (kind === 'conditional_pool' && (branch === 'claim' || branch === 'concede'))");
     expect(runGate).toBeGreaterThan(-1);
-    expect(runGate).toBeLessThan(runBody.indexOf('buildPoolTransaction'));
+    expect(recover).not.toMatch(/\b(?:buildPoolTransaction|poolSettlementPlan)\b/);
+    expect(runGate).toBeLessThan(runBody.indexOf('resolvePrivKey()'));
+    expect(runGate).toBeLessThan(runBody.indexOf('signInput('));
+    expect(runGate).toBeLessThan(runBody.indexOf('exportSignedTxJson('));
     expect(runGate).toBeLessThan(runBody.indexOf('broadcast(tx'));
     expect(runBody.slice(runGate, runGate + 240)).toContain('throw new Error(CONDITIONAL_POOL_CLAIM_CLOSED)');
     expect(runBody).toContain("kind === 'conditional_pool' && branch !== 'refund'");
@@ -49,11 +52,8 @@ describe('conditional pool claim and concede stay closed', () => {
     expect(recover).toContain('data-pool-claim="closed"');
     expect(recover).not.toContain('Load the other ticket');
 
-    const click = sliceBetween(
-      recover,
-      'setPoolNote(CONDITIONAL_POOL_CLAIM_CLOSED);',
-      "setPoolNote('Other ticket loaded.')",
-    );
-    expect(click.indexOf('return;')).toBeLessThan(click.indexOf('fetch('));
+    const closed = sliceBetween(recover,'data-pool-claim="closed"', '</div>');
+    expect(closed).toContain('{CONDITIONAL_POOL_CLAIM_CLOSED}');
+    expect(closed).not.toMatch(/on[A-Z]\w*\s*=|<(?:input|textarea|button|form|a)\b|fetch\w*\(|sign\w*\(|broadcast\w*\(/i);
   });
 });

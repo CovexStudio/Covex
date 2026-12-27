@@ -156,6 +156,7 @@
 #build-desk #add-a-rule .build-rule-card:hover { background: var(--desk-hover); }
 #build-desk #add-a-rule .build-rule-card > span:last-child { color: var(--desk-muted) !important; }
 #build-desk #add-a-rule .rule-required { min-width: 0; overflow-wrap: anywhere; }
+#build-desk #add-a-rule .rule-required .covex-btn-mint { color: #04120e; }
 #build-desk .rule-warning { font-size: 14px; padding-block: 12px; color: var(--desk-ink); }
 #build-desk .build-rule-panel > details:last-child summary { padding-inline: 6px; font-size: 13px; color: var(--desk-muted) !important; font-weight: 500; }
 #build-desk .build-rule-panel > details:last-child { border: 0 !important; border-top: 1px solid var(--desk-rule) !important; border-radius: 0; }

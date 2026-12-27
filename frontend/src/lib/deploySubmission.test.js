@@ -42,6 +42,7 @@ describe('decimal amounts and locally matched P2SH funding', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
   it.each([
+    {tx_id:'99'.repeat(32)}, {submitted:'false'}, {accepted:0}, {rejected:true},
     { success: false }, { deploy_tx_id: 'f'.repeat(64) }, { transactionId: 'e'.repeat(64) },
     { outpoint: null }, { redeem_script_hex: '51' }, { p2sh_address: 'another' },
     { locked_sompi: 42 }, { locked_kas_exact: '10.000000001' },
@@ -134,5 +135,42 @@ it('retains a creator receipt after a lost reply across fresh input journals', a
     await expect(second.submit(lost)).rejects.toMatchObject({outcomeUnknown:true,txid:first.txid});
     expect(lost).toHaveBeenCalledOnce();
     expect([...rows.values()]).toEqual([first.txid]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+const stale = {
+  error: 'Chain freshness could not be verified. No transaction submitted. Refresh chain status before another attempt.',
+  success: false, accepted: false, submitted: false,
+};
+it('keeps the input reserved on ambiguous freshness replies', async () => {
+  for (const [text, status] of [
+    [JSON.stringify(stale), 504],
+    [JSON.stringify({ ...stale, accepted: true }), 200],
+    [JSON.stringify({ ...stale, tx_id: 'fa'.repeat(32) }), 200],
+    ['{"submitted":true,' + JSON.stringify(stale).slice(1), 200],
+    [JSON.stringify({ ...stale, error: 'No transaction submitted.' }), 200],
+  ]) {
+    const { submit } = setup();
+    const send = vi.fn(async () => new Response(text, { status }));
+    await expect(submit(send)).rejects.toMatchObject({ outcomeUnknown:true });
+    await expect(submit(send)).rejects.toThrow(/already in use/);
+    expect(send).toHaveBeenCalledOnce();
+  }
+});
+it('clears only this creator receipt after a verified pre-dispatch refusal', async () => {
+  const rows = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: k => rows.get(k) ?? null,
+    setItem: (k,v) => rows.set(k,v),
+    removeItem: k => rows.delete(k),
+  });
+  try {
+    const { submit, chain, intent, transaction } = setup();
+    intent.creatorFunding = true;
+    const send = vi.fn(async () => Response.json(stale));
+    await expect(submit(send)).rejects.toMatchObject({ message:stale.error, nodeVerdict:true });
+    expect(() => chain.assertAvailable(transaction.inputs)).not.toThrow();
+    expect(rows.size).toBe(0);
+    expect(send).toHaveBeenCalledOnce();
   } finally { vi.unstubAllGlobals(); }
 });

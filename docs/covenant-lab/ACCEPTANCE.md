@@ -4,20 +4,24 @@ Cycle goal: a standalone oracle executes a post-Toccata script with the rusty-ka
 
 ## Commands
 
-Compile outside `/tmp`. A foreign workspace Cargo.toml at `/tmp/Cargo.toml` claims any crate under `/tmp`. The oracle crate has its own `[workspace]` and its own target directory.
+This record describes the historical P0 checkout and its observed results. Keep the original test filters and compare against that revision. See [current release checks](../testing.md) for today's tool versions and required suites.
+
+The original run synchronized the backend into a private work directory outside `/tmp` because a foreign Cargo workspace there could claim it. For a replay, start in a disposable checkout of that revision outside `/tmp`, with the pinned tools, locked dependencies and isolated fixtures available. Run all blocks in the same shell. The engine has its own workspace and target directory.
 
 ```bash
-rsync -a --delete --exclude target /tmp/covex-sync/backend/ /home/kasparov/work/covex-p0/backend/
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata cargo test -- --test-threads=8
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test -- --test-threads=8 flags_disabled_and_illegal fork_tags_mark_post_toccata_overlay_live
+set -eu
+P0_ROOT="$(git rev-parse --show-toplevel)"
+P0_BUILD="$(mktemp -d "$HOME/covex-p0.XXXXXXXX")"
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" cargo test -- --test-threads=8
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test -- --test-threads=8 flags_disabled_and_illegal fork_tags_mark_post_toccata_overlay_live
 ```
 
 Atlas, from the repo root:
 
 ```bash
-cd /tmp/covex-sync
+cd "$P0_ROOT"
 node scripts/generate-covenant-atlas.mjs
 node frontend/scripts/generate-atlas-data.mjs
 bash scripts/check-covenant-atlas-drift.sh
@@ -46,10 +50,10 @@ bash scripts/check-atlas-frontend-copy.sh
 The backend test `backend_invokes_v2_oracle_for_op_cat_p2sh` runs `toccata-exec` from `backend/toccata-engine`. Same version-0 P2SH OpCat spend as the oracle unit test, plus the mismatched script rejected. Signed template spends stay on 0.15.0.
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata cargo test -- --test-threads=8 template_singlesig_spends_with_v2_sighash
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test -- --test-threads=8 builder_singlesig_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" cargo test -- --test-threads=8 template_singlesig_spends_with_v2_sighash
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test -- --test-threads=8 builder_singlesig_spends_on_v2_oracle
 ```
 
 `builder_singlesig_spends_on_v2_oracle` builds the redeem with `redeem_singlesig`, then `toccata-exec singlesig` signs it with the v2.0.1 sighash and spends it. The wrong 32-byte key is rejected. No mainnet broadcast.
@@ -57,11 +61,11 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test -- --test-threads=8
 ## Follow-on: disassemble names, hashlock, timelock, deploy honesty
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata cargo test --lib -- --test-threads=8 template_hashlock_spends_with_v2_sighash template_timelock_spends_with_v2_sighash template_singlesig_spends_with_v2_sighash
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test -- --test-threads=8 omitted_toccata_defaults_to_post_activation_names explicit_false_keeps_legacy_names builder_hashlock_spends_on_v2_oracle builder_timelock_spends_on_v2_oracle
-cd /tmp/covex-sync
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" cargo test --lib -- --test-threads=8 template_hashlock_spends_with_v2_sighash template_timelock_spends_with_v2_sighash template_singlesig_spends_with_v2_sighash
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test -- --test-threads=8 omitted_toccata_defaults_to_post_activation_names explicit_false_keeps_legacy_names builder_hashlock_spends_on_v2_oracle builder_timelock_spends_on_v2_oracle
+cd "$P0_ROOT"
 node scripts/generate-covenant-atlas.mjs
 node frontend/scripts/generate-atlas-data.mjs
 bash scripts/check-covenant-atlas-drift.sh
@@ -78,10 +82,10 @@ node scripts/check-action-descriptors.mjs
 ## Follow-on: relative timelock (CSV)
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata cargo test --lib -- template_relative_timelock_spends_with_v2_sighash template_timelock_spends_with_v2_sighash template_hashlock_spends_with_v2_sighash template_singlesig_spends_with_v2_sighash
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend -- builder_relative_timelock_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" cargo test --lib -- template_relative_timelock_spends_with_v2_sighash template_timelock_spends_with_v2_sighash template_hashlock_spends_with_v2_sighash template_singlesig_spends_with_v2_sighash
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test --bin covex-backend -- builder_relative_timelock_spends_on_v2_oracle
 ```
 
 - Relative timelock: redeem from `redeem_relative_timelock` with minimum sequence `100`. Sequence `100` and `150` spend. Sequence `99` is rejected. Wrong key is rejected. Lock time stays 0. Sigop count stays 1.
@@ -91,10 +95,10 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 ## Follow-on: HTLC
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata RUSTFLAGS="-D warnings" cargo test --all-targets -- --test-threads=8
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend -- builder_htlc_spends_on_v2_oracle builder_relative_timelock_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" RUSTFLAGS="-D warnings" cargo test --all-targets -- --test-threads=8
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test --bin covex-backend -- builder_htlc_spends_on_v2_oracle builder_relative_timelock_spends_on_v2_oracle
 ```
 
 - HTLC: redeem from `redeem_htlc`, preimage `atomic-swap-secret`, lock DAA `2000000`, sigop count 2. Receiver claim at lock time 0 spends. Wrong preimage is rejected. Sender key on the claim is rejected. Sender refund at the lock spends. Lock time one below is rejected. Receiver key on the refund is rejected.
@@ -104,10 +108,10 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 ## Follow-on: channel
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata RUSTFLAGS="-D warnings" cargo test --lib -- template_channel_spends_with_v2_sighash template_htlc_spends_with_v2_sighash template_relative_timelock_spends_with_v2_sighash
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend -- builder_channel_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" RUSTFLAGS="-D warnings" cargo test --lib -- template_channel_spends_with_v2_sighash template_htlc_spends_with_v2_sighash template_relative_timelock_spends_with_v2_sighash
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test --bin covex-backend -- builder_channel_spends_on_v2_oracle
 ```
 
 - Channel: redeem from `redeem_channel`, lock DAA `5000`, sigop count 3. Both player keys close at lock time 0. The wrong second key is rejected. The funder refund at the lock spends. Lock time 0 on the refund is rejected.
@@ -117,10 +121,10 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 ## Follow-on: deadman
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata RUSTFLAGS="-D warnings" cargo test --lib -- template_deadman_spends_with_v2_sighash template_channel_spends_with_v2_sighash
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend -- builder_deadman_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" RUSTFLAGS="-D warnings" cargo test --lib -- template_deadman_spends_with_v2_sighash template_channel_spends_with_v2_sighash
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test --bin covex-backend -- builder_deadman_spends_on_v2_oracle
 ```
 
 - Deadman: redeem from `redeem_deadman`, lock DAA `3000000`, sigop count 2. The owner spends at lock time 0. The heir key on that branch is rejected. The heir spends at the lock. Lock time one below is rejected.
@@ -130,10 +134,10 @@ CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend
 ## Follow-on: binary outcome select
 
 ```bash
-cd /home/kasparov/work/covex-p0/backend/toccata-engine
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target-toccata RUSTFLAGS="-D warnings" cargo test --all-targets -- --test-threads=8
-cd /home/kasparov/work/covex-p0/backend
-CARGO_TARGET_DIR=/home/kasparov/work/covex-target cargo test --bin covex-backend -- builder_binary_oracle_spends_on_v2_oracle builder_deadman_spends_on_v2_oracle builder_channel_spends_on_v2_oracle builder_htlc_spends_on_v2_oracle builder_relative_timelock_spends_on_v2_oracle
+cd "$P0_ROOT/backend/toccata-engine"
+CARGO_TARGET_DIR="$P0_BUILD/engine-target" RUSTFLAGS="-D warnings" cargo test --all-targets -- --test-threads=8
+cd "$P0_ROOT/backend"
+CARGO_TARGET_DIR="$P0_BUILD/backend-target" cargo test --bin covex-backend -- builder_binary_oracle_spends_on_v2_oracle builder_deadman_spends_on_v2_oracle builder_channel_spends_on_v2_oracle builder_htlc_spends_on_v2_oracle builder_relative_timelock_spends_on_v2_oracle
 ```
 
 - Binary outcome select: redeem from `redeem_binary_oracle_select`, minimum sequence `144`, sigop count 3. Outcome A and outcome B spend with their own preimage and key. Preimage `nope` is rejected. The refund spends at sequence `144` and is rejected at `143`.

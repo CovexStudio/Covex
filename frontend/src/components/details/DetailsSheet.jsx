@@ -5,19 +5,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './detailsSheet.css';
-import sheetCss from './detailsSheet.css?inline';
-import eventCss from './eventDetails.css?inline';
-import covenantCss from './covenantDetails.css?inline';
-import chainIdCss from '../ChainId.css?inline';
-import fixedCss from './detailsFixed.css?inline';
-import publishedCss from './publishedSource.css?inline';
-import replayCss from './eventReplay.css?inline';
+import detailsStyleUrl from './detailsShadow.css?url';
 
 // The Details panel is Covex's own, the same on every event (owner 2026-12-09 08:38). It renders in
 // a shadow root on document.body, so no page stylesheet and no event theme (body[data-ev-theme])
 // can change its colours, fonts or background. Inherited properties are reset on the shadow host.
-const SHADOW_CSS = [sheetCss, eventCss, covenantCss, chainIdCss, fixedCss, publishedCss, replayCss].join('\n');
-
 function detailsShadowRoot() {
   if (typeof document === 'undefined' || !document.body) return null;
   let host = document.querySelector(':scope > body > [data-covex-details-host]');
@@ -29,9 +21,10 @@ function detailsShadowRoot() {
   }
   if (host.shadowRoot) return host.shadowRoot;
   const root = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = SHADOW_CSS;
-  root.appendChild(style);
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = detailsStyleUrl;
+  root.appendChild(link);
   return root;
 }
 
@@ -70,6 +63,9 @@ export default function DetailsSheet({ children, title = 'Details', icon = false
 
   useLayoutEffect(() => {
     if (!open) return undefined;
+    // Set initial focus before the dialog is interactive. A delayed focus
+    // can steal a keyboard jump to a source line or another control.
+    panel.current?.focus({ preventScroll: true });
     const apply = () => setTop(headerBottom());
     apply();
     window.addEventListener('resize', apply);
@@ -93,8 +89,7 @@ export default function DetailsSheet({ children, title = 'Details', icon = false
     const onKey = (e) => { if (e.key === 'Escape') { set(false); btn.current?.focus(); } };
     document.addEventListener('keydown', onKey);
     document.documentElement.classList.add('cxd-lock');
-    const t = window.setTimeout(() => panel.current?.focus(), 30);
-    return () => { document.removeEventListener('keydown', onKey); document.documentElement.classList.remove('cxd-lock'); window.clearTimeout(t); };
+    return () => { document.removeEventListener('keydown', onKey); document.documentElement.classList.remove('cxd-lock'); };
   }, [open, set]);
 
   const sheet = open ? (

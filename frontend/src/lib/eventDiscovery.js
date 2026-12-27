@@ -1,3 +1,4 @@
+import { exploreMainnet, exploreRowId, matchesExploreOutput } from './explorePageKey.js';
 // Work on the already-approved, loaded public rows. The index may be partial,
 // so a miss here says nothing about the existence of a contract elsewhere.
 import { decodeKaspaAddress } from './multiparty/kaspaAddress.js';
@@ -58,9 +59,12 @@ export function indexEvents(rows) {
   return entries;
 }
 export function selectEvents(index, filters, saved) {
-  const tokens = normalized(filters.query).trim().split(/\s+/).filter(Boolean);
+  const query = normalized(filters.query).trim();
+  const tokens = query.split(/\s+/).filter(Boolean);
+  const output = /^(?:0x)?[0-9a-f]{64}:/.test(query) ? query.replace(/^0x/, '') : '';
   return index.filter(x => (!filters.saved || saved?.has(x.id)) &&
-    (!filters.creator || filters.creator === x.creator) && tokens.every(t => x.text.includes(t)));
+    (!filters.creator || filters.creator === x.creator) &&
+    (output ? matchesExploreOutput(x.row, output) : tokens.every(t => x.text.includes(t))));
 }
 
 // Count the complete public set before limiting the number of mounted cards.
@@ -90,4 +94,37 @@ export function saveEvent(id, add, host=globalThis) {
   try { host.localStorage.setItem(SAVED_EVENTS, JSON.stringify([...ids])); }
   catch { throw new Error('This browser could not save your change.'); }
   return ids;
+}
+
+function listingRowKey(row) {
+  const id = row?.tx_id;
+  if (typeof id !== 'string' || !id.trim()) throw new Error('Missing covenant ID');
+  const key = exploreRowId(row);
+  if (!key || id !== id.trim()) throw new Error('Invalid covenant ID');
+  return key;
+}
+
+// A page may overlap its predecessor when new entries arrive. De-duplicate
+// both the previous slice and each received page by output, preserving order.
+export function mergeListingRows(previous, incoming) {
+  const seen = new Set();
+  return [...previous,...incoming].filter(row => {
+    const key = listingRowKey(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function listingPage(body, offset, limit, network) {
+  const rows = body?.covenants, total = body?.total;
+  if (body?.error || !Array.isArray(rows) || rows.length > limit ||
+      ((offset > 0 || body.offset !== undefined) && body.offset !== offset) ||
+      !Number.isSafeInteger(total) || total < 0 ||
+      (body.network !== undefined && body.network !== network) ||
+      rows.some(row=>row?.network !== undefined && row.network !== network &&
+        !(network === 'mainnet' && exploreMainnet(row.network))) ||
+      rows.length !== Math.min(limit, Math.max(0, total - offset)))
+    throw new Error('Inconsistent listing page');
+  return { rows:mergeListingRows([],rows), total, more:offset + rows.length < total };
 }

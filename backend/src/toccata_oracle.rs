@@ -28,7 +28,8 @@ fn toccata_command() -> Command {
             return Command::new(bin);
         }
     }
-    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/Cargo.toml");
+    let manifest =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/Cargo.toml");
     let mut cmd = Command::new("cargo");
     cmd.arg("run")
         .arg("--quiet")
@@ -49,6 +50,18 @@ fn toccata_command() -> Command {
 /// Run `toccata-exec <mode> <hex args...>`. Nothing is broadcast.
 pub fn run_toccata_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
     run_engine_command(toccata_command(), mode, hex_args)
+}
+
+/// The dedicated v0 meter reads the signed transaction on stdin only.
+/// It is deployed and reviewed alongside the other native runtimes.
+pub fn meter_binary() -> Option<std::path::PathBuf> {
+    let path = match std::env::var_os("COVEX_TOCCATA_METER") {
+        Some(bin) => std::path::PathBuf::from(bin),
+        None => std::path::PathBuf::from(std::env::var_os("COVEX_TOCCATA_EXEC")?)
+            .parent()?
+            .join("toccata-meter"),
+    };
+    (path.is_absolute() && path.is_file()).then_some(path)
 }
 
 /// The version 1 replay engine. The live toccata-exec has modes whose source
@@ -75,7 +88,9 @@ pub fn replay2_binary() -> Option<std::path::PathBuf> {
 pub fn run_replay2_exec(hex_args: &[&str]) -> ToccataExecOutcome {
     match replay2_binary() {
         Some(bin) => run_engine_command(Command::new(bin), "replay2", hex_args),
-        None => ToccataExecOutcome::FailedToStart("the version 1 replay engine (toccata-replay2) is not installed".to_string()),
+        None => ToccataExecOutcome::FailedToStart(
+            "the version 1 replay engine (toccata-replay2) is not installed".to_string(),
+        ),
     }
 }
 
@@ -105,7 +120,9 @@ pub fn joined_binary() -> Option<std::path::PathBuf> {
 pub fn run_joined_exec(mode: &str, hex_args: &[&str]) -> ToccataExecOutcome {
     match joined_binary() {
         Some(bin) => run_engine_command(Command::new(bin), mode, hex_args),
-        None => ToccataExecOutcome::FailedToStart("the multi-coin signature engine (toccata-joined) is not installed".to_string()),
+        None => ToccataExecOutcome::FailedToStart(
+            "the multi-coin signature engine (toccata-joined) is not installed".to_string(),
+        ),
     }
 }
 
@@ -195,6 +212,7 @@ pub fn exec_arg_error(mode: &str, args: &[String]) -> Option<&'static str> {
 /// Report from the generic satisfier. An unrecognized redeem can be simulated.
 /// The flags below stay false: an engine accept is not a spend and not a deploy.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(test)]
 pub struct UnrecognizedSim {
     pub recognized: bool,
     pub deploy_unlock: bool,
@@ -203,7 +221,12 @@ pub struct UnrecognizedSim {
     pub report: String,
 }
 
-fn unrecognized_report(recognized: bool, engine_accepted: Option<bool>, report: String) -> UnrecognizedSim {
+#[cfg(test)]
+fn unrecognized_report(
+    recognized: bool,
+    engine_accepted: Option<bool>,
+    report: String,
+) -> UnrecognizedSim {
     UnrecognizedSim {
         recognized,
         deploy_unlock: false,
@@ -215,6 +238,7 @@ fn unrecognized_report(recognized: bool, engine_accepted: Option<bool>, report: 
 
 /// Simulate one witness against a redeem the decompiler does not know.
 /// A known template is not simulated. A missing oracle is not an accept.
+#[cfg(test)]
 pub fn simulate_unrecognized(redeem: &[u8], satisfier: &[u8]) -> UnrecognizedSim {
     let decoded = crate::decompiler::decompile(redeem);
     if decoded.matched {
@@ -328,7 +352,10 @@ fn unrecognized_redeem_simulation_reports_on_v2_oracle() {
 /// Production-marker singlesig. Outpoint id byte 14. The redeem key and the
 /// signer are separate so a wrong key can be attached to the owner redeem.
 #[cfg(test)]
-fn production_marker_singlesig(owner_seed: u8, signer_seed: u8) -> kaspa_consensus_core::tx::SignableTransaction {
+fn production_marker_singlesig(
+    owner_seed: u8,
+    signer_seed: u8,
+) -> kaspa_consensus_core::tx::SignableTransaction {
     use kaspa_consensus_core::subnets::SubnetworkId;
     use kaspa_consensus_core::tx::{
         SignableTransaction, Transaction, TransactionInput, TransactionOutpoint, TransactionOutput,
@@ -338,7 +365,8 @@ fn production_marker_singlesig(owner_seed: u8, signer_seed: u8) -> kaspa_consens
     let owner_secret = [owner_seed.max(1); 32];
     let signer_secret = [signer_seed.max(1); 32];
     let owner = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &owner_secret).unwrap();
-    let signer = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &signer_secret).unwrap();
+    let signer =
+        secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &signer_secret).unwrap();
     let xonly = owner.x_only_public_key().0.serialize();
     let redeem = crate::covenant_builder::redeem_singlesig(&xonly).unwrap();
     let lock = crate::covenant_builder::p2sh_script_pubkey(&redeem);
@@ -371,8 +399,9 @@ fn production_marker_singlesig(owner_seed: u8, signer_seed: u8) -> kaspa_consens
             is_coinbase: false,
         }],
     );
-    let sig = crate::covenant_builder::build_p2sh_signature_script(&unsigned, 0, &signer, &redeem, &[])
-        .unwrap();
+    let sig =
+        crate::covenant_builder::build_p2sh_signature_script(&unsigned, 0, &signer, &redeem, &[])
+            .unwrap();
     let mut signed = unsigned;
     signed.tx.inputs[0].signature_script = sig;
     signed.tx.finalize();
@@ -408,7 +437,9 @@ fn preflight_signed_spend_on_v2_oracle() {
     std::env::set_var("COVEX_TOCCATA_PREFLIGHT", "1");
     match preflight_signed_spend(&honest, 0) {
         Preflight::Accepted => {}
-        other => panic!("production marker singlesig must be accepted when the preflight is on: {other:?}"),
+        other => panic!(
+            "production marker singlesig must be accepted when the preflight is on: {other:?}"
+        ),
     }
     let wrong = production_marker_singlesig(11, 99);
     match preflight_signed_spend(&wrong, 0) {
@@ -578,7 +609,8 @@ fn builder_timelock_spends_on_v2_oracle() {
     let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
     let xonly = kp.x_only_public_key().0.serialize();
     let lock_daa = 1_000_000u64;
-    let redeem = crate::covenant_builder::redeem_timelock(lock_daa, &xonly).expect("timelock redeem");
+    let redeem =
+        crate::covenant_builder::redeem_timelock(lock_daa, &xonly).expect("timelock redeem");
     let lock_bytes = lock_daa.to_le_bytes();
     let ok = oracle("timelock", &redeem, &[&secret, &lock_bytes]);
     assert!(
@@ -606,7 +638,8 @@ fn builder_relative_timelock_spends_on_v2_oracle() {
     let kp = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &secret).unwrap();
     let xonly = kp.x_only_public_key().0.serialize();
     let min_seq = 100u64;
-    let redeem = crate::covenant_builder::redeem_relative_timelock(min_seq, &xonly).expect("csv redeem");
+    let redeem =
+        crate::covenant_builder::redeem_relative_timelock(min_seq, &xonly).expect("csv redeem");
     let seq_bytes = min_seq.to_le_bytes();
     let ok = oracle("csv", &redeem, &[&secret, &seq_bytes]);
     assert!(
@@ -639,7 +672,8 @@ fn builder_htlc_spends_on_v2_oracle() {
     let preimage = b"atomic-swap-secret".as_slice();
     let hash = crate::covenant_builder::blake2b256(preimage);
     let lock_daa = 2_000_000u64;
-    let redeem = crate::covenant_builder::redeem_htlc(&hash, &rpk, lock_daa, &spk).expect("htlc redeem");
+    let redeem =
+        crate::covenant_builder::redeem_htlc(&hash, &rpk, lock_daa, &spk).expect("htlc redeem");
     let lock_bytes = lock_daa.to_le_bytes();
     let zero_lock = 0u64.to_le_bytes();
     let claim = [1u8];
@@ -678,7 +712,8 @@ fn builder_channel_spends_on_v2_oracle() {
     let p1x = kp1.x_only_public_key().0.serialize();
     let p2x = kp2.x_only_public_key().0.serialize();
     let lock_daa = 5_000u64;
-    let redeem = crate::covenant_builder::redeem_channel(&p1x, &p2x, lock_daa).expect("channel redeem");
+    let redeem =
+        crate::covenant_builder::redeem_channel(&p1x, &p2x, lock_daa).expect("channel redeem");
     let lock_bytes = lock_daa.to_le_bytes();
     let zero_lock = 0u64.to_le_bytes();
     let close = [1u8];
@@ -717,7 +752,8 @@ fn builder_deadman_spends_on_v2_oracle() {
     let ox = okp.x_only_public_key().0.serialize();
     let hx = hkp.x_only_public_key().0.serialize();
     let lock_daa = 3_000_000u64;
-    let redeem = crate::covenant_builder::redeem_deadman(&ox, &hx, lock_daa).expect("deadman redeem");
+    let redeem =
+        crate::covenant_builder::redeem_deadman(&ox, &hx, lock_daa).expect("deadman redeem");
     let lock_bytes = lock_daa.to_le_bytes();
     let zero_lock = 0u64.to_le_bytes();
     let live = [1u8];
@@ -763,8 +799,10 @@ fn builder_binary_oracle_spends_on_v2_oracle() {
     let hash_a = crate::covenant_builder::blake2b256(secret_a);
     let hash_b = crate::covenant_builder::blake2b256(secret_b);
     let min_seq = 144u64;
-    let redeem = crate::covenant_builder::redeem_binary_oracle_select(&hash_a, &ax, &hash_b, &bx, min_seq, &rx)
-        .expect("binary redeem");
+    let redeem = crate::covenant_builder::redeem_binary_oracle_select(
+        &hash_a, &ax, &hash_b, &bx, min_seq, &rx,
+    )
+    .expect("binary redeem");
     let zero = 0u64.to_le_bytes();
     let aged = min_seq.to_le_bytes();
     let branch_a = [1u8];
@@ -787,14 +825,22 @@ fn builder_binary_oracle_spends_on_v2_oracle() {
         !bad.status.success(),
         "a bad attestation must not spend outcome A"
     );
-    let refunded = oracle("binary", &redeem, &[&refund_key, &aged, &branch_refund, b""]);
+    let refunded = oracle(
+        "binary",
+        &redeem,
+        &[&refund_key, &aged, &branch_refund, b""],
+    );
     assert!(
         refunded.status.success(),
         "builder binary refund rejected by the v2 oracle: {}",
         String::from_utf8_lossy(&refunded.stderr)
     );
     let early = (min_seq - 1).to_le_bytes();
-    let too_soon = oracle("binary", &redeem, &[&refund_key, &early, &branch_refund, b""]);
+    let too_soon = oracle(
+        "binary",
+        &redeem,
+        &[&refund_key, &early, &branch_refund, b""],
+    );
     assert!(
         !too_soon.status.success(),
         "a refund one sequence below the script must not spend"
@@ -858,35 +904,52 @@ fn builder_whitelist_spends_on_v2_oracle() {
     let pay = [0u8];
     let skim = [1u8];
     let extra = [2u8];
-    let first = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &pay]);
+    let first = oracle(
+        "whitelist",
+        &redeem,
+        &[&secret, &fee_bytes, &listed_a, &pay],
+    );
     assert!(
         first.status.success(),
         "builder pay list rejected a listed key: {}",
         String::from_utf8_lossy(&first.stderr)
     );
-    let second = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_b, &pay]);
+    let second = oracle(
+        "whitelist",
+        &redeem,
+        &[&secret, &fee_bytes, &listed_b, &pay],
+    );
     assert!(
         second.status.success(),
         "builder pay list rejected the other listed key: {}",
         String::from_utf8_lossy(&second.stderr)
     );
-    let stolen = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &stranger, &pay]);
-    assert!(
-        !stolen.status.success(),
-        "an unlisted key must not be paid"
+    let stolen = oracle(
+        "whitelist",
+        &redeem,
+        &[&secret, &fee_bytes, &stranger, &pay],
     );
+    assert!(!stolen.status.success(), "an unlisted key must not be paid");
     let wrong = [99u8; 32];
     let bad_key = oracle("whitelist", &redeem, &[&wrong, &fee_bytes, &listed_a, &pay]);
     assert!(
         !bad_key.status.success(),
         "the wrong owner must not spend a pay list"
     );
-    let skimmed = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &skim]);
+    let skimmed = oracle(
+        "whitelist",
+        &redeem,
+        &[&secret, &fee_bytes, &listed_a, &skim],
+    );
     assert!(
         !skimmed.status.success(),
         "a short output must not spend a pay list"
     );
-    let second_out = oracle("whitelist", &redeem, &[&secret, &fee_bytes, &listed_a, &extra]);
+    let second_out = oracle(
+        "whitelist",
+        &redeem,
+        &[&secret, &fee_bytes, &listed_a, &extra],
+    );
     assert!(
         !second_out.status.success(),
         "a second output must not spend a pay list"
@@ -904,8 +967,14 @@ fn builder_parimutuel_spends_on_v2_oracle() {
     let tx_fee = 1_000_000u64;
     let preimage_yes = b"yes-outcome-preimage-v1".as_slice();
     let preimage_no = b"no-outcome-preimage-v1".as_slice();
-    let yes = crate::parimutuel_script::Leg { xonly: owner, stake };
-    let no = crate::parimutuel_script::Leg { xonly: no_key, stake };
+    let yes = crate::parimutuel_script::Leg {
+        xonly: owner,
+        stake,
+    };
+    let no = crate::parimutuel_script::Leg {
+        xonly: no_key,
+        stake,
+    };
     let yes_params = crate::parimutuel_script::ParimutuelParams {
         owner,
         side: 0,
@@ -922,10 +991,12 @@ fn builder_parimutuel_spends_on_v2_oracle() {
     let mut no_params = yes_params.clone();
     no_params.owner = no_key;
     no_params.side = 1;
-    let yes_redeem = crate::parimutuel_script::redeem_parimutuel_bid(&yes_params).expect("yes redeem");
+    let yes_redeem =
+        crate::parimutuel_script::redeem_parimutuel_bid(&yes_params).expect("yes redeem");
     let no_redeem = crate::parimutuel_script::redeem_parimutuel_bid(&no_params).expect("no redeem");
     let (yes_amounts, fee) = crate::parimutuel_script::payouts(&[yes], stake, 200, tx_fee).unwrap();
-    let (no_amounts, no_fee) = crate::parimutuel_script::payouts(&[no], stake, 200, tx_fee).unwrap();
+    let (no_amounts, no_fee) =
+        crate::parimutuel_script::payouts(&[no], stake, 200, tx_fee).unwrap();
     assert_eq!(fee, 2_000_000);
     assert_eq!(no_fee, fee);
     assert_eq!(yes_amounts, vec![97_000_000]);
@@ -940,34 +1011,64 @@ fn builder_parimutuel_spends_on_v2_oracle() {
     let no_outs = output_records(&[(no_amounts[0], no_key), (fee, fee_pk)]);
     let at_yes = [0u8];
     let at_no = [1u8];
-    let settled_yes = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &stakes, &yes_outs]);
+    let settled_yes = oracle(
+        "pari-settle",
+        &yes_redeem,
+        &[&at_yes, preimage_yes, &stakes, &yes_outs],
+    );
     assert!(
         settled_yes.status.success(),
         "YES settlement rejected by the v2 oracle: {}",
         String::from_utf8_lossy(&settled_yes.stderr)
     );
-    let settled_no_ticket = oracle("pari-settle", &no_redeem, &[&at_no, preimage_yes, &stakes, &yes_outs]);
+    let settled_no_ticket = oracle(
+        "pari-settle",
+        &no_redeem,
+        &[&at_no, preimage_yes, &stakes, &yes_outs],
+    );
     assert!(
         settled_no_ticket.status.success(),
         "the NO ticket rejected the same YES settlement: {}",
         String::from_utf8_lossy(&settled_no_ticket.stderr)
     );
-    let settled_no = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_no, &stakes, &no_outs]);
+    let settled_no = oracle(
+        "pari-settle",
+        &yes_redeem,
+        &[&at_yes, preimage_no, &stakes, &no_outs],
+    );
     assert!(
         settled_no.status.success(),
         "NO settlement rejected by the v2 oracle: {}",
         String::from_utf8_lossy(&settled_no.stderr)
     );
-    let bad_preimage = oracle("pari-settle", &yes_redeem, &[&at_yes, b"nope", &stakes, &yes_outs]);
-    assert!(!bad_preimage.status.success(), "a bad preimage must not settle");
+    let bad_preimage = oracle(
+        "pari-settle",
+        &yes_redeem,
+        &[&at_yes, b"nope", &stakes, &yes_outs],
+    );
+    assert!(
+        !bad_preimage.status.success(),
+        "a bad preimage must not settle"
+    );
     let mut short_stakes = stakes.clone();
     sub_le64(&mut short_stakes, 8);
-    let bad_stake = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &short_stakes, &yes_outs]);
+    let bad_stake = oracle(
+        "pari-settle",
+        &yes_redeem,
+        &[&at_yes, preimage_yes, &short_stakes, &yes_outs],
+    );
     assert!(!bad_stake.status.success(), "a short input must not settle");
     let mut short_out = yes_outs.clone();
     sub_le64(&mut short_out, 0);
-    let bad_payout = oracle("pari-settle", &yes_redeem, &[&at_yes, preimage_yes, &stakes, &short_out]);
-    assert!(!bad_payout.status.success(), "a short payout must not settle");
+    let bad_payout = oracle(
+        "pari-settle",
+        &yes_redeem,
+        &[&at_yes, preimage_yes, &stakes, &short_out],
+    );
+    assert!(
+        !bad_payout.status.success(),
+        "a short payout must not settle"
+    );
     let sequence = 100u64.to_le_bytes();
     let early = 99u64.to_le_bytes();
     let input_amt = stake.to_le_bytes();
@@ -987,14 +1088,20 @@ fn builder_parimutuel_spends_on_v2_oracle() {
         &yes_redeem,
         &[&secret, &early, &input_amt, &refund_amt, &owner],
     );
-    assert!(!too_soon.status.success(), "a refund before the relative lock must not spend");
+    assert!(
+        !too_soon.status.success(),
+        "a refund before the relative lock must not spend"
+    );
     let wrong = [99u8; 32];
     let bad_owner = oracle(
         "pari-refund",
         &yes_redeem,
         &[&wrong, &sequence, &input_amt, &refund_amt, &owner],
     );
-    assert!(!bad_owner.status.success(), "the wrong owner must not refund");
+    assert!(
+        !bad_owner.status.success(),
+        "the wrong owner must not refund"
+    );
 }
 
 #[cfg(test)]
@@ -1030,16 +1137,31 @@ fn builder_winner_bound_spends_on_v2_oracle() {
         String::from_utf8_lossy(&ok.stderr)
     );
     let stolen = oracle("winner", &signed, &[&secret, &fee_bytes, &stranger, &pay]);
-    assert!(!stolen.status.success(), "a redirect must not spend the signed binding");
+    assert!(
+        !stolen.status.success(),
+        "a redirect must not spend the signed binding"
+    );
     let skimmed = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &skim]);
-    assert!(!skimmed.status.success(), "a short output must not spend the signed binding");
+    assert!(
+        !skimmed.status.success(),
+        "a short output must not spend the signed binding"
+    );
     let second_out = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &extra]);
-    assert!(!second_out.status.success(), "a second output must not spend the signed binding");
+    assert!(
+        !second_out.status.success(),
+        "a second output must not spend the signed binding"
+    );
     let second_in = oracle("winner", &signed, &[&secret, &fee_bytes, &winner, &second]);
-    assert!(!second_in.status.success(), "a second input must not spend the signed binding");
+    assert!(
+        !second_in.status.success(),
+        "a second input must not spend the signed binding"
+    );
     let wrong = [99u8; 32];
     let bad_key = oracle("winner", &signed, &[&wrong, &fee_bytes, &winner, &pay]);
-    assert!(!bad_key.status.success(), "the wrong key must not spend the signed binding");
+    assert!(
+        !bad_key.status.success(),
+        "the wrong key must not spend the signed binding"
+    );
     let open_ok = oracle("winner", &open, &[&none, &fee_bytes, &winner, &pay]);
     assert!(
         open_ok.status.success(),
@@ -1047,9 +1169,15 @@ fn builder_winner_bound_spends_on_v2_oracle() {
         String::from_utf8_lossy(&open_ok.stderr)
     );
     let open_stolen = oracle("winner", &open, &[&none, &fee_bytes, &stranger, &pay]);
-    assert!(!open_stolen.status.success(), "a redirect must not spend the unsigned binding");
+    assert!(
+        !open_stolen.status.success(),
+        "a redirect must not spend the unsigned binding"
+    );
     let open_second = oracle("winner", &open, &[&none, &fee_bytes, &winner, &second]);
-    assert!(!open_second.status.success(), "a second input must not spend the unsigned binding");
+    assert!(
+        !open_second.status.success(),
+        "a second input must not spend the unsigned binding"
+    );
 }
 
 #[test]
@@ -1074,8 +1202,9 @@ fn builder_escrow_bound_spends_on_v2_oracle() {
         .serialize();
     let stranger = [0x44u8; 32];
     let fee = 100_000u64;
-    let redeem = crate::covenant_builder::redeem_escrow_bound(&party_a, &party_b, fee, 100, &refund_key)
-        .expect("escrow redeem");
+    let redeem =
+        crate::covenant_builder::redeem_escrow_bound(&party_a, &party_b, fee, 100, &refund_key)
+            .expect("escrow redeem");
     let fee_bytes = fee.to_le_bytes();
     let now = 0u64.to_le_bytes();
     let aged = 100u64.to_le_bytes();
@@ -1102,31 +1231,46 @@ fn builder_escrow_bound_spends_on_v2_oracle() {
         &redeem,
         &[&secret_a, &fee_bytes, &now, &stranger, &branch_a, &pay],
     );
-    assert!(!stolen_a.status.success(), "party A must not redirect the payment");
+    assert!(
+        !stolen_a.status.success(),
+        "party A must not redirect the payment"
+    );
     let skimmed = oracle(
         "escrow",
         &redeem,
         &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &skim],
     );
-    assert!(!skimmed.status.success(), "a short output must not pay party A");
+    assert!(
+        !skimmed.status.success(),
+        "a short output must not pay party A"
+    );
     let second_out = oracle(
         "escrow",
         &redeem,
         &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &extra],
     );
-    assert!(!second_out.status.success(), "a second output must not pay party A");
+    assert!(
+        !second_out.status.success(),
+        "a second output must not pay party A"
+    );
     let second_in = oracle(
         "escrow",
         &redeem,
         &[&secret_a, &fee_bytes, &now, &party_a, &branch_a, &second],
     );
-    assert!(!second_in.status.success(), "a second input must not pay party A");
+    assert!(
+        !second_in.status.success(),
+        "a second input must not pay party A"
+    );
     let wrong_arm = oracle(
         "escrow",
         &redeem,
         &[&secret_b, &fee_bytes, &now, &party_a, &branch_a, &pay],
     );
-    assert!(!wrong_arm.status.success(), "party B must not spend party A's arm");
+    assert!(
+        !wrong_arm.status.success(),
+        "party B must not spend party A's arm"
+    );
     let paid_b = oracle(
         "escrow",
         &redeem,
@@ -1142,11 +1286,21 @@ fn builder_escrow_bound_spends_on_v2_oracle() {
         &redeem,
         &[&secret_b, &fee_bytes, &now, &stranger, &branch_b, &pay],
     );
-    assert!(!stolen_b.status.success(), "party B must not redirect the payment");
+    assert!(
+        !stolen_b.status.success(),
+        "party B must not redirect the payment"
+    );
     let returned = oracle(
         "escrow",
         &redeem,
-        &[&secret_r, &fee_bytes, &aged, &refund_key, &branch_refund, &pay],
+        &[
+            &secret_r,
+            &fee_bytes,
+            &aged,
+            &refund_key,
+            &branch_refund,
+            &pay,
+        ],
     );
     assert!(
         returned.status.success(),
@@ -1156,20 +1310,40 @@ fn builder_escrow_bound_spends_on_v2_oracle() {
     let too_soon = oracle(
         "escrow",
         &redeem,
-        &[&secret_r, &fee_bytes, &early, &refund_key, &branch_refund, &pay],
+        &[
+            &secret_r,
+            &fee_bytes,
+            &early,
+            &refund_key,
+            &branch_refund,
+            &pay,
+        ],
     );
-    assert!(!too_soon.status.success(), "a return before the relative lock must not spend");
+    assert!(
+        !too_soon.status.success(),
+        "a return before the relative lock must not spend"
+    );
     let wrong = [99u8; 32];
     let bad_key = oracle(
         "escrow",
         &redeem,
         &[&wrong, &fee_bytes, &aged, &refund_key, &branch_refund, &pay],
     );
-    assert!(!bad_key.status.success(), "the wrong key must not sign the return");
+    assert!(
+        !bad_key.status.success(),
+        "the wrong key must not sign the return"
+    );
     let unbound_dest = oracle(
         "escrow",
         &redeem,
-        &[&secret_r, &fee_bytes, &aged, &stranger, &branch_refund, &pay],
+        &[
+            &secret_r,
+            &fee_bytes,
+            &aged,
+            &stranger,
+            &branch_refund,
+            &pay,
+        ],
     );
     assert!(
         unbound_dest.status.success(),
@@ -1179,7 +1353,14 @@ fn builder_escrow_bound_spends_on_v2_oracle() {
     let unbound_amount = oracle(
         "escrow",
         &redeem,
-        &[&secret_r, &fee_bytes, &aged, &refund_key, &branch_refund, &skim],
+        &[
+            &secret_r,
+            &fee_bytes,
+            &aged,
+            &refund_key,
+            &branch_refund,
+            &skim,
+        ],
     );
     assert!(
         unbound_amount.status.success(),
@@ -1236,41 +1417,49 @@ pub fn replay_blob(
     let mut out = Vec::new();
     push_u16(&mut out, tx.version);
     push_u64(&mut out, tx.lock_time);
-    let payload_len = u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
+    let payload_len =
+        u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
     push_u32(&mut out, payload_len);
     out.extend_from_slice(&tx.payload);
     let input_count = u16::try_from(tx.inputs.len()).map_err(|_| "too many inputs".to_string())?;
     push_u16(&mut out, input_count);
     for (inp, entry) in tx.inputs.iter().zip(signable.entries.iter()) {
-        let entry = entry.as_ref().ok_or_else(|| "missing utxo entry".to_string())?;
+        let entry = entry
+            .as_ref()
+            .ok_or_else(|| "missing utxo entry".to_string())?;
         let txid = inp.previous_outpoint.transaction_id.as_bytes();
         out.extend_from_slice(&txid);
         push_u32(&mut out, inp.previous_outpoint.index);
         push_u64(&mut out, inp.sequence);
         out.push(inp.sig_op_count);
-        let sig_len = u32::try_from(inp.signature_script.len()).map_err(|_| "signature script is too large".to_string())?;
+        let sig_len = u32::try_from(inp.signature_script.len())
+            .map_err(|_| "signature script is too large".to_string())?;
         push_u32(&mut out, sig_len);
         out.extend_from_slice(&inp.signature_script);
         push_u64(&mut out, entry.amount);
         push_u16(&mut out, entry.script_public_key.version());
         let script = entry.script_public_key.script();
-        let spk_len = u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
+        let spk_len =
+            u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
         push_u32(&mut out, spk_len);
         out.extend_from_slice(script);
         push_u64(&mut out, entry.block_daa_score);
         out.push(u8::from(entry.is_coinbase));
     }
-    let output_count = u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
+    let output_count =
+        u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
     push_u16(&mut out, output_count);
     for output in &tx.outputs {
         push_u64(&mut out, output.value);
         push_u16(&mut out, output.script_public_key.version());
         let script = output.script_public_key.script();
-        let spk_len = u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
+        let spk_len =
+            u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
         push_u32(&mut out, spk_len);
         out.extend_from_slice(script);
     }
-    let index = u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
+    let index =
+        u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
     push_u16(&mut out, index);
     Ok(out)
 }
@@ -1387,7 +1576,7 @@ fn preflight_from_outcome(outcome: ToccataExecOutcome) -> Preflight {
     }
 }
 
-fn replay_verdict(
+fn engine_replay_signed_spend(
     signable: &kaspa_consensus_core::tx::SignableTransaction,
     execute_index: usize,
 ) -> Preflight {
@@ -1401,6 +1590,7 @@ fn replay_verdict(
 
 /// Replay one signed input when the preflight is on. When it is off, return
 /// `Off` without starting the oracle.
+#[cfg(test)]
 pub fn preflight_signed_spend(
     signable: &kaspa_consensus_core::tx::SignableTransaction,
     execute_index: usize,
@@ -1408,7 +1598,7 @@ pub fn preflight_signed_spend(
     if !preflight_enabled() {
         return Preflight::Off;
     }
-    replay_verdict(signable, execute_index)
+    engine_replay_signed_spend(signable, execute_index)
 }
 
 /// Same gate as `preflight_signed_spend`, with the oracle process off the
@@ -1420,34 +1610,19 @@ pub async fn preflight_signed_spend_async(
     if !preflight_enabled() {
         return Preflight::Off;
     }
+    engine_replay_signed_spend_async(signable, execute_index).await
+}
+
+async fn engine_replay_signed_spend_async(
+    signable: &kaspa_consensus_core::tx::SignableTransaction,
+    execute_index: usize,
+) -> Preflight {
     let owned = signable.clone();
-    match tokio::task::spawn_blocking(move || replay_verdict(&owned, execute_index)).await {
+    match tokio::task::spawn_blocking(move || engine_replay_signed_spend(&owned, execute_index))
+        .await
+    {
         Ok(verdict) => verdict,
         Err(_) => Preflight::Unavailable("execution oracle unavailable".to_string()),
-    }
-}
-
-/// Run toccata-exec replay on one signed input of this populated transaction.
-/// This does not read COVEX_TOCCATA_PREFLIGHT. A missing or failed oracle is
-/// not an accept. Used by the covenant node-submit route, which must not
-/// treat an unrun engine as a pass.
-pub fn engine_replay_signed_spend(
-    signable: &kaspa_consensus_core::tx::SignableTransaction,
-    execute_index: usize,
-) -> Preflight {
-    replay_verdict(signable, execute_index)
-}
-
-/// Same replay as `engine_replay_signed_spend`, with the oracle process off
-/// the async worker. This still does not read the preflight flag.
-pub async fn engine_replay_signed_spend_async(
-    signable: &kaspa_consensus_core::tx::SignableTransaction,
-    execute_index: usize,
-) -> Preflight {
-    let owned = signable.clone();
-    match tokio::task::spawn_blocking(move || replay_verdict(&owned, execute_index)).await {
-        Ok(verdict) => verdict,
-        Err(_) => Preflight::Unavailable("The execution oracle did not finish.".to_string()),
     }
 }
 
@@ -1496,7 +1671,8 @@ pub fn replay_blob_v2(
     if tx.inputs.len() != signable.entries.len() {
         return Err("utxo entries do not match the inputs".to_string());
     }
-    if extras.budgets.len() != tx.inputs.len() || extras.coin_covenant_ids.len() != tx.inputs.len() {
+    if extras.budgets.len() != tx.inputs.len() || extras.coin_covenant_ids.len() != tx.inputs.len()
+    {
         return Err("version 1 input data does not match the inputs".to_string());
     }
     if extras.bindings.len() != tx.outputs.len() {
@@ -1505,13 +1681,16 @@ pub fn replay_blob_v2(
     let mut out = Vec::new();
     push_u16(&mut out, tx.version);
     push_u64(&mut out, tx.lock_time);
-    let payload_len = u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
+    let payload_len =
+        u32::try_from(tx.payload.len()).map_err(|_| "payload is too large".to_string())?;
     push_u32(&mut out, payload_len);
     out.extend_from_slice(&tx.payload);
     let input_count = u16::try_from(tx.inputs.len()).map_err(|_| "too many inputs".to_string())?;
     push_u16(&mut out, input_count);
     for (i, (inp, entry)) in tx.inputs.iter().zip(signable.entries.iter()).enumerate() {
-        let entry = entry.as_ref().ok_or_else(|| "missing utxo entry".to_string())?;
+        let entry = entry
+            .as_ref()
+            .ok_or_else(|| "missing utxo entry".to_string())?;
         out.extend_from_slice(&inp.previous_outpoint.transaction_id.as_bytes());
         push_u32(&mut out, inp.previous_outpoint.index);
         push_u64(&mut out, inp.sequence);
@@ -1523,13 +1702,15 @@ pub fn replay_blob_v2(
             }
             None => out.push(0),
         }
-        let sig_len = u32::try_from(inp.signature_script.len()).map_err(|_| "signature script is too large".to_string())?;
+        let sig_len = u32::try_from(inp.signature_script.len())
+            .map_err(|_| "signature script is too large".to_string())?;
         push_u32(&mut out, sig_len);
         out.extend_from_slice(&inp.signature_script);
         push_u64(&mut out, entry.amount);
         push_u16(&mut out, entry.script_public_key.version());
         let script = entry.script_public_key.script();
-        let spk_len = u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
+        let spk_len =
+            u32::try_from(script.len()).map_err(|_| "locking script is too large".to_string())?;
         push_u32(&mut out, spk_len);
         out.extend_from_slice(script);
         push_u64(&mut out, entry.block_daa_score);
@@ -1542,13 +1723,15 @@ pub fn replay_blob_v2(
             None => out.push(0),
         }
     }
-    let output_count = u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
+    let output_count =
+        u16::try_from(tx.outputs.len()).map_err(|_| "too many outputs".to_string())?;
     push_u16(&mut out, output_count);
     for (o, output) in tx.outputs.iter().enumerate() {
         push_u64(&mut out, output.value);
         push_u16(&mut out, output.script_public_key.version());
         let script = output.script_public_key.script();
-        let spk_len = u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
+        let spk_len =
+            u32::try_from(script.len()).map_err(|_| "output script is too large".to_string())?;
         push_u32(&mut out, spk_len);
         out.extend_from_slice(script);
         match &extras.bindings[o] {
@@ -1560,7 +1743,8 @@ pub fn replay_blob_v2(
             None => out.push(0),
         }
     }
-    let index = u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
+    let index =
+        u16::try_from(execute_index).map_err(|_| "execute index does not fit".to_string())?;
     push_u16(&mut out, index);
     Ok(out)
 }
@@ -1588,7 +1772,9 @@ pub async fn engine_replay_v1_spend_async(
 ) -> Preflight {
     let owned = signable.clone();
     let extras = extras.clone();
-    match tokio::task::spawn_blocking(move || replay_v2_verdict(&owned, &extras, execute_index)).await {
+    match tokio::task::spawn_blocking(move || replay_v2_verdict(&owned, &extras, execute_index))
+        .await
+    {
         Ok(verdict) => verdict,
         Err(_) => Preflight::Unavailable("The execution oracle did not finish.".to_string()),
     }
@@ -1790,7 +1976,7 @@ pub fn v2_replay(
     signable: &kaspa_consensus_core::tx::SignableTransaction,
     execute_index: usize,
 ) -> V2Replay {
-    match replay_verdict(signable, execute_index) {
+    match engine_replay_signed_spend(signable, execute_index) {
         Preflight::Accepted => V2Replay::Accepted,
         Preflight::Rejected(err) => V2Replay::Rejected(err),
         Preflight::Unavailable(err) => V2Replay::Unavailable(err),

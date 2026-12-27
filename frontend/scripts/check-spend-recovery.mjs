@@ -76,13 +76,11 @@ window.fetch = async (url, opts = {}) => {
     }
     throw new Error('Unexpected dashboard request');
   }
-  if (url.endsWith('/utxos') && location.pathname === '/cosign') {
+  if (url.endsWith('/utxos')) {
     window.coinChecks = (window.coinChecks || 0) + 1;
     const rows = [...planRows(plan), nodeRow(walletCoin.txid, 0, p2pkLock(xonly), walletCoin.amount)];
-    return Response.json(rows.filter(row => url.includes(encodeURIComponent(row.address)) && !(window.coinMissing && row.address === address)));
+    return Response.json(rows.filter(row => url.includes(encodeURIComponent(row.address)) && !(window.coinMissing && row.address === address) && !(window.lockMissing && row.address !== address)));
   }
-  if (url.endsWith('/utxos')) return Response.json([{ address, outpoint: { transactionId:walletCoin.txid, index:0 },
-    utxoEntry: { amount:String(walletCoin.amount), blockDaaScore:'5', scriptPublicKey:p2pkLock(xonly) } }]);
   if (url.includes('/platform/pending?')) return Response.json({spends:[]});
   if (url.includes('/transactions/')) {
     const receipt = { transaction_id:window.txid, is_accepted:true };
@@ -275,6 +273,16 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
         assert.equal(await page.evaluate(() => window.signatures),0);
         await page.evaluate(() => window.renderSession());
         await page.getByRole('alert').waitFor({ state:'detached' });
+      }
+      if (path === '/studio/manage') {
+        await page.evaluate(() => { window.lockMissing = true; });
+        await click(start);
+        await page.getByText(/Could not match input 1 to an unspent coin/).waitFor();
+        assert.equal(await page.getByRole('dialog').count(),0);
+        assert.equal(await page.evaluate(() => window.signatures),0);
+        assert.deepEqual(await page.evaluate(() => window.posted),[]);
+        await page.evaluate(() => { window.lockMissing = false; });
+        await click('Reset');
       }
       await click(start);
       const dialog = page.getByRole('dialog');

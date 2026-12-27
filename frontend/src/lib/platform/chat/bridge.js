@@ -114,8 +114,8 @@ export function chatHandlers(deps) {
       const sig = sigHexOf(await deps.signText(text));
       if (!verifyPersonalMessage(sig, text, w.xonly)) throw new Error('The wallet signature does not match the connected wallet.');
       const bindPayload = makeBind({ event: projectId, room, seat, chatPriv: row.priv, player: w.xonly, playerSig: sig, sentAt: now() });
-      const body = await deps.fund({ chatXonly: row.xonly, sompi, payloadHex: bindPayload });
-      const sent = await api.send(body);
+      const body = await deps.fund({ accountAddress: w.address, chatXonly: row.xonly, sompi, payloadHex: bindPayload });
+      const sent = await api.send(body, { accountAddress: w.address });
       if (!sent?.txid) throw new Error(sent?.error || 'Kaspa did not take the chat key funding.');
       const out = body.transaction.outputs.findIndex((o) => o.scriptPublicKey.scriptPublicKey === `20${row.xonly}ac`);
       const next = { ...row, player: w.xonly, playerSig: sig, bindPayload, coins: [{ txid: sent.txid, index: out < 0 ? 0 : out, amount: sompi.toString(), daa: '0' }], coinsAt: now() };
@@ -130,8 +130,8 @@ export function chatHandlers(deps) {
       const sompi = sompiOf(p?.sompi, DEFAULT_FUND_SOMPI.toString());
       const yes = await deps.confirm('topup', { room: row.room, seat: row.seat, fund_sompi: sompi.toString(), cost: chatCost() });
       if (!yes) throw new Error('Declined on the Covex page.');
-      const body = await deps.fund({ chatXonly: row.xonly, sompi, payloadHex: '' });
-      const sent = await api.relay(body);
+      const body = await deps.fund({ accountAddress: w.address, chatXonly: row.xonly, sompi, payloadHex: '' });
+      const sent = await api.relay(body, { accountAddress: w.address });
       if (!sent?.txid) throw new Error(sent?.error || 'Kaspa did not take the top up.');
       const out = body.transaction.outputs.findIndex((o) => o.scriptPublicKey.scriptPublicKey === `20${row.xonly}ac`);
       const coins = [...(await coinsOf(row)), { txid: sent.txid, index: out < 0 ? 0 : out, amount: sompi.toString(), daa: '0' }];

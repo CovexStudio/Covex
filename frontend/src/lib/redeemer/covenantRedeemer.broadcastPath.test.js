@@ -1,4 +1,4 @@
-// Only explicit non-submission permits switching transports. Each case
+// One selected transport per approval. Each case
 // builds its own outpoint because a prior acceptance reserves that coin.
 import { transactionIdFor } from '../../wallet/core/broadcast.js';
 import { restTransactionFromSigned } from './covenantRedeemer.js';

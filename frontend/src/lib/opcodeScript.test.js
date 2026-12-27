@@ -60,9 +60,11 @@ describe('executable opcode scripts', () => {
     expect(fragmentHex(EXECUTABLE_OPCODES.find((row) => row.name === 'OpCheckSig'))).toBe('ac');
     expect(fragmentHex(EXECUTABLE_OPCODES.find((row) => row.name === 'OpZkPrecompile'))).toBe('a6');
 
-    const script = assembleOpcodes(EXECUTABLE_OPCODES);
+    expect(() => assembleOpcodes(EXECUTABLE_OPCODES)).toThrow(/0xa6/);
+    const permitted = EXECUTABLE_OPCODES.filter(row => row.byte !== 0xa6);
+    const script = assembleOpcodes(permitted);
     const walked = walkOpcodes(script);
-    expect(walked).toEqual(EXECUTABLE_OPCODES.map((row) => row.byte));
+    expect(walked).toEqual(permitted.map((row) => row.byte));
     const compiled = kaspaScriptArtifact(script);
     expect(compiled.ok).toBe(true);
     expect(compiled.result.language).toBe('script');
@@ -114,10 +116,12 @@ describe('Kaspa script words', () => {
     expect(resolveKaspaScript('OpLeft').ok).toBe(false);
     expect(resolveKaspaScript('OpVerIf').ok).toBe(false);
     expect(resolveKaspaScript('OpInvalidOpCode').ok).toBe(false);
-    const named = EXECUTABLE_OPCODES.map((row) => row.name).join('\n');
+    expect(resolveKaspaScript('OpZkPrecompile').ok).toBe(false);
+    const permitted = EXECUTABLE_OPCODES.filter(row => row.byte !== 0xa6);
+    const named = permitted.map((row) => row.name).join('\n');
     const assembled = resolveKaspaScript(named);
     expect(assembled.ok).toBe(true);
-    expect(walkOpcodes(assembled.hex)).toEqual(EXECUTABLE_OPCODES.map((row) => row.byte));
+    expect(walkOpcodes(assembled.hex)).toEqual(permitted.map((row) => row.byte));
     const coloured = highlightKaspaScript('OP_CHECKSIG <aa>');
     expect(coloured.map((part) => part.text).join('')).toBe('OP_CHECKSIG <aa>');
   });

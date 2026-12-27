@@ -1,3 +1,5 @@
+import { encodeKaspaAddress } from '../multiparty/kaspaAddress.js';
+import { hexToBytes } from '@noble/hashes/utils';
 import { transactionIdFor } from '../../wallet/core/broadcast.js';
 
 // The fixture plans use the same illustrative outpoint. Each independent game needs its own coin.
@@ -23,6 +25,9 @@ import {
 
 const G = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const H = 'c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5';
+
+const addressG = encodeKaspaAddress(hexToBytes(G));
+const addressH = encodeKaspaAddress(hexToBytes(H));
 
 function checkersStart() {
   const b = new Array(64).fill(0);
@@ -99,6 +104,15 @@ describe('transactions', () => {
       coin_value_sompi: fx.active_row.current_coin.value_sompi, redeem_hex: fx.active_row.redeem_hex, params: { col: 3 },
     });
   });
+  it.each([addressH, 'kaspa:q', undefined])('does not request a signature from a mismatched account (%s)', async address => {
+    const fetcher = vi.fn(async () => ({ ok:true, status:200, json:async () => withParent(fx.move, '56') }));
+    const sign = vi.fn();
+    await expect(runCovexAction('connect4', fx.active_row, 'move', { col:3 }, {
+      apiUrl: p => p, fetcher, signTransactionInputs:sign, walletXonly:G, address,
+    })).rejects.toThrow(/account/);
+    expect(sign).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/games/connect4/prepare-action']);
+  });
   it('relays a keyless timeout with its relative lock and compute budget', () => {
     const body = keylessBroadcastBody(fx.timeout);
     const inp = body.transaction.inputs[0];
@@ -112,13 +126,13 @@ describe('transactions', () => {
   it('picks joiner coins with the joiner key first and a standard change output', () => {
     const spk = `20${H}ac`;
     const u = (v, i) => ({ outpoint: { transactionId: 'ab'.repeat(32), index: i }, utxoEntry: { amount: String(v), scriptPublicKey: { scriptPublicKey: spk }, blockDaaScore: '5' } });
-    const f = joinFunding([u(500000000, 0), u(2000000000, 1), { ...u(9e9, 2), utxoEntry: { amount: '9000000000', scriptPublicKey: { scriptPublicKey: '20ffac' } } }], { joinerXonly: H, address: 'kaspa:q', addSompi: 1010000000 });
+    const f = joinFunding([u(500000000, 0), u(2000000000, 1), { ...u(9e9, 2), utxoEntry: { amount: '9000000000', scriptPublicKey: { scriptPublicKey: '20ffac' } } }], { joinerXonly: H, address: addressH, addSompi: 1010000000 });
     expect(f.extraInputs).toHaveLength(1);
     expect(f.extraInputs[0].index).toBe(1);
     expect(f.extraInputs[0].utxo.scriptPublicKey).toBe(`0000${spk}`);
     expect(f.extraOutputs[0].value).toBe(String(2000000000 - 1010000000 - 2500000));
     expect(f.signExtra).toEqual([0]);
-    expect(() => joinFunding([u(100, 0)], { joinerXonly: H, address: 'kaspa:q', addSompi: 1010000000 })).toThrow(/enough/);
+    expect(() => joinFunding([u(100, 0)], { joinerXonly: H, address: addressH, addSompi: 1010000000 })).toThrow(/enough/);
   });
   it('signs a move through the wallet, relays it and records the successor', async () => {
     const calls = [];
@@ -134,7 +148,7 @@ describe('transactions', () => {
       return { signatures: [{ index: 0, signatureHex: 'ee'.repeat(64) }] };
     });
     const out = await runCovexAction('connect4', fx.active_row, 'move', { col: 3 }, {
-      apiUrl: (p) => `/api${p}`, fetcher, signTransactionInputs: sign, walletXonly: G, address: 'kaspa:q',
+      apiUrl: (p) => `/api${p}`, fetcher, signTransactionInputs: sign, walletXonly: G, address: addressG,
     });
     expect(out.txId).toBe(transactionIdFor(calls[1][1]));
     expect(calls.map((c) => c[0])).toEqual([
@@ -144,10 +158,19 @@ describe('transactions', () => {
     expect(tx.inputs[0].signatureScript).toContain('ee'.repeat(64));
     expect(tx.inputs[0].computeBudget).toBe(14);
     await expect(runCovexAction('connect4', fx.active_row, 'move', { col: 3 }, {
-      apiUrl: p => '/api' + p, fetcher, signTransactionInputs: sign, walletXonly: G, address: 'kaspa:q',
+      apiUrl: p => '/api' + p, fetcher, signTransactionInputs: sign, walletXonly: G, address: addressG,
     })).rejects.toThrow(/already in use/);
     expect(calls.filter(([url]) => url.endsWith('/broadcast'))).toHaveLength(1);
     expect(calls[2][1]).toEqual({ tx_id: transactionIdFor(calls[1][1]), index: 0, redeem_hex: fx.move.successor.redeem_hex, value_sompi: fx.move.outputs[0].value_sompi });
+  });
+  it.each([addressH, 'kaspa:q', undefined])('does not request a signature from a mismatched account (%s)', async address => {
+    const fetcher = vi.fn(async () => ({ ok:true, status:200, json:async () => withParent(fx.move, '56') }));
+    const sign = vi.fn();
+    await expect(runCovexAction('connect4', fx.active_row, 'move', { col:3 }, {
+      apiUrl: p => p, fetcher, signTransactionInputs:sign, walletXonly:G, address,
+    })).rejects.toThrow(/account/);
+    expect(sign).not.toHaveBeenCalled();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/games/connect4/prepare-action']);
   });
   it('relays a keyless timeout without the wallet', async () => {
     const fetcher = vi.fn(async (url, init) => ({ ok: true, status: 200, json: async () => (url.includes('prepare-action') ? withParent(fx.timeout, '33') : accepted(init)) }));
@@ -162,14 +185,14 @@ describe('transactions', () => {
     const sign = vi.fn(async (txJson, idx) => { signed = { tx: JSON.parse(txJson), idx }; return { signatures: [{ index: 1, signatureHex: 'aa'.repeat(64) }] }; });
     const utxos = [{ outpoint: { transactionId: 'bc'.repeat(32), index: 2 }, utxoEntry: { amount: '3000000000', scriptPublicKey: { scriptPublicKey: spk }, blockDaaScore: '9' } }];
     await runCovexAction('connect4', waiting, 'join', { joiner_pk: H }, {
-      apiUrl: (p) => p, fetcher, signTransactionInputs: sign, walletXonly: H, address: 'kaspa:q', loadUtxos: async () => utxos,
+      apiUrl: (p) => p, fetcher, signTransactionInputs: sign, walletXonly: H, address: addressH, loadUtxos: async () => utxos,
     });
     expect(signed.idx).toEqual([1]);
     expect(signed.tx.inputs).toHaveLength(2);
     expect(signed.tx.outputs).toHaveLength(2);
     const body = JSON.parse(fetcher.mock.calls[1][1].body);
     expect(body.transaction.inputs[1].signatureScript).toBe(`41${'aa'.repeat(64)}01`);
-    expect(body.source_addresses).toEqual(['', 'kaspa:q']);
+    expect(body.source_addresses).toEqual(['', addressH]);
   });
 });
 

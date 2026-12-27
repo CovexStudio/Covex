@@ -3,13 +3,14 @@
  * Republish The Year Gate Studio page. Does not spend KAS.
  * CSV on the live coin stays 315360000 (~1 year). allow_topups stays true.
  */
+import { homePath } from './operator-paths.mjs';
 import { readFileSync } from 'node:fs';
 import { hexToBytes } from '../src/lib/redeemer/covenantRedeemer.js';
 import { signPersonalMessage } from '../src/wallet/core/signMessage.js';
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const WALLET_PATH = '/home/kasparov/.kaspa-wallets/agent-mainnet.json';
+const WALLET_PATH = homePath('.kaspa-wallets/agent-mainnet.json');
 const TX = 'f0e1daba64cd7101eb68beb12d685db164bd4f5b897b50fda71e56433631553f';
 const FIELDS = [
   'name', 'description', 'fee_percent', 'pot_return_percent', 'reusable', 'allow_topups',

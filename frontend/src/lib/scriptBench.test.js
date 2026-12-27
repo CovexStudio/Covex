@@ -35,7 +35,7 @@ describe('Advanced editor / exact literal encoding', () => {
 });
 
 describe('Advanced editor / lossless instructions', () => {
-  it('decodes every byte and only inserts the 205 permitted instructions', () => {
+  it('decodes every byte and only inserts the 204 permitted instructions', () => {
     let count = 0;
     for (const ref of palette) {
       const n = ref.byte;
@@ -52,7 +52,7 @@ describe('Advanced editor / lossless instructions', () => {
         expect(() => editProgram('', 0, 'append', fragment)).toThrow();
       }
     }
-    expect(count).toBe(205);
+    expect(count).toBe(204);
   });
   it('lets the user choose a specific push prefix and requires an exact length', () => {
     expect(instructionHex(1, '01')).toBe('0101');
@@ -92,7 +92,7 @@ describe('Advanced editor / lossless instructions', () => {
   });
   it('filters by semantic category, name, alias, byte and availability', () => {
     expect(findOpcodes('')).toHaveLength(256);
-    expect(findOpcodes('', '', true)).toHaveLength(205);
+    expect(findOpcodes('', '', true)).toHaveLength(204);
     expect(findOpcodes('OP_CHECKSIG', 'crypto')).toContain(palette[0xac]);
     expect(findOpcodes('OP_1')).toContain(palette[0x51]);
     expect(findOpcodes('0xFF')).toEqual([palette[255]]);

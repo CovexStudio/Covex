@@ -1,0 +1,564 @@
+{
+  "version": 1,
+  "owners": {
+    "frontend": "QA",
+    "backend": "Protocol",
+    "compiler": "Compiler",
+    "transitions": "Protocol"
+  },
+  "capacity": {
+    "compiler": [
+      "src/lib/__tests__/compilerGates.test.js",
+      "src/lib/__tests__/opcodeButtons.live.test.js",
+      "src/lib/kcc20Status.test.js"
+    ],
+    "transitions": [
+      "src/lib/platform/__tests__/boundReplay.test.js"
+    ]
+  },
+  "required": [
+    {
+      "file": "src/lib/__tests__/amountPrecision.test.js",
+      "owner": "Finance",
+      "name": "exact amounts and independent debit checks accepts one sompi and the uint64 limit without silently rounding"
+    },
+    {
+      "file": "src/lib/__tests__/amountPrecision.test.js",
+      "owner": "Finance",
+      "name": "exact amounts and independent debit checks preserves one sompi beyond safe JS integers through the genesis coin record"
+    },
+    {
+      "file": "src/lib/__tests__/amountPrecision.test.js",
+      "owner": "Finance",
+      "name": "exact amounts and independent debit checks never counts an unreviewed output as change or accepts a dishonest fee with change"
+    },
+    {
+      "file": "src/lib/__tests__/amountPrecision.test.js",
+      "owner": "Finance",
+      "name": "reconciling the exact unsigned transaction rejects a one-sompi change, foreign change lock, missing input, or unrecognized output"
+    },
+    {
+      "file": "src/lib/__tests__/amountPrecision.test.js",
+      "owner": "Finance",
+      "name": "reconciling the exact unsigned transaction cross-checks 256 generated values against an independent unsigned accounting sum"
+    },
+    {
+      "file": "src/lib/__tests__/exactDeploy.test.js",
+      "owner": "Protocol",
+      "name": "exact quantities crossing deploy boundaries refuses to truncate funds to eight decimal places"
+    },
+    {
+      "file": "src/lib/__tests__/exactDeploy.test.js",
+      "owner": "Protocol",
+      "name": "exact quantities crossing deploy boundaries counts source age, respects mainnet aliases and refuses time reversal"
+    },
+    {
+      "file": "src/wallet/core/__tests__/pendingChain.test.js",
+      "owner": "Wallet",
+      "name": "Durable reservations and stale descendants does not dispatch without a durable guard (write)"
+    },
+    {
+      "file": "src/wallet/core/__tests__/pendingChain.test.js",
+      "owner": "Wallet",
+      "name": "P4 mainnet account scope preserves global reservations only exposes bound receipts to the validated account and leaves older rows unbound"
+    },
+    {
+      "file": "src/wallet/core/__tests__/pendingChain.test.js",
+      "owner": "Wallet",
+      "name": "P4 mainnet account scope preserves global reservations restores the same account’s transaction ID on review without disclosing it to a different wallet"
+    },
+    {
+      "file": "src/wallet/core/__tests__/pendingChain.test.js",
+      "owner": "Wallet",
+      "name": "Initial covenant funding intent keeps only a fingerprint for an uncertain funding when another tab reselects wallet coins"
+    },
+    {
+      "file": "src/wallet/core/__tests__/pendingChain.test.js",
+      "owner": "Wallet",
+      "name": "Initial covenant funding intent quarantines a contradictory check response across a change in funding coin"
+    },
+    {
+      "file": "src/lib/verifyPlanSignatures.test.js",
+      "owner": "Wallet",
+      "name": "wallet answer verification before assembly verifies a schnorr script input mixed with funding"
+    },
+    {
+      "file": "src/lib/verifyPlanSignatures.test.js",
+      "owner": "Wallet",
+      "name": "wallet answer verification before assembly verifies a ecdsa script input mixed with funding"
+    },
+    {
+      "file": "src/lib/verifyPlanSignatures.test.js",
+      "owner": "Wallet",
+      "name": "wallet answer verification before assembly refuses another transaction even with valid signatures for the original"
+    },
+    {
+      "file": "src/lib/verifyPlanSignatures.test.js",
+      "owner": "Wallet",
+      "name": "wallet answer verification before assembly requires every intended signature once"
+    },
+    {
+      "file": "src/lib/verifyPlanSignatures.test.js",
+      "owner": "Wallet",
+      "name": "single wallet approval cancels the current request once and ignores its late answer during a retry"
+    },
+    {
+      "file": "src/wallet/ext/__tests__/signPskt.v1Vectors.test.js",
+      "owner": "Wallet",
+      "name": "Covex Wallet version 1 sighash matches the Kaspa SDK 2.1.0 v1-p2pk-one-bound-output: every SDK signature verifies over the wallet digest"
+    },
+    {
+      "file": "src/wallet/ext/__tests__/signPskt.v1Vectors.test.js",
+      "owner": "Wallet",
+      "name": "Covex Wallet version 1 sighash matches the Kaspa SDK 2.1.0 v1-p2pk-one-bound-output: the wallet's own signature is valid for the same digest"
+    },
+    {
+      "file": "src/lib/covenantBroadcast.test.js",
+      "owner": "Protocol",
+      "name": "covenant broadcast body refuses any change other than the signature script"
+    },
+    {
+      "file": "src/lib/covenantBroadcast.test.js",
+      "owner": "Protocol",
+      "name": "sending treats a lost request as an unknown outcome"
+    },
+    {
+      "file": "src/lib/covenantBroadcast.test.js",
+      "owner": "Protocol",
+      "name": "A5 · legacy handoff cannot override contrary evidence does not interpret an empty response after dispatch as a refusal"
+    },
+    {
+      "file": "src/wallet/core/__tests__/walletFee.test.js",
+      "owner": "Wallet",
+      "name": "B5 mainnet fee quote pinning matches the backend v1_claim budget 78"
+    },
+    {
+      "file": "src/wallet/core/__tests__/walletFee.test.js",
+      "owner": "Wallet",
+      "name": "B5 mainnet fee quote pinning distinguishes the relay estimate from the wallet target and detached estimate"
+    },
+    {
+      "file": "src/wallet/core/__tests__/walletFee.test.js",
+      "owner": "Wallet",
+      "name": "B5 mainnet fee quote pinning counts binding plurality separately from relay mass and refuses excessive storage"
+    },
+    {
+      "file": "src/wallet/core/__tests__/walletFee.test.js",
+      "owner": "Wallet",
+      "name": "B5 detached signing request does not approve or sign unsafe amount"
+    },
+    {
+      "file": "src/wallet/core/__tests__/walletFee.test.js",
+      "owner": "Wallet",
+      "name": "B5 detached signing request does not approve or sign amount conflict"
+    },
+    {
+      "file": "src/lib/redeemer/covenantRedeemer.signer.test.js",
+      "owner": "Security",
+      "name": "assertSignerForBranch fails closed on the wrong key/branch wrong key on a valid branch throws and names the expected key"
+    },
+    {
+      "file": "src/lib/redeemer/__tests__/spendFeeBound.test.js",
+      "owner": "Finance",
+      "name": "spend fee bound refuses a fee above the shape price"
+    },
+    {
+      "file": "src/lib/redeemer/__tests__/spendFeeBound.test.js",
+      "owner": "Finance",
+      "name": "spend fee bound refuses a zero or negative fee"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "owner": "Protocol",
+      "name": "B3 synthetic destination and previous-output context direct native v0 input 1 and v1 input 0 compare output 0 203333333333333333333333333333333333333333333333333333333333333333ac (accepted)"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "owner": "Protocol",
+      "name": "B3 synthetic destination and previous-output context direct native v0 input 1 and v1 input 0 compare output 0 203433333333333333333333333333333333333333333333333333333333333333ac (rejected)"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "owner": "Protocol",
+      "name": "B3 synthetic destination and previous-output context refuses missing previous-output context on an observed coin before any scenario request"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "owner": "Protocol",
+      "name": "Bound transaction editor keeps large monetary inputs exact"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "owner": "Protocol",
+      "name": "Bound transaction editor replays a test signature and rejects changed payments, bindings, payloads and witnesses in the native v1 engine"
+    },
+    {
+      "file": "src/lib/kcc20Status.test.js",
+      "owner": "Compiler",
+      "name": "KCC-20 reference records the pinned compiler error and does not offer a token button"
+    },
+    {
+      "file": "src/lib/chessSeatTimeout.test.js",
+      "owner": "Protocol",
+      "name": "explicit self-funded chess timeout rebuilds the exact one-in, one-out result without a wallet request or change"
+    },
+    {
+      "file": "src/lib/chessSeatTimeout.test.js",
+      "owner": "Protocol",
+      "name": "explicit self-funded chess timeout blocks changed fees, unsupported tables, foreign bindings, altered owners, wrong destinations and extra outputs before review"
+    },
+    {
+      "file": "backend",
+      "name": "bound_submit::tests::ambiguous_legacy_and_incomplete_verdicts_stay_unknown",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "bound_submit::tests::helper_loss_is_not_an_authorization_to_resend",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "broadcast::gb3_standardness_tests::b5_input_overflow_is_distinct_from_a_low_fee",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "broadcast::gb3_standardness_tests::b5_missing_input_values_cannot_skip_fee_validation",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "broadcast::gb3_standardness_tests::b5_negative_fee_is_not_a_zero_fee",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "broadcast::gb3_standardness_tests::b5_standardness_requires_complete_inputs_outputs_and_budgets",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "broadcast::gb3_standardness_tests::b5_untrusted_output_sum_cannot_wrap",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "covenant_builder::exact_deploy_stake_accepts_numbers_and_strings_without_sompi_rounding",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "covenant_exec::tests::submitted_successor_dispatch_requires_the_paired_configured_target",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "covenant_exec::tests::submitted_successor_rejects_ambiguous_unrelated_invalid_or_simulated_outputs",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "covenant_exec::tests::submitted_successor_uses_one_matching_output_after_other_payments_and_fees",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "db::covenant_class_tests::origin_and_eligibility_follow_the_same_page_snapshot",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "db::covenant_class_tests::origin_rejects_conflicting_address_and_exact_amount",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "http_integration::metadata_valid_sign_succeeds_then_nonce_replay_rejected",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "kaspa_msg::tests::rejects_wrong_signer",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "observed_successor_requires_one_exact_bound_live_output",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "payment_verifier::tests::authorize_accepts_exact_amount_and_address_when_final",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "server_signing_key_refusal_tests::each_variable_set_to_a_value_is_refused_and_named",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "tier_intent::intent_db_tests::d3_receipt_marker_cannot_replace_the_actual_credit",
+      "owner": "Finance"
+    },
+    {
+      "file": "backend",
+      "name": "each_signing_variable_refuses_the_boot_and_names_itself",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "build_id_is_the_embedded_revision_and_never_uses_runtime_settings",
+      "owner": "Protocol"
+    },
+    {
+      "file": "backend",
+      "name": "a_wide_bind_refuses_the_boot_before_the_database",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "signed_and_unsigned_funding_ids_match_the_browser_receipt",
+      "owner": "Security"
+    },
+    {
+      "file": "backend",
+      "name": "signed_and_unsigned_spend_ids_match_the_browser_receipt",
+      "owner": "Security"
+    }
+  ],
+  "skips": [
+    {
+      "file": "src/__tests__/importIntegrity.sweep.test.js",
+      "name": "import-integrity sweep: every production src module top-level executes src/main.jsx [documented browser-only exception]",
+      "owner": "UI",
+      "reason": "Browser bootstrap requires a document. Exercise it with the browser smoke suite.",
+      "check": null
+    },
+    {
+      "file": "src/lib/__tests__/compilerGates.test.js",
+      "name": "compiler gate sources live compiler covers the one-line sources, the pretty sources, and the refusal sources",
+      "owner": "Compiler",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "compiler"
+    },
+    {
+      "file": "src/lib/__tests__/opcodeButtons.live.test.js",
+      "name": "opcode buttons apply a compiling contract compiles every unique opcode-backed rule on the live compiler",
+      "owner": "Compiler",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "compiler"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "name": "B3 synthetic destination and previous-output context app and direct engines agree for v0 input 1 and v1 input 0 on output 0 203333333333333333333333333333333333333333333333333333333333333333ac (accepted)",
+      "owner": "Protocol",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "transitions"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "name": "B3 synthetic destination and previous-output context app and direct engines agree for v0 input 1 and v1 input 0 on output 0 203433333333333333333333333333333333333333333333333333333333333333ac (rejected)",
+      "owner": "Protocol",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "transitions"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "name": "B3 synthetic destination and previous-output context rejects every missing v1 wire field before giving a verdict",
+      "owner": "Protocol",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "transitions"
+    },
+    {
+      "file": "src/lib/platform/__tests__/boundReplay.test.js",
+      "name": "Bound transaction editor compares browser and backend encodings over an isolated local connection",
+      "owner": "Protocol",
+      "reason": "Requires isolated loopback API and local toolchain.",
+      "check": "transitions"
+    }
+  ],
+  "ignores": [
+    {
+      "name": "child_coins::tests::live_child_sums",
+      "owner": "Security",
+      "reason": "External service. No live network in isolated CI."
+    },
+    {
+      "name": "compiler::capacity::mixed_drafts",
+      "owner": "Ops",
+      "reason": "Requires an isolated capacity harness and disposable local fixtures."
+    },
+    {
+      "name": "compiler::capacity::obsolete_worker",
+      "owner": "Ops",
+      "reason": "Requires an isolated capacity harness and disposable local fixtures."
+    },
+    {
+      "name": "compiler::tests::capacity_compiler_local",
+      "owner": "Ops",
+      "reason": "Requires an isolated capacity harness and disposable local fixtures."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_deploy_only::mainnet_covenant_hashlock_deploy_only",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_cancelable_payment_reject_then_revoke",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_cosigner_escape_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_inheritance_ladder_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_refund_debt_htlc_cltv",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_refund_debt_select_csv",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_timedecay_ladder_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_a::mainnet_covenant_vesting_tranches_reject_claw_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_b::mainnet_covenant_equivocation_slash_reject_then_slash",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_b::mainnet_covenant_oracle_consensus_1of3_reject_then_2of3_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_b::mainnet_covenant_oracle_selector_wrongkey_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_b::mainnet_covenant_puzzle_bounty_wrong_preimage_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_family_b::mainnet_covenant_routed_htlc_forged_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_kip10::mainnet_covenant_kip10_bound_redirect_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_mainnet::covenant_onchain_mainnet_hashlock_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_binary_select",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_deadman_heir_early_reject_then_owner_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_htlc_forged_reject_then_receiver_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_multisig_2of2_partial_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_recover_sweep",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_relative_timelock_early_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_singlesig_wrongkey_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_table_settlement",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::covenant_onchain_suite::mainnet_covenant_timelock_early_reject_then_claim",
+      "owner": "Security",
+      "reason": "Live mainnet operation. Never run from CI."
+    },
+    {
+      "name": "covenant_builder::tests::covenant_pack_fixtures::write_pack_fixture",
+      "owner": "QA",
+      "reason": "Intentional fixture writer. Regeneration is a separate reviewed operation."
+    },
+    {
+      "name": "decompiler::atlas_antifp_tests::write_atlas_antifp_fixture",
+      "owner": "QA",
+      "reason": "Intentional fixture writer. Regeneration is a separate reviewed operation."
+    },
+    {
+      "name": "external_crosscheck::tests::the_live_endpoint_still_answers_the_shape_we_parse",
+      "owner": "Security",
+      "reason": "External service. No live network in isolated CI."
+    },
+    {
+      "name": "platform::tests::event_capacity::handler_capacity",
+      "owner": "Ops",
+      "reason": "Requires an isolated capacity harness and disposable local fixtures."
+    },
+    {
+      "name": "site_data::tests::live_fetch_reads_public_apis_and_refuses_names_that_point_inside",
+      "owner": "Security",
+      "reason": "External service. No live network in isolated CI."
+    }
+  ],
+  "platforms": {
+    "linux": [
+      "compiler::capacity::obsolete_worker",
+      "compiler::limits::tests::compiler_process_has_private_directory_no_inherited_environment_and_hard_limits",
+      "scenario::diagnostic::tests::helper_is_capped_and_can_never_override_a_verdict"
+    ],
+    "unix": [
+      "compiler::limits::tests::compiler_file_identity_changes_on_replacement_or_edit",
+      "compiler::tests::expired_compiler_is_stopped_and_reaped",
+      "runtime_pair::tests::b1_each_binary_is_measured_after_edit_removal_replacement_and_restore",
+      "runtime_pair::tests::b1_node_build_api_backend_and_clock_must_match_at_handoff",
+      "runtime_pair::tests::b1_review_requires_independent_digest_strict_fields_and_fixed_network"
+    ]
+  },
+  "inventorySha256": "b6d29c3d5a47bee1c9af5bd31c8a0a6f5c92563679f65d6ce55d052de5206df7"
+}

@@ -127,7 +127,7 @@ export function restFromTx(tx) {
   };
 }
 
-export function createTxNode({ fetchImpl, broadcastOpts } = {}) {
+export function createTxNode({ fetchImpl, broadcastOpts, ownerOf } = {}) {
   const doFetch = fetchImpl || fetch;
   return {
     async utxosOf(address, options) {
@@ -158,7 +158,8 @@ export function createTxNode({ fetchImpl, broadcastOpts } = {}) {
       return BigInt(String(raw));
     },
     async submit(tx) {
-      return broadcastTransaction(restFromTx(tx), broadcastOpts);
+      const options = ownerOf ? { ...broadcastOpts, accountAddress: ownerOf(tx) } : broadcastOpts;
+      return broadcastTransaction(restFromTx(tx), options);
     },
   };
 }
@@ -264,10 +265,20 @@ export function accountFromAddress(dotk, address) {
 
 export function createRegistrar({ address, signTransactionInputs, dotk }) {
   const client = dotk || readClient();
-  const node = createTxNode();
+  // The registrar may prepare two transactions together. Keep ownership
+  // attached to the exact objects our signer approved, even on a keyless reveal.
+  const signedBy = new WeakMap();
+  class HallRegistrar extends Registrar {
+    async signedTx(planned) {
+      const tx = await super.signedTx(planned);
+      if (planned.request.fundingInputs?.length || planned.request.ownerSigInputs?.length) signedBy.set(tx, address);
+      return tx;
+    }
+  }
+  const node = createTxNode({ ownerOf: tx => signedBy.get(tx) });
   const signer = createHallSigner({ signTransactionInputs, address });
   const account = accountFromAddress(client, address);
-  return new Registrar({
+  return new HallRegistrar({
     dotk: client,
     node,
     signer,

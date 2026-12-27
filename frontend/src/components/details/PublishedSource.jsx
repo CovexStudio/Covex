@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from '../../lib/routeIcons.js';
 import { listOpcodes, listingText } from '../../lib/opcodeListing.js';
 import { tokenizeLine, scriptChecks, utcText } from '../../lib/platform/eventDetails.js';
 import EventProtection from './EventProtection.jsx';
@@ -257,7 +257,7 @@ export default function PublishedSource({project,d,legacy,view='full'}){
     <div key={tab} role="tabpanel" id={scope+'-content'} aria-labelledby={scope+'-tab'+tab} className="psrc-pane">
       {contracts.length>1&&[1,2,3,5,7].includes(tab)&&<label>Contract<select value={choice} onChange={e=>choose(Number(e.target.value))}>{contracts.map((item,i)=><option value={i} key={i}>{item.name}</option>)}</select></label>}
       {tab===0&&<>
-        <h4>{d?.name||shortName}</h4>
+        <h4>{project ? <>Creator title <bdi>{d?.name||shortName}</bdi></> : d?.name||shortName}</h4>
         <p>{project?'Inspect the recorded rules and interface separately. Kaspa checks the spending script. The interface controls how an action is presented.':ev.why}</p>
         {project&&facts([['Published revision',d.revision],['Contracts',contracts.length],['Interface files',ev.why||ev.files.length],['Creator signature',check(ev.proof)]])}
         <div className="psrc-actions">

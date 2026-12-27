@@ -45,7 +45,6 @@ const BuildCustomFund = lazy(() => import('../components/BuildCustomFund.jsx'));
 const BuildClaim = lazy(() => import('../components/BuildClaim.jsx'));
 const BuildTestBench = lazy(() => import('../components/BuildTestBench.jsx'));
 const CovenantSiteRail = lazy(() => import('../components/CovenantSiteRail.jsx'));
-import { decodeBuildShare } from '../lib/buildStory.js';
 import { EXECUTABLE_OPCODES, OPCODE_FAMILIES, opcodeFamily, writeOpcode } from '../lib/opcodeScript.js';
 import { opcodeCoverage } from '../lib/opcodeCoverage.js';
 
@@ -200,8 +199,8 @@ function RulePanel({ needsValues, groupId, onGroup, ruleId, values, error, onCho
   useEffect(() => {
     if (q && compilingRef.current) compilingRef.current.open = true;
   }, [q]);
-  const listed = BUILD_FUNCTIONS.filter((fn) => fn.id !== 'ticket-draw');
-  const opcodeButtons = compilingOpcodeButtons();
+  const listed = BUILD_FUNCTIONS.filter((fn) => fn.id !== 'ticket-draw' && fn.id !== 'groth16-byte');
+  const opcodeButtons = compilingOpcodeButtons().filter(button => button.fn.id !== 'groth16-byte');
   const rules = q
     ? listed.filter((fn) => {
       const opcodes = (PALETTE_OPCODES.rules[fn.id]?.opcodes || []).join(' ');
@@ -395,7 +394,7 @@ function ExecutableOpcodeList({ query, onQuery, onPick, panelRef }) {
       </summary>
       <div className="build-fold-body">
         <p className="text-[13px] leading-5 text-[#c8c8cc] light:text-slate-700">
-          {coverage.silver} of these compile as SilverScript rules. The other {coverage.script} are opcode names you can type; Kaspa runs those bytes. Each button writes the opcode and shows its bytes. Disabled, reserved and illegal bytes are not offered.
+          The proof instruction 0xa6 is available for historical inspection only. Other buttons write the instruction and show its bytes. Check the required stack and conditions before using a rule.
         </p>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Opcode surface">
           {[
@@ -446,7 +445,8 @@ function ExecutableOpcodeList({ query, onQuery, onPick, panelRef }) {
                     key={row.hex}
                     type="button"
                     data-script-opcode={row.name}
-                    title={`${row.name} ${row.hex}`}
+                    disabled={row.byte === 0xa6}
+                    title={row.byte === 0xa6 ? 'Historical inspection only' : `${row.name} ${row.hex}`}
                     onClick={() => onPick?.(row)}
                     className="covex-btn-chip font-mono text-[12px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-white/70"
                   >
@@ -542,7 +542,7 @@ export default function Sandbox({sourceProject=null}) {
   // payer is shown a plain Build page with no acknowledgement that anything was
   // paid. It used to be mounted only inside the creator-only Terminal tab of a
   // covenant detail page, which no post-payment redirect goes anywhere near.
-  const { address, appNetwork, networkMismatch } = useWallet();
+  const { address, appNetwork, networkMismatch, activeWalletId } = useWallet();
   const location = useLocation();
   const claimFirst = location.hash === '#claim' || new URLSearchParams(location.search).has('claim');
   const [buildStage, setBuildStage] = useState('script');
@@ -620,18 +620,12 @@ export default function Sandbox({sourceProject=null}) {
     return ()=>{media.removeEventListener('change',update);document.removeEventListener('keydown',escape);};
   },[dock]);
   const legacyRule=new URLSearchParams(location.search).get('rule');
-  const [ruleGroup, setRuleGroup] = useState(() => {
-    const id = new URLSearchParams(location.search).get('rule') || '';
-    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
-    return fn?.group || '';
-  });
+  const linkedRule = legacyRule && BUILD_FUNCTIONS.find((item) =>
+    item.id === legacyRule && item.id !== 'ticket-draw' && item.id !== 'groth16-byte');
+  const [ruleGroup, setRuleGroup] = useState(linkedRule?.group || '');
   const [baseSource, setBaseSource] = useState('');
   const [addedRules, setAddedRules] = useState([]);
-  const [constructId, setConstructId] = useState(() => {
-    const id = new URLSearchParams(location.search).get('rule') || '';
-    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
-    return fn ? fn.id : '';
-  });
+  const [constructId, setConstructId] = useState(linkedRule?.id || '');
   const openBuildStage = (stage) => {
     tell('');
     mark(stage==='logic' && lane==='script' ? navigationRef.current?.selected() : null);
@@ -662,6 +656,7 @@ export default function Sandbox({sourceProject=null}) {
   const [argentLowered, setArgentLowered] = useState(false);
   const [scriptAssembleKey, setScriptAssembleKey] = useState(0);
   const insertScriptOpcode = (row) => {
+    if (row.byte === 0xa6) return;
     setRawCode((current) => writeOpcode(current, row, 'script'));
     resetOutput();
     setLane('script');
@@ -680,8 +675,6 @@ export default function Sandbox({sourceProject=null}) {
   // directive and a toggled one can never disagree.
   const [silverCode, setSilverCode] = useState(() => {
     if(sourceProject) return sourceProject.buffers.silverscript;
-    const shared = decodeBuildShare(new URLSearchParams(location.search).get('s'));
-    if (shared) return shared;
     return readSandboxDraft()?.source || '';
   });
   // A raw instruction or compiler result must never replace a hand-written program.
@@ -716,38 +709,61 @@ export default function Sandbox({sourceProject=null}) {
     queueMicrotask(() => { if (current) setStorageFull(failed); });
     return () => { current = false; };
   }, [silverCode,sourceProject]);
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.get('kind') || params.get('phase') !== 'logic') return undefined;
-    setBuildStage('script');
-    return undefined;
-  }, [location.search]);
-  // Finish seeding an empty deep link before the textarea can receive input.
-  // A passive effect can otherwise overwrite an immediate paste with the seed.
-  useLayoutEffect(() => {
-    if(sourceProject)return;
-    const id = new URLSearchParams(location.search).get('rule');
-    const fn = BUILD_FUNCTIONS.find((item) => item.id === id && item.id !== 'ticket-draw');
-    if (!fn) return undefined;
-    setConstructId(fn.id);
-    setRuleGroup(fn.group);
-    if (silverCode.trim() || compilerMode !== 'silverscript') return undefined;
-    const next = {};
-    for (const field of fn.fields || []) next[field.id] = field.default ?? '';
-    const check = resolveBuildValues(fn, next);
-    if (!check.ok) return undefined;
-    setBaseSource('');
-    setSilverCode(applyBuildFunction('', fn.id, next));
-    setAddedRules([{ uid: `seed-${fn.id}`, id: fn.id, values: next }]);
-    setBuildStage('script');
-    return undefined;
-    // Open-on-Build deep links write one compiling contract into an empty editor.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.search]);
   const [ruleValues, setRuleValues] = useState({});
   const [ruleError, setRuleError] = useState('');
   const [invalidEdit, setInvalidEdit] = useState('');
   const [needsValues, setNeedsValues] = useState(false);
+  const [ruleRoute, setRuleRoute] = useState(null);
+  // Apply each navigation before the editor mounts. Clearing the editor or
+  // typing in a required field must never trigger the link again.
+  if (ruleRoute?.search !== location.search) {
+    const params = new URLSearchParams(location.search);
+    if (!params.get('kind') && params.get('phase') === 'logic') setBuildStage('script');
+    let reveal = false;
+    if (linkedRule && !sourceProject) {
+      setConstructId(linkedRule.id);
+      setRuleGroup(linkedRule.group);
+      if (linkedRule.id !== constructId) {
+        setNeedsValues(false);
+        setRuleError('');
+      }
+      if (!silverCode && compilerMode === 'silverscript' && lane === 'silver') {
+        const values = {};
+        for (const field of linkedRule.fields || []) values[field.id] = field.default ?? '';
+        if (resolveBuildValues(linkedRule, values).ok) {
+          setBaseSource('');
+          setSilverCode(applyBuildFunction('', linkedRule.id, values));
+          setAddedRules([{ uid: `seed-${linkedRule.id}`, id: linkedRule.id, values }]);
+          setBuildStage('script');
+        } else if (linkedRule.fields?.length) {
+          // A rule needing the creator's own value cannot seed a script.
+          if (linkedRule.id !== constructId || !needsValues) setRuleValues(values);
+          setNeedsValues(true);
+          reveal = true;
+        }
+      }
+    }
+    setRuleRoute({ search: location.search, reveal });
+  }
+
+  useLayoutEffect(() => {
+    if (!ruleRoute?.reveal) return;
+    const library = libraryRef.current;
+    const panel = tools.current;
+    if (!library || !panel) return;
+    panel.open = true;
+    library.open = true;
+    const from = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      if (!library.isConnected || !library.open || !panel.open) return;
+      const active = document.activeElement;
+      if (active && active !== from && active !== document.body) return;
+      const input = library.querySelector('.rule-required input');
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ruleRoute]);
   const [lastCompile, setCompiled] = useState({ result: null, compiledFor: null, stale: false });
   const showingArgent = compilerMode === 'argent';
   const compiled = (invalidEdit && !showingArgent && lane === 'silver') || (showingArgent && !argentLowered) || (lastCompile.compiledFor != null && lastCompile.compiledFor !== code)
@@ -939,7 +955,8 @@ export default function Sandbox({sourceProject=null}) {
   return (
     <div id="build-desk" data-inline-test={inlineTest} data-work-view={activeStage} data-expanded={wide}
       className="build-page max-w-[1440px] source-ide relative">
-      <PendingPaymentNotice connectedAddress={address} />
+      <PendingPaymentNotice connectedAddress={address} connectedProvider={activeWalletId}
+        network={networkMismatch ? 'unavailable' : appNetwork} />
       <header className="bd-bar">
         <div role="group" aria-label="Source languages">
           {Object.entries(sourceLanguages).map(([id,title])=>
@@ -1074,7 +1091,7 @@ export default function Sandbox({sourceProject=null}) {
               <BuildCompileReview compiled={compiled} source={code} />
               <CovenantSiteRail source={code} artifact={compiled.result} deploy={compiled.deploy || null} />
               {compiledReceiverBound(code) && <p role="note">This script commits to its successor. Check the exact destination script before signing.</p>}
-              <BuildLockPanel source={code} compiled={compiled} />
+              <BuildLockPanel source={code} compiled={compiled} authored={authored} language={activeFile} network={appNetwork} />
             </Suspense>
           </>}
         </div>}

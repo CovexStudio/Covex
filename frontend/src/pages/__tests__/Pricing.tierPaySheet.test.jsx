@@ -20,6 +20,7 @@ const BUILDER = { id: 'BUILDER', name: 'Builder', price: 50, accent: '#49eacb' }
 const INTENT = {
   ok: true,
   intent_id: 'f00d',
+  network: 'mainnet',
   beneficiary: FRIEND,
   tier: 'BUILDER',
   price_kas: '50',
@@ -130,9 +131,10 @@ describe('after approval: live progress', () => {
     expect(text(progress({ status: 'seen', confirmations: 9, required_confirmations: 6 }))).toContain('6 of 6 confirmations');
   });
 
-  it('ends at placement active for the address', () => {
+  it('reports the historical credit without claiming current entitlement', () => {
     const html = progress({ status: 'confirmed', confirmations: 6, required_confirmations: 6 });
-    expect(text(html)).toContain('Builder placement active for');
+    expect(text(html)).toContain('Payment confirmed for Builder placement');
+    expect(text(html)).not.toContain('placement active');
     expect(html).toContain(FRIEND);
     expect((html.match(/tps-step-done/g) || []).length).toBe(3);
     expect(html).toContain('role="status"');
@@ -141,7 +143,7 @@ describe('after approval: live progress', () => {
   it('is shown once the flow returns a transaction', () => {
     expect(sheetSrc).toMatch(/setView\('sent'\)/);
     expect(sheetSrc).toContain('<PaymentProgress txid={walletTx} payment={payment} beneficiary={paidFor} tierName={tier.name} />');
-    expect(sheetSrc).toMatch(/readTierPayment\(walletTx, fetchImpl\)/);
+    expect(sheetSrc).toMatch(/readTierPayment\(walletTx, fetchImpl, reviewed\)/);
   });
 });
 
@@ -176,7 +178,7 @@ describe('the other wallet path', () => {
     expect(html).toContain('Waiting for your payment');
     expect(pay({ ...INTENT, status: 'seen', confirmations: 3 })).toContain('3 of 6 confirmations');
     const done = pay({ ...INTENT, status: 'confirmed', confirmations: 6 });
-    expect(done).toContain('Payment confirmed. Builder placement is active for this address.');
+    expect(done).toContain('Payment confirmed for Builder placement.');
     expect(done).not.toContain('data-qr-value');
   });
 });

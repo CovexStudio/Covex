@@ -23,7 +23,43 @@
 // as free. A euro price with no KAS figure is still shown, because it is known and true; what
 // cannot be shown is the amount to send.
 
-/** A positive finite number, or null. */
+import { legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
+import { uint64 } from './exactUint.js';
+
+const NO_PRICE = Object.freeze({ priceKas: null, priceSompi: null });
+
+// Keep exact strings on the new wire. A contradictory legacy alias is a
+// failed quote. It must not be possible to display one amount and pay another.
+export function readTierPrice(t) {
+  if (!t || typeof t !== 'object' || t.unavailable_reason) return NO_PRICE;
+  const hasExact = 'price_kas_exact' in t || 'price_sompi_exact' in t;
+  if (hasExact) {
+    const text = t.price_kas_exact;
+    const atomic = t.price_sompi_exact;
+    if (typeof text !== 'string' || text !== text.trim() || typeof atomic !== 'string') return NO_PRICE;
+    const n = lockedSompiFromKas(text);
+    if (n === null || n.toString() !== atomic ||
+        (t.price_sompi != null && uint64(t.price_sompi) !== n) ||
+        (t.price_kas != null && lockedSompiFromKas(legacyKasDecimal(t.price_kas)) !== n)) return NO_PRICE;
+    return { priceKas: n === 0n ? 0 : text, priceSompi: atomic };
+  }
+  const n = lockedSompiFromKas(legacyKasDecimal(t.price_kas));
+  if (n === null || ('price_sompi' in t && uint64(t.price_sompi) !== n)) return NO_PRICE;
+  return { priceKas: t.price_kas, priceSompi: t.price_sompi ?? null };
+}
+
+function consistentStatus(value) {
+  return !value.error && !value.unavailable_reason &&
+    ['ok', 'success', 'available', 'on_sale'].every(k => !(k in value) || value[k] === true) &&
+    (!('network' in value) || value.network === 'mainnet') &&
+    (!('stale' in value) || value.stale === false);
+}
+
+function denomination(value) {
+  return value === 'EUR' || value === 'KAS' ? value : null;
+}
+
+/** A finite number, or null. */
 function num(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
@@ -34,27 +70,31 @@ function num(v) {
  */
 export function readTierQuote(body) {
   const tiers = Array.isArray(body?.tiers) ? body.tiers : [];
-  const byName = {};
+  const byName = Object.create(null);
   for (const t of tiers) {
     if (!t || typeof t.name !== 'string') continue;
+    if (Object.hasOwn(byName,t.name)) {
+      byName[t.name] = {...byName[t.name],...NO_PRICE};
+      continue;
+    }
     byName[t.name] = {
       name: t.name,
-      currency: t.currency === 'EUR' ? 'EUR' : 'KAS',
+      currency: denomination(t.currency),
       priceEur: num(t.price_eur),
       listEur: num(t.list_eur),
-      priceKas: num(t.price_kas),
-      priceSompi: num(t.price_sompi),
+      ...(consistentStatus(t) ? readTierPrice(t) : NO_PRICE),
     };
   }
   const rate = body?.rate && typeof body.rate === 'object' ? body.rate : {};
   return {
-    currency: body?.currency === 'EUR' ? 'EUR' : 'KAS',
-    onSale: body?.on_sale !== false,
+    currency: denomination(body?.currency),
+    onSale: body?.on_sale === true && consistentStatus(body),
     rate: {
       status: typeof rate.status === 'string' ? rate.status : 'unavailable',
       eurPerKas: num(rate.eur_per_kas),
       fetchedAt: num(rate.fetched_at),
-      stale: rate.stale === true,
+      stale: body?.currency === 'EUR' && (!consistentStatus(rate) ||
+        ('fetched_at' in rate && (!Number.isSafeInteger(rate.fetched_at) || rate.fetched_at <= 0))),
       source: typeof rate.source === 'string' ? rate.source : null,
     },
     quoteValidUntil: num(body?.quote_valid_until),
@@ -62,10 +102,37 @@ export function readTierQuote(body) {
   };
 }
 
+// Match backend/src/rate.rs. The server continues honouring a quoted
+// transfer after the rate can no longer be used to open a new purchase.
+const STALE_AFTER_SECS = 1800;
+export function tierSaleDeadline(quote) {
+  if (quote?.currency !== 'EUR' || !Number.isSafeInteger(quote.quoteValidUntil)) return null;
+  const fetched = quote.rate.fetchedAt;
+  // Older payloads carry the quote deadline and status only.
+  return fetched == null ? quote.quoteValidUntil :
+    Math.min(quote.quoteValidUntil, fetched + STALE_AFTER_SECS + 1);
+}
+
+// A free build remains available during a rate outage. A fixed KAS price
+// has no FX deadline. EUR quotes must still be valid at the approval step.
+export function availableTierPrice(quote, tierName, now) {
+  const row = quote?.byName?.[tierName];
+  if (!row) return null;
+  if (tierName === 'EXPLORER') return row.priceKas === 0 ? 0 : null;
+  if (!quote.onSale || !denomination(quote.currency) || !['BUILDER','PRO','MAX'].includes(tierName) ||
+      row.currency !== quote.currency || !row.priceKas) return null;
+  if (quote.currency === 'EUR' && (quote.rate.status !== 'fresh' || quote.rate.stale ||
+      !(quote.rate.eurPerKas > 0) || !(row.priceEur > 0) || !Number.isSafeInteger(now) ||
+      (quote.rate.fetchedAt != null && quote.rate.fetchedAt > now) ||
+      !(tierSaleDeadline(quote) > now))) return null;
+  return row.priceKas;
+}
+
 /** Format a KAS figure for display: integers stay clean, fractional figures keep their decimals. */
 export function formatKasPrice(kas) {
-  if (typeof kas !== 'number' || !Number.isFinite(kas)) return null;
-  return Number.isInteger(kas) ? kas.toLocaleString() : String(kas);
+  if (typeof kas === 'string') return lockedSompiFromKas(kas) === null ? null : kas.trim();
+  const decimal = legacyKasDecimal(kas);
+  return decimal !== null && Number.isInteger(kas) ? kas.toLocaleString() : decimal;
 }
 
 /** Format a euro amount: whole euros stay clean, cents show two places. */
@@ -122,7 +189,7 @@ export function tierPriceWords(tier, quote) {
   const currency = tier?.currency === 'EUR' ? 'EUR' : 'KAS';
   const priceEur = num(tier?.priceEur);
   const listEur = num(tier?.listEur);
-  const priceKas = num(tier?.priceKas ?? tier?.price);
+  const priceKas = tier?.priceKas ?? tier?.price;
   const kas = priceKas === null ? null : formatKasPrice(priceKas);
   if (currency !== 'EUR' || priceEur === null) {
     return {
@@ -155,6 +222,18 @@ export function tierPriceWords(tier, quote) {
   };
 }
 
+// These are display units for a supplied duration, never a source of
+// entitlement or a default period. The exact span stays on the payment line.
+export function pricePeriodLabel(span) {
+  switch (span) {
+    case '1 day': return 'per day';
+    case '7 days': return 'per week';
+    case '30 days': return 'per month';
+    case '365 days': return 'per year';
+    default: return null;
+  }
+}
+
 /**
  * One sentence on how a euro price becomes a KAS amount, for the transparency block, from the
  * /api/tiers body alone. Null for a KAS-priced body (there is nothing to say) and for no body
@@ -166,7 +245,7 @@ export function quoteRateWords(quote) {
   const status = quote.rate?.status;
   const rate = formatRate(quote.rate?.eurPerKas);
   const until = formatUtcTime(quote.quoteValidUntil);
-  if (status === 'fresh' && rate !== null && until !== null) {
+  if (status === 'fresh' && !quote.rate.stale && quote.onSale && rate !== null && until !== null) {
     return `${lead} The KAS figures shown were made at ${rate} EUR/KAS (${RATE_REFRESH_NOTE}) and are honoured until ${until}; after that the figure is remade at the rate then in force.`;
   }
   if (status === 'stale') {

@@ -1,3 +1,4 @@
+import { participantTag } from '../../lib/activityLibrary.js';
 // RaffleSite.jsx - the New Years Raffle site (, 2026-11-26).
 //
 // /studio/c/raffle lists every raffle on chain; /studio/c/raffle/:covenantId is one raffle: the live
@@ -107,14 +108,14 @@ function BuyPanel({ row, f, me, runner, onBought }) {
     const check = spendBroadcastBody(plan, signed, { txJsonString: req.txJsonString, xonly: me.xonly, address: me.address, checkOnly: true });
     const succ = plan.outputs?.[0];
     return {
-      reply: await postJson('/covenant/broadcast', check),
-      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
+      reply: await postJson('/covenant/broadcast', check, undefined, { accountAddress: me.address }),
+      send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: me.address }),
       after: async (txid) => {
         if (!txid) return;
         const rc = plan.outputs?.[1];
         if (rc?.redeem_hex) {
           const rec = { tx_id: txid, index: 1, value_sompi: Number(rc.value_sompi), redeem_hex: rc.redeem_hex };
-          saveReceipt({ kind: 'raffle', covenant_id: row.covenant_id, ...rec });
+          saveReceipt({ network: 'mainnet', participant: participantTag(me.xonly), kind: 'raffle', covenant_id: row.covenant_id, ...rec });
           postUntilOnChain(receiptPath('raffle', row.covenant_id), rec).catch(() => {});
         }
         if (succ?.redeem_hex) postUntilOnChain(`/events/templates/raffle/instances/${row.covenant_id}/observe`, { tx_id: txid, index: 0, redeem_hex: succ.redeem_hex, value_sompi: Number(succ.value_sompi) }).catch(() => {});
@@ -324,7 +325,7 @@ export default function RaffleSite() {
                   <li>Unlimited tickets. Each buy gets a stub coin with its ticket numbers and your key.</li>
                   <li>One ticket wins. The winner gets {100 - f.feeBps / 100}% of all ticket money, sent to their own key by the keyless payout sender.</li>
                   <li>{f.feeBps / 100}% is the event fee, set when the event was published. After the draw the covenant sends it to the event fee vault, and only the event creator can withdraw it.</li>
-                  <li>Ticket stubs (0.5 KAS each) go back to every buyer after the draw.</li>
+                  <li>Ticket stubs ({kas(RECEIPT_SOMPI)} each) go back to every buyer after the draw.</li>
                   <li>Fewer than two tickets, no price round, or no reveal: every ticket is refunded in full.</li>
                 </ul>
                 <p className="rf-fine">Covenant <ChainId value={row.covenant_id} kind="id" /></p>

@@ -180,7 +180,11 @@ mod tests {
                 SIG_HASH_ALL,
                 &mut reused,
             );
-            assert_eq!(format!("{vendored}"), *official_digest, "sighash mismatch on input {idx}");
+            assert_eq!(
+                format!("{vendored}"),
+                *official_digest,
+                "sighash mismatch on input {idx}"
+            );
         }
     }
 

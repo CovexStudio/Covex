@@ -69,8 +69,40 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
     const detail = e.last_error ? ` (${e.last_error})` : '';
     return unavailable(network, `the ${network} node is not connected${detail}`);
   }
+  const age = safeUint(e.last_ok_age_secs);
+  const recent = age === null ? '' : ' Last successful node read ' + age + ' seconds ago.';
+  const behind = e.behind_daa === undefined ? 0 : safeUint(e.behind_daa);
+  const frozen = e.tip_unchanged_secs === undefined ? 0 : safeUint(e.tip_unchanged_secs);
   if (e.stalled !== false) {
-    return unavailable(network, `the ${network} node reading is stalled (${e.stall_reason || 'no recent updates'})`);
+    return unavailable(network, `the ${network} node reading is stalled (${e.stall_reason || 'no recent updates'}).${recent}`);
+  }
+  // Newer backends report the release pairing separately from chain
+  // progress. A cached or mixed response cannot turn either refusal into a
+  // live reading. Older read-only feeds do not have these fields.
+  let pairDeadline;
+  if (payload.runtime_pair !== undefined || payload.submit_ready !== undefined || e.chain_ready !== undefined) {
+    const pair = payload.runtime_pair;
+    const observed = pair?.observed_at;
+    const expires = pair?.expires_at;
+    const scanned = safeUint(e.scanned_daa);
+    const tip = safeUint(e.tip_daa);
+    if (network !== 'mainnet' || payload.submit_ready !== true ||
+        e.submit_policy !== 'covex.chain-observation.v1' || e.submit_ready !== true || e.chain_ready !== true ||
+        pair?.schema !== 'covex.runtime-pair.v1' || pair.matched !== true || pair.reason !== 'matched' ||
+        !Number.isSafeInteger(observed) || observed <= 0 || !Number.isSafeInteger(expires) ||
+        !Number.isSafeInteger(fetchedAtMs) || observed * 1000 > fetchedAtMs ||
+        age === null || scanned === null || scanned <= 0 || tip === null || scanned > tip ||
+        e.behind_daa === undefined || behind !== tip - scanned || e.tip_unchanged_secs === undefined) {
+      return unavailable(network, 'Waiting for verified node and software versions.' + recent);
+    }
+    // Runtime review and the 90-second sample are both exclusive at expiry.
+    pairDeadline = Math.min(observed + 90, expires) * 1000 - 1;
+    if (pairDeadline < fetchedAtMs) return unavailable(network, 'The node verification expired.' + recent);
+  }
+  if ((e.submit_ready !== undefined && e.submit_ready !== true) ||
+      (e.submit_policy !== undefined && (e.submit_policy !== 'covex.chain-observation.v1' || e.submit_ready !== true)) ||
+      behind === null || behind > 20_000 || frozen === null || frozen > 600) {
+    return unavailable(network, 'Waiting for the node and indexer to catch up.' + recent);
   }
   const tip = safeUint(e.tip_daa);
   if (!Number.isFinite(tip) || tip <= 0) {
@@ -78,10 +110,11 @@ export function readNowDaaFromStatus(payload, network, fetchedAtMs) {
   }
   const sourceAge = e.last_ok_age_secs === undefined ? 0 : safeUint(e.last_ok_age_secs);
   if (sourceAge === null || sourceAge * 1000 >= NOW_DAA_MAX_AGE_MS) {
-    return unavailable(network, 'The node reading is stale. Refresh to check the chain again.');
+    return unavailable(network, 'The node reading is stale. Refresh to check the chain again.' + recent);
   }
-  const expiresAt = fetchedAtMs + NOW_DAA_MAX_AGE_MS - sourceAge * 1000;
-  return Object.freeze({ state: 'live', nowDaa: tip, network, fetchedAtMs, ...(sourceAge ? { expiresAt } : {}) });
+  const expiresAt = Math.min(fetchedAtMs + NOW_DAA_MAX_AGE_MS - sourceAge * 1000, pairDeadline ?? Infinity);
+  return Object.freeze({ state: 'live', nowDaa: tip, network, fetchedAtMs,
+    ...(sourceAge || pairDeadline !== undefined ? { expiresAt } : {}) });
 }
 
 /** May this reading feed validation right now? Live AND within the staleness

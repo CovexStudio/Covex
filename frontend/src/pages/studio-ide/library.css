@@ -126,3 +126,12 @@
   .ide-root .ide-notice .ide-notice-x { position: relative; }
   .ide-root .ide-notice .ide-notice-x::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
 }
+
+.studio-library .vp-choices{margin-block:10px}
+.studio-library .vp-choices :is(summary,a){cursor:pointer;min-height:44px;line-height:1.45;overflow-wrap:anywhere}
+.studio-library .vp-choices summary{padding:10px 0;color:var(--accent)}
+.studio-library .vp-choices p{color:var(--soft)}
+.ide-build .vp-build-title{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:0 12px}
+.ide-build .vp-build-title>a{margin-inline:var(--bd-edge);color:var(--ide-mint);min-height:44px;display:inline-flex;align-items:center}
+.studio-library .vp-choices{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:18px}
+.studio-library .vp-choices details{order:-1}

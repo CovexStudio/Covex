@@ -33,3 +33,9 @@ input[type=checkbox] { width:1.35rem; height:1.35rem; flex:none; margin:2px 0; m
 [role=status]:empty { margin:0 }
 #feedback { margin:1rem 0 }
 @media(max-width:34rem) { button { width:100% } }
+input[type=file] { padding:0 .7rem 0 0 }
+input::file-selector-button {
+  cursor:pointer; font:inherit; font-weight:550; color:var(--accent); background:#11171a;
+  border:0; border-right:1px solid var(--line); padding:.55rem .8rem; min-height:44px; margin-right:.7rem;
+}
+#freshness { border-left:3px solid currentColor; padding:.45rem 0 .45rem .8rem }

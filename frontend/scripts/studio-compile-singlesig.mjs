@@ -3,6 +3,7 @@
  * Compile and fund a singlesig lock from names-hall for Studio screenshots.
  * Does not print secrets. Stake 0.25 KAS.
  */
+import { homePath } from './operator-paths.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '../src/lib/redeemer/covenantRedeemer.js';
@@ -13,10 +14,10 @@ import { intendedDeployRedeemHex } from '../src/lib/redeemer/intendedDeployRedee
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const HOST_PATH = '/home/kasparov/.kaspa-wallets/names-hall.json';
+const HOST_PATH = homePath('.kaspa-wallets/names-hall.json');
 const STAKE_KAS = 0.25;
 const STAKE_SOMPI = BigInt(Math.round(STAKE_KAS * 1e8));
-const META = '/home/kasparov/.kaspa-wallets/studio-compile-singlesig.meta.json';
+const META = homePath('.kaspa-wallets/studio-compile-singlesig.meta.json');
 
 function loadHost() {
   const row = JSON.parse(readFileSync(HOST_PATH, 'utf8'));

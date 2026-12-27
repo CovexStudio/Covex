@@ -218,6 +218,12 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
     return <section className="bd-card" aria-label="Funding status" data-testid="build-funding-status">
       <h2 className="bd-title">{name}</h2>
       <p className="bd-note">First coin {kasText(BigInt(run.receipt.amount))} KAS</p>
+      {run.receipt.debitSompi != null && <dl className="bd-totals">
+        <div><dt>Network fee</dt><dd>{kasText(run.receipt.feeSompi)} KAS</dd></div>
+        <div><dt>Platform charge</dt><dd>{kasText(run.receipt.platformSompi)} KAS</dd></div>
+        <div><dt>Change to your wallet</dt><dd>{kasText(run.receipt.changeSompi)} KAS</dd></div>
+        <div><dt>Total from your wallet</dt><dd>{kasText(run.receipt.debitSompi)} KAS</dd></div>
+      </dl>}
       <p role={run.stage === 'uncertain' || run.error ? 'alert' : 'status'} className={run.stage === 'uncertain' || run.error ? 'bd-err' : 'bd-note'}>{run.error || run.msg}</p>
       <CopyValue value={run.receipt.txid} href={explorerTxUrl(run.receipt.txid, run.receipt.network ?? wallet.appNetwork)} />
       {run.saved ? <>
@@ -292,15 +298,21 @@ function FundingSession({ wallet, result, source, sourceProject, draftId, resume
       {plan ? (
         <dl className="bd-totals" data-testid="deploy-review">
           <div><dt>Network</dt><dd>Kaspa mainnet</dd></div>
+          <div><dt>Funding account</dt><dd><CopyValue value={address} /></dd></div>
+          {plan.coins.map((coin, i) => <div key={coin.txid + ':' + coin.index}>
+            <dt>Input {i + 1}</dt>
+            <dd>{kasText(coin.amount)} KAS <CopyValue value={coin.txid + ':' + coin.index} /></dd>
+          </div>)}
           <div><dt>Coin</dt><dd>{kasText(plan.amountSompi)} KAS</dd></div>
           <div><dt>Estimated storage mass</dt><dd>{run.storageMass.toLocaleString('en-US')}</dd></div>
           <div><dt>Network fee</dt><dd>{kasText(plan.feeSompi)} KAS</dd></div>
+          <div><dt>Platform charge</dt><dd>{kasText(plan.platformSompi)} KAS</dd></div>
           <div><dt>Change to your wallet</dt><dd>{kasText(plan.changeSompi)} KAS</dd></div>
           <div><dt>Output type</dt><dd>{plan.bound?'Covenant-bound P2SH':'Plain P2SH'}</dd></div>
           {plan.bound && <div><dt>Planned covenant ID</dt><dd><CopyValue value={plan.covenantId} /></dd></div>}
           <div><dt>Script hash</dt><dd><CopyValue value={plan.scriptHash} /></dd></div>
           <div><dt>Contract address</dt><dd><CopyValue value={plan.p2shAddress} /></dd></div>
-          <div className="bd-total"><dt>Total from your wallet</dt><dd>{kasText(BigInt(plan.amountSompi) + BigInt(plan.feeSompi))} KAS</dd></div>
+          <div className="bd-total"><dt>Total from your wallet</dt><dd>{kasText(plan.debitSompi)} KAS</dd></div>
         </dl>
       ) : null}
 

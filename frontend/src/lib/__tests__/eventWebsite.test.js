@@ -160,7 +160,9 @@ describe('event website clicks', () => {
     expect(websiteActionNotice('claim')).toBe('');
     const route = page.slice(page.indexOf('const routeCovenantIntent ='), page.indexOf('useEffect(() => {\n    const onMsg'));
     expect(route.indexOf('websiteActionNotice(action)')).toBeGreaterThan(-1);
-    expect(route.indexOf('websiteActionNotice(action)')).toBeLessThan(route.indexOf('setAmount(String(amt))'));
+    const parsed = route.indexOf('const amt = creatorPayment(amountKas)?.kas');
+    expect(route.indexOf('websiteActionNotice(action)')).toBeLessThan(parsed);
+    expect(parsed).toBeLessThan(route.indexOf('if (hasSuggestedAmount) setAmount(amt)'));
     const deploy = page.slice(page.indexOf('const handleStudioDeploy ='), page.indexOf('const handleStudioSend ='));
     expect(deploy.indexOf('iframeDeployPaused(covenant, d)')).toBeGreaterThan(-1);
     expect(deploy.indexOf('iframeDeployPaused(covenant, d)')).toBeLessThan(deploy.indexOf('prepare-deploy'));
@@ -185,5 +187,26 @@ describe('event website clicks', () => {
     expect(page).not.toContain('<ArrowLeft');
     expect(page).not.toContain('Hosted on Covex');
     expect(page).not.toContain('EnforcedDeploy claimOnly');
+  });
+});
+
+describe('indexed iframe recovery output', () => {
+  const tx = 'ab'.repeat(32);
+  const page = { tx_id:tx, network:'mainnet', redeem_script_hex:'51', redeem_kind:'deadman' };
+  const recover = (patch, request = {}) => iframeSpendRecoveryUrl({ ...page, ...patch }, { branch:'heir', ...request });
+  const href = index => '/recover?id='+tx+'%3A'+index+'&kind=deadman&branch=refund';
+
+  it('keeps zero, explicit nonzero and legacy indexed nonzero origins through the heir branch', () => {
+    expect(recover({tx_id:tx+':0'})).toBe(href(0));
+    expect(recover({tx_id:tx+':7'})).toBe(href(7));
+    expect(recover({outpoint_index:7})).toBe(href(7));
+    expect(recover({outpoint_index:7},{deployTxId:tx+':7'})).toBe(href(7));
+  });
+
+  it('refuses contradictory and malformed references instead of opening the wrong exit', () => {
+    for (const patch of [{tx_id:tx+':7',outpoint_index:0},{tx_id:tx+':07'},{outpoint_index:-1},
+      {outpoint_index:'7'},{network:'testnet'},{tx_id:tx+':4294967296'}]) expect(recover(patch)).toBe('');
+    for (const deployTxId of [tx+':8',tx+':0','cd'.repeat(32),tx+':07'])
+      expect(recover({outpoint_index:7},{deployTxId})).toBe('');
   });
 });

@@ -21,9 +21,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use axum::extract::{Path, Query};
 use axum::http::StatusCode;
@@ -33,7 +32,13 @@ use kaspa_wrpc_client::KaspaRpcClient;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::broadcast::ChainNode;
+use crate::chain_reads::is_hex32;
+#[cfg(test)]
+pub use crate::chain_reads::Utxo;
+// Preserve the existing imports for table, game and historical claim readers.
+pub use crate::chain_reads::{
+    p2sh_address, parse_covenant_lines, BoxFut, ChainRead as ChessChain, NodeChain,
+};
 use crate::db::Db;
 
 pub const DEFAULT_REGISTRY: &str = "/srv/covex/chess-tables/registry.json";
@@ -55,8 +60,6 @@ const CANCEL_FEE_CAP: u64 = 2_000_000;
 const MASS_FLOOR_SOMPI: u64 = 20_000_000;
 const PAGE_DEFAULT: i64 = 20;
 const PAGE_MAX: i64 = 50;
-
-pub type BoxFut<'a, T> = Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 
 // ── Registry ────────────────────────────────────────────────────────────────────
 
@@ -109,18 +112,18 @@ pub struct Registry {
 }
 
 impl Registry {
+    #[cfg(test)]
     pub fn table(&self, hash: &str) -> Option<&Table> {
         let hash = hash.trim().to_ascii_lowercase();
         self.tables.iter().find(|t| t.template_hash == hash)
     }
 }
 
-fn is_hex32(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
-}
-
 fn hex_field(v: &Value, key: &str) -> Result<Vec<u8>, String> {
-    let s = v.get(key).and_then(Value::as_str).ok_or(format!("registry: {key} missing"))?;
+    let s = v
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or(format!("registry: {key} missing"))?;
     hex::decode(s).map_err(|_| format!("registry: {key} is not hex"))
 }
 
@@ -136,80 +139,169 @@ pub(crate) fn parse_template(v: &Value, role: &str) -> Result<Template, String> 
     if prefix.is_empty() || suffix.is_empty() {
         return Err(format!("registry: {role} template parts are empty"));
     }
-    let state_len = v.get("state_len").and_then(Value::as_u64).ok_or(format!("registry: {role} state_len"))? as usize;
+    let state_len = v
+        .get("state_len")
+        .and_then(Value::as_u64)
+        .ok_or(format!("registry: {role} state_len"))? as usize;
     let mut fields = Vec::new();
-    for f in v.get("state_fields").and_then(Value::as_array).ok_or(format!("registry: {role} state_fields"))? {
-        let name = f.get("name").and_then(Value::as_str).ok_or("registry: field name")?.to_string();
-        let kind = f.pointer("/type/kind").and_then(Value::as_str).unwrap_or("");
+    for f in v
+        .get("state_fields")
+        .and_then(Value::as_array)
+        .ok_or(format!("registry: {role} state_fields"))?
+    {
+        let name = f
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("registry: field name")?
+            .to_string();
+        let kind = f
+            .pointer("/type/kind")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let field = match kind {
             "int" => Field::Int,
-            "fixed_bytes" => Field::Bytes(f.pointer("/type/len").and_then(Value::as_u64).ok_or("registry: field len")? as usize),
+            "fixed_bytes" => Field::Bytes(
+                f.pointer("/type/len")
+                    .and_then(Value::as_u64)
+                    .ok_or("registry: field len")? as usize,
+            ),
             other => return Err(format!("registry: {role} field {name} has kind {other}")),
         };
         fields.push((name, field));
     }
     let encoded: usize = fields.iter().map(|(_, f)| encoded_len(f)).sum();
     if encoded != state_len {
-        return Err(format!("registry: {role} state fields encode to {encoded} bytes, not {state_len}"));
+        return Err(format!(
+            "registry: {role} state fields encode to {encoded} bytes, not {state_len}"
+        ));
     }
-    Ok(Template { role: role.to_string(), template_hash, prefix, suffix, state_len, fields })
+    Ok(Template {
+        role: role.to_string(),
+        template_hash,
+        prefix,
+        suffix,
+        state_len,
+        fields,
+    })
 }
 
 pub fn parse_registry(v: &Value) -> Result<Registry, String> {
     let schema = v.get("schema").and_then(Value::as_str).unwrap_or("");
-    if schema != "covex-chess-table-registry/1" && schema != "covex-chess-table-registry/2" && schema != "covex-chess-table-registry/3" {
+    if schema != "covex-chess-table-registry/1"
+        && schema != "covex-chess-table-registry/2"
+        && schema != "covex-chess-table-registry/3"
+    {
         return Err("registry: unknown schema".into());
     }
-    let compiler_sha256 = v.pointer("/compiler/silverc_sha256").and_then(Value::as_str).unwrap_or("").to_string();
+    let compiler_sha256 = v
+        .pointer("/compiler/silverc_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     if !compiler_sha256.starts_with("1548bbdd") {
         return Err("registry: not compiled on the pinned silverc 1548bbdd".into());
     }
     let mut tables = Vec::new();
-    for t in v.get("tables").and_then(Value::as_array).ok_or("registry: tables")? {
-        let name = t.get("name").and_then(Value::as_str).ok_or("registry: table name")?.to_string();
-        let clock_initial = t.get("clock_initial").and_then(Value::as_i64).filter(|c| *c > 0).ok_or("registry: clock_initial")?;
+    for t in v
+        .get("tables")
+        .and_then(Value::as_array)
+        .ok_or("registry: tables")?
+    {
+        let name = t
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("registry: table name")?
+            .to_string();
+        let clock_initial = t
+            .get("clock_initial")
+            .and_then(Value::as_i64)
+            .filter(|c| *c > 0)
+            .ok_or("registry: clock_initial")?;
         let open = parse_template(t.get("open").ok_or("registry: open")?, "opening")?;
-        let fee_fields = [("fee_bps".to_string(), Field::Int), ("owner_pk".to_string(), Field::Bytes(32))];
-        let seat_fields = [("opener_pk".to_string(), Field::Bytes(32)), ("commit".to_string(), Field::Bytes(32)), ("deposit".to_string(), Field::Int),
-                           ("fee_bps".to_string(), Field::Int), ("owner_pk".to_string(), Field::Bytes(32)), ("joiner_pk".to_string(), Field::Bytes(32)),
-                           ("salt".to_string(), Field::Bytes(32))];
+        let fee_fields = [
+            ("fee_bps".to_string(), Field::Int),
+            ("owner_pk".to_string(), Field::Bytes(32)),
+        ];
+        let seat_fields = [
+            ("opener_pk".to_string(), Field::Bytes(32)),
+            ("commit".to_string(), Field::Bytes(32)),
+            ("deposit".to_string(), Field::Int),
+            ("fee_bps".to_string(), Field::Int),
+            ("owner_pk".to_string(), Field::Bytes(32)),
+            ("joiner_pk".to_string(), Field::Bytes(32)),
+            ("salt".to_string(), Field::Bytes(32)),
+        ];
         let seat = open.state_len == OPEN_STATE_LEN_SEAT && open.fields[..] == seat_fields[..];
-        let fee = if seat || (open.state_len == OPEN_STATE_LEN_FEE && open.fields.len() == 5 && open.fields[3..] == fee_fields[..]) {
+        let fee = if seat
+            || (open.state_len == OPEN_STATE_LEN_FEE
+                && open.fields.len() == 5
+                && open.fields[3..] == fee_fields[..])
+        {
             let f = t.get("fee").cloned().unwrap_or(Value::Null);
-            let default_bps = f.get("default_bps").and_then(Value::as_i64).unwrap_or(FEE_BPS_DEFAULT);
+            let default_bps = f
+                .get("default_bps")
+                .and_then(Value::as_i64)
+                .unwrap_or(FEE_BPS_DEFAULT);
             if !(0..=FEE_BPS_MAX).contains(&default_bps) {
                 return Err("registry: fee default_bps must be 0 to 5000".into());
             }
-            let owner_pk = match f.get("owner_pk_hex").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            let owner_pk = match f
+                .get("owner_pk_hex")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 None => None,
                 Some(h) => {
-                    let b: [u8; 32] = hex::decode(h).ok().and_then(|b| b.try_into().ok()).ok_or("registry: fee owner_pk_hex must be 32 bytes")?;
+                    let b: [u8; 32] = hex::decode(h)
+                        .ok()
+                        .and_then(|b| b.try_into().ok())
+                        .ok_or("registry: fee owner_pk_hex must be 32 bytes")?;
                     if secp256k1::XOnlyPublicKey::from_slice(&b).is_err() {
                         return Err("registry: fee owner_pk_hex is not an x only public key".into());
                     }
                     Some(b)
                 }
             };
-            Some(FeeRule { default_bps, owner_pk })
+            Some(FeeRule {
+                default_bps,
+                owner_pk,
+            })
         } else if open.state_len == OPEN_STATE_LEN && open.fields.len() == 3 {
             None
         } else {
             return Err("registry: the opening state must be 51 bytes, or 93 bytes with fee_bps and owner_pk".into());
         };
-        let template_hash = t.get("template_hash").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
+        let template_hash = t
+            .get("template_hash")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if template_hash != open.template_hash {
             return Err("registry: table id is not the opening template hash".into());
         }
         let mux = parse_template(t.get("mux").ok_or("registry: mux")?, "router")?;
         let mut routes = Vec::new();
-        for (i, r) in t.get("routes").and_then(Value::as_array).ok_or("registry: routes")?.iter().enumerate() {
+        for (i, r) in t
+            .get("routes")
+            .and_then(Value::as_array)
+            .ok_or("registry: routes")?
+            .iter()
+            .enumerate()
+        {
             if r.get("selector").and_then(Value::as_u64) != Some(i as u64) {
                 return Err("registry: routes must be in selector order".into());
             }
-            let role = r.get("role").and_then(Value::as_str).unwrap_or("worker").to_string();
+            let role = r
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("worker")
+                .to_string();
             let tpl = parse_template(r, &role)?;
             if tpl.state_len != mux.state_len || tpl.fields != mux.fields {
-                return Err(format!("registry: {role} state layout differs from the router"));
+                return Err(format!(
+                    "registry: {role} state layout differs from the router"
+                ));
             }
             routes.push(tpl);
         }
@@ -217,11 +309,17 @@ pub fn parse_registry(v: &Value) -> Result<Registry, String> {
             return Err("registry: a table has 8 workers".into());
         }
         let route_templates = hex_field(t, "route_templates_hex")?;
-        let joined: Vec<u8> = routes.iter().flat_map(|r| hex::decode(&r.template_hash).unwrap()).collect();
+        let joined: Vec<u8> = routes
+            .iter()
+            .flat_map(|r| hex::decode(&r.template_hash).unwrap())
+            .collect();
         if route_templates != joined {
             return Err("registry: route_templates_hex is not the 8 worker hashes".into());
         }
-        if tables.iter().any(|x: &Table| x.template_hash == template_hash) {
+        if tables
+            .iter()
+            .any(|x: &Table| x.template_hash == template_hash)
+        {
             return Err("registry: duplicate table".into());
         }
         tables.push(Table {
@@ -238,7 +336,10 @@ pub fn parse_registry(v: &Value) -> Result<Registry, String> {
             raw: t.clone(),
         });
     }
-    Ok(Registry { tables, compiler_sha256 })
+    Ok(Registry {
+        tables,
+        compiler_sha256,
+    })
 }
 
 pub(crate) fn registry_path() -> PathBuf {
@@ -262,8 +363,10 @@ pub fn load_registry() -> Result<Arc<Registry>, String> {
             return Ok(reg.clone());
         }
     }
-    let raw = std::fs::read(&path).map_err(|_| "The chess table registry cannot be read.".to_string())?;
-    let v: Value = serde_json::from_slice(&raw).map_err(|_| "The chess table registry is not JSON.".to_string())?;
+    let raw =
+        std::fs::read(&path).map_err(|_| "The chess table registry cannot be read.".to_string())?;
+    let v: Value = serde_json::from_slice(&raw)
+        .map_err(|_| "The chess table registry is not JSON.".to_string())?;
     let reg = Arc::new(parse_registry(&v)?);
     *CACHE.lock().unwrap() = Some((path, mtime, reg.clone()));
     Ok(reg)
@@ -365,7 +468,10 @@ pub fn decode_state(tpl: &Template, state: &[u8]) -> Option<HashMap<String, Fiel
                 if state.get(i..i + head)? != &want[..head] {
                     return None;
                 }
-                out.insert(name.clone(), FieldValue::Bytes(state.get(i + head..i + head + n)?.to_vec()));
+                out.insert(
+                    name.clone(),
+                    FieldValue::Bytes(state.get(i + head..i + head + n)?.to_vec()),
+                );
                 i += head + n;
             }
         }
@@ -374,7 +480,15 @@ pub fn decode_state(tpl: &Template, state: &[u8]) -> Option<HashMap<String, Fiel
 }
 
 /// Batch v5 seat opening redeem (joiner and salt zero for a new opening).
-pub fn open_redeem_seat(table: &Table, opener_pk: &[u8; 32], commit: &[u8; 32], deposit: u64, fee_bps: i64, owner_pk: &[u8; 32], joiner: &[u8; 32], salt: &[u8; 32]) -> Vec<u8> {
+pub fn open_redeem_seat(
+    table: &Table,
+    opener_pk: &[u8; 32],
+    commit: &[u8; 32],
+    deposit: u64,
+    fee_bps: i64,
+    owner_pk: &[u8; 32],
+    (joiner, salt): (&[u8; 32], &[u8; 32]),
+) -> Vec<u8> {
     let mut r = table.open.prefix.clone();
     push(&mut r, opener_pk);
     push(&mut r, commit);
@@ -401,16 +515,29 @@ pub fn joiner_is_white(secret: &[u8; 32], salt: &[u8; 32]) -> bool {
 }
 
 pub fn commit_of(secret: &[u8; 32]) -> [u8; 32] {
-    blake2b_simd::Params::new().hash_length(32).hash(secret).as_bytes().try_into().unwrap()
+    blake2b_simd::Params::new()
+        .hash_length(32)
+        .hash(secret)
+        .as_bytes()
+        .try_into()
+        .unwrap()
 }
 
+#[cfg(test)]
 pub fn open_redeem(table: &Table, opener_pk: &[u8; 32], color: i64, deposit: u64) -> Vec<u8> {
     open_redeem_with_fee(table, opener_pk, color, deposit, 0, &[0u8; 32])
 }
 
 /// The opening redeem. On a fee table the state also carries fee_bps and owner_pk; on a
 /// schema 1 table those two are ignored.
-pub fn open_redeem_with_fee(table: &Table, opener_pk: &[u8; 32], color: i64, deposit: u64, fee_bps: i64, owner_pk: &[u8; 32]) -> Vec<u8> {
+pub fn open_redeem_with_fee(
+    table: &Table,
+    opener_pk: &[u8; 32],
+    color: i64,
+    deposit: u64,
+    fee_bps: i64,
+    owner_pk: &[u8; 32],
+) -> Vec<u8> {
     let mut r = table.open.prefix.clone();
     push(&mut r, opener_pk);
     r.push(0x08);
@@ -442,14 +569,18 @@ pub struct Opening {
 }
 
 pub fn parse_opening(table: &Table, redeem: &[u8]) -> Result<Opening, String> {
-    let state = split_state(&table.open, redeem).ok_or("This redeem is not the opening contract of this table.")?;
-    let v = decode_state(&table.open, state).ok_or("The opening state is not encoded as this table expects.")?;
+    let state = split_state(&table.open, redeem)
+        .ok_or("This redeem is not the opening contract of this table.")?;
+    let v = decode_state(&table.open, state)
+        .ok_or("The opening state is not encoded as this table expects.")?;
     let pk = match v.get("opener_pk") {
         Some(FieldValue::Bytes(b)) if b.len() == 32 => <[u8; 32]>::try_from(b.as_slice()).unwrap(),
         _ => return Err("The opening state has no opener key.".into()),
     };
     let key32 = |k: &str| match v.get(k) {
-        Some(FieldValue::Bytes(b)) if b.len() == 32 => Some(<[u8; 32]>::try_from(b.as_slice()).unwrap()),
+        Some(FieldValue::Bytes(b)) if b.len() == 32 => {
+            Some(<[u8; 32]>::try_from(b.as_slice()).unwrap())
+        }
         _ => None,
     };
     let color = if table.seat {
@@ -465,7 +596,11 @@ pub fn parse_opening(table: &Table, redeem: &[u8]) -> Result<Opening, String> {
         if c == [0u8; 32] {
             return Err("The opening commit is zero.".into());
         }
-        (Some(c), Some(key32("joiner_pk").ok_or("The opening state has no joiner seat.")?), Some(key32("salt").ok_or("The opening state has no salt.")?))
+        (
+            Some(c),
+            Some(key32("joiner_pk").ok_or("The opening state has no joiner seat.")?),
+            Some(key32("salt").ok_or("The opening state has no salt.")?),
+        )
     } else {
         (None, None, None)
     };
@@ -478,18 +613,37 @@ pub fn parse_opening(table: &Table, redeem: &[u8]) -> Result<Opening, String> {
     }
     let (fee_bps, owner_pk) = if table.fee.is_some() {
         let fee = match v.get("fee_bps") {
-            Some(FieldValue::Int(f)) if (0..=FEE_BPS_MAX).contains(f) && (!table.seat || (100..=200).contains(f)) => *f,
-            _ => return Err("The listed fee must be 0 to 5000 basis points (0 to 50 percent).".into()),
+            Some(FieldValue::Int(f))
+                if (0..=FEE_BPS_MAX).contains(f) && (!table.seat || (100..=200).contains(f)) =>
+            {
+                *f
+            }
+            _ => {
+                return Err(
+                    "The listed fee must be 0 to 5000 basis points (0 to 50 percent).".into(),
+                )
+            }
         };
         let owner = match v.get("owner_pk") {
-            Some(FieldValue::Bytes(b)) if b.len() == 32 => <[u8; 32]>::try_from(b.as_slice()).unwrap(),
+            Some(FieldValue::Bytes(b)) if b.len() == 32 => {
+                <[u8; 32]>::try_from(b.as_slice()).unwrap()
+            }
             _ => return Err("The opening state has no fee owner key.".into()),
         };
         (Some(fee), Some(owner))
     } else {
         (None, None)
     };
-    Ok(Opening { opener_pk: pk, color, deposit, fee_bps, owner_pk, commit, joiner_pk, salt })
+    Ok(Opening {
+        opener_pk: pk,
+        color,
+        deposit,
+        fee_bps,
+        owner_pk,
+        commit,
+        joiner_pk,
+        salt,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -513,7 +667,8 @@ pub fn parse_game_coin(table: &Table, redeem: &[u8]) -> Result<GameCoin, String>
         .chain(table.routes.iter())
         .find(|t| split_state(t, redeem).is_some())
         .ok_or("This redeem is not the router or a worker of this table.")?;
-    let v = decode_state(tpl, split_state(tpl, redeem).unwrap()).ok_or("The game state is not encoded as this table expects.")?;
+    let v = decode_state(tpl, split_state(tpl, redeem).unwrap())
+        .ok_or("The game state is not encoded as this table expects.")?;
     let bytes = |k: &str| match v.get(k) {
         Some(FieldValue::Bytes(b)) => Some(b.clone()),
         _ => None,
@@ -529,7 +684,9 @@ pub fn parse_game_coin(table: &Table, redeem: &[u8]) -> Result<GameCoin, String>
         return Err("The game state names other workers.".into());
     }
     let key = |k: &str| -> Result<[u8; 32], String> {
-        bytes(k).and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok()).ok_or(format!("The game state has no {k}."))
+        bytes(k)
+            .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
+            .ok_or(format!("The game state has no {k}."))
     };
     let need = |k: &str| int(k).ok_or(format!("The game state has no {k}."));
     let deposit = need("deposit")?;
@@ -551,73 +708,6 @@ pub fn parse_game_coin(table: &Table, redeem: &[u8]) -> Result<GameCoin, String>
     })
 }
 
-pub fn p2sh_address(redeem: &[u8]) -> String {
-    crate::covenant_builder::p2sh_address(redeem, crate::covenant_builder::prefix_for_network("mainnet"))
-        .map(|a| a.to_string())
-        .unwrap_or_default()
-}
-
-// ── Chain reads ────────────────────────────────────────────────────────────────
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Utxo {
-    pub tx_id: String,
-    pub index: u32,
-    pub amount: u64,
-}
-
-/// What these routes read from the chain. Production uses the node client and the
-/// toccata utxo-record reader; tests use a fake.
-pub trait ChessChain: Send + Sync {
-    fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>>;
-    /// (tx_id, index) -> covenant id for the coins at this address, or None when unreadable.
-    fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>>;
-}
-
-pub struct NodeChain(pub Arc<KaspaRpcClient>);
-
-impl ChessChain for NodeChain {
-    fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>> {
-        Box::pin(async move {
-            // shared with every other reader of this address for 1.5 s (scale_cache.rs).
-            let rows = crate::scale_cache::utxos(address, || async {
-                let addr = kaspa_addresses::Address::try_from(address).map_err(|e| e.to_string())?;
-                let node: &dyn ChainNode = self.0.as_ref();
-                if !node.connected() {
-                    return Err("The Kaspa node is not connected.".to_string());
-                }
-                let rows = tokio::time::timeout(Duration::from_secs(10), node.utxos(addr))
-                    .await
-                    .map_err(|_| "The Kaspa node timed out.".to_string())??;
-                Ok(rows.into_iter().map(crate::scale_cache::ObservedUtxo::from).collect())
-            })
-            .await?;
-            Ok(rows.iter().map(|u| Utxo { tx_id: u.tx_id.clone(), index: u.index, amount: u.amount }).collect())
-        })
-    }
-    fn covenant_ids<'a>(&'a self, address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
-        Box::pin(async move {
-            let lines = crate::broadcast::covenant_id_lines(address).await?;
-            Some(parse_covenant_lines(&lines))
-        })
-    }
-}
-
-pub fn parse_covenant_lines(lines: &str) -> HashMap<(String, u32), String> {
-    let mut out = HashMap::new();
-    for line in lines.lines() {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 3 || parts.len() > 4 {
-            continue;
-        }
-        let (Some(index), true, true) = (parts[1].parse::<u32>().ok(), is_hex32(parts[0]), is_hex32(parts[2])) else {
-            continue;
-        };
-        out.insert((parts[0].to_ascii_lowercase(), index), parts[2].to_ascii_lowercase());
-    }
-    out
-}
-
 /// The coin (tx, index) is unspent at the address of `redeem` with `amount`, and its covenant id.
 /// Batch v5: a game coin after a keyless reveal, forfeit or timeout holds up to `slack` sompi
 /// less than `amount` (the network fees it paid itself), never more. Returns the coin value too.
@@ -630,13 +720,18 @@ pub(crate) async fn check_coin_upto(
     slack: u64,
 ) -> Result<(String, String, u64), (StatusCode, String)> {
     let address = p2sh_address(redeem);
-    let utxos = chain.utxos(&address).await.map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?;
+    let utxos = chain
+        .utxos(&address)
+        .await
+        .map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?;
     let held = utxos.iter().find(|u| u.tx_id == tx_id && u.index == index).map(|u| u.amount)
         .ok_or((StatusCode::CONFLICT, "That coin is not unspent at the address of this redeem. Send this right after the transaction is accepted.".to_string()))?;
     if held > amount || held + slack < amount {
         return Err((StatusCode::CONFLICT, format!("That coin holds {held} sompi, not {amount} (less at most {slack} of network fees).")));
     }
-    check_coin(chain, redeem, tx_id, index, held).await.map(|(a, id)| (a, id, held))
+    check_coin(chain, redeem, tx_id, index, held)
+        .await
+        .map(|(a, id)| (a, id, held))
 }
 
 pub(crate) async fn check_coin(
@@ -648,9 +743,15 @@ pub(crate) async fn check_coin(
 ) -> Result<(String, String), (StatusCode, String)> {
     let address = p2sh_address(redeem);
     if address.is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "No address for this redeem.".into()));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "No address for this redeem.".into(),
+        ));
     }
-    let utxos = chain.utxos(&address).await.map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?;
+    let utxos = chain
+        .utxos(&address)
+        .await
+        .map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e))?;
     let Some(coin) = utxos.iter().find(|u| u.tx_id == tx_id && u.index == index) else {
         return Err((
             StatusCode::CONFLICT,
@@ -658,16 +759,19 @@ pub(crate) async fn check_coin(
         ));
     };
     if coin.amount != amount {
-        return Err((StatusCode::CONFLICT, format!("That coin holds {} sompi, not {amount}.", coin.amount)));
+        return Err((
+            StatusCode::CONFLICT,
+            format!("That coin holds {} sompi, not {amount}.", coin.amount),
+        ));
     }
-    let ids = chain
-        .covenant_ids(&address)
-        .await
-        .ok_or((StatusCode::SERVICE_UNAVAILABLE, "The covenant id of that coin cannot be read right now.".to_string()))?;
-    let id = ids
-        .get(&(tx_id.to_string(), index))
-        .cloned()
-        .ok_or((StatusCode::CONFLICT, "That coin has no covenant id. Open games with prepare-open.".to_string()))?;
+    let ids = chain.covenant_ids(&address).await.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "The covenant id of that coin cannot be read right now.".to_string(),
+    ))?;
+    let id = ids.get(&(tx_id.to_string(), index)).cloned().ok_or((
+        StatusCode::CONFLICT,
+        "That coin has no covenant id. Open games with prepare-open.".to_string(),
+    ))?;
     Ok((address, id))
 }
 
@@ -711,14 +815,21 @@ static READY: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
 async fn ensure_store(db: &Db) -> Result<(), String> {
     READY
         .get_or_try_init(|| async {
-            sqlx::raw_sql(DDL).execute(db).await.map(|_| ()).map_err(|e| e.to_string())
+            sqlx::raw_sql(DDL)
+                .execute(db)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         })
         .await
         .map(|_| ())
 }
 
 pub(crate) fn now() -> i64 {
-    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 // ── Handlers ───────────────────────────────────────────────────────────────────
@@ -727,15 +838,27 @@ pub fn routes() -> Router {
     Router::new()
         .route("/chess/tables", get(tables_handler))
         .route("/chess/table/:hash", get(table_handler))
-        .route("/chess/table/:hash/prepare-open", post(prepare_open_handler))
-        .route("/chess/table/:hash/games", get(games_handler).post(register_handler))
-        .route("/chess/table/:hash/games/:tx/observe", post(observe_handler))
+        .route(
+            "/chess/table/:hash/prepare-open",
+            post(prepare_open_handler),
+        )
+        .route(
+            "/chess/table/:hash/games",
+            get(games_handler).post(register_handler),
+        )
+        .route(
+            "/chess/table/:hash/games/:tx/observe",
+            post(observe_handler),
+        )
 }
 
 type Reply = (StatusCode, Json<Value>);
 
 fn fail(status: StatusCode, msg: impl Into<String>) -> Reply {
-    (status, Json(json!({ "success": false, "error": msg.into() })))
+    (
+        status,
+        Json(json!({ "success": false, "error": msg.into() })),
+    )
 }
 
 fn summary(t: &Table) -> Value {
@@ -764,13 +887,21 @@ fn with_table(hash: &str) -> Result<(Arc<Registry>, usize), Reply> {
     let reg = load_registry().map_err(|e| fail(StatusCode::SERVICE_UNAVAILABLE, e))?;
     let h = hash.trim().to_ascii_lowercase();
     if !is_hex32(&h) {
-        return Err(fail(StatusCode::BAD_REQUEST, "A table id is a 32 byte template hash in hex."));
+        return Err(fail(
+            StatusCode::BAD_REQUEST,
+            "A table id is a 32 byte template hash in hex.",
+        ));
     }
     let idx = reg
         .tables
         .iter()
         .position(|t| t.template_hash == h)
-        .ok_or_else(|| fail(StatusCode::NOT_FOUND, "No chess table with that template hash is deployed here."))?;
+        .ok_or_else(|| {
+            fail(
+                StatusCode::NOT_FOUND,
+                "No chess table with that template hash is deployed here.",
+            )
+        })?;
     Ok((reg, idx))
 }
 
@@ -792,7 +923,10 @@ async fn table_handler(Path(hash): Path<String>) -> Reply {
     match with_table(&hash) {
         Ok((reg, i)) => {
             let t = &reg.tables[i];
-            (StatusCode::OK, Json(json!({ "success": true, "table": summary(t), "family": t.raw })))
+            (
+                StatusCode::OK,
+                Json(json!({ "success": true, "table": summary(t), "family": t.raw })),
+            )
         }
         Err(r) => r,
     }
@@ -835,12 +969,28 @@ pub struct PrepareOpenRequest {
 /// v8: the listing (event) of a chess table a game opens in.
 pub fn table_listing(table: &Table, lid: Option<&str>) -> Option<crate::covex_games::Listing> {
     let key = format!("chess:{}", table.template_hash);
-    crate::event_listings::listing_for(&key, lid).or_else(|| if lid.is_none() { table.raw.pointer("/fee/listing").and_then(crate::covex_games::listing_from) } else { None })
+    crate::event_listings::listing_for(&key, lid).or_else(|| {
+        if lid.is_none() {
+            table
+                .raw
+                .pointer("/fee/listing")
+                .and_then(crate::covex_games::listing_from)
+        } else {
+            None
+        }
+    })
 }
 
 /// Checks the opening request against the table and returns the redeem and warnings.
-pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, Opening, Vec<String>), String> {
-    let pk_hex = req.opener_pk_hex.trim().trim_start_matches("0x").to_ascii_lowercase();
+pub fn check_open(
+    table: &Table,
+    req: &PrepareOpenRequest,
+) -> Result<(Vec<u8>, Opening, Vec<String>), String> {
+    let pk_hex = req
+        .opener_pk_hex
+        .trim()
+        .trim_start_matches("0x")
+        .to_ascii_lowercase();
     let pk: [u8; 32] = hex::decode(&pk_hex)
         .ok()
         .and_then(|b| b.try_into().ok())
@@ -867,11 +1017,15 @@ pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, O
     let mut own = vec![0x20];
     own.extend_from_slice(&pk);
     own.push(0xac);
-    let spender = hex::decode(req.spender_script_hex.trim().trim_start_matches("0x")).map_err(|_| "The spender script must be hex.")?;
+    let spender = hex::decode(req.spender_script_hex.trim().trim_start_matches("0x"))
+        .map_err(|_| "The spender script must be hex.")?;
     if spender != own {
         return Err("The opening must be funded from the opener's own key (spender script 20<opener_pk>ac), so only that key can cancel it.".into());
     }
-    let spent = req.deposit_sompi.checked_add(req.change_sompi).ok_or("The amounts overflow.")?;
+    let spent = req
+        .deposit_sompi
+        .checked_add(req.change_sompi)
+        .ok_or("The amounts overflow.")?;
     if spent > req.input_amount {
         return Err("The input does not cover the deposit and the change.".into());
     }
@@ -885,7 +1039,9 @@ pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, O
         Some(rule) => {
             // a v7 table is an event with its own fee vault and the fee its creator
             // locked at publish; the opener never picks either.
-            if req.listing_id_hex.is_some() && table_listing(table, req.listing_id_hex.as_deref()).is_none() {
+            if req.listing_id_hex.is_some()
+                && table_listing(table, req.listing_id_hex.as_deref()).is_none()
+            {
                 return Err("No open event of this table has that listing id.".into());
             }
             if let Some(l) = table_listing(table, req.listing_id_hex.as_deref()) {
@@ -898,11 +1054,21 @@ pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, O
                 if !(100..=200).contains(&fee) {
                     return Err("The listed fee is 1% to 2% (100 to 200 basis points), fixed when the game opens.".into());
                 }
-                let o = req.fee_owner_pk.as_deref().map(|s| s.trim().trim_start_matches("0x").to_ascii_lowercase()).filter(|s| !s.is_empty()).unwrap_or_else(|| pk_hex.clone());
+                let o = req
+                    .fee_owner_pk
+                    .as_deref()
+                    .map(|s| s.trim().trim_start_matches("0x").to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| pk_hex.clone());
                 if o != pk_hex && !crate::covex_games::HOUSE_FEE_OWNERS.contains(&o.as_str()) {
-                    return Err("The fee owner is the opener's own key (or a Covex house fee key).".into());
+                    return Err(
+                        "The fee owner is the opener's own key (or a Covex house fee key).".into(),
+                    );
                 }
-                let k: [u8; 32] = hex::decode(&o).ok().and_then(|b| b.try_into().ok()).ok_or("The fee owner key must be 32 bytes of hex.")?;
+                let k: [u8; 32] = hex::decode(&o)
+                    .ok()
+                    .and_then(|b| b.try_into().ok())
+                    .ok_or("The fee owner key must be 32 bytes of hex.")?;
                 if secp256k1::XOnlyPublicKey::from_slice(&k).is_err() {
                     return Err("The fee owner key is not a valid x only public key.".into());
                 }
@@ -912,14 +1078,38 @@ pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, O
         }
     };
     let redeem = if table.seat {
-        open_redeem_seat(table, &pk, &commit, req.deposit_sompi, fee_bps, &owner_pk, &[0u8; 32], &[0u8; 32])
+        open_redeem_seat(
+            table,
+            &pk,
+            &commit,
+            req.deposit_sompi,
+            fee_bps,
+            &owner_pk,
+            (&[0u8; 32], &[0u8; 32]),
+        )
     } else {
-        open_redeem_with_fee(table, &pk, req.opener_color, req.deposit_sompi, fee_bps, &owner_pk)
+        open_redeem_with_fee(
+            table,
+            &pk,
+            req.opener_color,
+            req.deposit_sompi,
+            fee_bps,
+            &owner_pk,
+        )
     };
     let back = parse_opening(table, &redeem)?;
-    let want_color = if table.seat { COLOR_DRAWN } else { req.opener_color };
-    if back.opener_pk != pk || back.color != want_color || back.deposit != req.deposit_sompi || (table.seat && back.commit != Some(commit))
-        || (table.fee.is_some() && (back.fee_bps != Some(fee_bps) || back.owner_pk != Some(owner_pk))) {
+    let want_color = if table.seat {
+        COLOR_DRAWN
+    } else {
+        req.opener_color
+    };
+    if back.opener_pk != pk
+        || back.color != want_color
+        || back.deposit != req.deposit_sompi
+        || (table.seat && back.commit != Some(commit))
+        || (table.fee.is_some()
+            && (back.fee_bps != Some(fee_bps) || back.owner_pk != Some(owner_pk)))
+    {
         return Err("The opening state did not round trip.".into());
     }
     let mut warnings = Vec::new();
@@ -935,8 +1125,16 @@ pub fn check_open(table: &Table, req: &PrepareOpenRequest) -> Result<(Vec<u8>, O
     Ok((redeem, back, warnings))
 }
 
-async fn prepare_open_handler(Extension(db): Extension<Db>, Extension(client): Extension<Arc<KaspaRpcClient>>, Path(hash): Path<String>, Json(req): Json<PrepareOpenRequest>) -> Reply {
-    if crate::event_templates::RETIRE_CREATE { let _ = (&db, &client, &hash, &req); return crate::event_templates::retired(); }
+async fn prepare_open_handler(
+    Extension(db): Extension<Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+    Path(hash): Path<String>,
+    Json(req): Json<PrepareOpenRequest>,
+) -> Reply {
+    if crate::event_templates::RETIRE_CREATE {
+        let _ = (&db, &client, &hash, &req);
+        return crate::event_templates::retired();
+    }
     let (reg, i) = match with_table(&hash) {
         Ok(x) => x,
         Err(r) => return r,
@@ -946,7 +1144,11 @@ async fn prepare_open_handler(Extension(db): Extension<Db>, Extension(client): E
         Ok(x) => x,
         Err(e) => return fail(StatusCode::BAD_REQUEST, e),
     };
-    let listing = if table.fee.is_some() { table_listing(table, req.listing_id_hex.as_deref()) } else { None };
+    let listing = if table.fee.is_some() {
+        table_listing(table, req.listing_id_hex.as_deref())
+    } else {
+        None
+    };
     let mut listing_spawn = match &listing {
         Some(l) => match crate::event_listings::spawn_for(&db, &NodeChain(client), l).await {
             Ok(v) => v,
@@ -957,7 +1159,9 @@ async fn prepare_open_handler(Extension(db): Extension<Db>, Extension(client): E
     // a v9 chess listing checks the opening on chain, so its spawn input carries the opening
     // state (minus fee_bps and owner_pk, which the listing fixes) and the game code, like every other kind.
     if let Some(l) = &listing {
-        if let Err(e) = crate::event_listings::v9_finish(&mut listing_spawn, l, &redeem) { return fail(StatusCode::BAD_REQUEST, e); }
+        if let Err(e) = crate::event_listings::v9_finish(&mut listing_spawn, l, &redeem) {
+            return fail(StatusCode::BAD_REQUEST, e);
+        }
     }
     let redeem_hex = hex::encode(&redeem);
     let plan_req = crate::genesis_plan::GenesisDeployRequest {
@@ -974,12 +1178,17 @@ async fn prepare_open_handler(Extension(db): Extension<Db>, Extension(client): E
         pubkey_hex: req.pubkey_hex.clone(),
         signature_hex: req.signature_hex.clone(),
     };
-    let mut plan = tokio::task::spawn_blocking(move || crate::genesis_plan::prepare_genesis_deploy(&plan_req))
-        .await
-        .unwrap_or_else(|_| json!({"success": false, "reason": "engine task failed"}));
+    let mut plan =
+        tokio::task::spawn_blocking(move || crate::genesis_plan::prepare_genesis_deploy(&plan_req))
+            .await
+            .unwrap_or_else(|_| json!({"success": false, "reason": "engine task failed"}));
     crate::toccata_oracle::add_funding_budget(&mut plan);
     let ok = plan.get("success") == Some(&json!(true));
-    let status = if ok { StatusCode::OK } else { StatusCode::UNPROCESSABLE_ENTITY };
+    let status = if ok {
+        StatusCode::OK
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
     (
         status,
         Json(json!({
@@ -1029,10 +1238,18 @@ async fn register_handler(
     register(&db, &NodeChain(client), &reg.tables[i], &req).await
 }
 
-pub async fn register(db: &Db, chain: &dyn ChessChain, table: &Table, req: &RegisterRequest) -> Reply {
+pub async fn register(
+    db: &Db,
+    chain: &dyn ChessChain,
+    table: &Table,
+    req: &RegisterRequest,
+) -> Reply {
     let tx = req.genesis_tx_id.trim().to_ascii_lowercase();
     if !is_hex32(&tx) {
-        return fail(StatusCode::BAD_REQUEST, "The genesis transaction id must be 32 bytes of hex.");
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "The genesis transaction id must be 32 bytes of hex.",
+        );
     }
     let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else {
         return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.");
@@ -1041,20 +1258,29 @@ pub async fn register(db: &Db, chain: &dyn ChessChain, table: &Table, req: &Regi
         Ok(o) => o,
         Err(e) => return fail(StatusCode::BAD_REQUEST, e),
     };
-    let (address, covenant_id) = match check_coin(chain, &redeem, &tx, req.outpoint_index, opening.deposit).await {
-        Ok(x) => x,
-        Err((s, e)) => return fail(s, e),
-    };
+    let (address, covenant_id) =
+        match check_coin(chain, &redeem, &tx, req.outpoint_index, opening.deposit).await {
+            Ok(x) => x,
+            Err((s, e)) => return fail(s, e),
+        };
     // v8: a game of an event with a listing coin must have spent that listing at genesis.
     if let Some(vh) = opening.owner_pk {
-        if let Some(l) = crate::event_listings::listing_by_vault(&format!("chess:{}", table.template_hash), &hex::encode(vh)).filter(|l| l.listing_cid.is_some() && !l.legacy) {
+        if let Some(l) = crate::event_listings::listing_by_vault(
+            &format!("chess:{}", table.template_hash),
+            &hex::encode(vh),
+        )
+        .filter(|l| l.listing_cid.is_some() && !l.legacy)
+        {
             if !crate::event_listings::spawn_proven(db, chain, &l, &tx).await {
                 return fail(StatusCode::BAD_REQUEST, "This game's genesis did not spend the event's open listing coin (input 1 and output 1), so it is not a game of this event.");
             }
         }
     }
     if let Err(e) = ensure_store(db).await {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}"));
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        );
     }
     let res = sqlx::query(
         "INSERT INTO app.chess_table_games (genesis_tx_id, outpoint_index, template_hash, covenant_id, redeem_hex, opening_address, opener_pk, opener_color, deposit_sompi)
@@ -1089,7 +1315,10 @@ pub async fn register(db: &Db, chain: &dyn ChessChain, table: &Table, req: &Regi
                 }
             })),
         ),
-        Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+        Err(e) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        ),
     }
 }
 
@@ -1118,7 +1347,12 @@ async fn observe_handler(
 
 /// The game a coin claims to belong to must match the stored opening: same deposit,
 /// the opener in its colour seat.
-pub fn coin_fits_game(coin: &GameCoin, opener_pk: &[u8; 32], opener_color: i64, deposit: u64) -> Result<(), String> {
+pub fn coin_fits_game(
+    coin: &GameCoin,
+    opener_pk: &[u8; 32],
+    opener_color: i64,
+    deposit: u64,
+) -> Result<(), String> {
     if coin.deposit != deposit {
         return Err("The coin's deposit is not this game's deposit.".into());
     }
@@ -1128,7 +1362,11 @@ pub fn coin_fits_game(coin: &GameCoin, opener_pk: &[u8; 32], opener_color: i64, 
             return Err("The opener holds no seat in this coin.".into());
         }
     } else {
-        let seat = if opener_color == 0 { coin.white_pk } else { coin.black_pk };
+        let seat = if opener_color == 0 {
+            coin.white_pk
+        } else {
+            coin.black_pk
+        };
         if &seat != opener_pk {
             return Err("The opener is not in its seat in this coin.".into());
         }
@@ -1139,18 +1377,27 @@ pub fn coin_fits_game(coin: &GameCoin, opener_pk: &[u8; 32], opener_color: i64, 
     Ok(())
 }
 
-pub async fn observe(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &str, req: &ObserveRequest) -> Reply {
+pub async fn observe(
+    db: &Db,
+    chain: &dyn ChessChain,
+    table: &Table,
+    genesis: &str,
+    req: &ObserveRequest,
+) -> Reply {
     let genesis = genesis.trim().to_ascii_lowercase();
     let tx = req.tx_id.trim().to_ascii_lowercase();
     if !is_hex32(&genesis) || !is_hex32(&tx) {
-        return fail(StatusCode::BAD_REQUEST, "Transaction ids are 32 bytes of hex.");
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "Transaction ids are 32 bytes of hex.",
+        );
     }
     let Ok(redeem) = hex::decode(req.redeem_hex.trim()) else {
         return fail(StatusCode::BAD_REQUEST, "The redeem must be hex.");
     };
     if table.seat {
         if let Ok(o) = parse_opening(table, &redeem) {
-            return observe_seat(db, chain, table, &genesis, &tx, req, &redeem, &o).await;
+            return observe_seat(db, chain, table, (&genesis, &tx), req, &redeem, &o).await;
         }
     }
     let coin = match parse_game_coin(table, &redeem) {
@@ -1158,7 +1405,10 @@ pub async fn observe(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &s
         Err(e) => return fail(StatusCode::BAD_REQUEST, e),
     };
     if let Err(e) = ensure_store(db).await {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}"));
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        );
     }
     let row = sqlx::query_as::<_, (String, String, i16, i64, Option<i64>)>(
         "SELECT covenant_id, opener_pk, opener_color, deposit_sompi, last_ply FROM app.chess_table_games WHERE genesis_tx_id = $1 AND outpoint_index = $2 AND template_hash = $3",
@@ -1170,25 +1420,45 @@ pub async fn observe(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &s
     .await;
     let (covenant_id, opener_pk, color, deposit, last_ply) = match row {
         Ok(Some(r)) => r,
-        Ok(None) => return fail(StatusCode::NOT_FOUND, "No game with that genesis is recorded at this table."),
-        Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+        Ok(None) => {
+            return fail(
+                StatusCode::NOT_FOUND,
+                "No game with that genesis is recorded at this table.",
+            )
+        }
+        Err(e) => {
+            return fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("Game storage is unavailable: {e}"),
+            )
+        }
     };
-    let opener: [u8; 32] = hex::decode(&opener_pk).ok().and_then(|b| b.try_into().ok()).unwrap_or([0; 32]);
+    let opener: [u8; 32] = hex::decode(&opener_pk)
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .unwrap_or([0; 32]);
     if let Err(e) = coin_fits_game(&coin, &opener, color as i64, deposit as u64) {
         return fail(StatusCode::BAD_REQUEST, e);
     }
     if let Some(p) = last_ply {
         if coin.ply < p {
-            return fail(StatusCode::CONFLICT, "A later move of this game is already recorded.");
+            return fail(
+                StatusCode::CONFLICT,
+                "A later move of this game is already recorded.",
+            );
         }
     }
     let slack = if table.seat { 3 * SEAT_FEE_CAP } else { 0 };
-    let (_address, id, _held) = match check_coin_upto(chain, &redeem, &tx, req.index, coin.deposit * 2, slack).await {
-        Ok(x) => x,
-        Err((s, e)) => return fail(s, e),
-    };
+    let (_address, id, _held) =
+        match check_coin_upto(chain, &redeem, &tx, req.index, coin.deposit * 2, slack).await {
+            Ok(x) => x,
+            Err((s, e)) => return fail(s, e),
+        };
     if id != covenant_id {
-        return fail(StatusCode::CONFLICT, "That coin belongs to another covenant id.");
+        return fail(
+            StatusCode::CONFLICT,
+            "That coin belongs to another covenant id.",
+        );
     }
     let res = sqlx::query(
         "UPDATE app.chess_table_games SET last_tx_id=$3, last_index=$4, last_redeem_hex=$5, last_role=$6, last_status=$7, last_turn=$8, last_ply=$9,
@@ -1215,20 +1485,39 @@ pub async fn observe(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &s
     match res {
         Ok(r) => (
             StatusCode::OK,
-            Json(json!({ "success": true, "recorded": r.rows_affected() == 1, "game": coin_json(&coin) })),
+            Json(
+                json!({ "success": true, "recorded": r.rows_affected() == 1, "game": coin_json(&coin) }),
+            ),
         ),
-        Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+        Err(e) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        ),
     }
 }
 
 /// Batch v5 seat table: the seated opening coin (joiner and salt set, both deposits). Recorded as
 /// member "seat" with last_ply -1, so the router coin after reveal or forfeit (ply 0) replaces it.
-async fn observe_seat(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &str, tx: &str, req: &ObserveRequest, redeem: &[u8], o: &Opening) -> Reply {
+async fn observe_seat(
+    db: &Db,
+    chain: &dyn ChessChain,
+    table: &Table,
+    (genesis, tx): (&str, &str),
+    req: &ObserveRequest,
+    redeem: &[u8],
+    o: &Opening,
+) -> Reply {
     let Some(j) = o.joiner_pk.filter(|j| *j != [0u8; 32]) else {
-        return fail(StatusCode::BAD_REQUEST, "That opening coin is not seated yet.");
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "That opening coin is not seated yet.",
+        );
     };
     if let Err(e) = ensure_store(db).await {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}"));
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        );
     }
     let row = sqlx::query_as::<_, (String, String, i64, String)>(
         "SELECT covenant_id, opener_pk, deposit_sompi, redeem_hex FROM app.chess_table_games WHERE genesis_tx_id = $1 AND outpoint_index = $2 AND template_hash = $3",
@@ -1240,19 +1529,41 @@ async fn observe_seat(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &
     .await;
     let (covenant_id, opener_pk, deposit, open_hex) = match row {
         Ok(Some(r)) => r,
-        Ok(None) => return fail(StatusCode::NOT_FOUND, "No game with that genesis is recorded at this table."),
-        Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+        Ok(None) => {
+            return fail(
+                StatusCode::NOT_FOUND,
+                "No game with that genesis is recorded at this table.",
+            )
+        }
+        Err(e) => {
+            return fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("Game storage is unavailable: {e}"),
+            )
+        }
     };
-    let first = hex::decode(&open_hex).ok().and_then(|b| parse_opening(table, &b).ok());
-    if hex::encode(o.opener_pk) != opener_pk || o.deposit as i64 != deposit || first.map(|f| (f.commit, f.fee_bps, f.owner_pk)) != Some((o.commit, o.fee_bps, o.owner_pk)) {
-        return fail(StatusCode::BAD_REQUEST, "That seated coin does not match this game's opening.");
+    let first = hex::decode(&open_hex)
+        .ok()
+        .and_then(|b| parse_opening(table, &b).ok());
+    if hex::encode(o.opener_pk) != opener_pk
+        || o.deposit as i64 != deposit
+        || first.map(|f| (f.commit, f.fee_bps, f.owner_pk))
+            != Some((o.commit, o.fee_bps, o.owner_pk))
+    {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "That seated coin does not match this game's opening.",
+        );
     }
     let (_a, id) = match check_coin(chain, redeem, tx, req.index, o.deposit * 2).await {
         Ok(x) => x,
         Err((s, e)) => return fail(s, e),
     };
     if id != covenant_id {
-        return fail(StatusCode::CONFLICT, "That coin belongs to another covenant id.");
+        return fail(
+            StatusCode::CONFLICT,
+            "That coin belongs to another covenant id.",
+        );
     }
     let res = sqlx::query(
         "UPDATE app.chess_table_games SET last_tx_id=$3, last_index=$4, last_redeem_hex=$5, last_role='seat', last_status=-1, last_ply=-1,
@@ -1269,10 +1580,16 @@ async fn observe_seat(db: &Db, chain: &dyn ChessChain, table: &Table, genesis: &
     .execute(db)
     .await;
     match res {
-        Ok(r) => (StatusCode::OK, Json(json!({ "success": true, "recorded": r.rows_affected() == 1,
+        Ok(r) => (
+            StatusCode::OK,
+            Json(json!({ "success": true, "recorded": r.rows_affected() == 1,
             "game": { "member": "seat", "status": "seated", "joiner_pk": hex::encode(j),
-                      "note": "Colours are drawn when the opener reveals; with no reveal within the table clock anyone may send forfeit and the joiner wins." } }))),
-        Err(e) => fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+                      "note": "Colours are drawn when the opener reveals; with no reveal within the table clock anyone may send forfeit and the joiner wins." } })),
+        ),
+        Err(e) => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        ),
     }
 }
 
@@ -1335,7 +1652,10 @@ async fn games_handler(
 pub async fn list_games(db: &Db, chain: &dyn ChessChain, table: &Table, q: &GamesQuery) -> Reply {
     let limit = q.limit.unwrap_or(PAGE_DEFAULT).clamp(1, PAGE_MAX);
     if let Err(e) = ensure_store(db).await {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}"));
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Game storage is unavailable: {e}"),
+        );
     }
     let rows = sqlx::query(
         "SELECT seq, genesis_tx_id, outpoint_index, covenant_id, redeem_hex, opener_pk, opener_color, deposit_sompi, registered_at,
@@ -1351,7 +1671,12 @@ pub async fn list_games(db: &Db, chain: &dyn ChessChain, table: &Table, q: &Game
     .await;
     let rows = match rows {
         Ok(r) => r,
-        Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unavailable: {e}")),
+        Err(e) => {
+            return fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("Game storage is unavailable: {e}"),
+            )
+        }
     };
     let live = q.live_check.unwrap_or(true);
     let mut games = Vec::with_capacity(rows.len());
@@ -1428,10 +1753,19 @@ pub async fn list_games(db: &Db, chain: &dyn ChessChain, table: &Table, q: &Game
         .await;
         match parsed {
             Ok(v) => games.push(v),
-            Err(e) => return fail(StatusCode::SERVICE_UNAVAILABLE, format!("Game storage is unreadable: {e}")),
+            Err(e) => {
+                return fail(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!("Game storage is unreadable: {e}"),
+                )
+            }
         }
     }
-    let next = if rows.len() as i64 == limit { last_seq } else { None };
+    let next = if rows.len() as i64 == limit {
+        last_seq
+    } else {
+        None
+    };
     (
         StatusCode::OK,
         Json(json!({
@@ -1517,7 +1851,21 @@ mod tests {
         assert_eq!(script_num8(-300).unwrap(), [0x2c, 1, 0, 0, 0, 0, 0, 0x80]);
         assert!(script_num8(i64::MIN).is_none());
         assert!(script_num8_decode([0, 0, 0, 0, 0, 0, 0, 0x80]).is_none());
-        for v in [0i64, 1, -1, 63, -63, 64, -64, 255, -256, 6000, -6000, i64::MAX, -i64::MAX] {
+        for v in [
+            0i64,
+            1,
+            -1,
+            63,
+            -63,
+            64,
+            -64,
+            255,
+            -256,
+            6000,
+            -6000,
+            i64::MAX,
+            -i64::MAX,
+        ] {
             assert_eq!(script_num8_decode(script_num8(v).unwrap()), Some(v), "{v}");
         }
     }
@@ -1526,30 +1874,66 @@ mod tests {
     /// (chess en passant, psrc, pdst start at minus 1). Needs SILVERC_PATH; skipped without it.
     #[test]
     fn negative_state_ints_match_the_compiler() {
-        let Ok(silverc) = std::env::var("SILVERC_PATH") else { return };
+        let Ok(silverc) = std::env::var("SILVERC_PATH") else {
+            return;
+        };
         let dir = std::env::temp_dir().join(format!("covex-negnum-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("n.sil");
         std::fs::write(&src, "pragma silverscript ^0.1.0;\ncontract N(int init_a, int init_b, int init_c) {\n    int a = init_a;\n    int b = init_b;\n    int c = init_c;\n    entry go() { require(a + b == c); }\n}\n").unwrap();
         let vals = [-1i64, 6000, -300];
-        let ctor = serde_json::json!(vals.iter().map(|v| serde_json::json!({"kind": "int", "value": v})).collect::<Vec<_>>());
+        let ctor = serde_json::json!(vals
+            .iter()
+            .map(|v| serde_json::json!({"kind": "int", "value": v}))
+            .collect::<Vec<_>>());
         std::fs::write(dir.join("c.json"), ctor.to_string()).unwrap();
         let out = dir.join("o.json");
-        let st = std::process::Command::new(silverc).arg(&src).arg("--constructor-args").arg(dir.join("c.json")).arg("-o").arg(&out).status().unwrap();
+        let st = std::process::Command::new(silverc)
+            .arg(&src)
+            .arg("--constructor-args")
+            .arg(dir.join("c.json"))
+            .arg("-o")
+            .arg(&out)
+            .status()
+            .unwrap();
         assert!(st.success());
-        let art: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
-        let first = match &art["contracts"] { serde_json::Value::Array(v) => v[0].clone(), serde_json::Value::Object(m) => m.values().next().unwrap().clone(), _ => panic!("no contracts") };
+        let art: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+        let first = match &art["contracts"] {
+            serde_json::Value::Array(v) => v[0].clone(),
+            serde_json::Value::Object(m) => m.values().next().unwrap().clone(),
+            _ => panic!("no contracts"),
+        };
         let c = &first["compiled"];
-        let code: Vec<u8> = c["bytecode"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect();
-        let (off, len) = (c["state_span"]["offset"].as_u64().unwrap() as usize, c["state_span"]["len"].as_u64().unwrap() as usize);
-        let fields = vec![("a".to_string(), Field::Int), ("b".to_string(), Field::Int), ("c".to_string(), Field::Int)];
+        let code: Vec<u8> = c["bytecode"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_u64().unwrap() as u8)
+            .collect();
+        let (off, len) = (
+            c["state_span"]["offset"].as_u64().unwrap() as usize,
+            c["state_span"]["len"].as_u64().unwrap() as usize,
+        );
+        let fields = vec![
+            ("a".to_string(), Field::Int),
+            ("b".to_string(), Field::Int),
+            ("c".to_string(), Field::Int),
+        ];
         let mut m = serde_json::Map::new();
         for (n, v) in ["a", "b", "c"].iter().zip(vals) {
             m.insert(n.to_string(), serde_json::json!(v));
         }
         let mine = crate::event_templates::encode_state(&fields, &m).unwrap();
         assert_eq!(hex::encode(&mine), hex::encode(&code[off..off + len]));
-        let tpl = Template { role: String::new(), template_hash: String::new(), prefix: vec![], suffix: vec![], state_len: len, fields };
+        let tpl = Template {
+            role: String::new(),
+            template_hash: String::new(),
+            prefix: vec![],
+            suffix: vec![],
+            state_len: len,
+            fields,
+        };
         let back = decode_state(&tpl, &code[off..off + len]).unwrap();
         assert!(matches!(back.get("a"), Some(FieldValue::Int(-1))));
         assert!(matches!(back.get("c"), Some(FieldValue::Int(-300))));
@@ -1557,8 +1941,11 @@ mod tests {
     }
 
     fn registry() -> Registry {
-        let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/chess_table_registry.json"))
-            .expect("fixture");
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/chess_table_registry.json"
+        ))
+        .expect("fixture");
         parse_registry(&serde_json::from_str(&raw).unwrap()).expect("registry parses")
     }
 
@@ -1585,11 +1972,21 @@ mod tests {
             pubkey_hex: None,
             signature_hex: None,
             fee_bps: None,
-            fee_owner_pk: None, commit_hex: None, listing_id_hex: None }
+            fee_owner_pk: None,
+            commit_hex: None,
+            listing_id_hex: None,
+        }
     }
 
     fn fee_raw() -> Value {
-        serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/chess_table_registry_fee.json")).unwrap()).unwrap()
+        serde_json::from_str(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/chess_table_registry_fee.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap()
     }
 
     const TEN_FEE: &str = "81a4f3ba982b8b0c95b8e320ae0be299dedf5e3948557ca3b0b566cb992ac7a1";
@@ -1600,10 +1997,19 @@ mod tests {
         let reg = parse_registry(&fee_raw()).expect("fee registry parses");
         let ten = reg.table(TEN_FEE).expect("10 min fee table");
         let thirty = reg.table(THIRTY_FEE).expect("30 min fee table");
-        assert_eq!(ten.mux.template_hash, "8f8049d17fbdf8210629f853c2c2b63837473e9931b3ddcf32d9ee42cb97def3");
+        assert_eq!(
+            ten.mux.template_hash,
+            "8f8049d17fbdf8210629f853c2c2b63837473e9931b3ddcf32d9ee42cb97def3"
+        );
         assert_eq!(ten.mux.template_hash, thirty.mux.template_hash);
         assert_eq!(ten.open.state_len, 93);
-        assert_eq!(ten.fee, Some(FeeRule { default_bps: 200, owner_pk: None }));
+        assert_eq!(
+            ten.fee,
+            Some(FeeRule {
+                default_bps: 200,
+                owner_pk: None
+            })
+        );
         assert!(!ten.listed && !thirty.listed);
         assert_eq!(summary(ten)["fee"]["default_bps"], 200);
         assert_eq!(summary(ten)["fee"]["owner_key_set"], false);
@@ -1615,10 +2021,19 @@ mod tests {
     fn fee_open_redeem_matches_the_pinned_silverc_compile() {
         let reg = parse_registry(&fee_raw()).unwrap();
         let t = reg.table(TEN_FEE).unwrap();
-        let compiled = hex::decode(include_str!("../tests/fixtures/chess_open_10min_fee200_compiled.hex").trim()).unwrap();
+        let compiled = hex::decode(
+            include_str!("../tests/fixtures/chess_open_10min_fee200_compiled.hex").trim(),
+        )
+        .unwrap();
         let o = parse_opening(t, &compiled).expect("the pinned fee opening parses");
-        assert_eq!((o.color, o.deposit, o.fee_bps, o.owner_pk), (0, 50_000_000, Some(200), Some([0u8; 32])));
-        assert_eq!(open_redeem_with_fee(t, &o.opener_pk, 0, 50_000_000, 200, &[0u8; 32]), compiled);
+        assert_eq!(
+            (o.color, o.deposit, o.fee_bps, o.owner_pk),
+            (0, 50_000_000, Some(200), Some([0u8; 32]))
+        );
+        assert_eq!(
+            open_redeem_with_fee(t, &o.opener_pk, 0, 50_000_000, 200, &[0u8; 32]),
+            compiled
+        );
         assert!(parse_opening(reg.table(THIRTY_FEE).unwrap(), &compiled).is_err());
     }
 
@@ -1630,7 +2045,8 @@ mod tests {
         let reg = parse_registry(&raw).unwrap();
         let t = reg.table(TEN_FEE).unwrap();
         let pk = key(7);
-        let (redeem, o, _) = check_open(t, &req(&pk, 1, 600_000_000)).expect("default fee, opener owns it");
+        let (redeem, o, _) =
+            check_open(t, &req(&pk, 1, 600_000_000)).expect("default fee, opener owns it");
         assert_eq!((o.fee_bps, o.owner_pk), (Some(200), Some(pk)));
         assert_eq!(parse_opening(t, &redeem).unwrap(), o);
         let house = crate::covex_games::HOUSE_FEE_OWNERS[0];
@@ -1639,8 +2055,20 @@ mod tests {
         let (_, o, _) = check_open(t, &r).expect("house fee key");
         assert_eq!(hex::encode(o.owner_pk.unwrap()), house);
         r.fee_owner_pk = Some(hex::encode(key(9)));
-        assert!(check_open(t, &r).is_err(), "a stranger cannot be named fee owner");
-        for (fee, ok) in [(0, false), (99, false), (100, true), (150, true), (200, true), (201, false), (5000, false), (-1, false)] {
+        assert!(
+            check_open(t, &r).is_err(),
+            "a stranger cannot be named fee owner"
+        );
+        for (fee, ok) in [
+            (0, false),
+            (99, false),
+            (100, true),
+            (150, true),
+            (200, true),
+            (201, false),
+            (5000, false),
+            (-1, false),
+        ] {
             let mut r = req(&pk, 0, 600_000_000);
             r.fee_bps = Some(fee);
             assert_eq!(check_open(t, &r).is_ok(), ok, "fee {fee}");
@@ -1650,7 +2078,10 @@ mod tests {
         assert!(parse_registry(&bad).is_err());
         let mut r = req(&pk, 0, 600_000_000);
         r.fee_bps = Some(100);
-        assert!(check_open(registry().tables.first().unwrap(), &r).is_err(), "a schema 1 table has no fee");
+        assert!(
+            check_open(registry().tables.first().unwrap(), &r).is_err(),
+            "a schema 1 table has no fee"
+        );
     }
 
     #[test]
@@ -1663,21 +2094,55 @@ mod tests {
     #[test]
     fn registry_has_both_flagship_tables() {
         let reg = registry();
-        let ten = reg.table("52e35798b56233c4bafb49de955d34dafc8b8706e8a38c85e3ac7a579bfc63ad").expect("10 min");
-        let thirty = reg.table("59dedbe7ca536fb39b240d235838b3b6526a4d31f295f16544848aaabf68561f").expect("30 min");
-        assert_eq!((ten.name.as_str(), ten.clock_initial), ("Chess 10 min", 6000));
-        assert_eq!((thirty.name.as_str(), thirty.clock_initial), ("Chess 30 min", 18000));
+        let ten = reg
+            .table("52e35798b56233c4bafb49de955d34dafc8b8706e8a38c85e3ac7a579bfc63ad")
+            .expect("10 min");
+        let thirty = reg
+            .table("59dedbe7ca536fb39b240d235838b3b6526a4d31f295f16544848aaabf68561f")
+            .expect("30 min");
+        assert_eq!(
+            (ten.name.as_str(), ten.clock_initial),
+            ("Chess 10 min", 6000)
+        );
+        assert_eq!(
+            (thirty.name.as_str(), thirty.clock_initial),
+            ("Chess 30 min", 18000)
+        );
         assert!(!ten.listed && !thirty.listed);
         assert_eq!(ten.mux.template_hash, thirty.mux.template_hash);
         assert_eq!(ten.route_templates, thirty.route_templates);
-        assert_ne!(ten.open.suffix, thirty.open.suffix, "the clock is a code constant of the opening");
-        assert_eq!(ten.routes.iter().map(|r| r.role.as_str()).collect::<Vec<_>>(),
-                   ["pawn", "knight", "vert", "horiz", "diag", "king", "castle", "castle_challenge"]);
+        assert_ne!(
+            ten.open.suffix, thirty.open.suffix,
+            "the clock is a code constant of the opening"
+        );
+        assert_eq!(
+            ten.routes
+                .iter()
+                .map(|r| r.role.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "pawn",
+                "knight",
+                "vert",
+                "horiz",
+                "diag",
+                "king",
+                "castle",
+                "castle_challenge"
+            ]
+        );
     }
 
     #[test]
     fn a_tampered_registry_is_refused() {
-        let raw: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/chess_table_registry.json")).unwrap()).unwrap();
+        let raw: Value = serde_json::from_str(
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/chess_table_registry.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         let mut bad = raw.clone();
         bad["tables"][0]["route_templates_hex"] = json!("00".repeat(256));
         assert!(parse_registry(&bad).is_err());
@@ -1688,7 +2153,10 @@ mod tests {
         bad["compiler"]["silverc_sha256"] = json!("deadbeef");
         assert!(parse_registry(&bad).is_err());
         let mut bad = raw;
-        bad["tables"][1]["routes"].as_array_mut().unwrap().swap(0, 1);
+        bad["tables"][1]["routes"]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 1);
         assert!(parse_registry(&bad).is_err());
     }
 
@@ -1697,13 +2165,22 @@ mod tests {
         // tests/fixtures/chess_open_10min_compiled.hex is silverc 1548bbdd output for the
         // harness constructor (opener key 1b84..., white, 0.5 KAS).
         let reg = registry();
-        let t = reg.table("52e35798b56233c4bafb49de955d34dafc8b8706e8a38c85e3ac7a579bfc63ad").unwrap();
-        let compiled = hex::decode(include_str!("../tests/fixtures/chess_open_10min_compiled.hex").trim()).unwrap();
+        let t = reg
+            .table("52e35798b56233c4bafb49de955d34dafc8b8706e8a38c85e3ac7a579bfc63ad")
+            .unwrap();
+        let compiled =
+            hex::decode(include_str!("../tests/fixtures/chess_open_10min_compiled.hex").trim())
+                .unwrap();
         let o = parse_opening(t, &compiled).expect("the compiled opening parses");
         assert_eq!((o.color, o.deposit), (0, 50_000_000));
         assert_eq!(open_redeem(t, &o.opener_pk, o.color, o.deposit), compiled);
-        let thirty = reg.table("59dedbe7ca536fb39b240d235838b3b6526a4d31f295f16544848aaabf68561f").unwrap();
-        assert!(parse_opening(thirty, &compiled).is_err(), "a 10 minute opening is not a 30 minute game");
+        let thirty = reg
+            .table("59dedbe7ca536fb39b240d235838b3b6526a4d31f295f16544848aaabf68561f")
+            .unwrap();
+        assert!(
+            parse_opening(thirty, &compiled).is_err(),
+            "a 10 minute opening is not a 30 minute game"
+        );
     }
 
     #[test]
@@ -1720,7 +2197,10 @@ mod tests {
         assert!(check_open(t, &req(&pk, 0, 0)).is_err());
         let mut r = req(&pk, 0, 600_000_000);
         r.spender_script_hex = spk(&key(8));
-        assert!(check_open(t, &r).is_err(), "funding from another key would leave the cancel to a key the opener may not hold");
+        assert!(
+            check_open(t, &r).is_err(),
+            "funding from another key would leave the cancel to a key the opener may not hold"
+        );
         let mut r = req(&pk, 0, 600_000_000);
         r.opener_pk_hex = "00".repeat(32);
         r.spender_script_hex = format!("20{}ac", "00".repeat(32));
@@ -1732,7 +2212,14 @@ mod tests {
         assert_eq!(w.len(), 2, "small deposits warn, never refuse");
     }
 
-    fn mux_redeem(t: &Table, white: &[u8; 32], black: &[u8; 32], deposit: i64, ply: i64, status: i64) -> Vec<u8> {
+    fn mux_redeem(
+        t: &Table,
+        white: &[u8; 32],
+        black: &[u8; 32],
+        deposit: i64,
+        ply: i64,
+        status: i64,
+    ) -> Vec<u8> {
         let mut s = Vec::new();
         push(&mut s, &hex::decode(&t.mux.template_hash).unwrap());
         push(&mut s, &t.route_templates);
@@ -1763,14 +2250,33 @@ mod tests {
         let (w, b) = (key(1), key(2));
         let r = mux_redeem(t, &w, &b, 600_000_000, 3, 0);
         let c = parse_game_coin(t, &r).expect("router parses");
-        assert_eq!((c.role.as_str(), c.ply, c.turn, c.status, c.white_left, c.black_left), ("router", 3, 1, 0, 5000, 4000));
+        assert_eq!(
+            (
+                c.role.as_str(),
+                c.ply,
+                c.turn,
+                c.status,
+                c.white_left,
+                c.black_left
+            ),
+            ("router", 3, 1, 0, 5000, 4000)
+        );
         assert!(coin_fits_game(&c, &w, 0, 600_000_000).is_ok());
-        assert!(coin_fits_game(&c, &w, 1, 600_000_000).is_err(), "the opener sits in its colour");
-        assert!(coin_fits_game(&c, &w, 0, 700_000_000).is_err(), "the deposit is fixed at open");
+        assert!(
+            coin_fits_game(&c, &w, 1, 600_000_000).is_err(),
+            "the opener sits in its colour"
+        );
+        assert!(
+            coin_fits_game(&c, &w, 0, 700_000_000).is_err(),
+            "the deposit is fixed at open"
+        );
         let mut other = r.clone();
         let at = t.mux.prefix.len() + 34;
         other[at] ^= 1; // a route template byte
-        assert!(parse_game_coin(t, &other).is_err(), "a coin naming other workers is not this table");
+        assert!(
+            parse_game_coin(t, &other).is_err(),
+            "a coin naming other workers is not this table"
+        );
         assert!(parse_game_coin(t, &t.open.prefix).is_err());
     }
 
@@ -1783,7 +2289,10 @@ mod tests {
         fn utxos<'a>(&'a self, address: &'a str) -> BoxFut<'a, Result<Vec<Utxo>, String>> {
             Box::pin(async move { Ok(self.utxos.get(address).cloned().unwrap_or_default()) })
         }
-        fn covenant_ids<'a>(&'a self, _address: &'a str) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
+        fn covenant_ids<'a>(
+            &'a self,
+            _address: &'a str,
+        ) -> BoxFut<'a, Option<HashMap<(String, u32), String>>> {
             Box::pin(async move { Some(self.ids.clone()) })
         }
     }
@@ -1796,14 +2305,49 @@ mod tests {
         let redeem = open_redeem(t, &pk, 0, 600_000_000);
         let addr = p2sh_address(&redeem);
         let tx = "ab".repeat(32);
-        let mut chain = FakeChain { utxos: HashMap::new(), ids: HashMap::new() };
-        assert_eq!(check_coin(&chain, &redeem, &tx, 0, 600_000_000).await.unwrap_err().0, StatusCode::CONFLICT);
-        chain.utxos.insert(addr.clone(), vec![Utxo { tx_id: tx.clone(), index: 0, amount: 500_000_000 }]);
-        assert!(check_coin(&chain, &redeem, &tx, 0, 600_000_000).await.is_err(), "wrong value");
-        chain.utxos.insert(addr.clone(), vec![Utxo { tx_id: tx.clone(), index: 0, amount: 600_000_000 }]);
-        assert!(check_coin(&chain, &redeem, &tx, 0, 600_000_000).await.is_err(), "no covenant id");
+        let mut chain = FakeChain {
+            utxos: HashMap::new(),
+            ids: HashMap::new(),
+        };
+        assert_eq!(
+            check_coin(&chain, &redeem, &tx, 0, 600_000_000)
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        chain.utxos.insert(
+            addr.clone(),
+            vec![Utxo {
+                tx_id: tx.clone(),
+                index: 0,
+                amount: 500_000_000,
+            }],
+        );
+        assert!(
+            check_coin(&chain, &redeem, &tx, 0, 600_000_000)
+                .await
+                .is_err(),
+            "wrong value"
+        );
+        chain.utxos.insert(
+            addr.clone(),
+            vec![Utxo {
+                tx_id: tx.clone(),
+                index: 0,
+                amount: 600_000_000,
+            }],
+        );
+        assert!(
+            check_coin(&chain, &redeem, &tx, 0, 600_000_000)
+                .await
+                .is_err(),
+            "no covenant id"
+        );
         chain.ids.insert((tx.clone(), 0), "cd".repeat(32));
-        let (a, id) = check_coin(&chain, &redeem, &tx, 0, 600_000_000).await.unwrap();
+        let (a, id) = check_coin(&chain, &redeem, &tx, 0, 600_000_000)
+            .await
+            .unwrap();
         assert_eq!((a, id), (addr, "cd".repeat(32)));
     }
 
@@ -1818,10 +2362,27 @@ mod tests {
 
     fn view(lstatus: Option<i16>, unspent: Option<bool>) -> GameView {
         GameView {
-            seq: 9, gtx: "aa".repeat(32), gidx: 0, cid: "bb".repeat(32), opener_pk: "cc".repeat(32), color: 1,
-            deposit: 600_000_000, registered_at: 1, coin_tx: "aa".repeat(32), coin_idx: 0, unspent,
-            lrole: lstatus.map(|_| "router".to_string()), lstatus, lturn: None, lply: None, wpk: None, bpk: None,
-            wl: None, bl: None, lmd: None, lobs: None,
+            seq: 9,
+            gtx: "aa".repeat(32),
+            gidx: 0,
+            cid: "bb".repeat(32),
+            opener_pk: "cc".repeat(32),
+            color: 1,
+            deposit: 600_000_000,
+            registered_at: 1,
+            coin_tx: "aa".repeat(32),
+            coin_idx: 0,
+            unspent,
+            lrole: lstatus.map(|_| "router".to_string()),
+            lstatus,
+            lturn: None,
+            lply: None,
+            wpk: None,
+            bpk: None,
+            wl: None,
+            bl: None,
+            lmd: None,
+            lobs: None,
         }
     }
 
@@ -1829,10 +2390,16 @@ mod tests {
     fn listed_status_follows_the_last_verified_coin_and_has_no_totals() {
         assert_eq!(game_json(view(None, Some(true)))["status"], "waiting");
         assert_eq!(game_json(view(None, None))["status"], "waiting");
-        assert_eq!(game_json(view(None, Some(false)))["status"], "opening_spent");
+        assert_eq!(
+            game_json(view(None, Some(false)))["status"],
+            "opening_spent"
+        );
         assert_eq!(game_json(view(Some(0), Some(false)))["status"], "live");
         let ended = game_json(view(Some(2), Some(false)));
-        assert_eq!((ended["status"].clone(), ended["result"].clone()), (json!("ended"), json!("black")));
+        assert_eq!(
+            (ended["status"].clone(), ended["result"].clone()),
+            (json!("ended"), json!("black"))
+        );
         assert_eq!(game_json(view(Some(3), None))["result"], "draw");
         assert_eq!(game_json(view(None, Some(true)))["opener_color"], "black");
         for v in [game_json(view(None, Some(true)))] {

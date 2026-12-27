@@ -74,7 +74,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import { preview } from 'vite';
 import { classifyRequest, FATAL_VERDICTS } from '../e2e/fixtures/moneyGuard.js';
-import { STUB_COVENANT, STUB_CUSTOM_UI_COVENANT, stubBackend, stubWalletExtension } from '../e2e/fixtures/apiStubs.js';
+import { STUB_COVENANT, STUB_CUSTOM_UI_COVENANT, stubBackend } from '../e2e/fixtures/apiStubs.js';
 import { readRouterRoutes } from './asset-graph-routes.mjs';
 import {
   SELF,
@@ -600,7 +600,6 @@ async function fetchDocument(spec, ctx) {
 
 async function measurePage(browser, spec, ctx) {
   const { target, baseUrl, selves, pageTimeoutMs, expectWasm, probe, candidate } = ctx;
-  const readOnly = target === 'production';
   const device = spec.device === 'mobile' ? devices['Pixel 7'] : devices['Desktop Chrome'];
   const context = await browser.newContext({
     ...device,
@@ -685,7 +684,7 @@ async function measurePage(browser, spec, ctx) {
     }
     const tag = frame ? frameTagOf(frame) : 'worker';
     const type = req.resourceType();
-    const verdict = classifyRequest(url, req.method(), { allowOrigins: [baseUrl], readOnly });
+    const verdict = classifyRequest(url, req.method(), { allowOrigins: [baseUrl] });
     if (FATAL_VERDICTS.has(verdict.verdict)) {
       // A write the page attempted in read-only mode is BLOCKED and recorded: the attempt is a
       // fact about the page (a covenant page posts its redeem script to the decoder), the
@@ -703,7 +702,7 @@ async function measurePage(browser, spec, ctx) {
         return;
       }
       try {
-        const res = await route.fetch();
+        const res = await route.fetch({maxRedirects: 0});
         const headers = { ...res.headers() };
         delete headers['content-encoding'];
         delete headers['content-length'];
@@ -738,9 +737,9 @@ async function measurePage(browser, spec, ctx) {
     // frame is never rendered.
     let requestPath = '';
     try { requestPath = new URL(url).pathname; } catch { requestPath = ''; }
-    if (type === 'document' && requestPath === '/creator-frame.html') {
+    if (verdict.verdict === "allow" && type === "document" && requestPath === '/creator-frame.html') {
       try {
-        const res = await route.fetch();
+        const res = await route.fetch({maxRedirects: 0});
         const headers = { ...res.headers() };
         delete headers['content-encoding'];
         delete headers['content-length'];
@@ -774,15 +773,15 @@ async function measurePage(browser, spec, ctx) {
       else await route.abort('blockedbyclient');
       return;
     }
-    // production: live chain hosts are never fanned out onto; other reads may load.
+    // Record off-origin attempts but never let the census contact those services.
     if (verdict.verdict === 'live-node') await route.abort('blockedbyclient');
     else await route.continue();
   });
   if (target === 'local') {
     // Registered AFTER the recorder so they run FIRST (Playwright runs the last-registered
     // handler first): the stubbed backend answers /api before the recorder ever sees it.
-    await stubBackend(page);
-    await stubWalletExtension(page);
+    await stubBackend(page, baseUrl);
+    // Use a blank profile. No extension, wallet account or provider is installed.
   }
   await page.routeWebSocket('**/*', (ws) => {
     let tag = 'top';

@@ -39,7 +39,12 @@ pub fn successor_payload(kind: &Kind, successor_redeem: &[u8], out_index: u8) ->
 
 /// Add `payload_hex` to a plan whose first output is the covenant successor (with redeem_hex).
 pub fn add_successor_payload(kind: &Kind, plan: &mut Value) {
-    let Some(r) = plan["outputs"][0]["redeem_hex"].as_str().and_then(|h| hex::decode(h).ok()) else { return };
+    let Some(r) = plan["outputs"][0]["redeem_hex"]
+        .as_str()
+        .and_then(|h| hex::decode(h).ok())
+    else {
+        return;
+    };
     if plan["outputs"][0]["script_public_key_hex"].as_str() != Some(et::p2sh_spk_hex(&r).as_str()) {
         return;
     }
@@ -50,7 +55,11 @@ pub fn add_successor_payload(kind: &Kind, plan: &mut Value) {
 }
 
 /// (output index, successor redeem) from a step payload and the redeem it spent.
-pub fn successor_from_payload(kind: &Kind, current_redeem: &[u8], payload: &[u8]) -> Option<(usize, Vec<u8>)> {
+pub fn successor_from_payload(
+    kind: &Kind,
+    current_redeem: &[u8],
+    payload: &[u8],
+) -> Option<(usize, Vec<u8>)> {
     if !payload.starts_with(SUCC_TAG) || payload.len() != SUCC_TAG.len() + 1 + kind.state_len {
         return None;
     }
@@ -72,8 +81,19 @@ pub fn tokens(b: &[u8]) -> Option<Vec<(usize, usize)>> {
         let (head, n) = match op {
             0x01..=0x4b => (1, op as usize),
             0x4c => (2, *b.get(i + 1)? as usize),
-            0x4d => (3, u16::from_le_bytes([*b.get(i + 1)?, *b.get(i + 2)?]) as usize),
-            0x4e => (5, u32::from_le_bytes([*b.get(i + 1)?, *b.get(i + 2)?, *b.get(i + 3)?, *b.get(i + 4)?]) as usize),
+            0x4d => (
+                3,
+                u16::from_le_bytes([*b.get(i + 1)?, *b.get(i + 2)?]) as usize,
+            ),
+            0x4e => (
+                5,
+                u32::from_le_bytes([
+                    *b.get(i + 1)?,
+                    *b.get(i + 2)?,
+                    *b.get(i + 3)?,
+                    *b.get(i + 4)?,
+                ]) as usize,
+            ),
             _ => (1, 0),
         };
         let end = i + head + n;
@@ -127,11 +147,13 @@ pub struct Skeleton {
 }
 
 fn sentinel_int(i: usize) -> i64 {
-    0x1a2b_0077 + (i as i64) * 0x0101_0
+    0x1a2b_0077 + (i as i64) * 0x0000_1010
 }
 
 fn sentinel_bytes(i: usize, n: usize) -> Vec<u8> {
-    (0..n).map(|j| 0xd5 ^ ((i * 31 + j * 7 + 3) as u8)).collect()
+    (0..n)
+        .map(|j| 0xd5 ^ ((i * 31 + j * 7 + 3) as u8))
+        .collect()
 }
 
 /// Compile the kind once with a distinct value in every public parameter and note where each lands.
@@ -147,7 +169,14 @@ pub fn skeleton(kind: &Kind) -> Result<Skeleton, String> {
             given.insert(name.clone(), json!(v));
             want.push((name.clone(), ty.clone(), script_bytes(v)));
         } else {
-            let n = if ty == "pubkey" { 32 } else { ty.trim_start_matches("byte[").trim_end_matches(']').parse().map_err(|_| format!("type {ty}"))? };
+            let n = if ty == "pubkey" {
+                32
+            } else {
+                ty.trim_start_matches("byte[")
+                    .trim_end_matches(']')
+                    .parse()
+                    .map_err(|_| format!("type {ty}"))?
+            };
             let b = sentinel_bytes(i, n);
             given.insert(name.clone(), json!(hex::encode(&b)));
             want.push((name.clone(), ty.clone(), b));
@@ -162,7 +191,9 @@ pub fn skeleton(kind: &Kind) -> Result<Skeleton, String> {
     let toks = tokens(&suffix).ok_or("the compiled code does not tokenize")?;
     let mut slots = HashMap::new();
     for (ti, t) in toks.iter().enumerate() {
-        let Some(d) = push_data(&suffix, *t) else { continue };
+        let Some(d) = push_data(&suffix, *t) else {
+            continue;
+        };
         for (name, ty, w) in &want {
             if &d == w {
                 slots.insert(ti, (name.clone(), ty.clone()));
@@ -176,14 +207,37 @@ pub fn skeleton(kind: &Kind) -> Result<Skeleton, String> {
             if !kind.public_ctor.contains(name) || slots.values().any(|(n, _)| n == name) {
                 continue;
             }
-            let v = if ty == "int" { json!(sentinel_int(i)) } else { json!(hex::encode(sentinel_bytes(i, if ty == "pubkey" { 32 } else { ty.trim_start_matches("byte[").trim_end_matches(']').parse().unwrap_or(32) }))) };
-            let hits: Vec<&String> = st.iter().filter(|(_, x)| **x == v).map(|(f, _)| f).collect();
+            let v = if ty == "int" {
+                json!(sentinel_int(i))
+            } else {
+                json!(hex::encode(sentinel_bytes(
+                    i,
+                    if ty == "pubkey" {
+                        32
+                    } else {
+                        ty.trim_start_matches("byte[")
+                            .trim_end_matches(']')
+                            .parse()
+                            .unwrap_or(32)
+                    }
+                )))
+            };
+            let hits: Vec<&String> = st
+                .iter()
+                .filter(|(_, x)| **x == v)
+                .map(|(f, _)| f)
+                .collect();
             if hits.len() == 1 {
                 state_slots.insert(name.clone(), hits[0].clone());
             }
         }
     }
-    Ok(Skeleton { suffix, toks, slots, state_slots })
+    Ok(Skeleton {
+        suffix,
+        toks,
+        slots,
+        state_slots,
+    })
 }
 
 fn script_bytes(v: i64) -> Vec<u8> {
@@ -221,7 +275,11 @@ pub fn recover_ctor(kind: &Kind, sk: &Skeleton, redeem: &[u8]) -> Option<Map<Str
         match sk.slots.get(&ti) {
             Some((name, ty)) => {
                 let d = push_data(suffix, *t)?;
-                let v = if ty == "int" { json!(script_num(&d)?) } else { json!(hex::encode(&d)) };
+                let v = if ty == "int" {
+                    json!(script_num(&d)?)
+                } else {
+                    json!(hex::encode(&d))
+                };
                 if let Some(prev) = out.get(name) {
                     if prev != &v {
                         return None;
@@ -234,7 +292,8 @@ pub fn recover_ctor(kind: &Kind, sk: &Skeleton, redeem: &[u8]) -> Option<Map<Str
                 // move with the width of each constant. Only the opcode must be the same; the
                 // exact recompile in `recognise` is the proof.
                 let _ = s;
-                if suffix[t.0] != sk.suffix[s.0] && !(suffix[t.0] <= 0x4e && sk.suffix[s.0] <= 0x4e) {
+                if suffix[t.0] != sk.suffix[s.0] && !(suffix[t.0] <= 0x4e && sk.suffix[s.0] <= 0x4e)
+                {
                     return None;
                 }
             }
@@ -245,13 +304,18 @@ pub fn recover_ctor(kind: &Kind, sk: &Skeleton, redeem: &[u8]) -> Option<Map<Str
         if out.contains_key(name) {
             continue;
         }
-        let field = sk.state_slots.get(name).map(String::as_str).unwrap_or_else(|| name.strip_prefix("init_").unwrap_or(name));
+        let field = sk
+            .state_slots
+            .get(name)
+            .map(String::as_str)
+            .unwrap_or_else(|| name.strip_prefix("init_").unwrap_or(name));
         out.insert(name.clone(), st.get(field)?.clone());
     }
     Some(out)
 }
 
-static SKELETONS: Mutex<Option<HashMap<(String, String), Option<Skeleton>>>> = Mutex::new(None);
+type SkeletonCache = HashMap<(String, String), Option<Skeleton>>;
+static SKELETONS: Mutex<Option<SkeletonCache>> = Mutex::new(None);
 
 fn cached_skeleton(kind: &Kind) -> Option<Skeleton> {
     let key = (kind.kind.clone(), kind.source_sha256.clone());
@@ -260,13 +324,22 @@ fn cached_skeleton(kind: &Kind) -> Option<Skeleton> {
             return v.clone();
         }
     }
-    let sk = skeleton(kind).map_err(|e| tracing::warn!("discovery: no skeleton for {}: {e}", kind.kind)).ok();
-    SKELETONS.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, sk.clone());
+    let sk = skeleton(kind)
+        .map_err(|e| tracing::warn!("discovery: no skeleton for {}: {e}", kind.kind))
+        .ok();
+    SKELETONS
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(key, sk.clone());
     sk
 }
 
 /// The registry kind of a genesis redeem, with the verified constructor (per instance kinds) and fee.
-pub fn recognise(reg: &et::EventRegistry, redeem: &[u8]) -> Option<(Kind, Option<i64>, Option<Value>)> {
+pub fn recognise(
+    reg: &et::EventRegistry,
+    redeem: &[u8],
+) -> Option<(Kind, Option<i64>, Option<Value>)> {
     for k in &reg.kinds {
         if k.shared.is_some() {
             if et::split(k, redeem).is_none() {
@@ -283,8 +356,12 @@ pub fn recognise(reg: &et::EventRegistry, redeem: &[u8]) -> Option<(Kind, Option
             }
             continue;
         }
-        let Some(sk) = cached_skeleton(k) else { continue };
-        let Some(given) = recover_ctor(k, &sk, redeem) else { continue };
+        let Some(sk) = cached_skeleton(k) else {
+            continue;
+        };
+        let Some(given) = recover_ctor(k, &sk, redeem) else {
+            continue;
+        };
         if let Ok((fee, ctor)) = et::verify_kind_redeem(k, redeem, &given) {
             return Some((k.clone(), fee, ctor));
         }
@@ -311,9 +388,10 @@ pub(crate) struct Current {
     pub(crate) redeem: Vec<u8>,
 }
 
-static CURRENT: Mutex<Option<(Instant, HashMap<(String, u32), Current>)>> = Mutex::new(None);
+type CurrentCoins = HashMap<(String, u32), Current>;
+static CURRENT: Mutex<Option<(Instant, CurrentCoins)>> = Mutex::new(None);
 
-async fn current_coins(db: &Db) -> HashMap<(String, u32), Current> {
+async fn current_coins(db: &Db) -> CurrentCoins {
     if let Some((t, m)) = CURRENT.lock().unwrap().as_ref() {
         if t.elapsed() < Duration::from_secs(15) {
             return m.clone();
@@ -328,7 +406,16 @@ async fn current_coins(db: &Db) -> HashMap<(String, u32), Current> {
     .unwrap_or_default();
     let m: HashMap<_, _> = rows
         .into_iter()
-        .filter_map(|(cid, kind, tx, idx, r)| Some(((tx.to_ascii_lowercase(), idx as u32), Current { cid, kind, redeem: hex::decode(r).ok()? })))
+        .filter_map(|(cid, kind, tx, idx, r)| {
+            Some((
+                (tx.to_ascii_lowercase(), idx as u32),
+                Current {
+                    cid,
+                    kind,
+                    redeem: hex::decode(r).ok()?,
+                },
+            ))
+        })
         .collect();
     *CURRENT.lock().unwrap() = Some((Instant::now(), m.clone()));
     m
@@ -347,11 +434,32 @@ pub struct TxView {
 }
 
 pub fn view_of(tx: &kaspa_rpc_core::RpcTransaction) -> Option<TxView> {
-    let tx_id = tx.verbose_data.as_ref()?.transaction_id.to_string().to_ascii_lowercase();
+    let tx_id = tx
+        .verbose_data
+        .as_ref()?
+        .transaction_id
+        .to_string()
+        .to_ascii_lowercase();
     Some(TxView {
         tx_id,
-        inputs: tx.inputs.iter().map(|i| (i.previous_outpoint.transaction_id.to_string().to_ascii_lowercase(), i.previous_outpoint.index)).collect(),
-        outputs: tx.outputs.iter().map(|o| (o.value, o.script_public_key.script().to_vec())).collect(),
+        inputs: tx
+            .inputs
+            .iter()
+            .map(|i| {
+                (
+                    i.previous_outpoint
+                        .transaction_id
+                        .to_string()
+                        .to_ascii_lowercase(),
+                    i.previous_outpoint.index,
+                )
+            })
+            .collect(),
+        outputs: tx
+            .outputs
+            .iter()
+            .map(|o| (o.value, o.script_public_key.script().to_vec()))
+            .collect(),
         payload: tx.payload.clone(),
     })
 }
@@ -359,8 +467,20 @@ pub fn view_of(tx: &kaspa_rpc_core::RpcTransaction) -> Option<TxView> {
 /// What one transaction tells the instance list.
 #[derive(Debug, PartialEq)]
 pub enum Finding {
-    Step { cid: String, out_index: usize, redeem: Vec<u8>, value: u64 },
-    Genesis { kind: String, out_index: usize, redeem: Vec<u8>, value: u64, fee: Option<i64>, ctor: Option<Value> },
+    Step {
+        cid: String,
+        out_index: usize,
+        redeem: Vec<u8>,
+        value: u64,
+    },
+    Genesis {
+        kind: String,
+        out_index: usize,
+        redeem: Vec<u8>,
+        value: u64,
+        fee: Option<i64>,
+        ctor: Option<Value>,
+    },
 }
 
 fn p2sh_script(redeem: &[u8]) -> Vec<u8> {
@@ -368,16 +488,27 @@ fn p2sh_script(redeem: &[u8]) -> Vec<u8> {
 }
 
 /// Pure: the findings of one transaction, given the coins the list currently follows.
-pub fn findings(reg: &et::EventRegistry, cur: &HashMap<(String, u32), Current>, tx: &TxView) -> Vec<Finding> {
+pub fn findings(
+    reg: &et::EventRegistry,
+    cur: &HashMap<(String, u32), Current>,
+    tx: &TxView,
+) -> Vec<Finding> {
     let mut out = Vec::new();
     for inp in &tx.inputs {
         let Some(c) = cur.get(inp) else { continue };
         let Some(k) = reg.kind(&c.kind) else { continue };
         let k = k.version(&c.redeem);
-        let Some((idx, succ)) = successor_from_payload(k, &c.redeem, &tx.payload) else { continue };
+        let Some((idx, succ)) = successor_from_payload(k, &c.redeem, &tx.payload) else {
+            continue;
+        };
         if let Some((value, spk)) = tx.outputs.get(idx) {
             if *spk == p2sh_script(&succ) {
-                out.push(Finding::Step { cid: c.cid.clone(), out_index: idx, redeem: succ, value: *value });
+                out.push(Finding::Step {
+                    cid: c.cid.clone(),
+                    out_index: idx,
+                    redeem: succ,
+                    value: *value,
+                });
             }
         }
     }
@@ -388,7 +519,14 @@ pub fn findings(reg: &et::EventRegistry, cur: &HashMap<(String, u32), Current>, 
             let spk = p2sh_script(redeem);
             if let Some(idx) = tx.outputs.iter().position(|(_, s)| *s == spk) {
                 if let Some((k, fee, ctor)) = recognise(reg, redeem) {
-                    out.push(Finding::Genesis { kind: k.kind, out_index: idx, redeem: redeem.to_vec(), value: tx.outputs[idx].0, fee, ctor });
+                    out.push(Finding::Genesis {
+                        kind: k.kind,
+                        out_index: idx,
+                        redeem: redeem.to_vec(),
+                        value: tx.outputs[idx].0,
+                        fee,
+                        ctor,
+                    });
                 }
             }
         }
@@ -398,7 +536,10 @@ pub fn findings(reg: &et::EventRegistry, cur: &HashMap<(String, u32), Current>, 
 
 /// Called by the crawler for every indexed block. Never fails the crawl.
 pub async fn observe_block(db: &Db, block: &kaspa_rpc_core::RpcBlock) {
-    let interesting = block.transactions.iter().any(|t| t.payload.starts_with(SUCC_TAG) || t.payload.starts_with(&[0xaa, 0x20]));
+    let interesting = block
+        .transactions
+        .iter()
+        .any(|t| t.payload.starts_with(SUCC_TAG) || t.payload.starts_with(&[0xaa, 0x20]));
     if !interesting {
         return;
     }
@@ -427,7 +568,12 @@ pub async fn observe_block(db: &Db, block: &kaspa_rpc_core::RpcBlock) {
 
 async fn write(db: &Db, tx_id: &str, f: Finding) {
     match f {
-        Finding::Step { cid, out_index, redeem, value } => {
+        Finding::Step {
+            cid,
+            out_index,
+            redeem,
+            value,
+        } => {
             let r = sqlx::query(
                 "UPDATE app.event_template_instances SET last_tx_id=$2, last_index=$3, last_redeem_hex=$4, last_value_sompi=$5, last_observed_at=$6 WHERE covenant_id=$1",
             )
@@ -444,7 +590,14 @@ async fn write(db: &Db, tx_id: &str, f: Finding) {
                 forget_cache();
             }
         }
-        Finding::Genesis { kind, out_index, redeem, value, fee, ctor } => {
+        Finding::Genesis {
+            kind,
+            out_index,
+            redeem,
+            value,
+            fee,
+            ctor,
+        } => {
             // The covenant id comes from the node's v2 record of the unspent coin.
             let addr = crate::chess_tables::p2sh_address(&redeem);
             let Some(lines) = crate::broadcast::covenant_id_lines(&addr).await else {
@@ -452,8 +605,13 @@ async fn write(db: &Db, tx_id: &str, f: Finding) {
                 return;
             };
             let ids = crate::chess_tables::parse_covenant_lines(&lines);
-            let Some(cid) = ids.get(&(tx_id.to_string(), out_index as u32)).cloned() else { return };
-            let th = match et::load_registry().ok().and_then(|r| r.kind(&kind).and_then(|k| k.shared.as_ref().map(|t| t.template_hash.clone()))) {
+            let Some(cid) = ids.get(&(tx_id.to_string(), out_index as u32)).cloned() else {
+                return;
+            };
+            let th = match et::load_registry().ok().and_then(|r| {
+                r.kind(&kind)
+                    .and_then(|k| k.shared.as_ref().map(|t| t.template_hash.clone()))
+            }) {
                 Some(t) => t,
                 None => crate::compiler::blake2b256_hex(&redeem),
             };
@@ -474,7 +632,9 @@ async fn write(db: &Db, tx_id: &str, f: Finding) {
             .await;
             if let Ok(done) = r {
                 if done.rows_affected() > 0 {
-                    tracing::info!("discovery: new {kind} instance {cid} from chain ({tx_id}:{out_index})");
+                    tracing::info!(
+                        "discovery: new {kind} instance {cid} from chain ({tx_id}:{out_index})"
+                    );
                     forget_cache();
                 }
             }
@@ -488,7 +648,10 @@ mod tests {
     use std::path::PathBuf;
 
     fn dir() -> PathBuf {
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/event-templates"))
+        PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/event-templates"
+        ))
     }
     fn reg() -> et::EventRegistry {
         let raw = std::fs::read_to_string(dir().join("registry.json")).unwrap();
@@ -500,12 +663,19 @@ mod tests {
     fn key(n: u8) -> Vec<u8> {
         let s = secp256k1::Secp256k1::new();
         let sk = secp256k1::SecretKey::from_slice(&[n; 32]).unwrap();
-        secp256k1::Keypair::from_secret_key(&s, &sk).x_only_public_key().0.serialize().to_vec()
+        secp256k1::Keypair::from_secret_key(&s, &sk)
+            .x_only_public_key()
+            .0
+            .serialize()
+            .to_vec()
     }
 
     #[test]
     fn tokens_and_numbers() {
-        assert_eq!(tokens(&[0x00, 0x02, 0xaa, 0xbb, 0x51, 0x4c, 0x01, 0x07]).unwrap(), vec![(0, 1), (1, 4), (4, 5), (5, 8)]);
+        assert_eq!(
+            tokens(&[0x00, 0x02, 0xaa, 0xbb, 0x51, 0x4c, 0x01, 0x07]).unwrap(),
+            vec![(0, 1), (1, 4), (4, 5), (5, 8)]
+        );
         assert!(tokens(&[0x05, 0x01]).is_none());
         for v in [0i64, 1, -1, 127, 128, 255, -255, 0x1a2b_0077, 1_795_433_900] {
             assert_eq!(script_num(&script_bytes(v)), Some(v), "{v}");
@@ -520,18 +690,41 @@ mod tests {
         }
         let r = reg();
         for (kind, extra) in [
-            ("price_event", json!({"threshold_e8": 2713000, "close_daa": 412345678, "resolve_ts": 1795433900, "resolve_window": 3600, "finalize_daa": 412381678, "refund_daa": 413209678, "fee_bps": 150})),
-            ("pool_event", json!({"t1_e8": 2000000, "t2_e8": 2500000, "t3_e8": 3000000, "close_daa": 5, "resolve_ts": 1795433900, "resolve_window": 600, "finalize_daa": 16, "refund_daa": 300, "keep_bps": 2500, "fee_bps": 0})),
-            ("guess_cent", json!({"close_daa": 412345678, "attest_daa": 413209678, "finalize_daa": 413245678, "resolve_ts": 1795433900, "resolve_window": 3600, "fee_bps": 100, "init_pool": 20})),
+            (
+                "price_event",
+                json!({"threshold_e8": 2713000, "close_daa": 412345678, "resolve_ts": 1795433900, "resolve_window": 3600, "finalize_daa": 412381678, "refund_daa": 413209678, "fee_bps": 150}),
+            ),
+            (
+                "pool_event",
+                json!({"t1_e8": 2000000, "t2_e8": 2500000, "t3_e8": 3000000, "close_daa": 5, "resolve_ts": 1795433900, "resolve_window": 600, "finalize_daa": 16, "refund_daa": 300, "keep_bps": 2500, "fee_bps": 0}),
+            ),
+            (
+                "guess_cent",
+                json!({"close_daa": 412345678, "attest_daa": 413209678, "finalize_daa": 413245678, "resolve_ts": 1795433900, "resolve_window": 3600, "fee_bps": 100, "init_pool": 20}),
+            ),
         ] {
-            let Some(k) = r.kind(kind) else { eprintln!("{kind} not in fixture"); continue };
+            let Some(k) = r.kind(kind) else {
+                eprintln!("{kind} not in fixture");
+                continue;
+            };
             let mut ctor: Map<String, Value> = extra.as_object().unwrap().clone();
             ctor.retain(|n, _| k.public_ctor.contains(n));
             ctor.insert("init_owner".into(), json!(hex::encode(key(4))));
-            let (redeem, _, _, made) = et::build_create(k, &et::CreateRequest { ctor: ctor.clone(), ..Default::default() }).unwrap();
-            let (got, _, c) = recognise(&r, &redeem).unwrap_or_else(|| panic!("{kind} not recognised"));
+            let (redeem, _, _, made) = et::build_create(
+                k,
+                &et::CreateRequest {
+                    ctor: ctor.clone(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let (got, _, c) =
+                recognise(&r, &redeem).unwrap_or_else(|| panic!("{kind} not recognised"));
             assert_eq!(got.kind, kind);
-            assert_eq!(c, made, "{kind}: the recovered constructor is the one it was made with");
+            assert_eq!(
+                c, made,
+                "{kind}: the recovered constructor is the one it was made with"
+            );
             // One byte of code changed: not any registry kind.
             let mut bad = redeem.clone();
             let n = bad.len() - 3;
@@ -546,13 +739,29 @@ mod tests {
             return;
         }
         let r = reg();
-        let Some(k) = r.kind("pool_event") else { return };
+        let Some(k) = r.kind("pool_event") else {
+            return;
+        };
         let mut ctor = Map::new();
         ctor.insert("init_owner".into(), json!(hex::encode(key(4))));
-        let (redeem, _, _, made) = et::build_create(k, &et::CreateRequest { ctor, ..Default::default() }).unwrap();
+        let (redeem, _, _, made) = et::build_create(
+            k,
+            &et::CreateRequest {
+                ctor,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let req = et::DepositRequest {
-            covenant_id: "cd".repeat(32), coin_tx_id: "ef".repeat(32), coin_index: 0, coin_value_sompi: 20_000_000,
-            redeem_hex: hex::encode(&redeem), choice: 2, amount: 150, owner_pk_hex: hex::encode(key(5)), salt_hex: None,
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ef".repeat(32),
+            coin_index: 0,
+            coin_value_sompi: 20_000_000,
+            redeem_hex: hex::encode(&redeem),
+            choice: 2,
+            amount: 150,
+            owner_pk_hex: hex::encode(key(5)),
+            salt_hex: None,
         };
         let mut plan = et::build_deposit(k, &made.unwrap(), &req).unwrap();
         add_successor_payload(k, &mut plan);
@@ -560,11 +769,40 @@ mod tests {
         assert_eq!(payload.len(), 4 + 1 + k.state_len);
         let succ = hex::decode(plan["outputs"][0]["redeem_hex"].as_str().unwrap()).unwrap();
         let mut cur = HashMap::new();
-        cur.insert(("ef".repeat(32), 0u32), Current { cid: "cd".repeat(32), kind: "pool_event".into(), redeem: redeem.clone() });
-        let outs: Vec<(u64, Vec<u8>)> = plan["outputs"].as_array().unwrap().iter()
-            .map(|o| (o["value_sompi"].as_u64().unwrap(), hex::decode(o["script_public_key_hex"].as_str().unwrap()).unwrap())).collect();
-        let tx = TxView { tx_id: "ab".repeat(32), inputs: vec![("ef".repeat(32), 0)], outputs: outs.clone(), payload: payload.clone() };
-        assert_eq!(findings(&r, &cur, &tx), vec![Finding::Step { cid: "cd".repeat(32), out_index: 0, redeem: succ, value: 170_000_000 }]);
+        cur.insert(
+            ("ef".repeat(32), 0u32),
+            Current {
+                cid: "cd".repeat(32),
+                kind: "pool_event".into(),
+                redeem: redeem.clone(),
+            },
+        );
+        let outs: Vec<(u64, Vec<u8>)> = plan["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| {
+                (
+                    o["value_sompi"].as_u64().unwrap(),
+                    hex::decode(o["script_public_key_hex"].as_str().unwrap()).unwrap(),
+                )
+            })
+            .collect();
+        let tx = TxView {
+            tx_id: "ab".repeat(32),
+            inputs: vec![("ef".repeat(32), 0)],
+            outputs: outs.clone(),
+            payload: payload.clone(),
+        };
+        assert_eq!(
+            findings(&r, &cur, &tx),
+            vec![Finding::Step {
+                cid: "cd".repeat(32),
+                out_index: 0,
+                redeem: succ,
+                value: 170_000_000
+            }]
+        );
         // A payload whose state is not what the output holds is ignored.
         let mut lie = payload.clone();
         let last = lie.len() - 1;
@@ -575,9 +813,16 @@ mod tests {
         let mut gp = vec![0xaa, 0x20];
         gp.extend(hex::decode(crate::compiler::blake2b256_hex(&redeem)).unwrap());
         gp.extend(&redeem);
-        let g = TxView { tx_id: "12".repeat(32), inputs: vec![("99".repeat(32), 1)], outputs: vec![(9, vec![0x51]), (20_000_000, p2sh_script(&redeem))], payload: gp };
+        let g = TxView {
+            tx_id: "12".repeat(32),
+            inputs: vec![("99".repeat(32), 1)],
+            outputs: vec![(9, vec![0x51]), (20_000_000, p2sh_script(&redeem))],
+            payload: gp,
+        };
         match &findings(&r, &HashMap::new(), &g)[..] {
-            [Finding::Genesis { kind, out_index, .. }] => assert_eq!((kind.as_str(), *out_index), ("pool_event", 1)),
+            [Finding::Genesis {
+                kind, out_index, ..
+            }] => assert_eq!((kind.as_str(), *out_index), ("pool_event", 1)),
             other => panic!("{other:?}"),
         }
     }
@@ -588,7 +833,9 @@ mod tests {
             return;
         }
         let r = reg();
-        let raw: Value = serde_json::from_str(&std::fs::read_to_string(dir().join("registry.json")).unwrap()).unwrap();
+        let raw: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir().join("registry.json")).unwrap())
+                .unwrap();
         let mut seen = Vec::new();
         for k in raw["kinds"].as_array().unwrap() {
             if let Some(p) = k["pin_redeem_hex"].as_str() {

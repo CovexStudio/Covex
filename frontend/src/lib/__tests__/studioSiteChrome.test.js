@@ -69,8 +69,9 @@ describe('Studio interface chrome', () => {
 
   it('keeps Build, Studio, and the lock page as three different jobs', () => {
     const landing = readFileSync(new URL('../../pages/studio-ide/StudioLanding.jsx', import.meta.url), 'utf8');
-    expect(landing).toContain('build && !spend && <h1 className="bd-heading">');
+    expect(landing).toContain('build && !spend && <div className="vp-build-title"><h1 className="bd-heading">');
     expect(landing).toContain('Build a <strong>covenant</strong>');
+    expect(landing).toContain('</h1><Link to="/studio?vprog=blank">Start a local vProg</Link></div>');
     expect(landing).toContain("params.get('mode')==='spend'");
     expect(landing).not.toContain('to="/studio"');
     expect(sandbox).not.toContain('<h1');

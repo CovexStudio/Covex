@@ -8,8 +8,10 @@ import { hydrateClaimedWorkspace } from '../../lib/claim/claimedWorkspace.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
 import WalletStorageMeter, { draftStorageBytes } from '../../components/WalletStorageMeter.jsx';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
-import { readDraftCovenant, saveDraftCovenant } from '../../lib/platform/studioDrafts.js';
-import { isRemix } from '../../lib/platform/remixDraft.js';
+import { isLocalProject } from '../../lib/platform/studioDraftProject.js';
+import LocalWorkspace, { LegacyDesign } from './LocalWorkspace.jsx';
+import { readDraftCovenant } from '../../lib/platform/studioDrafts.js';
+import PublicDesign from './PublicDesign.jsx';
 export { default as DraftFunding } from './DraftFunding.jsx';
 import { fundedIdentity, inheritedPage, verifiedRoot } from './fundedWorkspace.js';
 import LifecycleControls from './LifecycleControls.jsx';
@@ -241,22 +243,36 @@ export default function StudioIDE() {
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
   useIdeOpen();
   const {address,appNetwork,networkMismatch} = useWallet();
+  const phone = useMedia('(max-width: 899px)');
+  if (isLocalProject(rawCid)) return <LocalWorkspace key={rawCid} id={rawCid} phone={phone}
+    owner={address} network={networkMismatch ? '' : appNetwork}/>;
+  if (!cid) return <Navigate to="/studio?pick=1" replace />;
   const local = readMine(cid);
   if (networkMismatch || (appNetwork && appNetwork !== 'mainnet') || (local?.owner && address !== local.owner)) {
     return createPortal(<div className="ide-root remix-review"><main id="workspace-main" tabIndex={-1} className="studio-restore">
       <h1>Studio</h1><p role="status">Connect the account and network used for this covenant.</p>
-      <Link to="/studio">Back to Studio</Link>
+      <p>Your local design files and wallet actions stay with that account.</p>
+      <PublicDesign key={cid} id={cid}/>
+      <div className="ide-row"><Link className="ide-btn" to="/build?mode=spend">Inspect a public output</Link>
+      <Link className="ide-btn" to="/studio?new=1">Start a separate design</Link>
+      <Link to="/studio">Back to Studio</Link></div>
     </main></div>, document.body);
   }
   return <WorkspaceGate key={[cid,address,appNetwork].join('/')} cid={cid} />;
 }
 
 function WorkspaceGate({ cid }) {
-  const draft = readDraftCovenant(cid);
   const local = readMine(cid);
+  const draft = readDraftCovenant(cid) || (local?.draft ? local : null);
   if (draft && !fundedIdentity(local)) {
     const target = draft.funded_as || fundedIdentity(listMine().find(row => row.draft_id === cid));
-    return <Navigate to={target ? '/studio/w/' + target : '/build?draft=' + cid} replace />;
+    if (target) return <Navigate to={'/studio/w/' + target} replace />;
+    // An ambiguous submission can only resume the original funding review.
+    let interrupted = true;
+    try { interrupted = localStorage.getItem('covex:studio-funding:' + cid) !== null; }
+    catch { /* No reliable evidence of a clear previous attempt. */ }
+    if (interrupted) return <Navigate to={'/build?draft=' + cid} replace />;
+    return <LegacyDesign id={cid} draft={draft} page={inheritedPage(cid)} />;
   }
   const funded = fundedIdentity(local);
   if (funded && funded !== cid) return <Navigate to={'/studio/w/' + funded} replace />;
@@ -271,12 +287,15 @@ function Workspace({ cid }) {
 
   const [entry, setEntry] = useState(() => readMine(cid));
   const [liveLookup, setLiveLookup] = useState(() => cid && !entry ? 'pending' : 'done');
-  const remix = Boolean(entry?.draft_id && isRemix(entry.draft_id));
+  // Any inherited draft may contain imported code. Require an explicit
+  // workspace sign-in before uploading files or starting its scripts.
+  const remix = Boolean(entry?.draft_id);
+  const [cloudCopy,setCloudCopy] = useState(null);
   const navigate = useNavigate();
   const editable = !!fundedIdentity(entry) && (!entry.owner || me === entry.owner);
 
   useEffect(() => {
-    pruneOldStudioDrafts(globalThis.localStorage, { protectIds: cid ? [cid] : [] });
+    try { pruneOldStudioDrafts(globalThis.localStorage, { protectIds: cid ? [cid] : [] }); } catch { /* Storage is unavailable. */ }
   }, [cid]);
 
   useEffect(() => {
@@ -498,7 +517,7 @@ function Workspace({ cid }) {
 
   // Opened by its funding transaction id: the workspace lives under the covenant id (design stream).
   useEffect(() => { const k = String(entry?.covenant_id || '').toLowerCase(); if (entry && !entry.draft && /^[0-9a-f]{64}$/.test(k) && k !== String(cid || '').toLowerCase()) navigate(`/studio/w/${k}`, { replace: true }); }, [entry, cid, navigate]);
-  useEffect(() => { if (entry?.draft) navigate('/build?draft=' + cid, { replace: true }); }, [entry, navigate, cid]);
+
 
   // A published event opened in a browser with no copy of it (signed out, a new device, or opened by
   // its event id): find it among published events, then open its covenant, source and name.
@@ -577,10 +596,10 @@ function Workspace({ cid }) {
   }, [chainRead, cid, log]);
 
   useEffect(() => {
-    const restricted = !me || remix || (entry?.owner && me !== entry.owner);
+    const restricted = !me || remix || entry?.draft || (entry?.owner && me !== entry.owner);
     setSession(restricted ? null : readSession(me));
     setView(''); setRev(0);
-  }, [me, remix, entry?.owner]);
+  }, [me, remix, entry?.owner, entry?.draft]);
 
   const signIn = async () => {
     if (entry?.owner && me && me !== entry.owner) { setToast("Connect the account that funded this covenant."); return; }
@@ -628,14 +647,27 @@ function Workspace({ cid }) {
                (ws.meta.covenant.owner && ws.meta.covenant.owner !== me))) {
             throw new Error('The saved project belongs to another account or covenant.');
           }
-          if (ws.meta?.covenant && !local) {
-            if (ws.meta.covenant.draft) {
-              saveDraftCovenant({ ...ws.meta.covenant, id: cid });
-              setEntry(readDraftCovenant(cid));
-            } else {
-              setEntry(ws.meta.covenant);
-              saveMine({ ...ws.meta.covenant });
+          if (ws.meta?.covenant?.draft) {
+            const saved=ws.meta.covenant;
+            if (local || (saved.owner && saved.owner!==me) || (saved.network && saved.network!=='mainnet') ||
+                (saved.covenant_id && saved.covenant_id!==cid) || saved.funded_as || !saved.source ||
+                localStorage.getItem('covex:studio-funding:'+cid)!==null) {
+              throw new Error('Review the original draft with its account in Build.');
             }
+            const texts={}, assets={};
+            for (const [path,encoded] of Object.entries(ws.data || {})) {
+              if (!pathOk(path) || !typeOk(path)) throw new Error('Check the workspace file paths.');
+              if (isText(path)) texts[path]=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(fromBase64(encoded));
+              else assets[path]=encoded;
+            }
+            if (!Object.hasOwn(texts,'index.html')) throw new Error('The saved draft has no index.html.');
+            setSession(null);
+            setCloudCopy({draft:saved,page:{files:texts,assets,meta:{name:ws.meta.name}}});
+            return;
+          }
+          if (ws.meta?.covenant && !local) {
+            setEntry(ws.meta.covenant);
+            saveMine({ ...ws.meta.covenant });
           }
           // A reviewed copy is always local-first. Never replace inspected
           // rules or files with an unrelated saved workspace.
@@ -1035,7 +1067,7 @@ function Workspace({ cid }) {
     fetch('/site-sdk/v1.js').then((r) => (r.ok ? r.text() : '')).then((t) => { if (live && t) setSdkCode(t); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && files[files[previewPage] ? previewPage : HOME]?.text);
+  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && !remix && files[files[previewPage] ? previewPage : HOME]?.text);
   const liveLocalDoc = useMemo(() => {
     if (!localLive) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -1443,12 +1475,15 @@ function Workspace({ cid }) {
   };
 
   if (!cid) return <Navigate to="/studio?pick=1" replace />;
+  if (cloudCopy) return <LegacyDesign id={cid} remote draft={cloudCopy.draft} page={cloudCopy.page}/>;
+  if (entry?.draft) return <LegacyDesign id={cid} draft={entry} page={inheritedPage(cid, me)} />;
   if (!editable) return createPortal(<div className="ide-root remix-review"><main className="studio-restore">
     <Link to="/studio?pick=1">Back to Studio</Link>
     <h1>{liveLookup === 'pending' ? 'Finding your covenant' : 'Open a funded covenant'}</h1>
     <p role="status">{entry?.owner && me !== entry.owner ? 'Connect the account that funded this covenant.' : 'Open an existing covenant with its owner account or fund a new covenant in Build.'}</p>
+    {liveLookup!=="pending" && <PublicDesign id={cid}/>}
     <div className="restore-actions">
-    {me && !session ? <button className="ide-btn" type="button" disabled={sessionBusy} onClick={signIn}>Find saved workspace</button> : null}
+    {me && !session && (!entry?.owner || me===entry.owner) ? <button className="ide-btn" type="button" disabled={sessionBusy} onClick={signIn}>Find saved workspace</button> : null}
     <Link className="ide-btn" to="/build">Open Build</Link>
     </div>
     {toast && <p role="status">{toast}</p>}

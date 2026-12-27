@@ -1,75 +1,44 @@
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect } from 'react';
 import { ExternalLink, AlertTriangle, Clock, X, CheckCircle2 } from '../lib/routeIcons.js';
-import { apiUrl } from '../lib/apiBase';
+import { confirmedTierMarker, markerMatchesWallet } from '../lib/pendingTierPayment.js';
+import { readSpendJson } from '../lib/spendJson.js';
 import { ExplorerLink } from './ExplorerLink.jsx';
 import { isRealTxId } from '../lib/walletSendAdapters.js';
 import { getCurrentNetwork } from './WalletContext';
 
-// THE BANNER THAT TELLS A PAYING CUSTOMER THEIR PAYMENT EXISTS.
-//
-// It used to live inside CovexTerminal, which is mounted in exactly one place: the
-// creator-only Terminal tab of a covenant detail page. Meanwhile Pricing.jsx ends a
-// successful tier payment with navigate('/premium'), and /premium is a redirect to
-// /sandbox?paid=1. So the surface the payer actually landed on rendered no
-// acknowledgement of any kind: no tier, no txid, no "awaiting confirmation", and the
-// sessionStorage marker sat unread. A customer who had just broadcast a real
-// transaction was shown the plain Build page.
-//
-// Extracting it makes the banner mountable wherever a payer can land, and keeps ONE
-// implementation of the honesty rules the original carried:
-//
-//   1) Poll the STORED payer address, and the connected one when there is one. The user
-//      may have swapped wallets between paying and arriving here, so the stored address
-//      must keep being asked about; but a banner that only ever asks about a stale stored
-//      address can never clear itself, which is exactly what production reported.
-//   2) Pass the network explicitly. The paid-status lookup defaults to a testnet
-//      server side, against which a mainnet payment never confirms.
-//   3) Never outlive its usefulness. The marker expires by age on read, the banner can be
-//      dismissed, and a marker with no address at all goes straight to the timed-out copy
-//      instead of claiming a chain wait it cannot verify. Every one of those three is a
-// separate report of this banner being stuck: for days, across a wallet change, and
-//      finally with no wallet connected at all.
-//   4) Time out visibly at 75s. A failed broadcast or a wrong-network tx must not
-//      leave someone on an eternal spinner; after the timeout the copy switches to
-//      "Payment not credited yet" and points at the explorer. The timeout is a LOCAL
-// timer, so the copy states only what this page can know: it never claims the
-// chain lacks the tx (the 2026-08-17 lesson: it said exactly that to a payer
-//      whose tx had been final for over a minute, while the real fault was
-//      server-side crediting).
-//
-// It says BROADCAST, never CONFIRMED. Tier access is decided only by the backend
-// once the funding tx is in the DAG; nothing here grants anything.
-
-function clearMarker() {
-  try { sessionStorage.removeItem('payment_broadcast_tx'); } catch { /* non-fatal: sessionStorage unavailable (private mode) */ }
+// A late poll or a dismissal belongs to exactly one session hint. A second
+// payment in the same tab may already have replaced it.
+function clearMarker(raw) {
+  try {
+    if (sessionStorage.getItem('payment_broadcast_tx') !== raw) return false;
+    sessionStorage.removeItem('payment_broadcast_tx');
+    return true;
+  } catch { return false; }
 }
 
-// A broadcast marker stops being news. After this long the tier status endpoint is the only
-// thing worth believing, and a banner still saying "awaiting on-chain confirmation" is just
-// wrong: a payment that has not credited in fifteen minutes is not waiting on a chain that
-// produces ten blocks a second. Reported from production as a banner that survived days, a
-// wallet change, and having no wallet connected at all.
 const MAX_MARKER_AGE_MS = 15 * 60 * 1000;
 
-/** Read the marker Pricing.jsx (and the terminal's own payment path) writes. */
+/** Read the marker Pricing writes after the user approves an identified transaction. */
 function readMarker() {
   try {
     const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('payment_broadcast_tx') : null;
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.txid) { clearMarker(); return null; }
+    const parsed = readSpendJson(raw);
+    if (!parsed || !parsed.txid) { clearMarker(raw); return null; }
     // No timestamp, or an old one: drop it rather than render a stale claim forever.
     const at = Number(parsed.broadcastAt);
-    if (!Number.isFinite(at) || Date.now() - at > MAX_MARKER_AGE_MS) { clearMarker(); return null; }
-    return parsed;
+    if (!Number.isFinite(at) || Date.now() - at > MAX_MARKER_AGE_MS) { clearMarker(raw); return null; }
+    if (typeof parsed.txid !== 'string' || (parsed.tier != null && typeof parsed.tier !== 'string')) return null;
+    return {...parsed,raw};
   } catch { return null; }
 }
 
 export default function PendingPaymentNotice({
   network,
   connectedAddress,
-  // True when this surface already knows the payer holds a paid tier, so the
-  // pending banner is stale the moment it would render.
+  connectedProvider,
+  // Compatibility with older callers. A paid label can suppress the
+  // banner, but cannot resolve an individual payment or erase a marker.
   tierGranted = false,
   // Called with the paid-status payload the moment the payment confirms, so a host
   // that keeps its own tier state can update without waiting for its next poll tick.
@@ -80,83 +49,56 @@ export default function PendingPaymentNotice({
   const [timedOut, setTimedOut] = useState(false);
   const [credited, setCredited] = useState(null);
 
-  useEffect(() => {
-    // Requires only what the RENDER requires. This used to demand pending.address as well,
-    // and the two guards disagreeing is the whole defect: both writers set
-    // `address: connectedAddress`, and JSON.stringify DROPS a key whose value is undefined,
-    // so paying while no wallet was connected produced a marker with a txid and no address.
-    // The effect then returned early (no poll, no timeout) while the render, which only
-    // checks txid, kept showing "awaiting on-chain confirmation" indefinitely.
+  const payer = pending?.reviewed?.payer || pending?.address;
+  const matches = markerMatchesWallet(pending,connectedAddress,connectedProvider,net);
+  const unrelated = Boolean((connectedAddress && payer && connectedAddress !== payer) ||
+    (connectedProvider && pending?.provider && connectedProvider !== pending.provider));
+
+  useLayoutEffect(() => {
     if (!pending?.txid) return undefined;
-    // Drop the banner the moment the host reports a real tier upgrade.
-    if (tierGranted) {
-      clearMarker();
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-      setPending(null);
-      setTimedOut(false);
-      return undefined;
-    }
-    let cancelled = false;
+    if (tierGranted) return undefined;
     const storedAddress = pending.address;
-    // ASK ABOUT BOTH ADDRESSES, not just the stored one.
-    // Polling only the stored payer was right about one thing and wrong about another. Right:
-    // a payer who swaps wallets still wants to know their payment landed, so the stored
-    // address must keep being asked about. Wrong: if that stored address is stale or was
-    // never the one that paid, NOTHING could ever clear this banner, and there was no way to
-    // dismiss it either. Reported from production as "I changed a wallet and it has the same
-    // thing there", on an account whose tier was in fact already active.
-    //
-    // A banner that tells a paid customer their payment is pending is simply false to the
-    // person reading it, whichever address did the paying. So the connected wallet is asked
-    // too, and either answer clears it.
     const addresses = [...new Set([storedAddress, connectedAddress].filter(Boolean))];
-    // Nothing to ask about: no address was recorded and no wallet is connected. The banner
-    // must not sit on "awaiting on-chain confirmation" when it cannot check anything, so it
-    // goes straight to the copy that says it has not been credited and points at the explorer.
     if (addresses.length === 0) {
       const t = setTimeout(() => setTimedOut(true), 0);
       return () => clearTimeout(t);
     }
-    const poll = () => {
-      addresses.forEach((addr) => {
-        fetch(apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=${net}`))
-          .then(r => (r.ok ? r.json() : null))
-          .then(data => {
-            if (cancelled || !data) return;
-            if (data.highest_tier && data.highest_tier !== 'FREE') {
-              // Only hand the payload up when this answer is about the CONNECTED wallet: a
-              // host that adopted a stranger's tier status would show the wrong entitlement.
-              if (onTierConfirmed && connectedAddress && addr === connectedAddress) onTierConfirmed(data);
-              const iso = typeof data.expires_at_iso === 'string' ? data.expires_at_iso : '';
-              setCredited({
-                tier: data.highest_tier,
-                day: iso.slice(0, 10) || null,
-              });
-              clearMarker();
-              setPending(null);
-              setTimedOut(false);
-            }
-          })
-          .catch(() => {});
-      });
+    const controller = new AbortController();
+    const {signal} = controller;
+    let running = false;
+    const read = (url,options) => fetch(url,{...options,signal});
+    const poll = async () => {
+      if (!matches || running || signal.aborted) return;
+      running = true;
+      try {
+        await Promise.all(addresses.map(async addr=>{
+          try {
+            const data = await confirmedTierMarker(pending,addr,read);
+            if (!data || signal.aborted || !clearMarker(pending.raw)) return;
+            controller.abort();
+            setCredited({
+              tier:data.highest_tier, day:data.expires_at_iso?.slice(0,10) || null,
+              address:connectedAddress, provider:connectedProvider, net,
+            });
+            setPending(null);
+            setTimedOut(false);
+            if (addr === connectedAddress) onTierConfirmed?.(data);
+          } catch { /* Missing evidence leaves the marker available for another read. */ }
+        }));
+      } finally { running = false; }
     };
     poll();
-    // Two seconds, not five. The backend sweep is the long pole and it is now four
-    // seconds, so polling at five could add most of another sweep to the wait for no
-    // reason. This is one small GET against our own API while a payment is pending, and it
-    // stops the moment the tier lands.
-    const interval = setInterval(poll, 2000);
-    const broadcastAt = Number(pending.broadcastAt) || Date.now();
-    const remaining = Math.max(0, 75000 - (Date.now() - broadcastAt));
-    const timeoutId = setTimeout(() => { if (!cancelled) setTimedOut(true); }, remaining);
+    const interval = matches ? setInterval(poll, 2000) : null;
+    const remaining = Math.max(0, 75000 - (Date.now() - pending.broadcastAt));
+    const timeoutId = setTimeout(() => { if (!signal.aborted) setTimedOut(true); }, remaining);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(interval);
       clearTimeout(timeoutId);
     };
-  }, [pending, net, connectedAddress, tierGranted, onTierConfirmed]);
+  }, [pending,matches,net,connectedAddress,connectedProvider,tierGranted,onTierConfirmed]);
 
-  if (credited) {
+  if (credited && credited.address === connectedAddress && credited.provider === connectedProvider && credited.net === net) {
     return (
       <div
         data-payment-approved="credited"
@@ -180,7 +122,7 @@ export default function PendingPaymentNotice({
               {credited.tier} is active{credited.day ? ` until ${credited.day}` : ''}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#f7f8fa]/80 light:text-slate-700">
-              Kaspa included the payment. Placement for this address now follows that tier.
+              The payment was credited to the selected placement address.
             </p>
           </div>
         </div>
@@ -189,6 +131,11 @@ export default function PendingPaymentNotice({
   }
 
   if (!pending || !pending.txid || tierGranted) return null;
+  if (unrelated) return (
+    <div role="status" className="mb-4 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
+      This payment used a different wallet. Reconnect the payer address with the original provider to check the receipt.
+    </div>
+  );
 
   return (
     <div
@@ -202,7 +149,7 @@ export default function PendingPaymentNotice({
           next render. */}
       <button
         type="button"
-        onClick={() => { clearMarker(); setPending(null); setTimedOut(false); }}
+        onClick={() => { if (matches || (!pending.provider && !connectedProvider)) clearMarker(pending.raw); setPending(null); setTimedOut(false); }}
         aria-label="Dismiss this payment notice"
         className="absolute top-3 right-3 flex items-center justify-center h-9 w-9 rounded-xl text-amber-300/80 light:text-amber-800 hover:text-white light:hover:text-amber-900 hover:bg-amber-500/15 transition-colors"
       >
@@ -220,37 +167,25 @@ export default function PendingPaymentNotice({
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-base font-bold text-white light:text-slate-900">
               {timedOut
-                ? 'Payment not credited yet'
+                ? 'Payment not credited yet?'
                 : 'Payment approved'}
             </span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold tracking-wide light:bg-amber-200 light:text-amber-800 light:border-amber-400/60">
-              {timedOut ? 'NOT CREDITED' : 'WAITING ON KASPA'}
+              {timedOut ? 'CHECK RECEIPT' : 'WAITING ON KASPA'}
             </span>
           </div>
           <p className="text-xs text-gray-300 mt-1 leading-relaxed light:text-slate-700">
             {timedOut ? (
               <>
-                {/* HONESTY: this timeout is a local 75s timer, NOT a chain observation, so
-                    this branch must never claim the tx is missing from the chain (see the
-                    header comment). Only what is known here: broadcast happened, the credit
-                    has not arrived, and the explorer is where the chain can be checked. */}
-                75 seconds after broadcast, this payment has not been credited to the payer
-                address. This page cannot see the chain from here: the transaction may already
-                be confirmed, or the broadcast may have failed. Check it on the explorer; once
-                it is on chain, the tier and priority placement activate for the payer address
-                automatically, normally within a minute. If the explorer shows the transaction
-                confirmed and this notice persists, the fault is on our side - contact{' '}
-                <a href="mailto:covexstudio@gmail.com" className="underline underline-offset-2">covexstudio@gmail.com</a>
-                {' '}with the txid, or{' '}
-                <a href="https://github.com/CovexStudio/Covex/issues/new" target="_blank" rel="noreferrer" className="underline underline-offset-2">open an issue on GitHub</a>
-                {' '}and include the txid.
+                We could not verify this receipt. This page cannot see the chain directly.
+                Check it on the explorer and verify the placement address before paying again.
               </>
             ) : (
               <>
-                You approved this payment in Covex Wallet. Kaspa still has to include the
-                transaction. {pending.tier || 'The paid'} placement for the payer address
-                activates automatically once it is in the DAG. Every build feature is already
-                free; no tier is granted client side.
+                You approved a payment for {pending.tier || 'paid'} placement.
+                {matches ? ' We are checking the receipt and placement status.' :
+                  ' Reconnect the original wallet to check the receipt.'}
+                {' '}Check the transaction before paying again. This notice is informational and no tier is granted client side.
               </>
             )}
           </p>
@@ -263,11 +198,7 @@ export default function PendingPaymentNotice({
                 <ExternalLink size={12} /> {timedOut ? 'Check explorer' : 'View transaction'}: {String(pending.txid).slice(0, 12)} <span>{String(pending.txid).slice(-8)}</span>
               </ExplorerLink>
             )}
-            {connectedAddress && pending.address && connectedAddress !== pending.address && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-gray-300 light:bg-slate-100 light:border-slate-200 light:text-slate-700">
-                Paid from a different wallet than the one currently connected. The tier unlocks for the payer address.
-              </span>
-            )}
+
           </div>
         </div>
       </div>

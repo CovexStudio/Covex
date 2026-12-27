@@ -35,7 +35,7 @@ Distinct participant keys are required within a project. No signer can fill two 
 
 The lock time is the maximum of the selected absolute DAA requirements. Relative sequence is preserved per input. A script pass alone cannot establish that the current network has reached maturity.
 
-The fee calculation uses the exact input and output shapes, fixed-size witness slots and compute budgets. The relay estimate includes a 10% margin rounded up to 1,000 sompi with a 0.001 KAS floor. Co-sign checks relay and storage mass separately. The fee cannot exceed 0.05 KAS or 10% of the payment total. A fee coin must also cover the fee ten times and return at least 0.05 KAS change.
+The fee calculation uses the exact input and output shapes, fixed-size witness slots and compute budgets. The relay estimate includes a margin of one tenth rounded up to 1,000 sompi with a 0.001 KAS floor. Co-sign checks relay and storage mass separately. The fee cannot exceed 0.05 KAS or one tenth of the payment total. A fee coin must also cover the fee ten times and return at least 0.05 KAS change.
 
 ## Isolated regression
 

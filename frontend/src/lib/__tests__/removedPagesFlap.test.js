@@ -1,7 +1,7 @@
 // old spent events must not come back on Explore when the server answers with an empty
 // or short removed list because its Kaspa node could not be read at that moment.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchRemovedPages, isRemovedPage, mergeRemovedPages, parseRemovedPages, resetRemovedPagesForTest } from '../removedPages.js';
+import { fetchRemovedPages, noteFor, isRemovedPage, mergeRemovedPages, parseRemovedPages, resetRemovedPagesForTest } from '../removedPages.js';
 import { REMOVED_FLOOR } from '../removedPagesFloor.js';
 import { looksUnread } from '../platform/useCreatorEvents.js';
 
@@ -100,5 +100,86 @@ describe('a fully read server answer is authoritative', () => {
     expect(isRemovedPage(s, [LIVE])).toBe(false);
     expect(JSON.parse(localStorage.getItem('covex.removedPages.v2')).ids).not.toContain(LIVE);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Removal evidence belongs to a particular output', () => {
+  beforeEach(() => { resetRemovedPagesForTest(); localStorage.clear(); });
+
+  it('never applies the historical floor or a v2 bare receipt to a sibling', async () => {
+    localStorage.setItem('covex.removedPages.v2', JSON.stringify({ids:[A,B],at:1}));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ok:true,json:async()=>body([])})));
+    try {
+      const state = await fetchRemovedPages();
+      for (const id of [A,B,REMOVED_FLOOR[0]]) {
+        expect(isRemovedPage(state,id)).toBe(true);
+        expect(isRemovedPage(state,id+':0')).toBe(true);
+        expect(isRemovedPage(state,id+':7')).toBe(false);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('preserves a proven sibling on restart without writing it as zero to an older client', async () => {
+    vi.stubGlobal('fetch',vi.fn()
+      .mockResolvedValueOnce({ok:true,json:async()=>body([A+':7',B+':0'],{complete:true})})
+      .mockResolvedValueOnce({ok:true,json:async()=>body([])}));
+    try {
+      const first=await fetchRemovedPages();
+      resetRemovedPagesForTest();
+      const second=await fetchRemovedPages();
+      for (const state of [first,second]) {
+        expect(isRemovedPage(state,A+':7')).toBe(true);
+        expect(isRemovedPage(state,A)).toBe(false);
+        expect(isRemovedPage(state,A+':0')).toBe(false);
+        expect(isRemovedPage(state,A+':8')).toBe(false);
+        expect(isRemovedPage(state,B)).toBe(true);
+      }
+      expect(JSON.parse(localStorage.getItem('covex.removedPages.v2')).ids).toEqual([B]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('a malformed or cross-network answer cannot clear an exact local removal', () => {
+    const known = new Set([A + ':7']);
+    for (const partial of [
+      body([B, A+':07'], {complete:true}),
+      body([B], {complete:true, network:'testnet'}),
+      {success:true, complete:true, removed:[{id:B, network:'testnet'}]},
+    ]) {
+      const {state,good} = mergeRemovedPages(parseRemovedPages(partial), known, []);
+      expect(good).toBe(false);
+      expect(isRemovedPage(state,A+':7')).toBe(true);
+      expect(isRemovedPage(state,A)).toBe(false);
+    }
+    const live = mergeRemovedPages(parseRemovedPages(body([B], {complete:true})),known,[]);
+    expect(live.good).toBe(true);
+    expect(isRemovedPage(live.state,A+':7')).toBe(false);
+  });
+
+  it('never restores removals for a different network, even when stored', async () => {
+    localStorage.setItem('covex.removedPages.v3',JSON.stringify({network:'testnet',ids:[A+':7']}));
+    localStorage.setItem('covex.removedPages.v2',JSON.stringify({ids:[B]}));
+    vi.stubGlobal('fetch',vi.fn(async () => ({ok:true,json:async()=>body([])})));
+    try {
+      const state=await fetchRemovedPages();
+      expect(isRemovedPage(state,A+':7')).toBe(false);
+      expect(isRemovedPage(state,B)).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('only displays notes for the indicated sibling and rejects invalid identities', () => {
+    const fresh=parseRemovedPages(body([A+':1',B], {notes:[
+      {id:A.slice(0,8),note:'zero'}, {id:A+':1',note:'spent'},
+      {id:A+':11',note:'eleven'}, {id:B+':1',note:'another coin'}, {id:B+':x',note:'invalid'},
+    ]}));
+    const { state }=mergeRemovedPages(fresh,null,[]);
+    expect(noteFor(state,A+':0')).toBe('zero');
+    expect(noteFor(state,A+':1')).toBe('');
+    expect(noteFor(state,A+':11')).toBe('eleven');
+    expect(noteFor(state,B+':1')).toBe('another coin');
+    expect(noteFor(state,A+':2')).toBe('');
+    expect(isRemovedPage(state,B+':garbage')).toBe(false);
+    expect(isRemovedPage(state,A+':01')).toBe(false);
+    expect(isRemovedPage(parseRemovedPages(body([A+':-1',B+':4294967296',[C]])),[A,B,C])).toBe(false);
+    expect(parseRemovedPages(body([A],{network:'testnet'}))).toBeNull();
   });
 });

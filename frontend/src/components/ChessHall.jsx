@@ -319,14 +319,14 @@ export function ChessHallProvider({ children, tableId = '' }) {
     return () => { stop = true; clearInterval(id); };
   }, [hostTx]);
 
-  async function submitPlan(plan) {
+  async function submitPlan(plan, payerAddr) {
     const indexes = [...new Set([
       ...(plan.buyerIndexes || []),
       ...(plan.p2shCheckSigIndex == null ? [] : [plan.p2shCheckSigIndex]),
     ])];
     const signed = await signTransactionInputs(walletTxJson(plan), indexes);
     const signatures = signaturesFromWallet(signed, plan);
-    return broadcastTransaction(restTransaction(plan, signatures));
+    return broadcastTransaction(restTransaction(plan, signatures), { accountAddress: indexes.length ? payerAddr : undefined });
   }
 
   async function payer(action) {
@@ -375,7 +375,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         clockDaa,
       });
       toast.info('Approve the open-table spend in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       try { localStorage.setItem(SECRET_KEY(id), bytesToHex(secret)); } catch { /* persist locally */ }
       const row = {
         hostTx: id,
@@ -447,7 +447,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         nowDaa: daa || 0,
       });
       toast.info('Approve the matching lock in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const row = {
         ...match,
         white: null,
@@ -497,7 +497,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         nowDaa: daa || 0,
       });
       toast.info('Approve the color reveal in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const seats = colorSeats(match.host || match.owner, match.joiner, plan.bit);
       const row = {
         ...match,
@@ -612,7 +612,7 @@ export function ChessHallProvider({ children, tableId = '' }) {
         winnerKey,
       });
       toast.info('Approve the release in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const row = {
         ...match,
         settled: true,

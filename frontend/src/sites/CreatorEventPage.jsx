@@ -56,6 +56,7 @@ import { addSignatures } from '../lib/platform/partialSpend.js';
 import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
+import EventReviewFacts from '../components/details/EventReviewFacts.jsx';
 import DetailsSheet, { detailsHref } from '../components/details/DetailsSheet.jsx';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
 import SheetClose from './SheetClose.jsx';
@@ -163,7 +164,7 @@ function OpenSteps({ project, reviews }) {
 }
 
 /** The review the person reads before Covex Wallet opens. */
-function ReviewSheet({ review, onAnswer }) {
+function ReviewSheet({ review, onAnswer, event }) {
   const { summary, project } = review;
   const step = summary.publicStep;
   const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
@@ -188,7 +189,7 @@ function ReviewSheet({ review, onAnswer }) {
         </> : summary.moveKey || summary.completed || summary.keyless ? (
           <p className="ps-fine"><bdi>{project}</bdi> {summary.completed ? 'has assembled the signatures. Allow it to submit this transaction once?' : summary.keyless ? 'asks to submit a keyless covenant transaction using only the event’s coins and no wallet signature. Allow it to submit this transaction once?' : 'requests a signature from its key on this device. Approving allows this transaction to be submitted once.'}</p>
         ) : <>
-          <p className="ps-fine"><bdi>{project}</bdi> is requesting this transaction. Check each amount and destination before continuing to your wallet.</p>
+          <p className="ps-fine">The creator of <bdi>{project}</bdi> requests this transaction. Check each amount and destination before continuing to your wallet.</p>
           {review.address ? <div className="ps-proof"><span>Signing account</span><code>{review.address}</code></div> : null}
         </>}
         {summary.sources?.length ? <details className="ps-proof"><summary>Inputs ({summary.sources.length})</summary>
@@ -211,6 +212,7 @@ function ReviewSheet({ review, onAnswer }) {
           {summary.toOthers > 0n ? <div><dt>To other wallets</dt><dd>{kas(summary.toOthers)}</dd></div> : null}
           {summary.coinsSpent ? <div><dt>Covenant coins spent</dt><dd>{summary.coinsSpent}</dd></div> : null}
         </dl>
+        <EventReviewFacts project={event} summary={summary} />
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
           <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{step ? 'Submit step' : summary.moveKey ? 'Approve move' : summary.completed || summary.keyless ? 'Allow submission' : 'Continue to Covex Wallet'}</button>
@@ -365,8 +367,6 @@ export default function CreatorEventPage() {
   // Until the site says which layout it wants, Covex draws neither the plain strip nor the cover,
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
-  // CC-111: true once the site kit reports that the event draws its own visible Details trigger.
-  const [ownDetails, setOwnDetails] = useState(false);
   const bridgeRef = useRef(null);
   const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
   const share = () => {
@@ -531,7 +531,7 @@ export default function CreatorEventPage() {
         review.current();
         const signed = req.needsWallet ? await walletRef.current.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal) : null;
         const body = review.finish(signed, sessionSigs);
-        dispatch.release(body, reviews.signal());
+        dispatch.release(body, reviews.signal(), req.needsWallet ? address : undefined);
         return { body, genesis_covenant_id: req.genesisId, signed_by: req.needsWallet ? 'wallet' : 'session' };
       }),
       'tx.send': async ({ body, check_only: checkOnly }) => {
@@ -547,7 +547,10 @@ export default function CreatorEventPage() {
             signal.throwIfAborted();
             if (!(await ask(prepared.summary, signal))) throw new Error('Declined on the Covex page.');
             signal.throwIfAborted();
+            const fresh = readEventHoldings(await getInstancesFull(pid, { signal }), Date.now(), project);
+            const currentWallet = walletRef.current?.address ? (xonlyOfAddress(walletRef.current.address) || '') : '';
             signal.throwIfAborted();
+            prepared.recheck(body, fresh.complete ? fresh.coins : [], currentWallet);
             dispatch.release(body, reviews.signal());
           });
         }
@@ -576,9 +579,10 @@ export default function CreatorEventPage() {
           if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
           return w.signClaimMessage(text, null, reviews.signal());
         },
-        fund: async ({ chatXonly, sompi, payloadHex }) => {
+        fund: async ({ chatXonly, sompi, payloadHex, accountAddress }) => {
           const signal = reviews.signal();
           const { address, xonly } = me();
+          if (address !== accountAddress) throw new Error('The active wallet changed. Review chat funding again.');
           const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
           const funding = await planFunding(plan, address, xonly, signal);
           const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
@@ -611,7 +615,7 @@ export default function CreatorEventPage() {
           const summary = { ...partialSummary(r, account ? xonlyOfAddress(account) : ''), completed: true };
           if (!(await ask(summary, signal))) throw new Error('Declined on the Covex page.');
           signal.throwIfAborted();
-          dispatch.release(body, original);
+          dispatch.release(body, original, account);
         }),
         origin: window.location.origin,
         stepNote: (plan, p) => { try { return resultStepText(plan, p); } catch { return ''; } },
@@ -686,8 +690,8 @@ export default function CreatorEventPage() {
       'page.back': async () => { window.history.back(); return true; },
       // Covex.backToExplore(): leaves the event for Explore.
       'page.explore': async () => { window.location.assign('/'); return true; },
-      // The site kit reports whether the event draws its own visible Details trigger.
-      'page.chrome': async ({ details }) => { setOwnDetails(details === true); return true; },
+      // Acknowledge legacy site-kit reports without giving up the host control.
+      'page.chrome': async () => true,
       'page.details': async (p) => { openDetails(p?.part); return true; },
       'page.layout': async ({ layout: l, theme: t }) => {
         const r = readTheme(t || '');
@@ -803,14 +807,10 @@ export default function CreatorEventPage() {
   const style = vars ? { ...vars, '--cs-bg': vars['--ev-bg'], '--cs-text': vars['--ev-text'], '--cs-accent': vars['--ev-accent'] } : undefined;
   return (
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
-      {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame.
-          There is no platform strip above the event: the event's own design starts right under the
-          Covex header. The event opens Details and goes back to Explore through the site kit
-          (Covex.openDetails, Covex.backToExplore). Until an event draws its own Details trigger,
-          one compact 44 px Details icon floats at the top right of the event. */}
+      {/* Keep the host control outside the creator frame, even when the frame offers a shortcut. */}
       <div className="ps-event-stage">
-      <div className="ps-details-float" data-own-details={ownDetails ? '1' : '0'}>
-        <DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
+      <div className="ps-details-float">
+        <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
       </div>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
@@ -843,7 +843,7 @@ export default function CreatorEventPage() {
       ) : null}
       </div>
       {toast ? <div className="ps-toast" role="status"><span className="ps-toast-from">From the event:</span> {toast}</div> : null}
-      {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} />, document.body) : null}
+      {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} event={project} />, document.body) : null}
       {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null}
       {keyAsk ? createPortal(<KeySheet ask={keyAsk} onAnswer={answer} />, document.body) : null}
       {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={answer} />, document.body) : null}
