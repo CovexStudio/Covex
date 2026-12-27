@@ -63,6 +63,7 @@ python3 deploy/test_release_set.py
 python3 deploy/test_running_release.py
 python3 deploy/test_release_rehearsal.py
 python3 -B deploy/test_rollout_observations.py
+python3 -B deploy/test_public_roadmap.py
 # In the isolated build job, only for the trusted, locally compiled binary
 python3 deploy/test_release_binary.py "$LOCAL_BACKEND" "$COVEX_COMMIT_SHA"
 python3 deploy/stage_contract_archive.py "$PUBLIC_ARCHIVE" "$STAGE/site"
@@ -92,6 +93,19 @@ python3 -B deploy/check_running_release.py --stage "$STAGE" --manifest "$INVENTO
 The check compares every file in both roots, including retained chunks, to the reviewed inventory. It hashes the active process image via the service PID, checks the local status and measured node and helper identities against the reviewed profile, then checks the service and both pointers again. The old timer must be disabled or masked and both the timer and its service inactive. The command only reads systemd and the local status endpoint. It never follows redirects. A failure stops verification. Check the original records and current host state before deciding whether to roll back.
 
 This comparison cannot prove what a remote browser received. Verify the public origins, cache behavior, direct node state and operational alerts independently. The older timer self-check expects a single-source install and requires an active timer. Do not enable that timer to clear its alarm on a paired deployment.
+
+## Check the public roadmap
+
+From an independent client with the reviewed staging directory, run the following command after public cache settlement and during each live pass. Save the successful JSON output alongside that pass. Preserve a failure separately and investigate any difference before continuing.
+
+```sh
+python3 -B deploy/check_public_roadmap.py --stage "$STAGE" \
+  --manifest "$INVENTORY" --digest "$REVIEWED_SHA256"
+```
+
+The check compares the entire local stage to the reviewed inventory before contacting the site. It uses direct HTTPS GET requests to covex.studio and follows no redirects. It checks the public roadmap at both ends of the run and compares the home shell, build identities, sitemap, social image, module entry, public content, scripts and styles by digest. A successful response proves only the observed bytes from this client at these times.
+
+In a fresh browser, open [the public roadmap](https://covex.studio/roadmap) directly. Check it again by following the header, Docs, Developers and footer links. Verify the research selections, history navigation, keyboard return, narrow layout and local fictional grant example. Repeat with a returning browser. Keep wallet connections, signatures, paid actions and broadcasts out of both live passes. Use the paired offline artifacts for financial and destructive cases.
 
 ## Keep both observation passes on one rollout
 

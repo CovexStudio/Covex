@@ -79,8 +79,11 @@ class Shell(HTMLParser):
 
 
 def check_roadmap(site, files):
+    required = set()
+
     def asset(name):
         require('site/'+name in files and (site/name).stat().st_size, 'Roadmap missing '+name)
+        required.add(name)
         return site/name
 
     root = Shell(asset('index.html'))
@@ -118,6 +121,7 @@ def check_roadmap(site, files):
             content = set(re.findall(r'''["'`]\./(roadmap-[\w-]+\.js)["'`]''', path.read_text(encoding='utf-8')))
             require(len(content) == 1, 'Roadmap content reference')
             asset('assets/'+content.pop())
+    return required
 
 
 # Public lookup files are published independently of the application checkout.
