@@ -62,6 +62,7 @@ Supply the [reviewed runtime profile](runtime-pair.md) in `COVEX_RUNTIME_PAIR_FI
 python3 deploy/test_release_set.py
 python3 deploy/test_running_release.py
 python3 deploy/test_release_rehearsal.py
+python3 -B deploy/test_rollout_observations.py
 # In the isolated build job, only for the trusted, locally compiled binary
 python3 deploy/test_release_binary.py "$LOCAL_BACKEND" "$COVEX_COMMIT_SHA"
 python3 deploy/stage_contract_archive.py "$PUBLIC_ARCHIVE" "$STAGE/site"
@@ -75,7 +76,7 @@ The verifier reads files only. It cannot grant an approval or establish the auth
 
 ## Switch and verify
 
-1. Acquire the deployment lock **before the first switch**. Recompare all previous pointers, active process bytes, host state, branch heads and the approved release inventory under that lock. Repeat the release verification command under the lock. Compare the direct node version and API identity with the reviewed profile and check node sync and UTXO indexing. Verify the Nginx configuration and the rollback target again. Stop on any drift.
+1. Acquire the deployment lock **before the first switch**. Recompare all previous pointers, active process bytes, host state, branch heads and the approved release inventory under that lock. Repeat the release verification command under the lock. Compare the direct node version and API identity with the reviewed profile and check node sync and UTXO indexing. Verify the Nginx configuration and the rollback target again. Stop on any drift. Start a [new observation generation](#keep-both-observation-passes-on-one-rollout) before changing any active target.
 2. Switch the staged wallet atomically and confirm the hosted identity, worker and clean disconnected setup with the old site. If the backend changed, install only its verified binary, restart only that service and verify local and public health. Wait for fresh advancing observations and confirm the measured builds, `runtime_pair.matched` and `submit_ready` on `/status`. Move the site pointer only once its API and wallet are healthy. Keep the lock through immediate validation or rollback.
 3. Allow for Nginx and public cache expiry. Verify [health](production-health.md), fresh and cached application shells, all build revisions, asset hashes, service workers, recovery downloads and the running executable. Run two read-only verification passes on the same release. Replay writes, failures, recovery and load only on a disconnected copy. Correct defects in source, requalify the release and repeat the checks. Extension store publication is separate.
 
@@ -91,6 +92,43 @@ python3 -B deploy/check_running_release.py --stage "$STAGE" --manifest "$INVENTO
 The check compares every file in both roots, including retained chunks, to the reviewed inventory. It hashes the active process image via the service PID, checks the local status and measured node and helper identities against the reviewed profile, then checks the service and both pointers again. The old timer must be disabled or masked and both the timer and its service inactive. The command only reads systemd and the local status endpoint. It never follows redirects. A failure stops verification. Check the original records and current host state before deciding whether to roll back.
 
 This comparison cannot prove what a remote browser received. Verify the public origins, cache behavior, direct node state and operational alerts independently. The older timer self-check expects a single-source install and requires an active timer. Do not enable that timer to clear its alarm on a paired deployment.
+
+## Keep both observation passes on one rollout
+
+A rollback can restore the exact candidate bytes. A matching manifest alone cannot tell whether two observations belong to the current deployment. Keep `manifest.json`, the reviewed inventory and all source pins immutable. Use one protected, durable `ROLLOUT_DIR` per environment, owned by the operator with mode 0700, outside the served trees, evidence, backups and rollback set. Keep the **current generation** in an independent protected operator record that survives host restores. Every deployment path must participate.
+
+Under the deployment lock, set `CANDIDATE_DIR` to the frozen candidate directory and `CANDIDATE_SHA256` to its independently recorded manifest digest. Confirm the candidate covers this exact reviewed inventory. Use the same verified inputs and active roots as above. Read `GENERATION` from the independent record. Use `initial` only on first installation with an empty state directory.
+
+```bash
+set -euo pipefail
+umask 077
+rollout() {
+  python3 -B deploy/rollout_observations.py --state-dir "$ROLLOUT_DIR" \
+    --generation "$GENERATION" --candidate "$CANDIDATE_SHA256" \
+    --digest "$REVIEWED_SHA256" "$@"
+}
+observe_rollout() {
+  local comparison
+  comparison=$(python3 -B deploy/check_running_release.py --stage "$STAGE" \
+    --manifest "$INVENTORY" --digest "$REVIEWED_SHA256" --checks "$CHECKS" \
+    --site "$SITE_ROOT" --wallet "$WALLET_ROOT") || return 1
+  printf '%s\n' "$comparison" | rollout "$1" --inventory "$INVENTORY" \
+    --ledger "$CANDIDATE_DIR/ledger.json"
+}
+GENERATION=$(rollout begin)
+printf '%s\n' "$GENERATION"
+```
+
+**Before moving any pointer**, record the new generation independently with the target digests and read it back. Stop on failure. Archive prior reports and ledger history privately. Reopen both LIVE rows with status `OPEN` and empty proof and hash fields and reopen dependent decisions. Leave the manifest unchanged. A new `begin` invalidates both passes immediately. Repeat it with the verified target inputs before *every* switch, rollback or interrupted restore, even when restoring identical bytes. Never resume a partial switch as a completed rollout or restore observation state from backup.
+
+After the complete switch, immediate health checks and cache settlement, run the following steps separately. Hold the deployment lock for each comparison and transition. At both ends of each pass compare the independently recorded generation with the one retained for the pass. Stop on any intervening release, restart, failed check or uncertainty. Reconcile ownership and health before starting over with a new generation.
+
+1. Run `(set -C; observe_rollout open1 > "$CANDIDATE_DIR/evidence/$GENERATION-LIVE1.txt")`. Keep the generated header intact. Perform the complete clean-profile public and isolated pass. Append the actual observations and full case matrix to this file.
+2. Record the exact report SHA-256, relative `evidence/…` path and frozen candidate digest in the LIVE1 ledger row. Run `observe_rollout seal1` and compare its output with the file digest. A seal accepts the current row as `RUNNING` or `PASS` and only captures bytes. Record `PASS` only after a genuine successful outcome.
+3. After successful LIVE1, repeat with `open2`, a new `$GENERATION-LIVE2.txt` and `seal2` for LIVE2. Opening and sealing LIVE2 require LIVE1 to remain `PASS`. The second header binds the first report digest. Use independent clean and returning profiles and collect fresh observations.
+4. With both outcomes independently recorded as `PASS`, under the lock run `observe_rollout check` and the unchanged `python3 -B "$KIT/verify_coverage.py" --stage live "$CANDIDATE_DIR/ledger.json"` using the original verification kit. Require both checks on the same frozen files. Repeat the rollout check before final closure alongside the required coverage and review gates.
+
+The helper only writes local observation state. It cannot authenticate supplied comparisons, detect an unrecorded switch or a simultaneous restore of both state and the independent record, judge observation quality, approve ledger statuses or authorize deployment. Keep the operator environment and all inputs protected. A missing or inconsistent record blocks reuse of either pass. Preserve incident evidence and follow the locked rollback procedure.
 
 ## Protocol changes
 
