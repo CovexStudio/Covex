@@ -139,3 +139,153 @@ test('A3a/b · Portfolio totals stay page-local through a failed refresh and ret
   await expect(card.getByRole('button',{name:'Refresh portfolio'})).toBeEnabled();
   await expect(card).not.toContainText('Stale');
 });
+
+test('A3a · 101 distinct Portfolio outputs keep exact 100 plus 1 page subtotals', async ({page})=>{
+  const script=n=>encodeKaspaAddress(new Uint8Array(32).fill(n), {version:ADDRESS_VERSION.SCRIPT_HASH});
+  const address=script(235);
+  // Output 0 and output 1 of the last transaction span the page boundary.
+  // The final balance differs from the entire first page by one sompi.
+  const rows=Array.from({length:101},(_,i)=>({
+    tx_id:Math.min(i+1,100).toString(16).padStart(64,'0')+(i===100?':1':''),
+    network:'mainnet',creator_addr:address,address:script(i+1),
+    funding_state:'funded',balance_checked_at:1780000000,
+    current_balance_kas:i===100?123.45678902:i===99?1.23456790:1.23456789,
+  }));
+  const offsets=[];
+  await page.route(site+'/api/**',route=>{
+    const req=route.request(), url=new URL(req.url());
+    if(req.method()!=='GET')return route.fallback();
+    if(decodeURIComponent(url.pathname)==='/api/address/'+address){
+      const offset=Number(url.searchParams.get('offset'));
+      offsets.push([url.searchParams.get('network'),url.searchParams.get('offset')]);
+      return route.fulfill({json:{address,offset,limit:100,summary_scope:'page',
+        total_covenants:rows.length,covenants:rows.slice(offset,offset+100)}});
+    }
+    if(url.pathname==='/api/events')return route.fulfill({json:{address,events:[]}});
+    return route.fallback();
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(site+'/address/'+encodeURIComponent(address));
+  const card=page.locator('.cv-public .pd-estimate');
+  const items=page.getByTestId('portfolio-list').locator('li');
+  const pager=page.getByRole('navigation',{name:'Portfolio pages'});
+  const previous=pager.getByRole('button',{name:'Previous'});
+  const next=pager.getByRole('button',{name:'Next'});
+  async function checkPage(number,expectedRows,amount,sompi){
+    await expect(items).toHaveCount(expectedRows.length);
+    await expect(page.getByText('101 indexed',{exact:true})).toBeVisible();
+    await expect(pager.getByText('Page '+number,{exact:true})).toBeVisible();
+    await expect(number===1?previous:next).toBeDisabled();
+    await expect(number===1?next:previous).toBeEnabled();
+    await expect(card).toContainText('Estimated subtotal on this page '+amount+' KAS across '+
+      (number===1?'100 addresses':'1 address'));
+    await expect(card.locator('strong')).toHaveText(amount+' KAS');
+    await card.locator('summary').click();
+    await expect(card.getByText(sompi+' sompi',{exact:true})).toBeVisible();
+    const ids=await items.locator('code').allTextContents();
+    expect(ids).toEqual(expectedRows.map(row=>row.tx_id));
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    return ids;
+  }
+  const first=await checkPage(1,rows.slice(0,100),'123.45678901','12345678901');
+  await expect(items.first()).toContainText('1.23456789 KAS');
+  await expect(items.last()).toContainText('1.2345679 KAS');
+  await next.click();
+  const last=await checkPage(2,rows.slice(100),'123.45678902','12345678902');
+  await expect(items.first()).toContainText('123.45678902 KAS');
+  await expect(items.getByRole('link')).toHaveAttribute('href','/covenant/'+encodeURIComponent(rows[100].tx_id));
+  expect(new Set([...first,...last]).size).toBe(101);
+  await previous.click();
+  expect(await checkPage(1,rows.slice(0,100),'123.45678901','12345678901')).toEqual(first);
+  expect(offsets).toEqual([['mainnet','0'],['mainnet','100'],['mainnet','0']]);
+});
+
+test('A3a · Portfolio shows a stale page and requires a fresh start after a boundary or count change', async ({page})=>{
+  const script=n=>encodeKaspaAddress(new Uint8Array(32).fill(n), {version:ADDRESS_VERSION.SCRIPT_HASH});
+  const address=script(234);
+  const rows=Array.from({length:101},(_,i)=>({
+    tx_id:(i+1).toString(16).padStart(64,'0'),network:'mainnet',creator_addr:address,address:script(i+1),
+    funding_state:'funded',balance_checked_at:1780000000,current_balance_kas:2.00000001,
+  }));
+  let mode='overlap';
+  const offsets=[];
+  await page.route(site+'/api/**',route=>{
+    const req=route.request(), url=new URL(req.url());
+    if(req.method()!=='GET')return route.fallback();
+    if(decodeURIComponent(url.pathname)==='/api/address/'+address){
+      const offset=Number(url.searchParams.get('offset'));
+      offsets.push(offset);
+      if(mode==='outage')return route.fulfill({status:503,json:{error:'offline'}});
+      const source=rows.slice();
+      if(mode==='overlap')source[100]={...rows[9],tx_id:rows[9].tx_id.toUpperCase()+':000'};
+      if(mode==='changed')source.pop();
+      if(mode==='replaced')source[100]={...rows[100],tx_id:'d'.repeat(64)};
+      if(mode==='reordered')source.unshift(source.pop());
+      if(mode==='updated')source[100]={...rows[100],current_balance_kas:1.99999999};
+      return route.fulfill({json:{address,offset,limit:100,summary_scope:'page',
+        total_covenants:source.length,covenants:source.slice(offset,offset+100)}});
+    }
+    if(url.pathname==='/api/events')return route.fulfill({json:{address,events:[]}});
+    return route.fallback();
+  });
+  await page.setViewportSize({width:320,height:844});
+  await page.goto(site+'/address/'+encodeURIComponent(address));
+  const card=page.locator('.cv-public .pd-estimate');
+  const alert=card.getByRole('alert');
+  const list=page.getByTestId('portfolio-list').locator('li');
+  const next=page.getByRole('button',{name:'Next',exact:true});
+  const refresh=card.getByRole('button',{name:'Refresh portfolio'});
+  const restart=card.getByRole('button',{name:'Restart from page 1'});
+  await expect(list).toHaveCount(100);
+  await expect(card).toContainText('200.000001 KAS');
+  const stamp=await card.locator('time').getAttribute('datetime');
+  await next.click();
+  await expect(alert).toContainText('Stale balances');
+  await expect(alert).toContainText('another page');
+  await expect(alert).toContainText('page 1');
+  await expect(alert).toBeInViewport();
+  await expect(restart).toBeInViewport();
+  await expect(card.locator('time')).toHaveAttribute('datetime',stamp);
+  await expect(card).toContainText('200.000001 KAS');
+  await expect(list).toHaveCount(100);
+  await expect(next).toHaveCount(0);
+  await expect(page.getByText('101 indexed',{exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  mode='outage';
+  await restart.click();
+  await expect(alert).toContainText('Refresh failed');
+  await expect(card.locator('time')).toHaveAttribute('datetime',stamp);
+  mode='stable';
+  await restart.click();
+  await expect(next).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+  await next.click();
+  await expect(list).toHaveCount(1);
+  await expect(list.first()).toContainText(rows[100].tx_id);
+  mode='updated';
+  await refresh.click();
+  await expect(card).toContainText('1.99999999 KAS');
+  await expect(alert).toHaveCount(0);
+  mode='changed';
+  await refresh.click();
+  await expect(alert).toContainText('number of indexed covenants changed');
+  await expect(alert).toContainText('page 2');
+  await expect(page.getByTestId('address-empty')).toHaveCount(0);
+  await expect(list.first()).toContainText(rows[100].tx_id);
+  await expect(card).toContainText('1.99999999 KAS');
+  mode='reordered';
+  await restart.click();
+  await expect(list).toHaveCount(100);
+  await expect(list.first()).toContainText(rows[100].tx_id);
+  await expect(alert).toHaveCount(0);
+  await next.click();
+  await expect(list).toHaveCount(1);
+  await expect(list.first()).toContainText(rows[99].tx_id);
+  await expect(alert).toHaveCount(0);
+  mode='replaced';
+  await refresh.click();
+  await expect(alert).toContainText('outputs on a page you visited changed');
+  await expect(list.first()).toContainText(rows[99].tx_id);
+  await expect(page.getByText('d'.repeat(64),{exact:true})).toHaveCount(0);
+  expect(offsets).toEqual([0,100,0,0,100,100,100,0,100,100]);
+});

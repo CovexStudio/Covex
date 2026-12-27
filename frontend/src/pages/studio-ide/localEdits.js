@@ -39,8 +39,8 @@ export function changeFile(project,path,file) {
 // One canvas gesture can update the board, HTML and CSS in one call stack.
 // Starting a single transaction after the gesture keeps those files together.
 export function editQueue(id, initial, report, persist = saveDesign) {
-  let committed=initial.design, latest=committed, revision=initial.revision;
-  let running=null, interrupted=false;
+  let committed=initial.interrupted ? null : initial.design, latest=initial.design, revision=initial.revision;
+  let running=null, interrupted=!!initial.interrupted;
   async function drain() {
     try {
       while (latest!==committed) {
@@ -68,7 +68,13 @@ export function editQueue(id, initial, report, persist = saveDesign) {
       report('saving');
       flush();
     },
-    retry() { interrupted=false; return flush(); },
+    retry() {
+      if (running) return running;
+      interrupted=false;
+      if (latest!==committed) report('saving');
+      return flush();
+    },
+    settled:()=>running,
     unsaved:()=>latest!==committed,
     revision:()=>revision,
   };

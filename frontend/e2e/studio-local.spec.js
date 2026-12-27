@@ -59,6 +59,127 @@ test('C1a C2a · reopened CodeMirror buffers write only to their own file',async
   expect(await download(page)).toEqual(project);
 });
 
+test.describe('Opaque preview isolation',()=>{
+  test.use({serviceWorkers:'allow'});
+  test('C4b · Preview keeps the exact mixed-case HTML path after a reload', async({page})=>{
+    // The built-in block script reads navigator.serviceWorker in every frame.
+    // Opaque sandbox documents throw on that getter. Block registration at the
+    // prototype before any script runs instead. Keep all page errors fatal.
+    await page.context().addInitScript(()=>{
+      if (typeof ServiceWorkerContainer!=='undefined' &&
+            Object.getOwnPropertyDescriptor(ServiceWorkerContainer.prototype,'register')?.writable) {
+        Object.defineProperty(ServiceWorkerContainer.prototype,'register',{
+          value:async()=>{ throw new Error('Offline preview disallows service workers'); },
+          configurable:false, writable:false,
+        });
+      }
+    });
+    const workers=[];
+    page.context().on('serviceworker', worker=>workers.push(worker.url()));
+    await start(page);
+    await tab(page,'Code');
+    const filename='docs/Proof.HtMl';
+    await page.getByLabel('New filename').fill(filename);
+    await action(page,'Add file').click();
+    await write(page,filename,'<h1>Local proof page</h1>');
+    await page.reload();
+    await expect(page.getByTestId('ide-canvas')).toBeVisible();
+    await tab(page,'Preview');
+    expect(await page.evaluate(()=>!('serviceWorker' in navigator) ||
+      Object.getOwnPropertyDescriptor(ServiceWorkerContainer.prototype,'register').writable===false)).toBe(true);
+    await expect(page.locator('iframe.local-preview')).toHaveAttribute('sandbox','');
+    const select=page.getByLabel('Preview page');
+    await expect(select.locator('option').filter({hasText:filename})).toHaveCount(1);
+    await select.selectOption(filename);
+    await expect(page.frameLocator('iframe.local-preview').getByRole('heading',{name:'Local proof page'})).toBeVisible();
+    expect(workers).toEqual([]);
+  });
+});
+
+test('C2b · a private unsaved revision has a recovery link and discard preserves the stored copy',async({page,context})=>{
+  await page.setViewportSize({width:320,height:780});
+  const url=await start(page);
+  const title=page.getByLabel('Project name');
+  await title.fill('First revision');
+  await saved(page);
+  const other=await context.newPage();
+  await other.goto(url);
+  const external=other.getByLabel('Project name');
+  await expect(external).toHaveValue('First revision');
+  await external.fill('Saved elsewhere');
+  await saved(other);
+  await title.fill('Unsaved name');
+  await expect(page.getByText(/Another tab saved changes/)).toBeVisible();
+  const leave=page.getByRole('link',{name:'All projects'});
+  page.once('dialog',dialog=>dialog.accept());
+  await leave.click();
+  const resume=page.getByRole('link',{name:/Resume unsaved project/});
+  await expect(resume).toHaveAttribute('href',new URL(url).pathname);
+  await expect(resume).not.toContainText('Unsaved name');
+  await expect(page.getByRole('button',{name:/Remove (Saved elsewhere|Unsaved name)/})).toHaveCount(0);
+  await resume.click();
+  await expect(title).toHaveValue('Unsaved name');
+  const discard=action(page,'Discard unsaved edits');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await discard.click();
+  await expect(title).toHaveValue('Unsaved name');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  page.once('dialog',dialog=>dialog.accept());
+  await discard.click();
+  const original=page.getByRole('link',{name:/Saved elsewhere/});
+  await expect(original).toBeVisible();
+  await expect(resume).toHaveCount(0);
+  await original.click();
+  await expect(title).toHaveValue('Saved elsewhere');
+  await saved(page);
+});
+
+test('C2b · browser Back during a failed save keeps edits in this tab without replacing another revision',async({page,context})=>{
+  await page.goto(site);
+  await page.getByRole('navigation',{name:'Project shortcuts'}).getByRole('link',{name:'Start blank'}).click();
+  await action(page,'Create project').click();
+  await expect(page.getByTestId('ide-canvas')).toBeVisible();
+  const url=page.url();
+  const name=page.getByLabel('Project name');
+  await name.fill('Original name');
+  await saved(page);
+  await page.evaluate(()=>{
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(...args){
+      const request=put.apply(this,args);
+      if(this.name==='current' && this.transaction.db.name==='covex.studio.local'){
+        IDBObjectStore.prototype.put=put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  });
+  await name.fill('First unsaved');
+  await expect(page.getByText(/Not saved. Check free space/)).toBeVisible();
+  await name.fill('Last unsaved');
+  await page.goBack();
+  await expect(page).toHaveURL(site+'/');
+  const other=await context.newPage();
+  await other.goto(url);
+  const external=other.getByLabel('Project name');
+  await expect(external).toHaveValue('Original name');
+  await external.fill('Separate tab');
+  await saved(other);
+  await page.goForward();
+  await expect(page).toHaveURL(url);
+  await expect(name).toHaveValue('Last unsaved');
+  await expect(page.getByText(/Another tab saved changes/)).toBeVisible();
+  expect((await download(page)).source.name).toBe('Last unsaved');
+  await action(page,'Save as copy').click();
+  await expect(page).not.toHaveURL(url);
+  await expect(name).toHaveValue('Last unsaved');
+  await saved(page);
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+  await expect(name).toHaveValue('Separate tab');
+  await saved(page);
+});
+
 test('C2b · aborted save keeps the earlier version, offers export and retries',async({page,context})=>{
   const url=await start(page);
   await page.getByLabel('Project name').fill('Earlier');

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { exportDesign, loadDesign, removeDesign } from '../../lib/platform/studioDraftProject.js';
 import { pendingChain } from '../../wallet/core/pendingChain.js';
+import { hasTabEdits } from './tabEdits.js';
 import { download } from './ideCanvasExport.js';
 
 export default function RemoveLocalDesign({item,onCancel,onRemoved}) {
@@ -20,7 +21,9 @@ export default function RemoveLocalDesign({item,onCancel,onRemoved}) {
     modal.showModal();
     loadDesign(item.id).then(value=>{
       if(!active)return;
-      if(value?.id!==item.id || value.revision!==item.revision || (value.review && !/^[a-f0-9]{64}$/.test(value.review.id))) {
+      if(hasTabEdits(item.id)) {
+        warn('This tab has unsaved edits. Reopen this project to save them or make a copy before removing it.');
+      } else if(value?.id!==item.id || value.revision!==item.revision || (value.review && !/^[a-f0-9]{64}$/.test(value.review.id))) {
         warn('This project changed. Reopen it before removing this copy.');
       } else setRecord(value);
     }).catch(()=>{if(active)warn('Cannot read this project. Check your browser storage.');});

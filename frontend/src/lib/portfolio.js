@@ -18,6 +18,44 @@ export function portfolioHistory(data,address){
   return data.events;
 }
 
+// Deployed records can identify output zero by either txid or txid:0.
+function outputKey(row) {
+  const [txid,index='0'] = row.tx_id.toLowerCase().split(':');
+  if (Number(index) > 0xffffffff) throw new Error('Invalid portfolio output');
+  return txid + ':' + Number(index);
+}
+
+// The index is consistent for one request. A later OFFSET request can read
+// a different order. Track only canonical IDs from accepted pages, never a
+// running balance. A discrepancy requires a new walk from page one.
+export function portfolioWalk() {
+  const owners = new Map(), sizes = new Map();
+  let total, changed;
+  function reset() {
+    owners.clear();
+    sizes.clear();
+    total = undefined;
+    changed = null;
+  }
+  function remember({offset,total_covenants:count,covenants}) {
+    if (changed) return changed;
+    // A standalone refresh of the first page cannot overlap another page.
+    if (offset === 0 && sizes.size === 1 && sizes.has(0)) reset();
+    const keys = covenants.map(outputKey);
+    if (total !== undefined && count !== total) changed = 'total';
+    else if (keys.some(key => owners.has(key) && owners.get(key) !== offset)) changed = 'overlap';
+    else if (sizes.has(offset) && (sizes.get(offset) !== keys.length || keys.some(key => !owners.has(key)))) {
+      changed = 'membership';
+    }
+    if (changed) return changed;
+    total = count;
+    sizes.set(offset, keys.length);
+    for (const key of keys) owners.set(key, offset);
+    return null;
+  }
+  return {remember, reset};
+}
+
 export function portfolioRows(body, address, offset, network) {
   if (!body || body.error || !Array.isArray(body.covenants) ||
       (body.address != null && body.address !== address) || (offset && body.offset !== offset) ||
@@ -32,10 +70,7 @@ export function portfolioRows(body, address, offset, network) {
     throw new Error('Incomplete portfolio page');
   const seen = new Map();
   for (const row of body.covenants) {
-    // Deployed records can identify output zero by either txid or txid:0.
-    const [txid,index='0'] = row.tx_id.toLowerCase().split(':');
-    if (Number(index) > 0xffffffff) throw new Error('Invalid portfolio output');
-    const key = txid + ':' + Number(index);
+    const key = outputKey(row);
     const previous = seen.get(key);
     if (previous) {
       if (!row.address || row.address !== previous.address || row.balance_checked_at !== previous.balance_checked_at ||

@@ -66,7 +66,7 @@ export default function LocalProgram({id,design,update,state,saves,review,setRev
     {(review || (current?.script && silver)) && <>
       {network==='mainnet' && state==='saved'? <button type="button" className="ide-btn" disabled={preparing} onClick={handoff}>
         {review?'Return to saved review':'Save copy for review in Build'}</button>:<p>Save changes and use the mainnet application to open the review.</p>}
-      {review && <button className="ide-btn" type="button" onClick={async()=>{
+      {review && state==='saved' && <button className="ide-btn" type="button" onClick={async()=>{
         try { const link=await createLocalDesign(design); if (!saves.unsaved()) navigate(link); }
         catch (reason) { warn(reason.message); }
       }}>Copy to new project</button>}

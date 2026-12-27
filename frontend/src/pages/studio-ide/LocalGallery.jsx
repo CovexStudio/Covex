@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { archiveLimit, blankDesign, importDesign, localDesigns, createLocalDesign, projectLink } from '../../lib/platform/studioDraftProject.js';
 import { useWallet } from '../../components/WalletContext.jsx';
 import { draftList, draftViewer, useDraftVisibility } from '../../lib/draftVisibility.js';
+import { pendingProjects, watchTabEdits } from './tabEdits.js';
 import RemoveLocalDesign from './RemoveLocalDesign.jsx';
 import './localStudio.css';
 
@@ -12,10 +13,14 @@ export default function LocalGallery({ empty, children }) {
   const [removing,select]=useState(null);
   const start=useRef(null);
   const removeTrigger=useRef(null);
+  const [pending,setPending] = useState(pendingProjects);
   const [saved, setRows] = useState([]);
   const viewer=draftViewer(useWallet());
   useDraftVisibility();
-  const listed=draftList('design',saved,viewer);
+  // Apply the same draft visibility rules to recovery links. Avoid exposing
+  // a project's unsaved name or files in the gallery or its storage index.
+  const dirty = new Set(pending.map(item=>item.id));
+  const listed=draftList('design',[...pending,...saved.filter(item=>!dirty.has(item.id))],viewer);
   const rows=listed??[];
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +33,8 @@ export default function LocalGallery({ empty, children }) {
       .catch(() => { if (current) setError('Project storage is unavailable. Check your browser settings.'); });
     update();
     window.addEventListener('focus', update);
-    return () => { current = false; window.removeEventListener('focus', update); };
+    const stop=watchTabEdits(()=>{setPending(pendingProjects());update();});
+    return () => { current = false; stop(); window.removeEventListener('focus', update); };
   }, []);
   const mode = requested || fromLink;
   useEffect(() => {
@@ -83,10 +89,12 @@ export default function LocalGallery({ empty, children }) {
       <h2>In this browser</h2>
       {rows.map(item => <div key={item.id} className="local-item">
       <Link to={projectLink(item.id)}>
-        <span dir="auto">{item.name || 'Untitled design'}</span>
-        <small>{new Date(item.modified).toLocaleString()}</small>
+        {item.inTab ? <><span>Resume unsaved project</span><small>In this tab · {item.id.slice(-8)}</small></> : <>
+          <span dir="auto">{item.name || 'Untitled design'}</span>
+          <small>{new Date(item.modified).toLocaleString()}</small>
+        </>}
       </Link>
-      <button type="button" aria-label={'Remove '+(item.name || 'Untitled design')} onClick={e=>{removeTrigger.current=e.currentTarget;select(item);}}>Remove</button>
+      {!item.inTab && <button type="button" aria-label={'Remove '+(item.name || 'Untitled design')} onClick={e=>{removeTrigger.current=e.currentTarget;select(item);}}>Remove</button>}
       </div>)}
     </section>}
     {removing&&rows.some(item=>item.id===removing.id)&&<RemoveLocalDesign item={removing} onCancel={()=>{

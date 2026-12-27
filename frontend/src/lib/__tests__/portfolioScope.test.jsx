@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { checkedAmount, portfolioRows, portfolioSubtotal } from '../portfolio.js';
+import { checkedAmount, portfolioRows, portfolioSubtotal, portfolioWalk } from '../portfolio.js';
 import { encodeKaspaAddress } from '../multiparty/kaspaAddress.js';
 import { personalFormat } from '../personalDisplay.js';
 import { PortfolioReading } from '../../pages/AddressPortfolio.jsx';
@@ -55,4 +55,50 @@ it('marks a prior positive page reading as stale and timestamps it when a retry 
   expect(html).toContain('0.00000001');
   expect(html).toContain('2026-05-28T20:26:40.000Z');
   expect(html).not.toContain('0 KAS');
+});
+
+it('compares canonical output identities across all viewed pages and preserves separate indexes',()=>{
+  const rows=Array.from({length:201},(_,i)=>row(i+1));
+  rows[99]=rows[0]; // A local repeat still uses one raw API slot.
+  const walk=portfolioWalk();
+  const first=page(rows.slice(0,100),0,201);
+  expect(first.covenants).toHaveLength(99);
+  expect(walk.remember(first)).toBeNull();
+  expect(walk.remember(page(rows.slice(100,200),100,201))).toBeNull();
+  const coin=rows[9];
+  expect(walk.remember(page([{...coin,tx_id:coin.tx_id+':1'}],200,201))).toBeNull();
+  expect(walk.remember(page([{...coin,tx_id:coin.tx_id.toUpperCase()+':0000'}],200,201))).toBe('overlap');
+  expect(walk.remember(first)).toBe('overlap');
+  walk.reset();
+  expect(walk.remember(page([coin],0,1))).toBeNull();
+});
+
+it('accepts a refreshed balance or local reordering but catches a replaced output on a return visit',()=>{
+  const rows=Array.from({length:101},(_,i)=>row(i+1));
+  const walk=portfolioWalk();
+  const first=page(rows.slice(0,100),0,101);
+  expect(walk.remember(first)).toBeNull();
+  expect(walk.remember(page([rows[100]],100,101))).toBeNull();
+  const updated={...rows[100],current_balance_kas:'5.12345678',tx_id:rows[100].tx_id+':0'};
+  expect(walk.remember(page([updated],100,101))).toBeNull();
+  expect(walk.remember(page(rows.slice(0,100).reverse(),0,101))).toBeNull();
+  expect(walk.remember(page([row(180),...rows.slice(1,100)],0,101))).toBe('membership');
+});
+
+it('stops traversal for a larger or smaller indexed count even when the last page becomes empty',()=>{
+  const walk=portfolioWalk();
+  const first=page(Array.from({length:100},(_,i)=>row(i+1)),0,101);
+  for(const changed of [page([],100,100),page([row(101),row(102)],100,102)]){
+    expect(walk.remember(first)).toBeNull();
+    expect(walk.remember(changed)).toBe('total');
+    expect(walk.remember(first)).toBe('total');
+    walk.reset();
+  }
+});
+
+it('accepts a newer complete first page before any other page has been viewed',()=>{
+  const walk=portfolioWalk();
+  expect(walk.remember(page([row(1)]))).toBeNull();
+  expect(walk.remember(page([]))).toBeNull();
+  expect(walk.remember(page([row(3),row(4)]))).toBeNull();
 });

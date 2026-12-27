@@ -8,7 +8,8 @@ import { loadSourceDraft, newSourceDraft, sourceLanguages } from '../../lib/sour
 import { sourceVisible } from '../../lib/studioAssociation.js';
 import './localStudio.css';
 import { localFiles } from './ideApi.js';
-import { changeFile, protectedRegions, editableRegion, editQueue } from './localEdits.js';
+import { changeFile, protectedRegions, editableRegion } from './localEdits.js';
+import { openTabDesign, releaseTabEdits, tabEditQueue } from './tabEdits.js';
 import { download } from './ideCanvasExport.js';
 import { CANVAS_FILE } from './ideCanvas.js';
 import LifecycleControls from './LifecycleControls.jsx';
@@ -33,7 +34,7 @@ export default function LocalWorkspace({ id, phone, owner, network }) {
   const [record, setRecord] = useState();
   useEffect(() => {
     let active=true;
-    loadDesign(id).then(row=>{ if(active) setRecord(row || null); })
+    openTabDesign(id).then(row=>{ if(active) setRecord(row || null); })
       .catch(()=>{ if(active) setRecord(null); });
     return ()=>{ active=false; };
   },[id]);
@@ -88,6 +89,8 @@ function buildCopy(id, owner, network) {
 const statusText = {
   saved:'Saved in this browser',saving:'Saving…',
   error:'Not saved. Check free space or export your edits.',
+  missing:'The original project is no longer saved here. Save a copy to keep your edits.',
+  unreadable:'Cannot read the saved project. Check browser storage or save a copy.',
   conflict:'Another tab saved changes. Save a copy or export your edits.',
 };
 function DesignEditor({ initial, phone, owner, network }) {
@@ -95,9 +98,11 @@ function DesignEditor({ initial, phone, owner, network }) {
   const navigate = useNavigate();
   const [design,render] = useState(initial.design);
   const latest = useRef(design);
-  const [state, report] = useState('saved');
+  const [state, report] = useState(initial.interrupted || 'saved');
   const [frozen,setFrozen] = useState(initial.review);
-  const [saves] = useState(()=>editQueue(id,initial,report));
+  const [copying,setCopying] = useState(false);
+  const busyCopy = useRef(false);
+  const [saves] = useState(()=>tabEditQueue(initial,report));
   const [mode,show] = useState('Design');
   const [active,select] = useState(index);
   const [scene,setScene] = useState('');
@@ -119,22 +124,15 @@ function DesignEditor({ initial, phone, owner, network }) {
   const alive = useRef(true);
   useEffect(()=>{
     alive.current = true;
-    function leave(e) {
-      if (!saves.unsaved()) return;
-      e.preventDefault();
-      e.returnValue = true;
-    }
     function shortcut(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='s') {
         e.preventDefault();
-        saves.retry();
+        if (!busyCopy.current) saves.retry();
       }
     }
-    window.addEventListener('beforeunload',leave);
     window.addEventListener('keydown',shortcut);
     return ()=>{
       alive.current = false;
-      window.removeEventListener('beforeunload',leave);
       window.removeEventListener('keydown',shortcut);
     };
   },[saves]);
@@ -246,15 +244,31 @@ function DesignEditor({ initial, phone, owner, network }) {
       <button type="button" aria-label="Restore previous edit" className="local-button" title="Restore previous edit" disabled={state!=='saved'} onClick={restore}><RotateCcw size={17}/></button>
       <button type="button" className="local-button local-export" onClick={exportProject}><Download size={16}/>Export</button>
     </div>
-    {['error','conflict'].includes(state) && <div role="alert" className="local-message">
-      {state==='error' && <button className="ide-btn" onClick={()=>saves.retry()}>Retry save</button>}
-      <button className="ide-btn" onClick={async()=>{
+    {['error','conflict','unreadable','missing'].includes(state) && <div role="alert" className="local-message">
+      <span>Unsaved edits stay in this tab until it closes or reloads.</span>
+      {(state==='error'||state==='unreadable') && <button disabled={copying} className="ide-btn" onClick={()=>saves.retry()}>Retry save</button>}
+      <button className="ide-btn" disabled={copying} onClick={async()=>{
+        if (busyCopy.current || saves.settled()) return;
+        busyCopy.current=true;
+        setCopying(true);
         const before=latest.current;
         try {
           const path=await createLocalDesign(before);
-          if (before===latest.current && alive.current) navigate(path);
+          if (before===latest.current && alive.current) {
+            releaseTabEdits(id,before);
+            navigate(path);
+          }
         } catch { warn('Could not save another copy. Export before leaving.'); }
+        finally {
+          busyCopy.current=false;
+          if (alive.current) setCopying(false);
+        }
       }}>Save as copy</button>
+      <button className="ide-btn" disabled={copying} onClick={()=>{
+        if (busyCopy.current || saves.settled()) return;
+        if (!window.confirm('Discard unsaved edits in this tab? The saved project will stay unchanged.')) return;
+        if (releaseTabEdits(id,latest.current)) navigate('/studio?pick=1',{replace:true});
+      }}>Discard unsaved edits</button>
     </div>}
     {undo && <div className="local-message"><button type="button" className="ide-btn" onClick={()=>{
       if (!window.confirm('Replace current files with the backup from before your last replacement?')) return;
@@ -295,7 +309,7 @@ function DesignEditor({ initial, phone, owner, network }) {
       {mode==='Preview' && <>
         <div className="local-tools">
           <select aria-label="Preview page" value={page} onChange={e=>{setPage(e.target.value); setScene('');}}>
-            {paths.filter(p=>p.endsWith('.html')).map(p=><option key={p}>{p}</option>)}
+            {paths.filter(p=>/\.html$/i.test(p)).map(p=><option key={p}>{p}</option>)}
           </select>
           <select aria-label="Preview width" value={width} onChange={e=>setWidth(e.target.value)}>
             <option value="">Fit to window</option><option value="390">Phone · 390</option>
