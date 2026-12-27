@@ -167,7 +167,7 @@ test('An indexed refresh after opening a shared tab respects the reader’s scro
   const advance=await scores(page,'price_event');
   await page.goto(site+'/studio/c/price_event/'+id+'?tab=how');
   const how=page.getByRole('tab',{name:'How it works'});
-  const play=page.getByRole('tab',{name:'Take part'});
+  const play=page.getByRole('tab',{name:'Event details',exact:true});
   await expect(how).toHaveAttribute('aria-selected','true');
   await page.clock.runFor(250);
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(0);
@@ -245,4 +245,52 @@ test('A healthy chess poll does not announce a temporary loss of the clock',asyn
   await advance(tip+700,6010,true);
   await expect(page.locator('[data-action="timeout"]')).toBeVisible();
   expect(await page.evaluate(()=>window.clockNotices)).toEqual([]);
+});
+
+test('Retired match links keep the exact coin visible without advertising another deposit',async({page})=>{
+  const match=(coin,amount)=>({
+    covenant_id:coin,redeem_hex:'00',
+    current_coin:{tx_id:'cd'.repeat(32),index:0,value_sompi:amount*1000000},
+    state:{amount,fee_bps:200,join_deadline:500000,play_deadline:600000,turn:1,moves:0,winner:0,
+      c0:0,c1:0,c2:0,c3:0,c4:0,c5:0,c6:0,c7:0,c8:0,x_pk:'ab'.repeat(32),o_pk:'00'.repeat(32),phase:0},
+  });
+  const other='ef'.repeat(32);
+  await page.route('**/api/events/templates',route=>route.fulfill({json:{
+    success:true,virtual_daa_score:5100,templates:[{kind:'tic_match',listed:false,title:'Tic tac toe',create:{open:true},
+      instances:{waiting:[match(id,99),match(other,100)],active:[],finished:[]}}],
+  }}));
+  await page.goto(site+'/c/tic-tac-toe/'+id);
+  const warning=page.locator('.cs-alert').filter({hasText:'This match cannot be joined.'});
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('0.99 KAS');
+  await expect(warning).toContainText('join, cancel and refund are all refused');
+  await expect(warning).not.toContainText(/Open a new match/);
+  await expect(page.getByRole('button',{name:/Cancel and take|Return the amount|Join for/})).toHaveCount(0);
+  await page.goto(site+'/studio/c/tic_match?tab=create');
+  await expect(page.getByRole('tab',{name:/create/i})).toHaveCount(0);
+  const list=page.locator('.cs-lobby');
+  await expect(list).toBeVisible();
+  await expect(list).not.toContainText(/Join any open table|Join,|Open tables/);
+  const older=list.locator('a[href$="'+id+'"]');
+  await expect(older).toContainText('Cannot be joined');
+  const normal=list.locator('a[href$="'+other+'"]');
+  await expect(normal).toContainText('New joins closed');
+  await normal.click();
+  await expect(page.getByRole('button',{name:'View match'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Join this game'})).toHaveCount(0);
+});
+
+test('A legacy price event keeps its history accessible without accepting new deposits',async({page})=>{
+  await scores(page,'price_event');
+  await page.goto(site+'/studio/c/price_event?tab=games');
+  const list=page.locator('.cs-lobby');
+  await expect(list).toBeVisible();
+  await expect(list).not.toContainText(/Enter any event|Open for entries|Open for deposits/);
+  const link=list.locator('a[href$="'+id+'"]');
+  await expect(link).toContainText('New deposits closed');
+  await link.click();
+  await expect(page.locator('.cs-kicker').first()).toContainText('New deposits closed');
+  await expect(page.getByRole('button',{name:'View event'})).toBeVisible();
+  await expect(page.getByRole('tab',{name:'Event details'})).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('button',{name:/^(Deposit|Enter|Join|Confirm payment)/})).toHaveCount(0);
 });

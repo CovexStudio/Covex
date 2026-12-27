@@ -23,7 +23,7 @@ import {
 } from './siteBoards.jsx';
 import {
   EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, chartPrice, countdown, durationText, feeRangeText,
-  eventTitle, findRow, koraclePoints, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
+  eventTitle, findRow, koraclePoints, nextDeadline, siteEntry, sitePhaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
   isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
   creatorOf,
@@ -163,7 +163,7 @@ function Hero({ kind, game, row, daa, observation, onLive, counts }) {
       </div>
       <div className="cs-hero-in">
         <div className="cs-hero-copy">
-        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${daa == null ? 'last indexed as ' : ''}${phaseLabel(kind, row)}` : ''}</p>
+        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${daa == null ? 'last indexed as ' : ''}${sitePhaseLabel(kind, row)}` : ''}</p>
         <h1 id="cs-title" className="cs-title">{eventTitle(kind, row, game)}</h1>
         <p className="cs-lede">{copy.hero}</p>
         <dl className="cs-hero-facts">
@@ -174,7 +174,7 @@ function Hero({ kind, game, row, daa, observation, onLive, counts }) {
         <div className="cs-hero-cta">
           {/* built-in kinds take no new events, so the hero only opens what exists. */}
           {row ? (
-            <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{heroPrimaryLabel(kind, row)}</button>
+            <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{siteEntry(kind, row)?.action ?? heroPrimaryLabel(kind, row)}</button>
           ) : (
             <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{heroSecondaryLabel(kind, null)}</button>
           )}
@@ -197,7 +197,7 @@ function StatePanel({ kind, row, daa }) {
     <section className="cs-panel cs-state" aria-label={daa == null ? 'Last indexed state' : 'Live state from the chain'}>
       <div className="cs-panel-head">
         <p className="cs-label">{daa == null ? 'Last indexed state' : 'Live from the chain'}</p>
-        <span className={`cs-badge cs-badge-${row.placement}`}>{phaseLabel(kind, row)}</span>
+        <span className={`cs-badge cs-badge-${row.placement}`}>{sitePhaseLabel(kind, row)}</span>
       </div>
       <dl className="cs-stats">
         {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="cs-mono">{v}</dd></div>)}
@@ -402,13 +402,13 @@ function PlayTab({ kind, game, row, daa, history, onStart }) {
             {kind !== 'tic_match' && row.placement === 'waiting' && joinOffer(kind, row) && !ticBelowMinimum(kind, row) ? <JoinOffer offer={joinOffer(kind, row)} fee={feePercent(row.state?.fee_bps)} /> : null}
             {ticBelowMinimum(kind, row) ? (
               <div className="cs-alert" role="status">
-                <b>This match cannot be joined.</b> It was opened with {kasText(unitAmount(row.state.amount)) || 'an unknown amount'}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. Open a new match from 1 KAS.
+                <b>This match cannot be joined.</b> It was opened with {kasText(unitAmount(row.state.amount)) || 'an unknown amount'}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. New matches are closed here.
               </div>
             ) : null}
             {GAME_KIND_SET.has(kind) ? <CovexGamePlay game={game} row={row} /> : null}
             {kind === 'tic_match' && !ticBelowMinimum(kind, row) ? <TicPlayPanel entryClosed row={row} daa={daa} /> : null}
             {EVENT_KIND_SET.has(kind) ? <EventDepositPanel entryClosed kind={row.kind || kind} title={eventTitle(kind, row, game)} row={row} daa={daa} /> : null}
-            <p className="cs-fine">{GAME_KIND_SET.has(kind) ? 'Every action is signed in your wallet and checked against the covenant on Kaspa. Approving it in the wallet sends it.' : 'Every action is signed in your wallet, checked against the covenant on Kaspa, and only sent when you tap Send.'}</p>
+            {!ticBelowMinimum(kind, row) && <p className="cs-fine">{GAME_KIND_SET.has(kind) ? 'Every action is signed in your wallet and checked against the covenant on Kaspa. Approving it in the wallet sends it.' : 'Every action is signed in your wallet, checked against the covenant on Kaspa, and only sent when you tap Send.'}</p>}
           </section>
         </div>
         <aside className="cs-play-side"><StatePanel kind={row.kind || kind} row={row} daa={daa} /></aside>
@@ -461,8 +461,11 @@ function Lobby({ kind, game, daa, current, onStart }) {
   const done = rows.filter((r) => r.placement === 'finished');
   const ev = EVENT_KIND_SET.has(kind);
   const sw = kind === 'dead_switch';
+  const tic = kind === 'tic_match';
   const line = (r) => {
-    const l = lobbyRow(kind, r, daa);
+    const info = lobbyRow(kind, r, daa);
+    const entry = siteEntry(kind, r);
+    const l = entry ? { ...info, ...entry, joinable:false } : info;
     return (
       <li key={r.covenant_id}>
         <Link to={sitePath(kind, r.covenant_id)} className={`cs-lob-row${r.covenant_id === current ? ' cs-lob-on' : ''}${l.joinable ? ' cs-lob-join' : ''}`} data-placement={r.placement}>
@@ -471,7 +474,7 @@ function Lobby({ kind, game, daa, current, onStart }) {
             <span className="cs-lob-top"><b className="cs-lob-stake cs-mono">{l.stake}</b><span className={`cs-lob-status cs-lob-${r.placement}`}>{l.status}</span></span>
             <span className="cs-lob-meta">{l.time ? <span>{l.time}</span> : null}<span className="cs-lob-pair"><span className="cs-lob-k">{sw ? 'Holder' : 'Opened by'}</span>{l.creator ? <ChainId value={l.creator} kind="pubkey" /> : <span className="cs-mono">unknown</span>}</span><span className="cs-lob-pair"><span className="cs-lob-k">Covenant</span><ChainId value={r.covenant_id} kind="id" /></span></span>
           </span>
-          <span className={`cs-btn ${l.joinable || (ev && l.action === 'Enter') ? 'cs-btn-solid' : 'cs-btn-ghost'} cs-btn-sm cs-lob-go`}>{l.action}</span>
+          <span className={`cs-btn ${l.joinable ? 'cs-btn-solid' : 'cs-btn-ghost'} cs-btn-sm cs-lob-go`}>{l.action}</span>
         </Link>
       </li>
     );
@@ -487,19 +490,19 @@ function Lobby({ kind, game, daa, current, onStart }) {
       <div className="cs-lob-head">
         <div>
           <p className="cs-label">{listSectionLabel(kind)}, read from the chain</p>
-          <h2 className="cs-lob-title">{ev ? 'Live events' : sw ? 'Switches' : 'Open tables'}</h2>
+          <h2 className="cs-lob-title">{ev ? 'Events' : sw ? 'Switches' : tic ? 'Matches' : 'Open tables'}</h2>
         </div>
         {/* no built-in create button; new events are made in Studio. */}
       </div>
-      <p className="cs-fine">{ev ? 'Enter any event that is open for deposits. Each entry is signed in your wallet, checked against the covenant on Kaspa, and then sent.' : sw ? 'Every switch on chain, with the time left before the heir can be paid.' : 'Join any open table with the same deposit as its opener.'}</p>
+      <p className="cs-fine">{ev ? 'New deposits are closed. Choose an event to review its history and available actions.' : sw ? 'Every switch on chain, with the time left before the heir can be paid.' : tic ? 'New matches and joins are closed. Open an existing match to check its status.' : 'Join any open table with the same deposit as its opener.'}</p>
       {ev ? (
         <>
-          {group('Open for entries', [...open, ...live.filter((r) => Number(r.state?.phase) === 0)], 'No event is open here.')}
+          {group('Deposits closed', [...open, ...live.filter((r) => Number(r.state?.phase) === 0)], 'No events in this stage.')}
           {group('Settling', live.filter((r) => Number(r.state?.phase) !== 0), 'Nothing is settling.')}
         </>
       ) : (
         <>
-          {group(sw ? 'Armed' : 'Waiting for an opponent', sw ? [...open, ...live] : open.filter((r) => !ticBelowMinimum(kind, r)), sw ? 'No switch yet.' : 'No open table here.')}
+          {group(sw ? 'Armed' : tic ? 'Unmatched' : 'Waiting for an opponent', sw ? [...open, ...live] : open.filter((r) => !ticBelowMinimum(kind, r)), sw ? 'No switch yet.' : tic ? 'No unmatched games.' : 'No open table here.')}
           {sw ? null : group('In play', live, 'No match in play right now.')}
           {/* Old tic tac toe coins opened below the 1 KAS script minimum: shown for the record, never as open tables. */}
           {!sw && open.some((r) => ticBelowMinimum(kind, r)) ? group('Below the 1 KAS minimum, cannot be joined', open.filter((r) => ticBelowMinimum(kind, r)), '') : null}
@@ -520,7 +523,7 @@ function InstanceList({ kind, game, compact = false, current }) {
       <Link to={sitePath(kind, r.covenant_id)} className={`cs-inst${r.covenant_id === current ? ' cs-inst-on' : ''}`} data-placement={r.placement}>
         <MiniBoard kind={kind} state={r.state} />
         <span className="cs-inst-main">
-          <span className="cs-inst-phase"><span className={`cs-live-dot cs-dot-${r.placement}`} aria-hidden="true" />{phaseLabel(kind, r)}</span>
+          <span className="cs-inst-phase"><span className={`cs-live-dot cs-dot-${r.placement}`} aria-hidden="true" />{sitePhaseLabel(kind, r)}</span>
           <span className="cs-inst-value">{kasText(r.current_coin?.value_sompi) || 'Unavailable'}{feePercent(r.fee_bps) ? `, fee ${feePercent(r.fee_bps)}` : ''}</span>
           <span className="cs-inst-id"><ChainId value={r.covenant_id} kind="id" /></span>
         </span>

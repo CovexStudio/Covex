@@ -29,6 +29,26 @@ function creatorRaw(kind, row) {
 }
 
 /** What a lobby row shows: stake or value, status, the next deadline, the opener and the action. */
+// Preserve the script phase for inspection. A historical phase can still
+// describe an open pool after the built-in page stopped accepting entries.
+export function siteEntry(kind, row) {
+  if (!row || row.placement === 'finished') return null;
+  if (kind === 'tic_match' && row.placement === 'waiting') {
+    return ticBelowMinimum(kind, row)
+      ? { status:'Cannot be joined', action:'Details' }
+      : { status:'New joins closed', action:'View match' };
+  }
+  if (EVENT_KIND_SET.has(kind)) {
+    const status = Number(row.state?.phase) === 0 ? 'New deposits closed' : phaseLabel(kind, row);
+    return { status, action:'View event' };
+  }
+  return null;
+}
+
+export function sitePhaseLabel(kind, row) {
+  return siteEntry(kind, row)?.status ?? phaseLabel(kind, row);
+}
+
 export function lobbyRow(kind, row, nowDaa) {
   const value = uint64(row?.current_coin?.value_sompi);
   const offer = joinOffer(kind, row);
@@ -76,6 +96,7 @@ export function listSectionLabel(kind) {
 export function actionSectionLabel(kind) {
   if (kind === 'dead_switch') return 'Check in';
   if (kind === 'raffle') return 'Buy tickets';
+  if (EVENT_KIND_SET.has(kind)) return 'Event details';
   if (!isPlayGame(kind)) return 'Take part';
   return 'Play';
 }
@@ -178,7 +199,7 @@ export const GUESS_STAKE_MAX_SOMPI = 10000000 * 1000000; // 100,000 KAS
 /** Copy for each site: the hero line, how it works and how it pays. */
 export const SITE_COPY = Object.freeze({
   price_event: {
-    hero: 'Call the KAS price. Higher or lower than the line, settled by a signed price round the script checks itself.',
+    hero: 'The script checks a signed price round to decide which side of the line won.',
     accent: '#00E38C',
     how: [
       ['Pick a line', 'The creator sets a KAS price line in USD and when deposits close.'],
@@ -200,7 +221,7 @@ export const SITE_COPY = Object.freeze({
     payout: 'Check the final result and each receipt before reviewing Send payout. The event fee goes to the event fee vault once every receipt is paid.',
   },
   guess_cent: {
-    hero: 'Enter a KAS price in US dollars. The closest eligible guess wins when a signed round settles the pool.',
+    hero: 'The closest eligible guess to the KAS price in US dollars wins when a signed round settles the pool.',
     accent: '#E8C36A',
     how: [
       ['Open a pool', `The creator chooses the opening amount and closing time. Fixed deposits can range from ${kasText(GUESS_STAKE_MIN_SOMPI)} to ${kasText(GUESS_STAKE_MAX_SOMPI)} per guess.`],
