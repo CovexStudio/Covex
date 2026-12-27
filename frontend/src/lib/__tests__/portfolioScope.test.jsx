@@ -102,3 +102,39 @@ it('accepts a newer complete first page before any other page has been viewed',(
   expect(walk.remember(page([]))).toBeNull();
   expect(walk.remember(page([row(3),row(4)]))).toBeNull();
 });
+
+it('binds Previous, Next and secondary refreshes to the same ordering revision',()=>{
+  const walk=portfolioWalk(), token='a'.repeat(64);
+  const rows=Array.from({length:101},(_,i)=>row(i+1));
+  const first={...page(rows.slice(0,100),0,101),portfolio_revision:token};
+  const next={...page(rows.slice(100),100,101),portfolio_revision:token};
+  expect(walk.remember(first)).toBeNull();
+  expect(walk.expected(0)).toBeUndefined();
+  expect(walk.expected(100)).toBe(token);
+  expect(walk.remember(next)).toBeNull();
+  expect(walk.expected(0)).toBe(token);
+  expect(walk.expected(100)).toBe(token);
+  expect(walk.remember({...next,portfolio_revision:'b'.repeat(64)})).toBe('revision');
+  expect(walk.remember(first)).toBe('revision');
+  walk.reset();
+  expect(walk.expected(0)).toBeUndefined();
+});
+
+it('refuses explicit invalid revisions and cannot downgrade or upgrade a list in flight',()=>{
+  const rows=Array.from({length:101},(_,i)=>row(i+1));
+  const first=page(rows.slice(0,100),0,101), last=page(rows.slice(100),100,101);
+  const revision={portfolio_revision:'d'.repeat(64)};
+  const walk=portfolioWalk();
+  for(const invalid of [null,false,1,{},[],undefined,'','A'.repeat(64),'0'.repeat(63),'0'.repeat(65)]){
+    expect(()=>walk.remember({...first,portfolio_revision:invalid})).toThrow(/revision/);
+  }
+  expect(walk.remember(first)).toBeNull();
+  expect(walk.remember({...last,...revision})).toBe('revision');
+  walk.reset();
+  expect(walk.remember({...first,...revision})).toBeNull();
+  expect(walk.remember(last)).toBe('revision');
+  walk.reset();
+  expect(walk.remember({...first,...revision})).toBeNull();
+  expect(walk.refuseRevision()).toBe('revision');
+  expect(walk.remember({...last,...revision})).toBe('revision');
+});

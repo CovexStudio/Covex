@@ -120,6 +120,7 @@ export function PortfolioReading({ rows, display, at, failed, refreshing, onRefr
     total:'The number of indexed covenants changed.',
     overlap:'An output also appears on another page.',
     membership:'The outputs on a page you visited changed.',
+    revision:'The index could not confirm the same list and order.',
   }[changed];
   const {sompi,addresses} = portfolioSubtotal(rows);
   return <div className="pd-estimate">
@@ -205,10 +206,17 @@ function AddressView({ network, addr, own }) {
     let live = true;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
-    fetch(apiUrl(`/address/${encodeURIComponent(addr)}?network=${encodeURIComponent(network)}&offset=${offset}`), { signal: controller.signal })
-      .then(r => { if (!r.ok) throw new Error('Address unavailable'); return r.json(); })
-      .then(body => portfolioRows(body, addr, offset, network))
-      .then(body => {
+    const revision = walk.expected(offset);
+    const params = new URLSearchParams({network,offset:String(offset)});
+    if (revision) params.set('portfolio_revision',revision);
+    fetch(apiUrl(`/address/${encodeURIComponent(addr)}?${params}`), { signal: controller.signal, cache:'no-store' })
+      .then(async r => {
+        if (revision && r.status === 409 && (await r.json()).code === 'portfolio_changed') {
+          if (live) setChanged(walk.refuseRevision());
+          return;
+        }
+        if (!r.ok) throw new Error('Address unavailable');
+        const body = portfolioRows(await r.json(), addr, offset, network);
         if (!live) return;
         if (controller.signal.aborted) throw new Error('Address read timed out');
         const reason = walk.remember(body);

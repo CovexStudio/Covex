@@ -175,6 +175,12 @@ node "$NGEN" --target local --only "$pages" --out "$NTMP/run-b.json" > "$TMP/run
 node -e '
   for (const input of process.argv.slice(1)) {
     const pages = JSON.parse(require("node:fs").readFileSync(input)).observed.pages;
+    const tool = pages["/tool"];
+    if (!tool.replaced_documents.some(doc => new URL(doc.url).pathname === "/tool") ||
+        !tool.distinct_requests.some(line => line.endsWith("/tools/cold-recovery/")) ||
+        tool.distinct_requests.some(line => line.includes("/dag/") || line.endsWith("/tool"))) {
+      throw Error("The offline tool must keep its own document and separate the original shell");
+    }
     for (const path of ["/build", "/roadmap", "/pricing"]) {
       const requests = pages[path]?.distinct_requests || [];
       if (!requests.some(line => /^GET fetch https?:\/\/[^/]+\/dag\/\?theme=/.test(line))) {

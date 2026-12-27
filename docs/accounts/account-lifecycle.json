@@ -644,27 +644,27 @@
       {
         "fn": "tier_window_start_now",
         "file": "backend/src/db.rs",
-        "line": 1525
+        "line": 1643
       },
       {
         "fn": "reconcile_placement_with_paid_window",
         "file": "backend/src/db.rs",
-        "line": 2083
+        "line": 2201
       },
       {
         "fn": "highest_paid_tier_since",
         "file": "backend/src/db.rs",
-        "line": 2957
+        "line": 3075
       },
       {
         "fn": "upgrade_account_exec",
         "file": "backend/src/db.rs",
-        "line": 3269
+        "line": 3387
       },
       {
         "fn": "get_account_record",
         "file": "backend/src/db.rs",
-        "line": 3458
+        "line": 3576
       },
       {
         "fn": "main",
@@ -674,12 +674,12 @@
       {
         "fn": "paid_status_json",
         "file": "backend/src/main.rs",
-        "line": 3890
+        "line": 3944
       },
       {
         "fn": "paid_status_unavailable",
         "file": "backend/src/main.rs",
-        "line": 3999
+        "line": 4053
       }
     ]
   },
@@ -687,7 +687,7 @@
     "backend_enum": {
       "name": "PaidTierStatus",
       "file": "backend/src/db.rs",
-      "line": 3073,
+      "line": 3191,
       "variants": [
         {
           "name": "Active",
@@ -741,7 +741,7 @@
         {
           "fn": "paid_status_handler",
           "file": "backend/src/main.rs",
-          "line": 4067,
+          "line": 4121,
           "routes": [
             "GET /paid-status"
           ]
@@ -754,7 +754,7 @@
         {
           "variant": "Active",
           "fn": "paid_status_json",
-          "line": 3892,
+          "line": 3946,
           "body": {
             "highest_tier": "tier",
             "status": "\"active\"",
@@ -770,7 +770,7 @@
         {
           "variant": "Lapsed",
           "fn": "paid_status_json",
-          "line": 3906,
+          "line": 3960,
           "body": {
             "highest_tier": "null",
             "status": "\"lapsed\"",
@@ -786,7 +786,7 @@
         {
           "variant": "Free",
           "fn": "paid_status_json",
-          "line": 3924,
+          "line": 3978,
           "body": {
             "highest_tier": "null",
             "status": "\"free\"",
@@ -802,7 +802,7 @@
         {
           "variant": null,
           "fn": "paid_status_unavailable",
-          "line": 4000,
+          "line": 4054,
           "state": "unavailable",
           "body": {
             "highest_tier": "null",
@@ -823,32 +823,32 @@
       {
         "fn": "auth_session_handler",
         "file": "backend/src/main.rs",
-        "line": 6940,
+        "line": 6994,
         "routes": [
           "POST /auth-session"
         ],
         "arms": [
           {
             "variant": "Active",
-            "line": 6979,
+            "line": 7033,
             "text": "Ok(db::PaidTierStatus::Active { tier, expires_at, .. }) => (tier, \"active\", Some(expires_at))",
             "state": "active"
           },
           {
             "variant": "Lapsed",
-            "line": 6982,
+            "line": 7036,
             "text": "Ok(db::PaidTierStatus::Lapsed { expired_at, .. }) => { (\"FREE\".to_string(), \"lapsed\", Some(expired_at)) }",
             "state": "lapsed"
           },
           {
             "variant": "Free",
-            "line": 6985,
+            "line": 7039,
             "text": "Ok(db::PaidTierStatus::Free) => (\"FREE\".to_string(), \"free\", None)",
             "state": "free"
           },
           {
             "variant": null,
-            "line": 6988,
+            "line": 7042,
             "text": "Err(_) => (\"FREE\".to_string(), \"unavailable\", None)",
             "state": "unavailable"
           }
@@ -1552,13 +1552,13 @@
   "status_derivation": {
     "fn": "get_paid_tier_status",
     "file": "backend/src/db.rs",
-    "line": 3102,
+    "line": 3220,
     "body": "    if let Some((tier, paid_at, expires_at)) =\n        highest_paid_tier_since(db, address, network, Some(tier_window_start_now())).await?\n    {\n        return Ok(PaidTierStatus::Active {\n            tier,\n            paid_at,\n            expires_at,\n        });\n    }\n    match highest_paid_tier_since(db, address, network, None).await? {\n        Some((tier, paid_at, expired_at)) => Ok(PaidTierStatus::Lapsed {\n            tier,\n            paid_at,\n            expired_at,\n        }),\n        None => Ok(PaidTierStatus::Free),\n    }",
     "readers": [
       {
         "fn": "highest_paid_tier_since",
         "file": "backend/src/db.rs",
-        "line": 2957,
+        "line": 3075,
         "body": "    let account_sql = match since {\n        Some(_) => {\n            \"SELECT tier, COALESCE(paid_at, created_at), \\\n             COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts \\\n             WHERE address = $1 AND network = $2 AND is_active = 1 \\\n             AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4\"\n        }\n        None => {\n            \"SELECT tier, COALESCE(paid_at, created_at), \\\n             COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts \\\n             WHERE address = $1 AND network = $2 AND is_active = 1\"\n        }\n    };\n    let mut account_q = sqlx::query_as::<_, (String, i64, i64)>(account_sql)\n        .bind(address)\n        .bind(network);\n    if let Some(floor) = since {\n        account_q = account_q.bind(floor);\n    }\n    account_q = account_q.bind(PAID_TIER_VALIDITY_SECS);\n\n    let account_row: Option<(String, i64, i64)> = account_q.fetch_optional(db).await.ok().flatten();\n    if let Some(row) = account_row {\n        if row.0 != FREE_TIER {\n            return Ok(Some(row));\n        }\n    }\n\n    let payment_sql = match since {\n        Some(_) => {\n            \"SELECT tier, timestamp, timestamp + $4 FROM payments \\\n             WHERE from_address = $1 AND status = 'confirmed' AND network = $2 \\\n             AND timestamp >= $3 \\\n             ORDER BY amount_sompi DESC LIMIT 1\"\n        }\n        None => {\n            \"SELECT tier, timestamp, timestamp + $3 FROM payments \\\n             WHERE from_address = $1 AND status = 'confirmed' AND network = $2 \\\n             ORDER BY amount_sompi DESC LIMIT 1\"\n        }\n    };\n    let mut payment_q = sqlx::query_as::<_, (String, i64, i64)>(payment_sql)\n        .bind(address)\n        .bind(network);\n    if let Some(floor) = since {\n        payment_q = payment_q.bind(floor);\n    }\n    payment_q = payment_q.bind(PAID_TIER_VALIDITY_SECS);\n    let row: Option<(String, i64, i64)> = payment_q.fetch_optional(db).await?;\n    Ok(row)"
       }
     ]
@@ -1615,11 +1615,11 @@
     {
       "fn": "platform_stats",
       "file": "backend/src/db.rs",
-      "line": 1605,
+      "line": 1723,
       "sql": [
         {
           "table": "payments",
-          "line": 1753,
+          "line": 1871,
           "sql": "SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}"
         }
       ]
@@ -1627,11 +1627,11 @@
     {
       "fn": "is_payment_confirmed",
       "file": "backend/src/db.rs",
-      "line": 2788,
+      "line": 2906,
       "sql": [
         {
           "table": "payments",
-          "line": 2789,
+          "line": 2907,
           "sql": "SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'"
         }
       ]
@@ -1639,26 +1639,26 @@
     {
       "fn": "highest_paid_tier_since",
       "file": "backend/src/db.rs",
-      "line": 2957,
+      "line": 3075,
       "sql": [
         {
           "table": "accounts",
-          "line": 2974,
+          "line": 3092,
           "sql": "SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4"
         },
         {
           "table": "accounts",
-          "line": 2980,
+          "line": 3098,
           "sql": "SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
         },
         {
           "table": "payments",
-          "line": 3007,
+          "line": 3125,
           "sql": "SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1"
         },
         {
           "table": "payments",
-          "line": 3013,
+          "line": 3131,
           "sql": "SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1"
         }
       ]
@@ -1666,11 +1666,11 @@
     {
       "fn": "renewal_prompt_enabled",
       "file": "backend/src/db.rs",
-      "line": 3165,
+      "line": 3283,
       "sql": [
         {
           "table": "accounts",
-          "line": 3167,
+          "line": 3285,
           "sql": "SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2"
         }
       ]
@@ -1678,11 +1678,11 @@
     {
       "fn": "get_account_tier",
       "file": "backend/src/db.rs",
-      "line": 3348,
+      "line": 3466,
       "sql": [
         {
           "table": "accounts",
-          "line": 3350,
+          "line": 3468,
           "sql": "SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
         }
       ]
@@ -1690,11 +1690,11 @@
     {
       "fn": "get_account_record",
       "file": "backend/src/db.rs",
-      "line": 3458,
+      "line": 3576,
       "sql": [
         {
           "table": "accounts",
-          "line": 3464,
+          "line": 3582,
           "sql": "SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2"
         }
       ]
@@ -1702,11 +1702,11 @@
     {
       "fn": "consume_auth_token",
       "file": "backend/src/db.rs",
-      "line": 4327,
+      "line": 4445,
       "sql": [
         {
           "table": "accounts",
-          "line": 4375,
+          "line": 4493,
           "sql": "SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2"
         }
       ]
@@ -1714,11 +1714,11 @@
     {
       "fn": "can_deploy",
       "file": "backend/src/db.rs",
-      "line": 4390,
+      "line": 4508,
       "sql": [
         {
           "table": "accounts",
-          "line": 4392,
+          "line": 4510,
           "sql": "SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
         }
       ]
@@ -1726,11 +1726,11 @@
     {
       "fn": "deploy_capacity_handler",
       "file": "backend/src/main.rs",
-      "line": 7122,
+      "line": 7176,
       "sql": [
         {
           "table": "accounts",
-          "line": 7140,
+          "line": 7194,
           "sql": "SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
         }
       ]
@@ -1764,12 +1764,12 @@
     {
       "fn": "insert_payment",
       "file": "backend/src/db.rs",
-      "line": 2737,
+      "line": 2855,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 2750,
+          "line": 2868,
           "kind": "insert-or-ignore",
           "table": "payments",
           "insert_columns": [
@@ -1824,12 +1824,12 @@
     {
       "fn": "confirm_payment_exec",
       "file": "backend/src/db.rs",
-      "line": 2769,
+      "line": 2887,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 2773,
+          "line": 2891,
           "kind": "update",
           "table": "payments",
           "insert_columns": [],
@@ -1851,7 +1851,7 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 2782,
+          "line": 2900,
           "fn": "confirm_payment",
           "test": false
         }
@@ -1860,14 +1860,14 @@
     {
       "fn": "confirm_payment",
       "file": "backend/src/db.rs",
-      "line": 2781,
+      "line": 2899,
       "transaction": false,
       "callees": [
         "confirm_payment_exec"
       ],
       "statements": [
         {
-          "line": 2773,
+          "line": 2891,
           "kind": "update",
           "table": "payments",
           "insert_columns": [],
@@ -1891,7 +1891,7 @@
     {
       "fn": "confirm_payment_and_upgrade",
       "file": "backend/src/db.rs",
-      "line": 2874,
+      "line": 2992,
       "transaction": true,
       "callees": [
         "upgrade_account_exec",
@@ -1899,7 +1899,7 @@
       ],
       "statements": [
         {
-          "line": 2893,
+          "line": 3011,
           "kind": "update",
           "table": "payments",
           "insert_columns": [],
@@ -1918,7 +1918,7 @@
           "via": null
         },
         {
-          "line": 2924,
+          "line": 3042,
           "kind": "insert-or-ignore",
           "table": "internal_effects",
           "insert_columns": [
@@ -1942,7 +1942,7 @@
           "via": null
         },
         {
-          "line": 3313,
+          "line": 3431,
           "kind": "insert-or-update",
           "table": "accounts",
           "insert_columns": [
@@ -1993,7 +1993,7 @@
           "via": "upgrade_account_exec"
         },
         {
-          "line": 2702,
+          "line": 2820,
           "kind": "update",
           "table": "covenants",
           "insert_columns": [],
@@ -2034,12 +2034,12 @@
     {
       "fn": "set_renewal_prompt_enabled",
       "file": "backend/src/db.rs",
-      "line": 3182,
+      "line": 3300,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 3189,
+          "line": 3307,
           "kind": "update",
           "table": "accounts",
           "insert_columns": [],
@@ -2059,31 +2059,31 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 10116,
+          "line": 10405,
           "fn": "with_the_prompt_turned_off_nothing_is_asked_and_nothing_is_created",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 10150,
+          "line": 10439,
           "fn": "turning_the_prompt_off_changes_no_entitlement",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 10201,
+          "line": 10490,
           "fn": "paying_again_does_not_switch_the_prompt_back_on",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 10283,
+          "line": 10572,
           "fn": "the_setting_survives_a_restart_because_it_is_a_stored_column",
           "test": true
         },
         {
           "file": "backend/src/main.rs",
-          "line": 6870,
+          "line": 6924,
           "fn": "set_renewal_prompt_handler",
           "test": false
         }
@@ -2092,12 +2092,12 @@
     {
       "fn": "upgrade_account_exec",
       "file": "backend/src/db.rs",
-      "line": 3269,
+      "line": 3387,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 3313,
+          "line": 3431,
           "kind": "insert-or-update",
           "table": "accounts",
           "insert_columns": [
@@ -2151,19 +2151,19 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 2910,
+          "line": 3028,
           "fn": "confirm_payment_and_upgrade",
           "test": false
         },
         {
           "file": "backend/src/db.rs",
-          "line": 3341,
+          "line": 3459,
           "fn": "upgrade_account",
           "test": false
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9531,
+          "line": 9820,
           "fn": "fractional_payment_seconds_never_put_a_paid_account_in_the_future",
           "test": true
         },
@@ -2178,14 +2178,14 @@
     {
       "fn": "upgrade_account",
       "file": "backend/src/db.rs",
-      "line": 3334,
+      "line": 3452,
       "transaction": false,
       "callees": [
         "upgrade_account_exec"
       ],
       "statements": [
         {
-          "line": 3313,
+          "line": 3431,
           "kind": "insert-or-update",
           "table": "accounts",
           "insert_columns": [
@@ -2239,43 +2239,43 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 7742,
+          "line": 8031,
           "fn": "renewal_inside_the_window_extends_it",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9246,
+          "line": 9535,
           "fn": "a_paid_row_reports_the_expiry_its_upgrade_stored",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9568,
+          "line": 9857,
           "fn": "paying_again_inside_the_window_adds_a_period_rather_than_restarting_it",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9605,
+          "line": 9894,
           "fn": "paying_after_the_window_closed_starts_a_fresh_period_from_now",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9632,
+          "line": 9921,
           "fn": "a_first_payment_sets_a_full_period_from_now",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 9894,
+          "line": 10183,
           "fn": "placement_and_the_served_string_track_the_window_through_the_whole_lifecycle",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 10205,
+          "line": 10494,
           "fn": "paying_again_does_not_switch_the_prompt_back_on",
           "test": true
         },
@@ -2302,12 +2302,12 @@
     {
       "fn": "consume_auth_token",
       "file": "backend/src/db.rs",
-      "line": 4327,
+      "line": 4445,
       "transaction": true,
       "callees": [],
       "statements": [
         {
-          "line": 4342,
+          "line": 4460,
           "kind": "update",
           "table": "auth_tokens",
           "insert_columns": [],
@@ -2324,7 +2324,7 @@
           "via": null
         },
         {
-          "line": 4365,
+          "line": 4483,
           "kind": "update",
           "table": "accounts",
           "insert_columns": [],
@@ -2344,7 +2344,7 @@
       "callers": [
         {
           "file": "backend/src/main.rs",
-          "line": 7093,
+          "line": 7147,
           "fn": "consume_auth_token_handler",
           "test": false
         }
@@ -2415,7 +2415,7 @@
         },
         {
           "file": "backend/src/db.rs",
-          "line": 4670,
+          "line": 4788,
           "fn": "record_event_once_serializes_retries_but_keeps_distinct_and_repeatable_events",
           "test": true
         }
@@ -2508,25 +2508,25 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 4614,
+          "line": 4732,
           "fn": "record_event_once_rechecks_after_the_competing_transaction_commits",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 4661,
+          "line": 4779,
           "fn": "record_event_once_serializes_retries_but_keeps_distinct_and_repeatable_events",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 4667,
+          "line": 4785,
           "fn": "record_event_once_serializes_retries_but_keeps_distinct_and_repeatable_events",
           "test": true
         },
         {
           "file": "backend/src/db.rs",
-          "line": 4668,
+          "line": 4786,
           "fn": "record_event_once_serializes_retries_but_keeps_distinct_and_repeatable_events",
           "test": true
         },
@@ -2541,12 +2541,12 @@
     {
       "fn": "set_visibility",
       "file": "backend/src/db.rs",
-      "line": 3798,
+      "line": 3916,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 3810,
+          "line": 3928,
           "kind": "insert-or-update",
           "table": "visibilities",
           "insert_columns": [
@@ -2607,14 +2607,14 @@
     {
       "fn": "create_auth_token",
       "file": "backend/src/db.rs",
-      "line": 4240,
+      "line": 4358,
       "transaction": false,
       "callees": [
         "purge_expired_auth_tokens"
       ],
       "statements": [
         {
-          "line": 4253,
+          "line": 4371,
           "kind": "insert",
           "table": "auth_tokens",
           "insert_columns": [
@@ -2641,7 +2641,7 @@
           "via": null
         },
         {
-          "line": 4275,
+          "line": 4393,
           "kind": "delete",
           "table": "auth_tokens",
           "insert_columns": [],
@@ -2657,7 +2657,7 @@
       "callers": [
         {
           "file": "backend/src/main.rs",
-          "line": 7009,
+          "line": 7063,
           "fn": "auth_session_handler",
           "test": false
         }
@@ -2666,12 +2666,12 @@
     {
       "fn": "purge_expired_auth_tokens",
       "file": "backend/src/db.rs",
-      "line": 4273,
+      "line": 4391,
       "transaction": false,
       "callees": [],
       "statements": [
         {
-          "line": 4275,
+          "line": 4393,
           "kind": "delete",
           "table": "auth_tokens",
           "insert_columns": [],
@@ -2687,7 +2687,7 @@
       "callers": [
         {
           "file": "backend/src/db.rs",
-          "line": 4265,
+          "line": 4383,
           "fn": "create_auth_token",
           "test": false
         },
@@ -2724,7 +2724,7 @@
       {
         "table": "payments",
         "kind": "insert-or-ignore",
-        "line": 2750,
+        "line": 2868,
         "in_transition": "insert_payment",
         "on_insert": [
           "from_address = $2",
@@ -2746,7 +2746,7 @@
       {
         "table": "payments",
         "kind": "update",
-        "line": 2773,
+        "line": 2891,
         "in_transition": "confirm_payment_exec",
         "on_insert": [],
         "on_conflict": [
@@ -2760,7 +2760,7 @@
       {
         "table": "payments",
         "kind": "update",
-        "line": 2893,
+        "line": 3011,
         "in_transition": "confirm_payment_and_upgrade",
         "on_insert": [],
         "on_conflict": [
@@ -2774,7 +2774,7 @@
       {
         "table": "accounts",
         "kind": "insert-or-update",
-        "line": 3313,
+        "line": 3431,
         "in_transition": "upgrade_account_exec",
         "on_insert": [
           "address = $1",
@@ -2801,7 +2801,7 @@
       {
         "table": "accounts",
         "kind": "update",
-        "line": 3189,
+        "line": 3307,
         "in_transition": "set_renewal_prompt_enabled",
         "on_insert": [],
         "on_conflict": [],
@@ -2813,7 +2813,7 @@
       {
         "table": "accounts",
         "kind": "update",
-        "line": 4365,
+        "line": 4483,
         "in_transition": "consume_auth_token",
         "on_insert": [],
         "on_conflict": [],
@@ -2939,12 +2939,12 @@
     {
       "fn": "set_renewal_prompt_handler",
       "file": "backend/src/main.rs",
-      "line": 6808,
+      "line": 6862,
       "routes": [
         "POST /paid-status/renewal-prompt"
       ],
       "via": [
-        "set_renewal_prompt_enabled@6870"
+        "set_renewal_prompt_enabled@6924"
       ],
       "writes_a_deciding_column": false,
       "calls_refusal_fn": false,
@@ -2954,12 +2954,12 @@
     {
       "fn": "consume_auth_token_handler",
       "file": "backend/src/main.rs",
-      "line": 7047,
+      "line": 7101,
       "routes": [
         "POST /auth-session/consume"
       ],
       "via": [
-        "consume_auth_token@7093"
+        "consume_auth_token@7147"
       ],
       "writes_a_deciding_column": false,
       "calls_refusal_fn": false,

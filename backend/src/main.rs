@@ -1090,39 +1090,82 @@ fn address_pages_reject_ambiguous_offsets() {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct PortfolioQuery {
+    network: Option<String>,
+    offset: Option<String>,
+    portfolio_revision: Option<String>,
+}
+
+#[test]
+fn portfolio_revision_query_is_optional_and_unambiguous() {
+    let parse = |text: &str| Query::<PortfolioQuery>::try_from_uri(&text.parse().unwrap());
+    assert!(parse("/address/owner")
+        .unwrap()
+        .0
+        .portfolio_revision
+        .is_none());
+    let token = "b".repeat(64);
+    let response = parse(&format!(
+        "/address/owner?network=mainnet&offset=100&portfolio_revision={token}"
+    ))
+    .unwrap()
+    .0;
+    assert_eq!(response.portfolio_revision.as_deref(), Some(token.as_str()));
+    assert_eq!(response.network.as_deref(), Some("mainnet"));
+    assert_eq!(response.offset.as_deref(), Some("100"));
+    for key in ["portfolio_revision", "network", "offset"] {
+        assert!(parse(&format!("/address/owner?{key}=a&{key}=b")).is_err());
+    }
+}
+
 async fn address_summary_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(addr): axum::extract::Path<String>,
-    Query(params): Query<HashMap<String, String>>,
+    Query(params): Query<PortfolioQuery>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
-    let network = params.get("network").cloned();
-    let offset = portfolio_offset(params.get("offset")).ok_or_else(|| {
+    let network = params.network;
+    let offset = portfolio_offset(params.offset.as_ref()).ok_or_else(|| {
         (
             axum::http::StatusCode::BAD_REQUEST,
             Json(json!({"error":"Invalid portfolio offset"})),
         )
     })?;
     // Keep the original page size and historical fields for existing clients.
-    let (covs, total) = db::query_covenants(
-        &db,
-        network.as_deref(),
-        Some(addr.as_str()),
-        None,
-        None,
-        None,
-        None,
-        None,
-        100,
-        offset,
-        false,
-    )
-    .await
-    .map_err(|_| {
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error":"Portfolio temporarily unavailable"})),
-        )
-    })?;
+    let expected = params.portfolio_revision.as_deref();
+    if expected.is_some_and(|s| {
+        s.len() != 64
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }) {
+        return Err((
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({"error":"Invalid portfolio revision"})),
+        ));
+    }
+    let page = db::portfolio_page(&db, &addr, network.as_deref(), offset, expected)
+        .await
+        .map_err(|_| {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":"Portfolio temporarily unavailable"})),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::CONFLICT,
+                Json(json!({
+                    "code": "portfolio_changed",
+                    "error": "Portfolio order or membership changed. Restart from page 1."
+                })),
+            )
+        })?;
+    let db::PortfolioPage {
+        rows: covs,
+        total,
+        revision,
+    } = page;
     let ui_ids = db::get_custom_ui_id_set_cached(&db).await;
     let list: Vec<serde_json::Value> = covs
         .iter()
@@ -1155,6 +1198,7 @@ async fn address_summary_handler(
         "offset": offset,
         "limit": 100,
         "summary_scope": "page",
+        "portfolio_revision": revision,
         "total_covenants": total,
         "paid_covenants": paid,
         // Deploy-time sum (historic key) beside the verified one. A portfolio that only ever
@@ -1261,7 +1305,17 @@ async fn openapi_handler() -> Json<serde_json::Value> {
                 {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
                 {"name": "before_id", "in": "query", "description": "Use the preceding page's next_before_id string with the same filters and no offset. Null means the end. Public first pages can share a snapshot for 750 ms.", "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
             ]}},
-            "/address/{addr}": {"get": {"summary": "Public portfolio for an address", "parameters": [{"name": "addr", "in": "path", "required": true, "schema": {"type": "string"}}]}},
+            "/address/{addr}": {"get": {"summary": "Public portfolio for an address", "parameters": [
+                {"name": "addr", "in": "path", "required": true, "schema": {"type": "string"}},
+                {"name": "network", "in": "query", "schema": {"type": "string"}},
+                {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 1000000, "default": 0}},
+                {"name": "portfolio_revision", "in": "query", "description": "Use the revision from page one to require the same creator, network and ordered list. Individual balances may refresh.", "schema": {"type":"string","pattern":"^[a-f0-9]{64}$"}}
+            ], "responses": {
+                "200": {"description": "One page of at most 100 records, total_covenants and portfolio_revision"},
+                "400": {"description": "Invalid offset or revision"},
+                "409": {"description": "List changed. Restart from page one without the old revision."},
+                "503": {"description": "Portfolio read unavailable"}
+            }}},
             "/resolve/{query}": {"get": {"summary": "Smart-resolve a free-form query. Classifies it as a KNS .kas domain, a Kaspa address, a txid/covenant, or a keyword, and resolves .kas ownership via KNS (fail-closed). Powers the explorer search bar and AI/API callers.", "parameters": [
                 {"name": "query", "in": "path", "required": true, "description": "A .kas domain, a kaspa: address, a 64-hex txid or covenant id, or a keyword.", "schema": {"type": "string"}},
                 {"name": "network", "in": "query", "description": "Mainnet only.", "schema": {"type": "string", "enum": ["mainnet"], "default": "mainnet"}}

@@ -180,7 +180,7 @@ Counts: 6 states, 3 backend enum variants, 4 wire arms, 1 other match site(s), 8
 
 ## 1. States
 
-Client constants (frontend/src/lib/paidStatus.js): 6, of which 4 are listed in BACKEND_STATES as backend answers. Enum PaidTierStatus (backend/src/db.rs:3073): 3 variants. Wire function paid_status_json, served by paid_status_handler (GET /paid-status): 3 enum arms; 1 further wire state(s) found in other json bodies of the same shape (unavailable in paid_status_unavailable). The wire key carrying the state is `status`; keys carrying a state in the functions that match on the enum: `status`, `tier_status`.
+Client constants (frontend/src/lib/paidStatus.js): 6, of which 4 are listed in BACKEND_STATES as backend answers. Enum PaidTierStatus (backend/src/db.rs:3191): 3 variants. Wire function paid_status_json, served by paid_status_handler (GET /paid-status): 3 enum arms; 1 further wire state(s) found in other json bodies of the same shape (unavailable in paid_status_unavailable). The wire key carrying the state is `status`; keys carrying a state in the functions that match on the enum: `status`, `tier_status`.
 
 | State (wire value) | Client constant | Backend variant | Variant fields | Wire body | Copy branch |
 |---|---|---|---|---|---|
@@ -478,7 +478,7 @@ Backend test pins require the test body to mention one of: `/auth-session`, `/pa
 
 Validity constant: PAID_TIER_VALIDITY_SECS = 2592000 seconds (30 days), backend/src/db.rs.
 
-Derivation (backend/src/db.rs:3102, get_paid_tier_status):
+Derivation (backend/src/db.rs:3220, get_paid_tier_status):
 
 ```
     if let Some((tier, paid_at, expires_at)) =
@@ -500,7 +500,7 @@ Derivation (backend/src/db.rs:3102, get_paid_tier_status):
     }
 ```
 
-It reads through highest_paid_tier_since (backend/src/db.rs:2957):
+It reads through highest_paid_tier_since (backend/src/db.rs:3075):
 
 ```
     let account_sql = match since {
@@ -559,14 +559,14 @@ Production functions that apply the validity constant:
 
 - window_end (backend/src/console.rs:657)
 - subscriptions_handler (backend/src/console.rs:1094)
-- tier_window_start_now (backend/src/db.rs:1525)
-- reconcile_placement_with_paid_window (backend/src/db.rs:2083)
-- highest_paid_tier_since (backend/src/db.rs:2957)
-- upgrade_account_exec (backend/src/db.rs:3269)
-- get_account_record (backend/src/db.rs:3458)
+- tier_window_start_now (backend/src/db.rs:1643)
+- reconcile_placement_with_paid_window (backend/src/db.rs:2201)
+- highest_paid_tier_since (backend/src/db.rs:3075)
+- upgrade_account_exec (backend/src/db.rs:3387)
+- get_account_record (backend/src/db.rs:3576)
 - main (backend/src/main.rs:372)
-- paid_status_json (backend/src/main.rs:3890)
-- paid_status_unavailable (backend/src/main.rs:3999)
+- paid_status_json (backend/src/main.rs:3944)
+- paid_status_unavailable (backend/src/main.rs:4053)
 
 Every SQL read of accounts or payments outside tests, by the function that runs it:
 
@@ -578,27 +578,27 @@ Every SQL read of accounts or payments outside tests, by the function that runs 
   - payments @860: `SELECT status, count(*), min(timestamp) FROM app.payments WHERE network = $1 GROUP BY status ORDER BY status`
 - pending_payments (backend/src/console.rs:886)
   - payments @888: `SELECT from_address, to_address, amount_sompi, confirmations FROM app.payments WHERE network = $1 AND status = 'pending' ORDER BY timestamp ASC LIMIT 1000`
-- platform_stats (backend/src/db.rs:1605)
-  - payments @1753: `SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}`
-- is_payment_confirmed (backend/src/db.rs:2788)
-  - payments @2789: `SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'`
-- highest_paid_tier_since (backend/src/db.rs:2957)
-  - accounts @2974: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4`
-  - accounts @2980: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-  - payments @3007: `SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1`
-  - payments @3013: `SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1`
-- renewal_prompt_enabled (backend/src/db.rs:3165)
-  - accounts @3167: `SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2`
-- get_account_tier (backend/src/db.rs:3348)
-  - accounts @3350: `SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-- get_account_record (backend/src/db.rs:3458)
-  - accounts @3464: `SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2`
-- consume_auth_token (backend/src/db.rs:4327)
-  - accounts @4375: `SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2`
-- can_deploy (backend/src/db.rs:4390)
-  - accounts @4392: `SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-- deploy_capacity_handler (backend/src/main.rs:7122)
-  - accounts @7140: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- platform_stats (backend/src/db.rs:1723)
+  - payments @1871: `SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments WHERE status = 'confirmed'{}`
+- is_payment_confirmed (backend/src/db.rs:2906)
+  - payments @2907: `SELECT 1 FROM payments WHERE tx_id = $1 AND status = 'confirmed'`
+- highest_paid_tier_since (backend/src/db.rs:3075)
+  - accounts @3092: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1 AND COALESCE(expires_at, COALESCE(paid_at, created_at) + $4) >= $3 + $4`
+  - accounts @3098: `SELECT tier, COALESCE(paid_at, created_at), COALESCE(expires_at, COALESCE(paid_at, created_at) + $3) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+  - payments @3125: `SELECT tier, timestamp, timestamp + $4 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 AND timestamp >= $3 ORDER BY amount_sompi DESC LIMIT 1`
+  - payments @3131: `SELECT tier, timestamp, timestamp + $3 FROM payments WHERE from_address = $1 AND status = 'confirmed' AND network = $2 ORDER BY amount_sompi DESC LIMIT 1`
+- renewal_prompt_enabled (backend/src/db.rs:3283)
+  - accounts @3285: `SELECT renewal_prompt_enabled FROM accounts WHERE address = $1 AND network = $2`
+- get_account_tier (backend/src/db.rs:3466)
+  - accounts @3468: `SELECT tier FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- get_account_record (backend/src/db.rs:3576)
+  - accounts @3582: `SELECT tier, paid_at, expires_at, created_at, network, is_active FROM accounts WHERE address = $1 AND network = $2`
+- consume_auth_token (backend/src/db.rs:4445)
+  - accounts @4493: `SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2`
+- can_deploy (backend/src/db.rs:4508)
+  - accounts @4510: `SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- deploy_capacity_handler (backend/src/main.rs:7176)
+  - accounts @7194: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
 - latest_payment (backend/src/tier_intent.rs:321)
   - payments @330: `SELECT r.tx_id, r.payer, GREATEST(r.confirmations, p.confirmations), p.tx_id IS NOT NULL, r.seen_at, count(p.tx_id) OVER () FROM app.tier_tag_payments r JOIN app.tier_tags t ON t.intent_id = r.intent_id LEFT JOIN payments p ON p.tx_id = r.tx_id AND p.status = 'confirmed' AND p.from_address = t.beneficiary AND p.to_address = $2 AND p.network = t.network AND p.tier = t.tier AND p.amount_sompi = r.amount_sompi AND p.confirmations >= $3 WHERE r.intent_id = $1 AND r.amount_sompi = t.amount_sompi ORDER BY r.seen_at DESC, r.tx_id DESC LIMIT 1`
 - payment_status (backend/src/tier_intent.rs:612)
@@ -624,9 +624,9 @@ Every function in backend/src/db.rs that writes accounts or payments, or compose
 every statement it runs, including the ones its composed functions run in the same call, which
 are marked via. A statement listed under two functions is the same statement.
 
-### insert_payment (backend/src/db.rs:2737)
+### insert_payment (backend/src/db.rs:2855)
 
-- insert-or-ignore payments @2750
+- insert-or-ignore payments @2868
   - inserts: tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, covenant_id, network, timestamp
   - conflict key: tx_id
   - sql: `INSERT INTO payments (tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, covenant_id, network, timestamp) VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, extract(epoch from now())::bigint) ON CONFLICT (tx_id) DO NOTHING`
@@ -634,9 +634,9 @@ Called outside tests and outside this set by:
 - credit_observed_payment_with_order (backend/src/payment_verifier.rs:307; no registered route)
 Test callers: 1
 
-### confirm_payment_exec (backend/src/db.rs:2769)
+### confirm_payment_exec (backend/src/db.rs:2887)
 
-- update payments @2773
+- update payments @2891
   - updates: status, confirmations
   - where: `tx_id = $1`
   - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1`
@@ -644,35 +644,35 @@ Called outside tests and outside this set by: NOTHING.
 Also composed by: confirm_payment
 Test callers: 0
 
-### confirm_payment (backend/src/db.rs:2781)
+### confirm_payment (backend/src/db.rs:2899)
 
 Composes: confirm_payment_exec
 
-- update payments @2773 (via confirm_payment_exec)
+- update payments @2891 (via confirm_payment_exec)
   - updates: status, confirmations
   - where: `tx_id = $1`
   - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1`
 Called outside tests and outside this set by: NOTHING.
 Test callers: 0
 
-### confirm_payment_and_upgrade (backend/src/db.rs:2874) - opens a transaction in its own body
+### confirm_payment_and_upgrade (backend/src/db.rs:2992) - opens a transaction in its own body
 
 Composes: upgrade_account_exec, upgrade_covenant_record_exec
 
-- update payments @2893
+- update payments @3011
   - updates: status, confirmations
   - where: `tx_id = $1 AND status = 'pending' AND from_address = $3 AND tier = $4 AND network = $5 AND to_address = $6 AND amount_sompi = $7`
   - sql: `UPDATE payments SET status = 'confirmed', confirmations = $2 WHERE tx_id = $1 AND status = 'pending' AND from_address = $3 AND tier = $4 AND network = $5 AND to_address = $6 AND amount_sompi = $7`
-- insert-or-ignore internal_effects @2924
+- insert-or-ignore internal_effects @3042
   - inserts: chain_fact_id, effect_kind, effect_key
   - conflict key: effect_kind, effect_key
   - sql: `INSERT INTO internal_effects (chain_fact_id, effect_kind, effect_key) VALUES ($1, 'tier_window', $2) ON CONFLICT (effect_kind, effect_key) DO NOTHING`
-- insert-or-update accounts @3313 (via upgrade_account_exec)
+- insert-or-update accounts @3431 (via upgrade_account_exec)
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
   - sql: `INSERT INTO accounts (address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at) VALUES ($1, $2, $3, $4, $5, 0, floor(extract(epoch from now()))::bigint, floor(extract(epoch from now()))::bigint + $6, 1, floor(extract(epoch from now()))::bigint) ON CONFLICT (address) DO UPDATE SET tier = excluded.tier, payment_tx_id = excluded.payment_tx_id, max_deployments = excluded.max_deployments, paid_at = excluded.paid_at, expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6, is_active = 1`
-- update covenants @2702 (via upgrade_covenant_record_exec)
+- update covenants @2820 (via upgrade_covenant_record_exec)
   - updates: verified_tier, tier_rank, verified_payment_tx, verified_at, custom_ui_enabled, full_logic_summary, receiving_addresses
   - where: `tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)`
   - sql: `UPDATE covenants SET verified_tier = $2, tier_rank = CASE $2 WHEN 'MAX' THEN 100 WHEN 'PRO' THEN 50 ELSE 0 END, verified_payment_tx = $3, verified_at = extract(epoch from now())::bigint, custom_ui_enabled = 1, full_logic_summary = $4, receiving_addresses = $5 WHERE tx_id = $1 AND (verified_payment_tx IS NULL OR verified_payment_tx != $3)`
@@ -680,19 +680,19 @@ Called outside tests and outside this set by:
 - credit_observed_payment_with_order (backend/src/payment_verifier.rs:355; no registered route)
 Test callers: 0
 
-### set_renewal_prompt_enabled (backend/src/db.rs:3182)
+### set_renewal_prompt_enabled (backend/src/db.rs:3300)
 
-- update accounts @3189
+- update accounts @3307
   - updates: renewal_prompt_enabled
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET renewal_prompt_enabled = $3 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- set_renewal_prompt_handler (backend/src/main.rs:6870; POST /paid-status/renewal-prompt)
+- set_renewal_prompt_handler (backend/src/main.rs:6924; POST /paid-status/renewal-prompt)
 Test callers: 4
 
-### upgrade_account_exec (backend/src/db.rs:3269)
+### upgrade_account_exec (backend/src/db.rs:3387)
 
-- insert-or-update accounts @3313
+- insert-or-update accounts @3431
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
@@ -702,11 +702,11 @@ Called outside tests and outside this set by:
 Also composed by: confirm_payment_and_upgrade, upgrade_account
 Test callers: 1
 
-### upgrade_account (backend/src/db.rs:3334)
+### upgrade_account (backend/src/db.rs:3452)
 
 Composes: upgrade_account_exec
 
-- insert-or-update accounts @3313 (via upgrade_account_exec)
+- insert-or-update accounts @3431 (via upgrade_account_exec)
   - inserts: address, tier, payment_tx_id, network, max_deployments, deployments_used, paid_at, expires_at, is_active, created_at
   - conflict key: address
   - updates: tier, payment_tx_id, max_deployments, paid_at, expires_at, is_active
@@ -714,18 +714,18 @@ Composes: upgrade_account_exec
 Called outside tests and outside this set by: NOTHING.
 Test callers: 10
 
-### consume_auth_token (backend/src/db.rs:4327) - opens a transaction in its own body
+### consume_auth_token (backend/src/db.rs:4445) - opens a transaction in its own body
 
-- update auth_tokens @4342
+- update auth_tokens @4460
   - updates: used_for_deploy
   - where: `token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4`
   - sql: `UPDATE auth_tokens SET used_for_deploy = 1 WHERE token = $1 AND address = $2 AND network = $3 AND used_for_deploy = 0 AND expires_at > $4`
-- update accounts @4365
+- update accounts @4483
   - updates: deployments_used
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET deployments_used = deployments_used + 1 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- consume_auth_token_handler (backend/src/main.rs:7093; POST /auth-session/consume)
+- consume_auth_token_handler (backend/src/main.rs:7147; POST /auth-session/consume)
 Test callers: 0
 
 ## 4b. Side-table writes
@@ -772,9 +772,9 @@ Called outside tests and outside this set by:
 - credit_observed_payment_with_order (backend/src/payment_verifier.rs:391; no registered route)
 Test callers: 4
 
-### set_visibility (backend/src/db.rs:3798)
+### set_visibility (backend/src/db.rs:3916)
 
-- insert-or-update visibilities @3810
+- insert-or-update visibilities @3928
   - inserts: covenant_id, tier, featured, priority, custom_domain
   - conflict key: covenant_id
   - updates: tier, featured, priority, custom_domain
@@ -785,23 +785,23 @@ Called outside tests and outside this set by:
 - run_payment_verifier (backend/src/payment_verifier.rs:850; no registered route)
 Test callers: 0
 
-### create_auth_token (backend/src/db.rs:4240)
+### create_auth_token (backend/src/db.rs:4358)
 
 Composes: purge_expired_auth_tokens
 
-- insert auth_tokens @4253
+- insert auth_tokens @4371
   - inserts: token, address, network, tier, created_at, expires_at
   - sql: `INSERT INTO auth_tokens (token, address, network, tier, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $5 + 3600)`
-- delete auth_tokens @4275 (via purge_expired_auth_tokens)
+- delete auth_tokens @4393 (via purge_expired_auth_tokens)
   - where: `expires_at <= $1`
   - sql: `DELETE FROM auth_tokens WHERE expires_at <= $1`
 Called outside tests and outside this set by:
-- auth_session_handler (backend/src/main.rs:7009; POST /auth-session)
+- auth_session_handler (backend/src/main.rs:7063; POST /auth-session)
 Test callers: 0
 
-### purge_expired_auth_tokens (backend/src/db.rs:4273)
+### purge_expired_auth_tokens (backend/src/db.rs:4391)
 
-- delete auth_tokens @4275
+- delete auth_tokens @4393
   - where: `expires_at <= $1`
   - sql: `DELETE FROM auth_tokens WHERE expires_at <= $1`
 Called outside tests and outside this set by:
@@ -818,12 +818,12 @@ The columns that decide a state are the ones the derivation of section 2 names i
 
 | write | in | deciding columns it sets on insert | on conflict or update | other columns it touches |
 |---|---|---|---|---|
-| insert-or-ignore payments @2750 | insert_payment | from_address = $2; amount_sompi = $4; tier = $6; status = 'pending'; network = $8; timestamp = extract(epoch from now())::bigint | (none) | amount_kaspa, covenant_id, to_address, tx_id |
-| update payments @2773 | confirm_payment_exec | (none) | status = 'confirmed' | confirmations |
-| update payments @2893 | confirm_payment_and_upgrade | (none) | status = 'confirmed' | confirmations |
-| insert-or-update accounts @3313 | upgrade_account_exec | address = $1; tier = $2; network = $4; paid_at = floor(extract(epoch from now()))::bigint; expires_at = floor(extract(epoch from now()))::bigint + $6; is_active = 1; created_at = floor(extract(epoch from now()))::bigint | tier = excluded.tier; paid_at = excluded.paid_at; expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6; is_active = 1 | deployments_used, max_deployments, payment_tx_id |
-| update accounts @3189 | set_renewal_prompt_enabled | (none) | (none) | renewal_prompt_enabled |
-| update accounts @4365 | consume_auth_token | (none) | (none) | deployments_used |
+| insert-or-ignore payments @2868 | insert_payment | from_address = $2; amount_sompi = $4; tier = $6; status = 'pending'; network = $8; timestamp = extract(epoch from now())::bigint | (none) | amount_kaspa, covenant_id, to_address, tx_id |
+| update payments @2891 | confirm_payment_exec | (none) | status = 'confirmed' | confirmations |
+| update payments @3011 | confirm_payment_and_upgrade | (none) | status = 'confirmed' | confirmations |
+| insert-or-update accounts @3431 | upgrade_account_exec | address = $1; tier = $2; network = $4; paid_at = floor(extract(epoch from now()))::bigint; expires_at = floor(extract(epoch from now()))::bigint + $6; is_active = 1; created_at = floor(extract(epoch from now()))::bigint | tier = excluded.tier; paid_at = excluded.paid_at; expires_at = GREATEST( COALESCE(accounts.expires_at, accounts.paid_at + $6, accounts.created_at + $6), excluded.paid_at ) + $6; is_active = 1 | deployments_used, max_deployments, payment_tx_id |
+| update accounts @3307 | set_renewal_prompt_enabled | (none) | (none) | renewal_prompt_enabled |
+| update accounts @4483 | consume_auth_token | (none) | (none) | deployments_used |
 | migration update accounts | backend/migrations/0008_paid_tier_no_deployment_limit.sql | (none) | (none) | max_deployments |
 
 The derivation also compares each candidate row against a lower bound, computed by tier_window_start_now, highest_paid_tier_since from PAID_TIER_VALIDITY_SECS = 2592000 seconds. The bounds it applies:
@@ -864,8 +864,8 @@ Every production function that calls a transition writing accounts. For each: it
 | path | route | via | sets a deciding column | calls the refusal function | state readers called | constants referenced |
 |---|---|---|---|---|---|---|
 | apply_output_credits (backend/src/ledger.rs:242) | no registered route | upgrade_account_exec@272 | yes | NO | (none) | (none) |
-| set_renewal_prompt_handler (backend/src/main.rs:6808) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@6870 | no | NO | (none) | (none) |
-| consume_auth_token_handler (backend/src/main.rs:7047) | POST /auth-session/consume | consume_auth_token@7093 | no | NO | consume_auth_token | (none) |
+| set_renewal_prompt_handler (backend/src/main.rs:6862) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@6924 | no | NO | (none) | (none) |
+| consume_auth_token_handler (backend/src/main.rs:7101) | POST /auth-session/consume | consume_auth_token@7147 | no | NO | consume_auth_token | (none) |
 | credit_observed_payment_with_order (backend/src/payment_verifier.rs:268) | no registered route | confirm_payment_and_upgrade@355 | yes | yes | is_payment_confirmed | (none) |
 
 classify_tier_upgrade (backend/src/payment_verifier.rs:103); production callers: pending_reasons (backend/src/console.rs:918), credit_observed_payment_with_order (backend/src/payment_verifier.rs:333); return statements in its body: `return Err(TierRejection::UnknownPayer);`, `return Err(TierRejection::TreasuryCreditingItself);`, `return Err(TierRejection::BelowTheSmallestTier);`, `return Err(TierRejection::NotYetFinal);`:

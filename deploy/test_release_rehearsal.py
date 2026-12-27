@@ -206,6 +206,50 @@ class RollbackTests(unittest.TestCase):
                 self.r.restore_interrupted('previous', 'candidate')
             self.assertEqual(self.r.state(), changed)
 
+    def test_release_checks_precede_any_switch_and_leave_prior_readable(self):
+        # Exercise the actual staged-byte and review gate on the synthetic
+        # release. Keep this rehearsal entirely inside two temporary trees.
+        from test_release_set import ReleaseTests
+        stage = ReleaseTests()
+        self.addCleanup(stage.doCleanups)
+        stage.setUp()
+        samples = {'site': 'site/roadmap/index.html', 'wallet': 'wallet/sw.js',
+                   'backend': 'bin/covex-backend'}
+        candidate = self.r.base/'candidate'
+        for slot, member in samples.items():
+            (candidate/slot).write_bytes((stage.stage/member).read_bytes())
+        self.r.pins['candidate'] = inventory(candidate)
+
+        def promote():
+            stage.verify()
+            for slot, member in samples.items():
+                self.assertEqual((candidate/slot).read_bytes(), (stage.stage/member).read_bytes())
+            self.r.change('previous', 'candidate')
+
+        checks = stage.checks['Covex']['checks']
+        name = 'Authoring and exchange'
+        run = checks.pop(name)
+        with patch.object(self.r, 'move', wraps=self.r.move) as move:
+            for cause, changes in [('missing', None), ('failed', {'conclusion': 'failure'}),
+                                   ('wrong revision', {'sha': 'f'*40})]:
+                with self.subTest(cause=cause):
+                    if changes:
+                        checks[name] = dict(run, **changes)
+                    message = 'Unverified check' if changes else 'Missing required'
+                    with self.assertRaisesRegex(ValueError, message):
+                        promote()
+                    move.assert_not_called()
+                    self.assertFalse(self.r.checkpoint.exists())
+                    self.assertEqual(self.r.state(), self.start)
+                    self.r.validate('previous')
+                    for slot in self.r.slots:
+                        self.assertEqual((self.r.base/slot).read_text(), 'previous/'+slot)
+            checks[name] = run
+            promote()
+            self.assertEqual(move.call_count, len(samples))
+            for slot, member in samples.items():
+                self.assertEqual((self.r.base/slot).read_bytes(), (stage.stage/member).read_bytes())
+
     def test_partial_and_complete_health_failure(self):
         for slot in self.r.slots:
             with self.subTest(slot=slot), self.assertRaisesRegex(RuntimeError, 'health failure'):

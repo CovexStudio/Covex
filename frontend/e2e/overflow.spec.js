@@ -289,3 +289,62 @@ test('A3a · Portfolio shows a stale page and requires a fresh start after a bou
   await expect(page.getByText('d'.repeat(64),{exact:true})).toHaveCount(0);
   expect(offsets).toEqual([0,100,0,0,100,100,100,0,100,100]);
 });
+
+test('A3a · Portfolio binds subsequent reads to the ordering revision and rejects mixed servers', async ({page})=>{
+  const script=n=>encodeKaspaAddress(new Uint8Array(32).fill(n), {version:ADDRESS_VERSION.SCRIPT_HASH});
+  const address=script(230);
+  const rows=Array.from({length:101},(_,i)=>({
+    tx_id:(i+1).toString(16).padStart(64,'0'),network:'mainnet',creator_addr:address,address:script(i+1),
+    funding_state:'funded',balance_checked_at:1780000000,current_balance_kas:1.00000001,
+  }));
+  const a='a'.repeat(64), b='b'.repeat(64);
+  let mode='conflict';
+  const reads=[];
+  await page.route(site+'/api/**',route=>{
+    const req=route.request(), url=new URL(req.url());
+    if(req.method()!=='GET')return route.fallback();
+    if(decodeURIComponent(url.pathname)==='/api/address/'+address){
+      const offset=Number(url.searchParams.get('offset'));
+      reads.push([offset,url.searchParams.get('portfolio_revision')]);
+      if(offset===100 && mode==='conflict'){
+        return route.fulfill({status:409,json:{code:'portfolio_changed',error:'Portfolio changed'}});
+      }
+      const body={address,offset,total_covenants:rows.length,covenants:rows.slice(offset,offset+100)};
+      if(mode==='stable')body.portfolio_revision=b;
+      else if(mode==='upgrade'){
+        if(offset)body.portfolio_revision=b;
+      }else if(!offset)body.portfolio_revision=a;
+      else if(mode==='wrong')body.portfolio_revision=b;
+      return route.fulfill({json:body});
+    }
+    if(url.pathname==='/api/events')return route.fulfill({json:{address,events:[]}});
+    return route.fallback();
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(site+'/address/'+encodeURIComponent(address));
+  const card=page.locator('.cv-public .pd-estimate');
+  const list=page.getByTestId('portfolio-list').locator('li');
+  const next=page.getByRole('button',{name:'Next',exact:true});
+  for(const scenario of ['conflict','wrong','downgrade','upgrade']){
+    await expect(list).toHaveCount(100);
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(card.getByRole('alert')).toContainText('Stale balances');
+    await expect(card).toContainText('100.000001 KAS');
+    await expect(list).toHaveCount(100);
+    expect(reads.at(-1)).toEqual([100,scenario==='upgrade'?null:a]);
+    mode=({conflict:'wrong',wrong:'downgrade',downgrade:'upgrade',upgrade:'stable'})[scenario];
+    await card.getByRole('button',{name:'Restart from page 1'}).click();
+    await expect(next).toBeEnabled();
+    expect(reads.at(-1)).toEqual([0,null]);
+  }
+  await next.click();
+  await expect(list).toHaveCount(1);
+  await expect(card).toContainText('1.00000001 KAS');
+  await card.getByRole('button',{name:'Refresh portfolio'}).click();
+  await expect(card.getByRole('button',{name:'Refresh portfolio'})).toBeEnabled();
+  await page.getByRole('button',{name:'Previous',exact:true}).click();
+  await expect(list).toHaveCount(100);
+  await expect(card.getByRole('alert')).toHaveCount(0);
+  expect(reads.slice(-3)).toEqual([[100,b],[100,b],[0,b]]);
+});

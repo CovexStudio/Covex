@@ -30,17 +30,36 @@ function outputKey(row) {
 // running balance. A discrepancy requires a new walk from page one.
 export function portfolioWalk() {
   const owners = new Map(), sizes = new Map();
-  let total, changed;
+  let total, changed, revision;
+  const standalone = offset => offset === 0 && sizes.size === 1 && sizes.has(0);
+  // A refresh of page one alone starts a new reading. Navigation, including
+  // Previous, must use the original order until the user restarts.
+  function expected(offset) {
+    return standalone(offset) ? undefined : revision;
+  }
+  function refuseRevision() {
+    changed = 'revision';
+    return changed;
+  }
   function reset() {
     owners.clear();
     sizes.clear();
     total = undefined;
+    revision = undefined;
     changed = null;
   }
-  function remember({offset,total_covenants:count,covenants}) {
+  function remember(body) {
+    const {offset,total_covenants:count,covenants,portfolio_revision:next} = body;
     if (changed) return changed;
-    // A standalone refresh of the first page cannot overlap another page.
-    if (offset === 0 && sizes.size === 1 && sizes.has(0)) reset();
+    if (Object.hasOwn(body,'portfolio_revision') &&
+        (typeof next !== 'string' || !/^[0-9a-f]{64}$/.test(next))) {
+      if (total !== undefined) return refuseRevision();
+      throw new Error('Invalid portfolio ordering revision');
+    }
+    if (standalone(offset)) reset();
+    // Two legacy pages retain the local overlap checks. Never mix a
+    // versioned list with a response from an older server in either order.
+    if (total !== undefined && next !== revision) return refuseRevision();
     const keys = covenants.map(outputKey);
     if (total !== undefined && count !== total) changed = 'total';
     else if (keys.some(key => owners.has(key) && owners.get(key) !== offset)) changed = 'overlap';
@@ -49,11 +68,12 @@ export function portfolioWalk() {
     }
     if (changed) return changed;
     total = count;
+    revision = next;
     sizes.set(offset, keys.length);
     for (const key of keys) owners.set(key, offset);
     return null;
   }
-  return {remember, reset};
+  return {remember, reset, expected, refuseRevision};
 }
 
 export function portfolioRows(body, address, offset, network) {

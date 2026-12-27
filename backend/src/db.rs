@@ -1267,26 +1267,15 @@ pub fn platform_totals_select_sql(net_clause: &str) -> String {
     )
 }
 
-/// Paginated, filterable covenant query. Returns (page, total_matching).
-/// q matches name/type, description, category, tx_id and address (prefix or substring).
-/// `sort`, `state` and `class` are whitelist-matched (covenant_sort_order /
-/// covenant_state_filter / covenant_class_filter above); None preserves the historical
-/// behavior exactly.
-// Each filter is its own positional arg; a struct would churn the call sites for no behavior change.
-#[allow(clippy::too_many_arguments)]
-pub async fn query_covenants(
-    db: &Db,
+fn covenant_scope(
     network: Option<&str>,
     creator: Option<&str>,
     q: Option<&str>,
     category: Option<&str>,
-    sort: Option<&str>,
     state: Option<&str>,
     class: Option<&str>,
-    limit: i64,
-    offset: i64,
     genuine_only: bool,
-) -> anyhow::Result<(Vec<DbCovenant>, i64)> {
+) -> (String, Vec<String>) {
     let mut where_clauses: Vec<String> = Vec::new();
     // WHAT THIS ENDPOINT MAY SERVE: MAINNET, AT OR ABOVE THE TOCCATA ACTIVATION. Nothing else.
     //
@@ -1395,6 +1384,154 @@ pub async fn query_covenants(
     } else {
         where_clauses.join(" AND ")
     };
+    (where_sql, args)
+}
+
+fn page_with_origin(select: &str, order: &str) -> String {
+    format!(
+        "SELECT covenants.*, recovery.origin_index, recovery.origin_unspent
+         FROM ({select}) AS covenants
+         LEFT JOIN LATERAL (
+             SELECT p.outpoint_index AS origin_index, p.spent_tx_id IS NULL AS origin_unspent
+             FROM p2sh_covenants p WHERE {}
+         ) AS recovery ON TRUE
+         ORDER BY {order}",
+        p2sh_match!(),
+    )
+}
+
+fn decode_covenant_page(rows: &[sqlx::postgres::PgRow]) -> anyhow::Result<Vec<DbCovenant>> {
+    let mut result = rows
+        .iter()
+        .map(|row| -> anyhow::Result<_> {
+            let mut covenant = row_to_covenant(row)?;
+            if let Some(index) = row.try_get::<Option<i64>, _>("origin_index")? {
+                covenant.origin_output = Some(OriginOutput {
+                    index: u32::try_from(index)?,
+                    unspent: row.try_get("origin_unspent")?,
+                });
+            }
+            Ok(covenant)
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    annotate_finality(&mut result);
+    Ok(result)
+}
+
+pub struct PortfolioPage {
+    pub rows: Vec<DbCovenant>,
+    pub total: i64,
+    pub revision: String,
+}
+
+/// Bind the whole ordered list to this creator and exact network filter. The
+/// address route returns at most 100 records but subsequent offsets must not
+/// switch to a new list with the same count. Only public IDs enter the digest.
+/// Changes to a balance that preserve the order can still be refreshed.
+pub async fn portfolio_page(
+    db: &Db,
+    creator: &str,
+    network: Option<&str>,
+    offset: i64,
+    expected: Option<&str>,
+) -> anyhow::Result<Option<PortfolioPage>> {
+    use sha2::{Digest, Sha256};
+
+    let (scope, args) = covenant_scope(network, Some(creator), None, None, None, None, false);
+    let order = covenant_sort_order(None);
+    let mut snapshot = db.begin_with(PAGE_SNAPSHOT).await?;
+    let mut hash = Sha256::new();
+    hash.update(b"covex-portfolio-v1");
+    for field in [Some(creator), network] {
+        hash.update([u8::from(field.is_some())]);
+        let bytes = field.unwrap_or_default().as_bytes();
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+
+    // Sort only the matching keys once. PostgreSQL's built-in sha256 returns
+    // 32 bytes, bounding each ordered aggregate to 8 KiB. Stream one digest
+    // per 256 records and only the requested page of primary keys. No extra
+    // tables, extensions, global version counter or unbounded array of IDs.
+    let sql = format!(
+        "WITH ranked AS (
+            SELECT tx_id, row_number() OVER (ORDER BY {order}) - 1 AS pos
+            FROM covenants WHERE {scope}
+         )
+         SELECT count(*),
+                sha256(string_agg(sha256(convert_to(tx_id, 'UTF8')), ''::bytea ORDER BY pos)),
+                array_agg(tx_id ORDER BY pos) FILTER (WHERE pos >= ${} AND pos < ${})
+         FROM ranked GROUP BY pos / 256 ORDER BY pos / 256",
+        args.len() + 1,
+        args.len() + 2,
+    );
+    let mut query = sqlx::query_as::<_, (i64, Vec<u8>, Option<Vec<String>>)>(&sql);
+    for arg in &args {
+        query = query.bind(arg.as_str());
+    }
+    let mut ids = Vec::with_capacity(100);
+    let mut total = 0i64;
+    let mut groups = query.bind(offset).bind(offset + 100).fetch(&mut *snapshot);
+    while let Some(group) = std::future::poll_fn(|cx| groups.as_mut().poll_next(cx)).await {
+        let (size, digest, page_ids) = group?;
+        hash.update(size.to_le_bytes());
+        hash.update(digest);
+        total += size;
+        if let Some(keys) = page_ids {
+            ids.extend(keys);
+        }
+    }
+    drop(groups);
+    let revision = hex::encode(hash.finalize());
+    if expected.is_some_and(|prior| prior != revision) {
+        snapshot.commit().await?;
+        return Ok(None);
+    }
+
+    let rows = if ids.is_empty() {
+        Vec::new()
+    } else {
+        let select = format!("{COVENANT_SELECT} WHERE tx_id = ANY($1)");
+        sqlx::query(&page_with_origin(&select, order))
+            .bind(&ids)
+            .fetch_all(&mut *snapshot)
+            .await?
+    };
+    snapshot.commit().await?;
+    let rows = decode_covenant_page(&rows)?;
+    anyhow::ensure!(
+        rows.iter().map(|row| &row.tx_id).eq(ids.iter()),
+        "Portfolio output order changed"
+    );
+    Ok(Some(PortfolioPage {
+        rows,
+        total,
+        revision,
+    }))
+}
+
+/// Paginated, filterable covenant query. Returns (page, total_matching).
+/// q matches name/type, description, category, tx_id and address (prefix or substring).
+/// `sort`, `state` and `class` are whitelist-matched (covenant_sort_order /
+/// covenant_state_filter / covenant_class_filter above); None preserves the historical
+/// behavior exactly.
+// Each filter is its own positional arg; a struct would churn the call sites for no behavior change.
+#[allow(clippy::too_many_arguments)]
+pub async fn query_covenants(
+    db: &Db,
+    network: Option<&str>,
+    creator: Option<&str>,
+    q: Option<&str>,
+    category: Option<&str>,
+    sort: Option<&str>,
+    state: Option<&str>,
+    class: Option<&str>,
+    limit: i64,
+    offset: i64,
+    genuine_only: bool,
+) -> anyhow::Result<(Vec<DbCovenant>, i64)> {
+    let (where_sql, args) =
+        covenant_scope(network, creator, q, category, state, class, genuine_only);
     let count_sql = format!("SELECT COUNT(*) FROM covenants WHERE {}", where_sql);
     let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
     for a in &args {
@@ -1411,18 +1548,12 @@ pub async fn query_covenants(
     // one recovery row. Keep spent outputs addressable in historical links.
     // The total, class and index must describe the same database snapshot.
     let order = covenant_sort_order(sort);
-    let sql = format!(
-        "SELECT covenants.*, recovery.origin_index, recovery.origin_unspent
-         FROM ({COVENANT_SELECT} WHERE {where_sql} ORDER BY {order} LIMIT ${} OFFSET ${}) AS covenants
-         LEFT JOIN LATERAL (
-             SELECT p.outpoint_index AS origin_index, p.spent_tx_id IS NULL AS origin_unspent
-             FROM p2sh_covenants p WHERE {}
-         ) AS recovery ON TRUE
-         ORDER BY {order}",
+    let select = format!(
+        "{COVENANT_SELECT} WHERE {where_sql} ORDER BY {order} LIMIT ${} OFFSET ${}",
         args.len() + 1,
         args.len() + 2,
-        p2sh_match!(),
     );
+    let sql = page_with_origin(&select, order);
     let mut page_q = sqlx::query(&sql);
     for a in &args {
         page_q = page_q.bind(a.as_str());
@@ -1433,20 +1564,7 @@ pub async fn query_covenants(
         .fetch_all(&mut *snapshot)
         .await?;
     snapshot.commit().await?;
-    let mut result = rows
-        .iter()
-        .map(|row| -> anyhow::Result<_> {
-            let mut covenant = row_to_covenant(row)?;
-            if let Some(index) = row.try_get::<Option<i64>, _>("origin_index")? {
-                covenant.origin_output = Some(OriginOutput {
-                    index: u32::try_from(index)?,
-                    unspent: row.try_get("origin_unspent")?,
-                });
-            }
-            Ok(covenant)
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    annotate_finality(&mut result);
+    let result = decode_covenant_page(&rows)?;
     Ok((result, total))
 }
 
@@ -6650,6 +6768,177 @@ mod covenant_class_tests {
             assert_eq!(total, 1);
             assert_eq!(all[0].origin_output.is_some(), matches);
         }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn portfolio_revision_tracks_the_entire_order_within_one_creator_and_network(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        sqlx::query(
+            "INSERT INTO covenants (tx_id,address,creator_addr,amount_kaspa,timestamp,network,block_daa_score)
+             SELECT lpad(to_hex(i),64,'0'),'kaspa:qclassseed','creator',1.0,100,'mainnet',$1
+             FROM generate_series(1,305) AS i",
+        )
+        .bind(TOCCATA_MAINNET_ACTIVATION_DAA as i64 + 1)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let scoped = Some("mainnet");
+        let first = portfolio_page(&pool, "creator", scoped, 0, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.total, 305);
+        assert_eq!(first.rows.len(), 100);
+        assert_eq!(first.revision.len(), 64);
+        let token = Some(first.revision.as_str());
+        // The middle page straddles the digest group boundary at 256.
+        for offset in [0, 100, 200, 300, 400] {
+            let got = portfolio_page(&pool, "creator", scoped, offset, token)
+                .await
+                .unwrap()
+                .unwrap();
+            let legacy = query_covenants(
+                &pool,
+                scoped,
+                Some("creator"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                100,
+                offset,
+                false,
+            )
+            .await
+            .unwrap();
+            assert_eq!(got.total, legacy.1);
+            assert_eq!(got.revision, first.revision);
+            assert!(got
+                .rows
+                .iter()
+                .map(|r| &r.tx_id)
+                .eq(legacy.0.iter().map(|r| &r.tx_id)));
+        }
+        let empty = portfolio_page(&pool, "other", scoped, 0, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(empty.total, 0);
+        let other = portfolio_page(&pool, "third", scoped, 0, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(other.revision, empty.revision);
+        // Same rows, different filter. Omitting network must not reuse a scoped token.
+        assert!(portfolio_page(&pool, "creator", None, 100, token)
+            .await
+            .unwrap()
+            .is_none());
+
+        // These changes are outside the requested scope or preserve the ordering.
+        sqlx::query(
+            "INSERT INTO covenants (tx_id,address,creator_addr,network,block_daa_score)
+                     VALUES ('foreign','x','creator','testnet-12',500000000),
+                            ('unrelated','x','other','mainnet',500000000),
+                            ('earlier','x','creator','mainnet',0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE covenants SET description='updated', current_balance_kas=1.5 WHERE tx_id=lpad('1',64,'0')")
+            .execute(&pool).await.unwrap();
+        assert!(portfolio_page(&pool, "creator", scoped, 100, token)
+            .await
+            .unwrap()
+            .is_some());
+
+        // Reorder only the last, as yet unread page without changing total,
+        // either requested page, or the boundary IDs visible to the client.
+        sqlx::query("UPDATE covenants SET amount_kaspa=0.5 WHERE tx_id=lpad(to_hex(301),64,'0')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(portfolio_page(&pool, "creator", scoped, 100, token)
+            .await
+            .unwrap()
+            .is_none());
+        let next = portfolio_page(&pool, "creator", scoped, 100, None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(next.revision, first.revision);
+        assert_eq!(next.total, first.total);
+        assert_eq!(next.rows.first().unwrap().tx_id, format!("{:064x}", 101));
+        // Replace a different unseen row but keep the same count and rank.
+        sqlx::query(
+            "UPDATE covenants SET tx_id=repeat('a',64) WHERE tx_id=lpad(to_hex(305),64,'0')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(
+            portfolio_page(&pool, "creator", scoped, 100, Some(&next.revision))
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn portfolio_revision_route_preserves_legacy_reads_and_refuses_mixed_pages(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = seed_pool(pool_opts, conn_opts).await;
+        seed_covenant(&pool, &"1".repeat(64)).await;
+        sqlx::query("UPDATE covenants SET creator_addr='owner'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let read = |revision: Option<String>| {
+            crate::address_summary_handler(
+                axum::Extension(pool.clone()),
+                axum::extract::Path("owner".to_string()),
+                axum::extract::Query(crate::PortfolioQuery {
+                    offset: None,
+                    network: Some("mainnet".into()),
+                    portfolio_revision: revision,
+                }),
+            )
+        };
+        let body = read(None).await.unwrap().0;
+        assert_eq!(body["total_covenants"], 1);
+        assert_eq!(body["summary_scope"], "page");
+        assert_eq!(body["limit"], 100);
+        let token = body["portfolio_revision"].as_str().unwrap();
+        assert_eq!(
+            read(Some(token.into())).await.unwrap().0["covenants"],
+            body["covenants"]
+        );
+        for invalid in [
+            String::new(),
+            "0".repeat(63),
+            "A".repeat(64),
+            "g".repeat(64),
+        ] {
+            let (code, response) = read(Some(invalid)).await.unwrap_err();
+            assert_eq!(code, axum::http::StatusCode::BAD_REQUEST);
+            assert!(response.0.get("covenants").is_none());
+        }
+        sqlx::query("DELETE FROM covenants WHERE creator_addr='owner'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (code, response) = read(Some(token.into())).await.unwrap_err();
+        assert_eq!(code, axum::http::StatusCode::CONFLICT);
+        assert_eq!(response.0["code"], "portfolio_changed");
+        assert!(response.0.get("covenants").is_none());
+        assert!(response.0.get("total_covenants").is_none());
+        assert_eq!(read(None).await.unwrap().0["total_covenants"], 0);
     }
 
     #[sqlx::test(migrations = false)]

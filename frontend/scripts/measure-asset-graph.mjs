@@ -662,6 +662,32 @@ async function measurePage(browser, spec, ctx) {
       if (consoleMessages.samples.length < 5) consoleMessages.samples.push(text.replace(/https?:\/\/[^\s"']+/g, '<url>').slice(0, 160));
     }
   });
+  // A fast document replacement can finish before the first evaluate()
+  // reads its token. Partition requests on the committed top-level
+  // navigation, before any destination code can run. Hash changes and
+  // history.replaceState have no document request and stay together.
+  const replacedDocuments = [];
+  let activeDocument = null, nextDocument = null;
+  page.on('framenavigated', frame => {
+    if (frame !== page.mainFrame() || !nextDocument) return;
+    if (activeDocument) {
+      const earlier = requests.filter(r => r !== nextDocument);
+      replacedDocuments.push({
+        url: activeDocument.url,
+        distinct_requests: sortedUnique(earlier.map(r => `${r.method} ${r.type} ${r.url}`)),
+        request_count: earlier.length,
+        probe_violation_count: records.filter(r => r.kind === 'csp').length,
+        websocket_count: websockets.length,
+        browser_reported_hashes: sortedUnique([...consoleHashes]),
+      });
+      requests.splice(0, requests.length, nextDocument);
+      records.length = 0;
+      websockets.length = 0;
+      consoleHashes.clear();
+    }
+    activeDocument = nextDocument;
+    nextDocument = null;
+  });
   page.on('request', (req) => {
     lastRequestAt = Date.now();
     let frame = null;
@@ -670,7 +696,9 @@ async function measurePage(browser, spec, ctx) {
     } catch {
       frame = null;
     }
-    requests.push({ url: req.url(), type: req.resourceType(), method: req.method(), frame: frame ? frameTagOf(frame) : 'worker' });
+    const row = { url: req.url(), type: req.resourceType(), method: req.method(), frame: frame ? frameTagOf(frame) : 'worker' };
+    requests.push(row);
+    if (row.frame === 'top' && row.type === 'document' && req.isNavigationRequest()) nextDocument = row;
   });
 
   await page.route('**/*', async (route) => {
@@ -829,14 +857,8 @@ async function measurePage(browser, spec, ctx) {
       if (nowDoc === null) sawUnreadable = true;
       if (nowDoc && settlingDoc && nowDoc !== settlingDoc) {
         settlingDoc = nowDoc;
-        // Everything recorded so far belongs to the document that was just replaced. A frame
-        // it mounted, a request it made, a socket it opened: none of it is this page's policy
-        // surface, and leaving it in the log made /tool measure two different ways depending on
-        // whether the abandoned shell had mounted its frame before the redirect fired.
-        records.length = 0;
-        requests.length = 0;
-        websockets.length = 0;
-        consoleHashes.clear();
+        // The navigation listener has already separated the two documents.
+        // Keep requests made by the destination before this polling tick.
         await page.waitForLoadState('load', { timeout: 4000 }).catch(() => {});
         await page.waitForFunction(() => window.__agIdle === true, null, { timeout: 4000 }).catch(() => {});
         loadAt = Date.now();
@@ -871,15 +893,11 @@ async function measurePage(browser, spec, ctx) {
     // FINAL RECONCILIATION. The per-tick check can miss a replacement whose whole transition
     // happened while the token was unreadable, which is what a loaded machine produces. Read it
     // once more here: if the document is not the one that was settled, or the token was ever
-    // unreadable, drop what the abandoned document recorded and settle the new one before the
+    // unreadable, settle the new document again without erasing its requests before the
     // census. Without this, /tool measured a DAG frame and a font request on a static page that
     // can contain neither, on some runs and not others.
     const finalDoc = await page.evaluate(() => window.__agDocId).catch(() => null);
     if (finalDoc && settlingDoc && (finalDoc !== settlingDoc || sawUnreadable)) {
-      records.length = 0;
-      requests.length = 0;
-      websockets.length = 0;
-      consoleHashes.clear();
       await page.waitForLoadState('load', { timeout: 4000 }).catch(() => {});
       await page.waitForFunction(() => window.__agIdle === true, null, { timeout: 4000 }).catch(() => {});
       await sleep(1200);
@@ -906,6 +924,7 @@ async function measurePage(browser, spec, ctx) {
     result.elapsedMs = Date.now() - t0;
     await context.close().catch(() => {});
   }
+  result.replacedDocuments = replacedDocuments;
   result.records = records;
   result.requests = requests;
   result.websockets = websockets;
@@ -1082,6 +1101,7 @@ function buildPageRecord(spec, m, selves, baseUrl) {
     elapsed_ms: m.elapsedMs,
     settle_ms: m.settleMs || null,
     request_count: m.requests.length,
+    replaced_documents: m.replacedDocuments || [],
     distinct_requests: [...seenUrls.keys()].sort(byteOrder).slice(0, 400),
     child_frame_requests: Object.fromEntries(Object.keys(childFrameRequests).sort(byteOrder).map((k) => [k, sortedUnique([...childFrameRequests[k]])])),
     data_blocks: sortedUniqueObjects(dataBlocks),
