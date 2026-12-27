@@ -115,14 +115,14 @@ function AddressHistory({ events, failed, display }) {
   );
 }
 
-export function PortfolioReading({ rows, display, at, failed, refreshing, onRefresh, changed, lastPage }) {
+export function PortfolioReading({ rows, display, at, failed, refreshing, onRefresh, changed, lastPage, repeated = 0 }) {
   const reason = {
     total:'The number of indexed covenants changed.',
     overlap:'An output also appears on another page.',
     membership:'The outputs on a page you visited changed.',
     revision:'The index could not confirm the same list and order.',
   }[changed];
-  const {sompi,addresses} = portfolioSubtotal(rows);
+  const {sompi,addresses} = rows.length ? portfolioSubtotal(rows) : {sompi:null};
   return <div className="pd-estimate">
     <p role={failed || changed ? 'alert' : 'status'}>
       {(failed || refreshing || changed) && 'Stale balances. '}
@@ -130,6 +130,7 @@ export function PortfolioReading({ rows, display, at, failed, refreshing, onRefr
       {changed && <>{reason} Showing the last reading for page {display.count(lastPage)}. Restart to avoid repeated or missing outputs. </>}
       Covex index read <Stamp display={display} at={at}/>.
     </p>
+    {repeated > 0 && <p>{display.count(repeated)} {repeated === 1 ? 'entry refers' : 'entries refer'} to outputs already shown on earlier pages. Each output counts only on its first page.</p>}
     <p>Estimated subtotal on this page{' '}
       {sompi === null ? 'unavailable' : <>
         <strong><bdi lang={display.lang}>{display.kas(sompi)}</bdi> KAS</strong>
@@ -221,7 +222,10 @@ function AddressView({ network, addr, own }) {
         if (controller.signal.aborted) throw new Error('Address read timed out');
         const reason = walk.remember(body);
         setChanged(reason);
-        if (!reason) setAccepted({...body,received:Date.now()});
+        if (!reason) {
+          const covenants = walk.visible(body);
+          setAccepted({...body,covenants,repeated:body.covenants.length-covenants.length,received:Date.now()});
+        }
       })
       .catch(() => { if (live) setLoadFailed(true); })
       .finally(() => { clearTimeout(timeout); if (live) setLoading(false); });
@@ -316,7 +320,7 @@ function AddressView({ network, addr, own }) {
             <option value="">All balances</option><option value="funded">Funded</option><option value="empty">Empty</option><option value="unverified">Not verified</option>
           </select>
         </div>}
-        {!!rows.length && <PortfolioReading rows={rows} display={display} at={data.received}
+        {(!!rows.length || !!data?.repeated) && <PortfolioReading rows={rows} repeated={data.repeated} display={display} at={data.received}
           failed={loadFailed} refreshing={loading} changed={changed} lastPage={data.offset / 100 + 1}
           onRefresh={changed ? restart : retryReads}/>}
         {!!rows.length && !loading && (search||state) && <div className="cv-account-pager">
@@ -337,7 +341,7 @@ function AddressView({ network, addr, own }) {
             </div>
           ))}
         </div>
-      ) : loadFailed && !rows.length ? (
+      ) : !rows.length && data?.repeated ? null : loadFailed && !rows.length ? (
         <div className="cv-empty" data-testid="address-load-failed" role="alert">
           <h3 data-title-plain>Couldn’t load this portfolio</h3><p>Check your connection and try again.</p>
           <button type="button" className="cv-text-action" onClick={retryReads}>Retry</button>

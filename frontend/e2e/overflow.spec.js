@@ -348,3 +348,68 @@ test('A3a · Portfolio binds subsequent reads to the ordering revision and rejec
   await expect(card.getByRole('alert')).toHaveCount(0);
   expect(reads.slice(-3)).toEqual([[100,b],[100,b],[0,b]]);
 });
+
+test('A3a · stable Portfolio aliases never block access to a later output or count twice', async ({page})=>{
+  const script=n=>encodeKaspaAddress(new Uint8Array(32).fill(n), {version:ADDRESS_VERSION.SCRIPT_HASH});
+  const address=script(230);
+  const rows=Array.from({length:100},(_,i)=>({
+    tx_id:(i+1).toString(16).padStart(64,'0'),network:'mainnet',creator_addr:address,address:script(i+1),
+    funding_state:'funded',balance_checked_at:1780000000,current_balance_kas:'1.00000001',
+  }));
+  rows[99].outpoint_index=7;
+  const aliases=rows.map(row=>({...row,tx_id:row.tx_id+':'+(row.outpoint_index??0)}));
+  const last={...rows[0],tx_id:rows[99].tx_id+':0',address:script(198),current_balance_kas:'0.00000001'};
+  const source=[...rows,...aliases,last];
+  const revision='c'.repeat(64);
+  const reads=[];
+  let conflict=true;
+  await page.route(site+'/api/**',route=>{
+    const url=new URL(route.request().url());
+    if(decodeURIComponent(url.pathname)==='/api/address/'+address){
+      const offset=Number(url.searchParams.get('offset'));
+      reads.push([offset,url.searchParams.get('portfolio_revision')]);
+      if(offset===200 && conflict){
+        conflict=false;
+        return route.fulfill({status:409,json:{code:'portfolio_changed'}});
+      }
+      return route.fulfill({json:{address,offset,limit:100,summary_scope:'page',network:'mainnet',
+        portfolio_revision:revision,total_covenants:source.length,covenants:source.slice(offset,offset+100)}});
+    }
+    if(url.pathname==='/api/events')return route.fulfill({json:{address,events:[]}});
+    return route.fallback();
+  });
+  await page.setViewportSize({width:320,height:715});
+  await page.goto(site+'/address/'+encodeURIComponent(address));
+  const items=page.getByTestId('portfolio-list').locator('li');
+  const next=page.getByRole('button',{name:'Next',exact:true});
+  const previous=page.getByRole('button',{name:'Previous',exact:true});
+  const notice=page.getByText(/already shown on earlier pages/);
+  await expect(items).toHaveCount(100);
+  await next.click();
+  await expect(notice).toBeVisible();
+  await expect(items).toHaveCount(0);
+  await expect(page.getByTestId('address-empty')).toHaveCount(0);
+  const reading=page.locator('.pd-estimate');
+  await expect(reading).toContainText('Estimated subtotal on this page unavailable');
+  await reading.getByRole('button',{name:'Refresh portfolio'}).click();
+  await expect(reading.getByRole('button',{name:'Refresh portfolio'})).toBeEnabled();
+  await expect(notice).toBeVisible();
+  await next.click();
+  await expect(reading.getByRole('alert')).toContainText('Stale balances');
+  await expect(next).toHaveCount(0);
+  await reading.getByRole('button',{name:'Restart from page 1'}).click();
+  await expect(items).toHaveCount(100);
+  await next.click();
+  await expect(notice).toBeVisible();
+  await next.click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText('0.00000001 KAS');
+  await expect(page.locator('.pd-estimate')).toContainText('0.00000001 KAS');
+  await previous.click();
+  await expect(notice).toBeVisible();
+  await previous.click();
+  await expect(items).toHaveCount(100);
+  await expect(notice).toHaveCount(0);
+  expect(reads).toEqual([[0,null],[100,revision],[100,revision],[200,revision],
+    [0,null],[100,revision],[200,revision],[100,revision],[0,revision]]);
+});

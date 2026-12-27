@@ -1,3 +1,4 @@
+import { explorePageKey } from './explorePageKey.js';
 import { mainnetAddress, onMainnet, personalFormat, timestamp } from './personalDisplay.js';
 import { fundingState } from './covenantFunding.js';
 import { legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
@@ -18,22 +19,23 @@ export function portfolioHistory(data,address){
   return data.events;
 }
 
-// Deployed records can identify output zero by either txid or txid:0.
+// The index can identify a bare legacy transaction as a nonzero output.
+// Permit the old padded decimal suffix only after validating the whole ID.
 function outputKey(row) {
-  const [txid,index='0'] = row.tx_id.toLowerCase().split(':');
-  if (Number(index) > 0xffffffff) throw new Error('Invalid portfolio output');
-  return txid + ':' + Number(index);
+  if (!contractId(row.tx_id)) throw new Error('Invalid portfolio output');
+  const id = row.tx_id.replace(/:0+(?=[0-9])/, ':');
+  const point = explorePageKey(id, row.outpoint_index);
+  if (!point) throw new Error('Invalid portfolio output');
+  return point.key;
 }
 
-// The index is consistent for one request. A later OFFSET request can read
-// a different order. Track only canonical IDs from accepted pages, never a
-// running balance. A discrepancy requires a new walk from page one.
+// Bind a walk to the ordered registry IDs. Keep output identities and
+// addresses for alias checks, never a running balance. Only a fresh read
+// of page one by itself can begin a different ordering without a restart.
 export function portfolioWalk() {
-  const owners = new Map(), sizes = new Map();
+  const owners = new Map(), pages = new Map(), rawOffsets = new Map();
   let total, changed, revision;
-  const standalone = offset => offset === 0 && sizes.size === 1 && sizes.has(0);
-  // A refresh of page one alone starts a new reading. Navigation, including
-  // Previous, must use the original order until the user restarts.
+  const standalone = offset => offset === 0 && pages.size === 1 && pages.has(0);
   function expected(offset) {
     return standalone(offset) ? undefined : revision;
   }
@@ -43,7 +45,8 @@ export function portfolioWalk() {
   }
   function reset() {
     owners.clear();
-    sizes.clear();
+    pages.clear();
+    rawOffsets.clear();
     total = undefined;
     revision = undefined;
     changed = null;
@@ -51,7 +54,7 @@ export function portfolioWalk() {
   function remember(body) {
     const {offset,total_covenants:count,covenants,portfolio_revision:next} = body;
     if (changed) return changed;
-    if (Object.hasOwn(body,'portfolio_revision') &&
+    if (Object.prototype.hasOwnProperty.call(body,'portfolio_revision') &&
         (typeof next !== 'string' || !/^[0-9a-f]{64}$/.test(next))) {
       if (total !== undefined) return refuseRevision();
       throw new Error('Invalid portfolio ordering revision');
@@ -61,19 +64,37 @@ export function portfolioWalk() {
     // versioned list with a response from an older server in either order.
     if (total !== undefined && next !== revision) return refuseRevision();
     const keys = covenants.map(outputKey);
+    const previous = pages.get(offset);
     if (total !== undefined && count !== total) changed = 'total';
-    else if (keys.some(key => owners.has(key) && owners.get(key) !== offset)) changed = 'overlap';
-    else if (sizes.has(offset) && (sizes.get(offset) !== keys.length || keys.some(key => !owners.has(key)))) {
+    else if (keys.some((key,i) => {
+      const row = covenants[i];
+      if (rawOffsets.has(row.tx_id) && rawOffsets.get(row.tx_id) !== offset) return true;
+      const owner = owners.get(key);
+      if (!owner || owner.offset === offset) return false;
+      // A stable list can contain two stored names for the same output.
+      // Refuse a repeated raw ID, a different address or unversioned overlap.
+      return !next || !mainnetAddress(row.address) ||
+        owner.address !== row.address;
+    })) changed = 'overlap';
+    else if (previous && (previous.size !== keys.length ||
+      keys.some((key,i) => !previous.has(key) || (next &&
+        (previous.get(key) !== covenants[i].tx_id || owners.get(key)?.address !== covenants[i].address))))) {
       changed = 'membership';
     }
     if (changed) return changed;
     total = count;
     revision = next;
-    sizes.set(offset, keys.length);
-    for (const key of keys) owners.set(key, offset);
+    pages.set(offset, new Map(keys.map((key,i) => [key, covenants[i].tx_id])));
+    keys.forEach((key,i) => {
+      rawOffsets.set(covenants[i].tx_id, offset);
+      if (!owners.has(key)) owners.set(key, {offset, address:covenants[i].address});
+    });
     return null;
   }
-  return {remember, reset, expected, refuseRevision};
+  function visible({offset,covenants}) {
+    return covenants.filter(row => owners.get(outputKey(row))?.offset === offset);
+  }
+  return {remember, reset, expected, refuseRevision, visible};
 }
 
 export function portfolioRows(body, address, offset, network) {

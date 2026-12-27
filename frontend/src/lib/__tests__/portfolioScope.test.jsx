@@ -138,3 +138,58 @@ it('refuses explicit invalid revisions and cannot downgrade or upgrade a list in
   expect(walk.refuseRevision()).toBe('revision');
   expect(walk.remember({...last,...revision})).toBe('revision');
 });
+
+it('separates indexed legacy origins from zero and refuses inconsistent original indexes',()=>{
+  const base=row(7);
+  const legacy={...base,outpoint_index:7};
+  const zero={...row(8),tx_id:base.tx_id+':0'};
+  const alias={...base,tx_id:base.tx_id+':7'};
+  expect(page([legacy,zero,alias]).covenants).toEqual([legacy,zero]);
+  for(const index of [0,null,'7',-1,7.1,4294967296]){
+    expect(()=>page([{...alias,outpoint_index:index}])).toThrow(/output/);
+  }
+});
+
+it('only skips a different stored alias at the same address on a revision-bound page',()=>{
+  const rows=Array.from({length:100},(_,i)=>row(i+1));
+  const version=body=>({...body,portfolio_revision:'a'.repeat(64)});
+  const first=version(page(rows,0,101));
+  const alias={...rows[99],tx_id:rows[99].tx_id+':0'};
+  const later=coin=>version(page([coin],100,101));
+  for (const bad of [rows[99],{...alias,address:addr(101)}]) {
+    const walk=portfolioWalk();
+    expect(walk.remember(first)).toBeNull();
+    expect(walk.remember(later(bad))).toBe('overlap');
+  }
+  const walk=portfolioWalk();
+  expect(walk.remember(first)).toBeNull();
+  const last=later(alias);
+  expect(walk.remember(last)).toBeNull();
+  expect(walk.visible(last)).toEqual([]);
+  expect(walk.remember(first)).toBeNull();
+  expect(walk.visible(first)).toEqual(rows);
+  expect(walk.remember(last)).toBeNull();
+  expect(walk.visible(last)).toEqual([]);
+  expect(walk.remember(later(row(210)))).toBe('membership');
+});
+
+it('requires the same script address when returning to the first occurrence of a stable alias',()=>{
+  const rows=Array.from({length:100},(_,i)=>row(i+1));
+  const version=body=>({...body,portfolio_revision:'e'.repeat(64)});
+  const alias={...rows[99],tx_id:rows[99].tx_id+':0'};
+  const walk=portfolioWalk();
+  expect(walk.remember(version(page(rows,0,101)))).toBeNull();
+  expect(walk.remember(version(page([alias],100,101)))).toBeNull();
+  rows[99]={...rows[99],address:addr(199)};
+  expect(walk.remember(version(page(rows,0,101)))).toBe('membership');
+});
+
+it('refuses a replay of a previously hidden raw ID on a third page',()=>{
+  const rows=Array.from({length:200},(_,i)=>row(i+1));
+  rows[100]={...rows[99],tx_id:rows[99].tx_id+':0'};
+  const at=(rows,offset)=>({...page(rows,offset,201),portfolio_revision:'e'.repeat(64)});
+  const walk=portfolioWalk();
+  expect(walk.remember(at(rows.slice(0,100),0))).toBeNull();
+  expect(walk.remember(at(rows.slice(100),100))).toBeNull();
+  expect(walk.remember(at([rows[100]],200))).toBe('overlap');
+});
