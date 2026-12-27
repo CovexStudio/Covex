@@ -1,6 +1,7 @@
 // Playwright uses a fresh context. Local fixtures are the default. --live
 // permits only public reads, with no wallet and no transaction methods.
 import assert from 'node:assert/strict';
+import { placementFixture } from './placement-fixture.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
@@ -40,9 +41,10 @@ try {
           if (live) return r.continue();
           if (u.pathname==='/api/paid-status') {
             const active=owners.indexOf(u.searchParams.get('address'))===0;
-            return r.fulfill({json:active?{status:'active',highest_tier:'PRO',expires_at:Math.floor(Date.now()/1000)+3600}:{status:'free'}});
+            return r.fulfill({json:placementFixture(u,active?'PRO':null)});
           }
           if (u.pathname==='/api/explore/bundle') return r.fulfill({json:sample});
+          if(u.pathname==='/api/covenants') return r.fulfill({json:{network:'mainnet',covenants:[],offset:0,total:0}});
           if (u.pathname.startsWith('/api/')) return r.fulfill({json:{ok:true,covenants:[],ids:[],events:[],projects:[]}});
           if (u.origin!==origin || u.pathname.startsWith('/dag/')) return r.abort();
           return r.continue();

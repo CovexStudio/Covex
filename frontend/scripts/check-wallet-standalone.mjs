@@ -40,6 +40,7 @@ function fixtures({ account, payee, point, txid, balance, buildInfo }) {
       const built = x.plan({ ...params, changeAddress:x.state.address, senderXonlyHex:point });
       return { preview:{
         feeQuote:built.feeQuote, from:x.state.address, to:params.toAddress, network:'mainnet', inputs:params.utxos,
+        feeSompi:String(built.feeSompi), feePolicy:built.feePolicy,
         amountSompi:params.amountSompi, totalInSompi:String(built.totalInSompi),
         totalFeeSompi:String(built.feeSompi + built.foldedDustSompi), foldedDustSompi:String(built.foldedDustSompi),
         totalDebitSompi:String(built.totalInSompi - built.changeSompi), changeSompi:String(built.changeSompi),
@@ -194,6 +195,22 @@ for (const name of process.argv.length > 2 ? process.argv.slice(2) : ['chromium'
       assert.match(await fee.innerText(),/v0.*100 sompi/);
       await capture(width,'fee');
       await cancel.click();
+      if (width===320) {
+        // One sompi below the change threshold at the two-output fee.
+        await input('send-amount','12.42424402');
+        await sender().click();
+        await sign.waitFor();
+        await detail.locator('summary').click();
+        const explanation = detail.getByText(/162400 sompi.*203000 sompi.*254500 sompi/);
+        await explanation.scrollIntoViewIfNeeded();
+        assert.match(await explanation.innerText(),/avoid tiny change/);
+        assert.match(await detail.innerText(),/2999999 sompi/);
+        assert.match(await byId('send-preview').innerText(),/0\.03254499 KAS/);
+        assert.equal(await prop('attempts'),0);
+        assert.equal(await prop('actions'),0);
+        await capture(width,'fee-boundary');
+        await cancel.click();
+      }
       assert.equal(await prop('unexpected'),undefined);
     }
     console.log(name,widths.length,'standalone viewports and touch targets passed');

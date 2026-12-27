@@ -1,5 +1,6 @@
 // Isolated Explore lifecycle checks. All events, amounts and scores are fixtures.
 import assert from 'node:assert/strict';
+import { placementFixture } from './placement-fixture.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
@@ -59,7 +60,7 @@ try {
             node_sync:{mainnet:{connected:true,stalled:false,last_ok_age_secs:0,tip_daa:tip}}}});
           if (u.pathname==='/api/paid-status') {
             const paid=u.searchParams.get('address')===projects[0].owner_address;
-            return r.fulfill({json:paid?{status:'active',highest_tier:'PRO',expires_at:Math.floor(Date.now()/1000)+3600}:{status:'free'}});
+            return r.fulfill({json:placementFixture(u,paid?'PRO':null)});
           }
           if (u.pathname.startsWith('/api/')) return r.fulfill({json:{ok:true,covenants:[],ids:[],events:[],projects:[]}});
           if (u.origin!==origin||u.pathname.startsWith('/dag/')) return r.abort();

@@ -12,6 +12,19 @@
 .explorer-live-sites .ev-dir-card > article.cs-xcard {
   flex: 1 0 auto;
 }
+/* Phase and balance details are optional. Share all three rows so the
+   action bars stay aligned when only one card has a balance disclosure. */
+@supports (grid-template-rows: subgrid) {
+  .explorer-live-sites > .ev-dir-card {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .explorer-live-sites > .ev-dir-card > .ev-event-phase { grid-row: 1; align-self: end; }
+  .explorer-live-sites > .ev-dir-card > article.cs-xcard { grid-row: 2; }
+  .explorer-live-sites > .ev-dir-card > .ev-balance-detail { grid-row: 3; }
+}
 .explorer-live-sites article.cs-xcard,
 .explorer-live-sites .cg-card {
   display: flex;
