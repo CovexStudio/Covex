@@ -21,7 +21,8 @@ import { openWallet } from '../SiteCreateFlow.jsx';
 import SiteBackBar from '../SiteBackBar.jsx';
 import RaffleArt from './RaffleArt.jsx';
 import { BUY_FEE_SOMPI, RECEIPT_SOMPI, PHASE, coinsFor, kas, raffleFacts, raffleName, secondsToClose, short, splitTime, ticketOf } from './raffleMath.js';
-import { formatDaaDeadline, formatUtcEstimate, observeDaa, tickDaa } from '../../lib/daa.js';
+import { formatDaaDeadline, formatUtcEstimate } from '../../lib/daa.js';
+import { useGameClock } from '../../lib/gameClock.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../../lib/pageTitle.js';
 import { ChainId } from '../../components/ChainId.jsx';
 import CovenantDetails from '../../components/details/CovenantDetails.jsx';
@@ -43,12 +44,6 @@ function useMe() {
   return { ...w, xonly };
 }
 
-function useTick() {
-  const [t, setT] = useState(() => Date.now());
-  useEffect(() => { const i = setInterval(() => setT(Date.now()), 1000); return () => clearInterval(i); }, []);
-  return t;
-}
-
 function Status({ runner }) {
   if (runner.stage === 'idle') return null;
   return (
@@ -63,7 +58,8 @@ function Status({ runner }) {
 
 function Countdown({ seconds, phase }) {
   if (phase !== 0) return null;
-  const t = splitTime(seconds ?? 0);
+  if (seconds == null) return <p className="rf-fine" role="status">Clock unavailable. Checking the chain again.</p>;
+  const t = splitTime(seconds);
   const cell = (v, l) => (
     <div className="rf-cd-cell"><span className="rf-cd-num">{String(v).padStart(2, '0')}</span><span className="rf-cd-lab">{l}</span></div>
   );
@@ -260,24 +256,18 @@ function Lobby({ rows, selected }) {
 
 export default function RaffleSite() {
   const { covenantId } = useParams();
-  const { body, loading, error } = useTemplates();
+  const { body, loading, error, clock } = useTemplates();
   const me = useMe();
   const runner = useGameRunner();
-  const now = useTick();
-  const [fetchedAt, setFetchedAt] = useState(() => Date.now());
-  useEffect(() => { setFetchedAt(Date.now()); }, [body]);
+  const daa = useGameClock(clock);
   const tpl = (body?.templates || []).find((t) => t?.kind === 'raffle');
   const rows = useMemo(() => [...(tpl?.instances?.active || []), ...(tpl?.instances?.waiting || []), ...(tpl?.instances?.finished || [])], [tpl]);
   const row = rows.find((r) => r.covenant_id === covenantId) || (!covenantId ? rows.find((r) => Number(r?.state?.phase) === 0) || rows[0] : null);
   const f = row ? raffleFacts(row) : null;
-  const daa = body?.virtual_daa_score != null ? tickDaa(body.virtual_daa_score, fetchedAt, now) : null;
   const left = f ? secondsToClose(f, daa) : null;
   const draw = f && f.phase === 0 ? drawDeadline(f, daa) : { daa: '', utc: '' };
   const refresh = useCallback(() => {}, []);
   const name = row ? raffleName(row) : 'New Years Raffle';
-  useEffect(() => {
-    if (body?.virtual_daa_score != null) observeDaa(body.virtual_daa_score, fetchedAt || Date.now());
-  }, [body?.virtual_daa_score, fetchedAt]);
   // Tickets this browser saved but the server does not list (lost to an early POST) are sent again.
   useEffect(() => {
     if (row?.covenant_id) syncSavedReceipts('raffle', row).catch(() => {});
@@ -296,10 +286,10 @@ export default function RaffleSite() {
           <h1 className="rf-title">{name}</h1>
           {f ? (
             <>
-              <p className="rf-pot-lab">{f.phase === 5 ? 'Prize paid' : f.phase === 6 ? 'Refunds open' : f.phase >= 1 ? 'Final prize' : 'Prize right now'}</p>
+              <p className="rf-pot-lab">{f.phase === 5 ? 'Prize paid' : f.phase === 6 ? 'Refunds open' : f.phase >= 1 ? 'Final prize' : daa == null ? 'Last indexed prize' : 'Prize right now'}</p>
               <p className="rf-pot">{kas(f.prize)}</p>
               <p className="rf-sub">{f.tickets} {f.tickets === 1 ? 'ticket' : 'tickets'} sold, {f.buyers} {f.buyers === 1 ? 'buyer' : 'buyers'}, {kas(f.ticket)} a ticket</p>
-              <p className="rf-phase">{PHASE[f.phase] || 'Finished'}</p>
+              <p className="rf-phase">{daa == null && f.phase === 0 ? 'Last indexed during ticket sales' : PHASE[f.phase] || 'Finished'}</p>
               <Countdown seconds={left} phase={f.phase} />
               {draw.daa ? <p className="rf-fine rf-when">The draw: {draw.daa}{draw.utc ? `, ${draw.utc}` : ''}. Sales close at the draw.</p> : null}
             </>

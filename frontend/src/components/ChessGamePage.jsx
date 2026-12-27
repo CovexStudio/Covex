@@ -24,6 +24,8 @@ import { chessCoinProof, checkedClock, checkMovePlan, createMoveJournal } from '
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js';
 import { mergeCoinsOrThrow } from '../lib/coinMerge.js';
 import { formatUtcEstimate, getDaaRate, observeDaa } from '../lib/daa.js';
+import { safeUint } from '../lib/exactUint.js';
+import { gameClockSample, useGameClock } from '../lib/gameClock.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import {
   fetchWalletCoins, pickCoin, spendRequest, spendBroadcastBody, postJson, estimateSpendFee, NETWORK_FEE_SOMPI, FEE_COIN_MIN_SOMPI, SPLIT_MIN_CHANGE_SOMPI,
@@ -165,7 +167,7 @@ export async function chessGameRow(hash, gtx, get = getJson, knownCursor = null)
   throw new Error('This game is outside the current index window. Refresh the table to check its state.');
 }
 
-const INITIAL_GAME = { row: null, daa: null, error: '', loading: true, table: null };
+const INITIAL_GAME = { row: null, daa: null, clock: null, error: '', loading: true, table: null };
 export function useChessGame(hash, gtx) {
   const [state, setState] = useState(INITIAL_GAME);
   const scope = hash + '/' + gtx;
@@ -179,18 +181,22 @@ export function useChessGame(hash, gtx) {
     const controller = new AbortController();
     run.controller = controller;
     const timer = setTimeout(() => controller.abort(new Error('Board refresh timed out. Refresh to try again.')), 20000);
+    const startedAt = Date.now();
     const get = path => getJson(path, controller.signal);
     try {
       const [row, tpl] = await Promise.all([chessGameRow(hash, gtx, get, run.cursor), get('/events/templates/chess').catch(() => null)]);
       if (run !== poll.current || controller !== run.controller) return;
       controller.signal.throwIfAborted();
       run.cursor = row?.cursor;
-      const daa = Number(tpl?.virtual_daa_score ?? NaN);
-      if (Number.isFinite(daa)) observeDaa(daa, Date.now());
+      const clock = gameClockSample(tpl, startedAt, run.clock);
+      if (clock && clock !== run.clock) {
+        run.clock = clock;
+        observeDaa(clock.nowDaa, startedAt);
+      }
       const table = (tpl?.templates || []).find((t) => t.template_hash === hash) || null;
-      setState((s) => ({ scope, row, daa: Number.isFinite(daa) ? daa : s.daa, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
+      setState((s) => ({ scope, row, clock, daa: clock?.nowDaa ?? null, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
     } catch (e) {
-      if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, loading: false, error: String(e?.message || e) }));
+      if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, daa: null, clock: null, loading: false, error: String(e?.message || e) }));
     } finally {
       clearTimeout(timer);
       controller.abort();
@@ -202,14 +208,27 @@ export function useChessGame(hash, gtx) {
     poll.current = run;
     setState(INITIAL_GAME);
     load();
-    const refresh = () => { if (!document.hidden) load(); };
+    const invalidate = () => {
+      run.controller?.abort();
+      run.controller = null;
+      setState(s => ({ ...s, daa: null, clock: null }));
+    };
+    let disconnected = false;
+    const refresh = () => { if (!document.hidden && !disconnected) load(); };
+    const offline = () => { disconnected = true; invalidate(); };
+    const online = () => { disconnected = false; refresh(); };
+    const visibility = () => document.hidden ? invalidate() : refresh();
     const t = setInterval(refresh, 5000);
-    document.addEventListener('visibilitychange', refresh);
-    for (const event of ['online','pageshow','focus']) window.addEventListener(event, refresh);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
+    for (const event of ['pageshow','focus']) window.addEventListener(event, refresh);
     return () => {
       clearInterval(t);
-      document.removeEventListener('visibilitychange', refresh);
-      for (const event of ['online','pageshow','focus']) window.removeEventListener(event, refresh);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
+      for (const event of ['pageshow','focus']) window.removeEventListener(event, refresh);
       poll.current = null;
       run.controller?.abort();
     };
@@ -294,14 +313,14 @@ function PlayFocus() {
   return null;
 }
 
-function Clock({ side, daa, running, mine, low, id }) {
-  const utc = running && Number(daa) > 0 ? formatUtcEstimate(Date.now() + (Number(daa) / getDaaRate()) * 1000) : '';
+function Clock({ side, daa, running, mine, low, id, stale }) {
+  const utc = !stale && running && Number(daa) > 0 ? formatUtcEstimate(Date.now() + (Number(daa) / getDaaRate()) * 1000) : '';
   const who = `${side === 'white' ? 'White' : 'Black'}${mine ? ', you' : ''}`;
   return (
-    <div className={`chg-clock${running ? ' is-running' : ''}${low ? ' is-low' : ''}${mine ? ' is-mine' : ''}`} data-clock={side} aria-label={`${who} clock ${clockText(daa)}`}>
+    <div className={`chg-clock${!stale && running ? ' is-running' : ''}${!stale && low ? ' is-low' : ''}${mine ? ' is-mine' : ''}`} data-clock={side} aria-label={`${who} clock ${stale ? 'unavailable' : clockText(daa)}`}>
       <span className="chg-clock-side"><span className={`chg-swatch chg-swatch-${side}`} aria-hidden="true" />{who}{id ? <span className="chg-clock-id">{shortPk(id)}</span> : null}</span>
-      <span className="chg-clock-time">{clockText(daa)}</span>
-      <span className="chg-clock-daa">{Math.max(0, Math.round(daa)).toLocaleString('en-US')} DAA</span>
+      <span className="chg-clock-time">{stale ? '--' : clockText(daa)}</span>
+      {!stale && <span className="chg-clock-daa">{Math.max(0, Math.round(daa)).toLocaleString('en-US')} DAA</span>}
       {utc ? <span className="chg-clock-utc">{utc}</span> : null}
     </div>
   );
@@ -375,7 +394,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const me = useMe();
   const runner = useGameRunner({ autoSend: true });
   const timeoutReview = useChessTimeoutReview(me, data);
-  const { row, daa, table } = data;
+  const { row, table } = data;
   const fields = row?.state?.fields || null;
   const member = row?.state?.member || row?.member || 'opening';
   const seated = row?.status === 'seated' || member === 'seat';
@@ -433,17 +452,23 @@ export function ChessGameView({ hash, gtx, data }) {
   const [promo, setPromo] = useState(null);
   const [offerDraw, setOfferDraw] = useState(false);
   useEffect(() => { setSelected(null); setPromo(null); setOfferDraw(false); }, [row?.current_coin?.tx_id, me.xonly]);
-  const [now, setNow] = useState(daa);
+  // A static fixture can supply its fixed score. The live route always supplies
+  // a stamped clock or an explicit null, including after a partial refresh.
+  const estimate = useGameClock(data.clock);
+  const now = data.clock === undefined ? data.daa : estimate;
+  const daa = now == null ? null : data.daa;
+  const lastMove = safeUint(fields?.last_move_daa);
+  const clockStopped = status === 0 && !!fields?.board && (
+    daa == null || lastMove == null || daa < lastMove ||
+    safeUint(fields.white_left) == null || safeUint(fields.black_left) == null
+  );
   const [log, setLog] = useState(() => { try { return readMoveLog(localStorage.getItem(`covex-chess-log:${gtx}`)); } catch { return []; } });
   const prevRef = useRef(null);
 
-  // The network DAA moves at the measured rate between index reads.
-  useEffect(() => { if (Number.isFinite(daa)) setNow(daa); }, [daa]);
   useEffect(() => {
     setPageTitleOverride(['Chess']);
     return () => clearPageTitleOverride();
   }, []);
-  useEffect(() => { const t = setInterval(() => setNow((n) => (Number.isFinite(n) ? n + getDaaRate() : n)), 1000); return () => clearInterval(t); }, []);
 
   // Move list: one entry per new ply, found from the board change.
   useEffect(() => {
@@ -737,8 +762,9 @@ export function ChessGameView({ hash, gtx, data }) {
 
   const waiting = row.status === 'waiting';
   const ended = status >= 1;
-  const moverLeft = turn === 'white' ? clocks.white : clocks.black;
-  const flagged = status === 0 && moverLeft <= 0;
+  // An estimate reaching zero cannot establish a timeout. Wait for the
+  // actual indexed observation to reach the mover's deadline.
+  const flagged = status === 0 && !!fields?.board && !clockStopped && clocksNow(fields, daa)[turn] <= 0;
   const flip = flipOn;
   const fee = feePercent(fields?.fee_bps ?? table?.fee?.default_bps);
   const rows = moveRows(log);
@@ -752,12 +778,13 @@ export function ChessGameView({ hash, gtx, data }) {
         <div className="chg-meta cg-fine"><span>{waiting ? `Opening deposit ${kasText(Number(row.deposit_sompi))}, no new joins` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
+      {clockStopped && <p className="cg-fine" role="status">Clock unavailable. The board remains visible while we check the chain again.</p>}
       {data.error ? <p className="cg-fine" role="alert">The board may be out of date. {data.error}</p> : null}
       {chessError ? <p className="cg-fine" role="alert">Move hints could not load. Reconnect and reload the page.</p> : null}
       {livePlay ? <PlayFocus /> : null}
       <div className="chg-grid">
         <section className="chg-board-col" aria-label="Board">
-          <Clock side={flip ? 'white' : 'black'} daa={flip ? clocks.white : clocks.black} running={clocks.running === (flip ? 'white' : 'black')} mine={myColor === (flip ? 'white' : 'black')} low={(flip ? clocks.white : clocks.black) < 600} id={flip ? white : black} />
+          <Clock stale={clockStopped} side={flip ? 'white' : 'black'} daa={flip ? clocks.white : clocks.black} running={clocks.running === (flip ? 'white' : 'black')} mine={myColor === (flip ? 'white' : 'black')} low={(flip ? clocks.white : clocks.black) < 600} id={flip ? white : black} />
           <div className={`chg-board-frame${turning ? ' is-turning' : ''}`}>
             <Board
               fields={fields?.board ? fields : { board: START_BOARD_HEX }}
@@ -772,7 +799,7 @@ export function ChessGameView({ hash, gtx, data }) {
               <Promotion color={myColor === 'black' ? 'b' : 'w'} onCancel={() => setPromo(null)} onPick={(p) => { const m = promo; setPromo(null); setSelected(null); routeStep(`Promote ${m.from}-${m.to}=${p.toUpperCase()}`, { from: m.from, to: m.to, promoCode: PROMO_CODE[p], action: offerDraw ? 1 : 0 }); setOfferDraw(false); }} />
             ) : null}
           </div>
-          <Clock side={flip ? 'black' : 'white'} daa={flip ? clocks.black : clocks.white} running={clocks.running === (flip ? 'black' : 'white')} mine={myColor === (flip ? 'black' : 'white')} low={(flip ? clocks.black : clocks.white) < 600} id={flip ? black : white} />
+          <Clock stale={clockStopped} side={flip ? 'black' : 'white'} daa={flip ? clocks.black : clocks.white} running={clocks.running === (flip ? 'black' : 'white')} mine={myColor === (flip ? 'black' : 'white')} low={(flip ? clocks.black : clocks.white) < 600} id={flip ? black : white} />
         </section>
 
         <aside className="chg-side" aria-label="Game controls">
@@ -850,6 +877,8 @@ export function ChessGameView({ hash, gtx, data }) {
                 <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={me.address ? timeoutStep : openWalletDrawer} data-action="timeout">
                   {me.address ? 'Review timeout' : 'Connect wallet to review timeout'}
                 </button>
+              ) : !clockStopped && clocks[turn] <= 0 ? (
+                <p className="cg-fine">Estimated time is up. Waiting for the chain to confirm the deadline.</p>
               ) : <p className="cg-fine">If the clock of the side to move runs out, anyone can close the game on time.</p>}
             </div>
           ) : null}

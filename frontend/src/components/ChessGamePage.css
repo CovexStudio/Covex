@@ -125,6 +125,10 @@ main.chg-hall {
 .chg-hall .chg-move-n { color: var(--hall-gold); font-style: italic; }
 .chg-hall .cg-btn { border-radius: 6px; letter-spacing: 0.02em; }
 .chg-hall .cg-btn-solid { background: linear-gradient(180deg, var(--hall-gold-hi), var(--hall-gold) 55%, var(--hall-gold-lo)); color: #120d06 !important; border: 1px solid rgba(236, 213, 154, 0.7); box-shadow: 0 8px 22px -12px rgba(201, 164, 92, 0.7); }
+main.chg-page.chg-hall .chg-wrap .cg-btn-solid {
+  --hall-gold-lo: #a6813f;
+  color: #120d06 !important;
+}
 .chg-hall .cg-btn-solid:disabled { filter: saturate(0.4) brightness(0.7); }
 .chg-hall .cg-btn-ghost { background: transparent; color: var(--hall-gold-hi) !important; border: 1px solid rgba(201, 164, 92, 0.55); }
 .chg-hall .chg-resign { border-color: rgba(224, 112, 90, 0.6) !important; color: #f0b3a5 !important; }
@@ -227,9 +231,18 @@ main.chg-hall {
   .chg-wrap.is-play .chg-board-frame { padding: 4px; }
 }
 
-/* pass 3: live chess fills the screen. In play the board is sized to the
-   screen height so the whole board and both clocks show at once; the clocks are compact. */
-.chg-wrap.is-play .chg-board-col { scroll-margin-top: 72px; max-width: min(100%, calc(100dvh - 250px)); min-width: min(100%, 240px); margin: 0 auto; gap: 6px; }
+/* Leave the title below the two fixed headers when the board scrolls
+   into view. The game grid owns spacing inside the board section. */
+main.chg-page.chg-hall .cs-backbar { background: var(--hall-ebony); }
+main.chg-page.chg-hall .chg-wrap.is-play section.chg-board-col {
+  margin: 0 auto;
+  margin-top: 0 !important;
+  padding-block: 0 !important;
+  scroll-margin-top: calc(var(--cs-back-h, 52px) + 5rem);
+  max-width: min(100%, calc(100dvh - 20rem));
+  min-width: min(100%, 240px);
+  gap: 6px;
+}
 .chg-wrap.is-play .chg-clock { padding: 6px 12px; gap: 0 12px; }
 .chg-wrap.is-play .chg-clock-time { font-size: clamp(26px, 4.4vh, 40px); }
 .chg-hall .chg-wrap.is-play .chg-clock { padding: 6px 12px; }
@@ -237,17 +250,31 @@ main.chg-hall {
 @media (min-width: 960px) {
   .chg-wrap.is-play { max-width: 1280px; }
   .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr) 300px; }
-  .chg-wrap.is-play .chg-board-col { max-width: min(100%, calc(100dvh - 250px)); margin: 0 auto; }
+}
+@media (max-width: 600px) {
+  main.chg-page.chg-hall .chg-wrap.is-play section.chg-board-col {
+    scroll-margin-top: 7rem;
+    max-width: min(100%, calc(100dvh - 22rem));
+  }
+}
+@media (max-width: 600px) and (orientation: portrait) and (max-height: 700px) {
+  .chg-wrap.is-play { gap: 6px; }
+  .chg-wrap.is-play .chg-head { margin: 0; }
+  .chg-hall .chg-wrap.is-play .chg-clock { padding: 2px 6px; }
+  .chg-wrap.is-play .chg-clock-side { min-width: 0; white-space: nowrap; gap: 5px; font-size: 15px; }
+  .chg-wrap.is-play .chg-clock-id { margin: 0; }
 }
 
 /* pass 4: phone landscape. The screen is too short for clock, board, clock in
    one column, so the board sits left and the two clocks stand to its right, opponent on top and
    the bottom side below, both fully on screen with margin. */
 @media (orientation: landscape) and (max-height: 520px) {
+  main.chg-page.chg-hall .cs-backbar { box-shadow: 0 -1rem 0 var(--hall-ebony); }
+  .chg-wrap.is-play .chg-head { margin-bottom: .75rem; }
   .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr); }
-  .chg-wrap.is-play .chg-board-col { display: grid; grid-template-columns: auto minmax(150px, 230px); grid-template-rows: auto 1fr auto; grid-template-areas: "board top" "board ." "board bottom"; column-gap: 12px; row-gap: 8px; width: auto; min-width: 0; max-width: none; margin: 0 auto; justify-content: center; scroll-margin-top: 64px; }
+  main.chg-page.chg-hall .chg-wrap.is-play section.chg-board-col { display: grid; grid-template-columns: auto minmax(150px, 230px); grid-template-rows: auto 1fr auto; grid-template-areas: "board top" "board ." "board bottom"; column-gap: 12px; row-gap: 8px; width: auto; min-width: 0; max-width: none; margin: 0 auto; justify-content: center; scroll-margin-top: calc(var(--cs-back-h, 52px) - .125rem); }
   .chg-wrap.is-play .chg-board-col > .chg-clock:first-child { grid-area: top; }
-  .chg-wrap.is-play .chg-board-col > .chg-board-frame { grid-area: board; width: calc(100dvh - 100px); max-width: 60vw; }
+  .chg-wrap.is-play .chg-board-col > .chg-board-frame { grid-area: board; width: calc(100dvh - var(--cs-top, 64px) - var(--cs-back-h, 52px) - 1.625rem); max-width: 60vw; }
   .chg-wrap.is-play .chg-board-col > .chg-clock:last-child { grid-area: bottom; }
   .chg-wrap.is-play .chg-board-col > .chg-clock { grid-template-columns: minmax(0, 1fr); }
   .chg-wrap.is-play .chg-board-col > .chg-clock .chg-clock-time { grid-row: auto; grid-column: 1; }

@@ -27,14 +27,15 @@ import {
 } from './siteBoards.jsx';
 import {
   EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, chartPrice, countdown, durationText, feeRangeText,
-  eventTitle, findRow, koraclePoints, liveDaa, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
+  eventTitle, findRow, koraclePoints, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
   isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
   creatorOf,
 } from './siteKinds.js';
 import CovenantDetails from '../components/details/CovenantDetails.jsx';
 import { tabFromHash, watchTabBar } from '../lib/tabBarScroll.js';
-import { formatDaaDeadline, getDaaRate, observeDaa } from '../lib/daa.js';
+import { formatDaaDeadline, getDaaRate } from '../lib/daa.js';
+import { useGameClock } from '../lib/gameClock.js';
 import { coinActionState, lastCoinAction } from '../lib/coinActions.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import { ChainId } from '../components/ChainId.jsx';
@@ -70,21 +71,6 @@ function useJson(path, { every = 0, enabled = true } = {}) {
     return () => { ctrl.abort(); if (t) clearInterval(t); };
   }, [path, every, enabled]);
   return state;
-}
-
-/** The DAA score, moving at the measured rate from the last listing read. */
-function useLiveDaa(base) {
-  const [at, setAt] = useState(() => Date.now());
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setAt(Date.now());
-    if (base != null) observeDaa(base, Date.now());
-  }, [base]);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  return liveDaa(base, at, now);
 }
 
 /** Switches: the block DAA score of each armed coin, read from the node, so every list can say
@@ -173,7 +159,7 @@ function WalletPill({ quiet = false }) {
   );
 }
 
-function Hero({ kind, game, row, daa, onLive, counts }) {
+function Hero({ kind, game, row, daa, observation, onLive, counts }) {
   const copy = SITE_COPY[kind];
   const fee = feePercent(row?.fee_bps ?? game?.fee?.default_bps);
   const boardGame = isBoardGame(kind) && !row;
@@ -187,13 +173,13 @@ function Hero({ kind, game, row, daa, onLive, counts }) {
       </div>
       <div className="cs-hero-in">
         <div className="cs-hero-copy">
-        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${phaseLabel(kind, row)}` : ''}</p>
+        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${daa == null ? 'last indexed as ' : ''}${phaseLabel(kind, row)}` : ''}</p>
         <h1 id="cs-title" className="cs-title">{eventTitle(kind, row, game)}</h1>
         <p className="cs-lede">{copy.hero}</p>
         <dl className="cs-hero-facts">
-          <div><dt>DAA score</dt><dd className="cs-mono"><Ticker value={daa} /></dd></div>
+          <div><dt>DAA score</dt><dd className="cs-mono">{daa == null ? 'Unavailable' : <Ticker key={observation} value={daa} />}</dd></div>
           {fee ? <div><dt>Creator fee</dt><dd>{fee}</dd></div> : null}
-          {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || 'Unavailable'}</dd></div> : <><div><dt>Live</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
+          {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || 'Unavailable'}</dd></div> : <><div><dt>{daa == null ? 'Last indexed' : 'Live'}</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
         </dl>
         <div className="cs-hero-cta">
           {/* built-in kinds take no new events, so the hero only opens what exists. */}
@@ -217,9 +203,9 @@ function StatePanel({ kind, row, daa }) {
   const cd = dl ? countdown(dl[1], daa) : null;
   const due = dl ? formatDaaDeadline(dl[1], daa, Date.now()) : { daa: '', utc: '' };
   return (
-    <section className="cs-panel cs-state" aria-label="Live state from the chain">
+    <section className="cs-panel cs-state" aria-label={daa == null ? 'Last indexed state' : 'Live state from the chain'}>
       <div className="cs-panel-head">
-        <p className="cs-label">Live from the chain</p>
+        <p className="cs-label">{daa == null ? 'Last indexed state' : 'Live from the chain'}</p>
         <span className={`cs-badge cs-badge-${row.placement}`}>{phaseLabel(kind, row)}</span>
       </div>
       <dl className="cs-stats">
@@ -375,7 +361,8 @@ function SwitchLive({ row, history, daa }) {
   const coinTime = history.hops[0]?.time;
   const interval = Number(st.interval);
   const base = Number(row.coin_daa);
-  if (base > 0 && interval > 0 && daa != null && Number.isFinite(Number(daa))) {
+  if (daa == null) return <CountdownRing progress={0} big="Unknown" small="Waiting for a fresh chain reading" />;
+  if (base > 0 && interval > 0 && Number.isFinite(Number(daa))) {
     const target = base + interval;
     const leftDaa = Math.max(0, target - Number(daa));
     const p = Math.min(1, 1 - leftDaa / interval);
@@ -751,7 +738,7 @@ export default function CovenantSite() {
   const covenantId = params.covenantId ? String(params.covenantId).toLowerCase() : '';
   const [search] = useSearchParams();
   const { hash: urlHash } = useLocation();
-  const { body, loading, error } = useTemplates();
+  const { body, loading, error, clock } = useTemplates();
   const games = useMemo(() => siteGames(body), [body]);
   const gameAll = games.find((g) => g.key === kind) || null;
   // v8: ?event=<listing id> shows one creator's event: its lobby lists only games paying its vault.
@@ -772,7 +759,7 @@ export default function CovenantSite() {
     return { ...gameBase, waiting: (gameBase.waiting || []).map(add), active: (gameBase.active || []).map(add) };
   }, [gameBase, coinDaa, kind]);
   const row = useMemo(() => (game ? findRow(game, covenantId) : null), [game, covenantId]);
-  const daa = useLiveDaa(body?.virtual_daa_score);
+  const daa = useGameClock(clock, 250);
   // Details is the fixed control at the top right now, so the bar leaves it out.
   const tabs = siteTabLabels(kind, { instance: !!covenantId }).filter(([id]) => id !== 'terminal').filter(([id]) => id !== 'create');
   const homeTab = covenantId ? 'play' : 'games';
@@ -858,7 +845,8 @@ export default function CovenantSite() {
         </div>
       ) : (
         <>
-          <Hero kind={kind} game={game} row={row} daa={daa} counts={counts} onStart={() => go('create')} onLive={() => go(row ? 'play' : 'games')} />
+          {daa == null && <p className="cs-fine" role="status">Clock unavailable. Showing the last indexed state while we check the chain again.</p>}
+          <Hero kind={kind} game={game} row={row} daa={daa} observation={clock?.nowDaa} counts={counts} onStart={() => go('create')} onLive={() => go(row ? 'play' : 'games')} />
           <nav id="cs-tabs" className="cs-tabs" aria-label={`${game.title} sections`}>
             <div className="cs-tabs-in" role="tablist">
               {tabs.map(([id, label]) => (
