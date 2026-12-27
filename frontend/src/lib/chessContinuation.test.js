@@ -9,7 +9,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 vi.mock('../components/WalletContext', () => ({ useWallet: () => ({}) }));
-import { ChessGameView, observeCoin } from '../components/ChessGamePage.jsx';
+import { ChessGameView } from '../components/ChessGamePage.jsx';
+import { observeCoin } from './chessGameReads.js';
 
 // Synthetic plans exercise the node/adapter boundary, without signing or VM execution.
 const id = n => n.toString(16).padStart(2, '0').repeat(32);

@@ -7,7 +7,7 @@ import { participantTag } from '../../lib/activityLibrary.js';
 // tickets, draws the winner and pays it. This page only builds, shows and asks your wallet to sign.
 import { ExplorerLink } from '../../components/ExplorerLink.jsx';
 import { walletSignEntries } from '../../lib/p2shSignInputs.js';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useTemplates } from '../../components/ExploreCovenantGames.jsx';
@@ -31,8 +31,8 @@ import '../eventMotion.css';
 
 
 /** Primary on-chain DAA target, plus a secondary UTC estimate. Never a visitor timezone, never a city. */
-function drawDeadline(f, daa) {
-  if (f?.closeDaa) return formatDaaDeadline(f.closeDaa, daa, Date.now());
+function drawDeadline(f, daa, nowMs) {
+  if (f?.closeDaa) return formatDaaDeadline(f.closeDaa, daa, nowMs);
   return { daa: '', utc: '', line: '' };
 }
 
@@ -148,7 +148,7 @@ function BuyPanel({ row, f, me, runner, onBought }) {
 }
 
 function MyTickets({ f, row, me }) {
-  const local = useMemo(() => loadReceipts(row.covenant_id).map(ticketOf).filter(Boolean), [row.covenant_id, row.receipts]);
+  const local = useMemo(() => me.xonly ? loadReceipts(row.covenant_id).map(ticketOf).filter(Boolean) : [], [me.xonly, row]);
   const mine = useMemo(() => {
     const m = new Map();
     for (const t of [...f.tks, ...local]) if (t.owner === me.xonly) m.set(`${t.receipt.tx_id}:${t.receipt.index}`, t);
@@ -214,7 +214,7 @@ function Proof({ f }) {
 // the raffle fee is paid to the event's one fee vault (a keyless sweep once
 // every ticket stub is back). Only the event creator withdraws from that vault: the shared Event fee
 // vault panel (99.9% keeps the event open, 100% closes it only with no live raffle and no locked KAS).
-function CreatorPanel({ row, f, me, rows }) {
+function CreatorPanel({ f, me, rows }) {
   const pct = `${f.feeBps / 100}%`;
   const mineRaffle = me.xonly && me.xonly === f.owner;
   return (
@@ -259,19 +259,24 @@ export default function RaffleSite() {
   const { body, loading, error, clock } = useTemplates();
   const me = useMe();
   const runner = useGameRunner();
-  const daa = useGameClock(clock);
+  const { daa, nowMs } = useGameClock(clock);
   const tpl = (body?.templates || []).find((t) => t?.kind === 'raffle');
   const rows = useMemo(() => [...(tpl?.instances?.active || []), ...(tpl?.instances?.waiting || []), ...(tpl?.instances?.finished || [])], [tpl]);
   const row = rows.find((r) => r.covenant_id === covenantId) || (!covenantId ? rows.find((r) => Number(r?.state?.phase) === 0) || rows[0] : null);
   const f = row ? raffleFacts(row) : null;
   const left = f ? secondsToClose(f, daa) : null;
-  const draw = f && f.phase === 0 ? drawDeadline(f, daa) : { daa: '', utc: '' };
+  const draw = f && f.phase === 0 ? drawDeadline(f, daa, nowMs) : { daa: '', utc: '' };
   const refresh = useCallback(() => {}, []);
   const name = row ? raffleName(row) : 'New Years Raffle';
-  // Tickets this browser saved but the server does not list (lost to an early POST) are sent again.
-  useEffect(() => {
+  // The index can replace a receipt without changing its row count.
+  // Trigger reconciliation on a different set, never on a clock tick or
+  // an unchanged poll. Read the corresponding current row when it changes.
+  const listed = useMemo(() => JSON.stringify((row?.receipts || [])
+    .map(r => [r?.tx_id, Number(r?.index ?? 1)]).sort()), [row?.receipts]);
+  const syncReceipts = useEffectEvent(() => {
     if (row?.covenant_id) syncSavedReceipts('raffle', row).catch(() => {});
-  }, [row?.covenant_id, (row?.receipts || []).length]);
+  });
+  useEffect(() => { syncReceipts(); }, [row?.covenant_id, listed]);
   useEffect(() => {
     setPageTitleOverride([name]);
     return () => clearPageTitleOverride();
@@ -304,7 +309,7 @@ export default function RaffleSite() {
               <Status runner={runner} />
               <Winner f={f} network={row?.network ?? 'mainnet'} />
               <MyTickets f={f} row={row} me={me} />
-              <CreatorPanel row={row} f={f} me={me} rows={rows} />
+              <CreatorPanel f={f} me={me} rows={rows} />
             </div>
             <div className="rf-col">
               <Proof f={f} />

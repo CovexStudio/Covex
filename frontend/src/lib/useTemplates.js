@@ -3,7 +3,7 @@ import { COIN_SENT_EVENT } from './coinActions.js';
 import { apiUrl } from './apiBase';
 import { isNodeBusy, nodeCatchingUpMessage, pacedFetch } from './edgeReadPace.js';
 import { observeDaa } from './daa.js';
-import { gameClockSample } from './gameClock.js';
+import { gameClockFrame, gameClockSample } from './gameClock.js';
 
 // NG worker kinds (Connect 4, checkers, dead man's switch) play through their own panel.
 export const NG_KINDS = new Set(['connect4', 'checkers', 'dead_switch']);
@@ -37,7 +37,7 @@ export function useTemplates() {
           lastClock = clock;
           observeDaa(clock.nowDaa, startedAt);
         }
-        setState({ loading: false, body, clock, error: '' });
+        setState({ loading: false, body, clock: gameClockFrame(clock), error: '' });
       } catch {
         if (signal.aborted || current !== generation) return;
         setState((s) => ({ loading: false, body: s.body, clock: null, error: nodeCatchingUpMessage(!!s.body) }));

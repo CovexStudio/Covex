@@ -29,9 +29,10 @@ async function scores(page,kind) {
   } else {
     await page.route('**/api/events/templates',reading);
   }
-  return async (next,ms=kind==='chess'?6000:31000)=>{
+  return async (next,ms=kind==='chess'?6000:31000,step=false)=>{
     score=next;
-    await page.clock.fastForward(ms);
+    if(step) await page.clock.runFor(ms);
+    else await page.clock.fastForward(ms);
   };
 }
 
@@ -161,3 +162,87 @@ for(const [width,height] of [[1060,840],[390,844],[320,568],[844,390]]) {
     expect(layout.contrast).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+test('An indexed refresh after opening a shared tab respects the reader’s scroll and selection',async({page})=>{
+  const advance=await scores(page,'price_event');
+  await page.goto(site+'/studio/c/price_event/'+id+'?tab=how');
+  const how=page.getByRole('tab',{name:'How it works'});
+  const play=page.getByRole('tab',{name:'Take part'});
+  await expect(how).toHaveAttribute('aria-selected','true');
+  await page.clock.runFor(250);
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(0);
+  await play.click();
+  await expect(play).toHaveAttribute('aria-selected','true');
+  await expect(page).toHaveURL(site+'/studio/c/price_event/'+id);
+  await page.clock.runFor(750);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(0);
+  await advance(tip+2000);
+  await expect(page.locator('.cs-hero-facts dd').first()).toHaveText(/^602,702,/);
+  await page.clock.runFor(250);
+  await expect(play).toHaveAttribute('aria-selected','true');
+  expect(await page.evaluate(()=>scrollY)).toBe(0);
+});
+
+test('Raffle checks local receipts after an indexed outpoint changes at the same row count',async({page})=>{
+  await page.addInitScript(()=>{
+    // Leave storage empty. Reading the local list is sufficient to prove
+    // reconciliation ran without supplying a receipt or issuing a write.
+    const read=Storage.prototype.getItem;
+    window.receiptReads=0;
+    Storage.prototype.getItem=function(key) {
+      if(key==='covex.event.receipts.v1') window.receiptReads++;
+      return read.call(this,key);
+    };
+  });
+  await page.clock.install({time:new Date('2026-12-27T06:00:00Z')});
+  let tickets=2;
+  const first={tx_id:'7'.repeat(64),index:1};
+  const second={tx_id:'8'.repeat(64),index:1};
+  let receipts=[first,second];
+  await page.route('**/api/events/templates',route=>route.fulfill({json:{
+    success:true,virtual_daa_score:tip+tickets,templates:[{
+      kind:'raffle',listed:false,template_hash:hash,instances:{active:[{
+        ...row,kind:'raffle',placement:'active',receipts,
+        ctor_values:{close_daa:tip+6000,ticket:100000000,fee_bps:200},state:{phase:0,tickets},
+      }],waiting:[],finished:[]},
+    }],
+  }}));
+  await page.goto(site+'/studio/c/raffle/'+id);
+  await expect(page.locator('.rf-cd')).toBeVisible();
+  const reads=()=>page.evaluate(()=>window.receiptReads);
+  async function poll(list) {
+    const before=await reads();
+    tickets++;
+    receipts=list;
+    await page.clock.fastForward(31000);
+    await expect(page.locator('.rf-sub')).toContainText(tickets+' tickets sold');
+    await page.clock.runFor(250);
+    return await reads()-before;
+  }
+  const unchanged=await poll([first,second]);
+  expect(await poll([second,first])).toBe(unchanged);
+  const changed={...second,index:2};
+  expect(await poll([first,changed])).toBe(unchanged+1);
+  expect(await poll([first,changed])).toBe(unchanged);
+});
+
+test('A healthy chess poll does not announce a temporary loss of the clock',async({page})=>{
+  const advance=await scores(page,'chess');
+  await page.goto(site+'/studio/games/chess/'+hash+'/'+game);
+  await expect(page.locator('.chg-clock-utc')).toBeVisible();
+  await page.evaluate(()=>{
+    window.clockNotices=[];
+    new MutationObserver(list=>{
+      for(const row of list) {
+        for(const node of row.addedNodes) {
+          if(node.textContent.includes('Clock unavailable')) window.clockNotices.push(node.textContent);
+        }
+      }
+    }).observe(document.querySelector('.chg-wrap'),{childList:true,subtree:true});
+  });
+  // Run every timer so the new request starts between two display ticks.
+  await advance(tip+700,6010,true);
+  await expect(page.locator('[data-action="timeout"]')).toBeVisible();
+  expect(await page.evaluate(()=>window.clockNotices)).toEqual([]);
+});

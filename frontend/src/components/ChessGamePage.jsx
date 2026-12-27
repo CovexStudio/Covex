@@ -21,17 +21,17 @@ import { PAYOUT_FEE, chessPayout } from '../lib/chessPayout.js';
 import { moveFees } from '../lib/chessMoveFees.js';
 import { requestJson } from '../lib/submitCovenantSpend.js';
 import { chessCoinProof, checkedClock, checkMovePlan, createMoveJournal } from '../lib/chessContinuation.js';
-import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js';
+import { chessGameRow, findSpendingTx, getJson, observeCoin, registerOpenedGame } from '../lib/chessGameReads.js';
 import { mergeCoinsOrThrow } from '../lib/coinMerge.js';
 import { formatUtcEstimate, getDaaRate, observeDaa } from '../lib/daa.js';
 import { safeUint } from '../lib/exactUint.js';
-import { gameClockSample, useGameClock } from '../lib/gameClock.js';
+import { gameClockFrame, gameClockSample, useGameClock } from '../lib/gameClock.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import {
   fetchWalletCoins, pickCoin, spendRequest, spendBroadcastBody, postJson, estimateSpendFee, NETWORK_FEE_SOMPI, FEE_COIN_MIN_SOMPI, SPLIT_MIN_CHANGE_SOMPI,
   genesisRequest, genesisBroadcastBody, createFeeSompi,
 } from '../lib/gamePlay.js';
-import { kasText, shortId, feePercent } from '../lib/covenantGames.js';
+import { kasText, feePercent } from '../lib/covenantGames.js';
 import { loadCommitSecret, newCommitPair, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
 import {
   gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody,
@@ -57,7 +57,6 @@ const openWalletDrawer = () => { if (typeof window !== 'undefined') window.dispa
 
 const TOKENS = { '--tok-bg': '#05050A', '--tok-text': '#F3F5F8', '--tok-muted': '#9AA4B2', '--tok-accent': '#49EACB' };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 0.7 KAS, computed from KIP-9 storage mass (lib/storageMass.js, the node's formula with UTXO
 // plurality) over every step of a game at the worst network fees the scripts allow:
 // the payout is the heaviest step, because its 2% event fee is its own small coin
@@ -80,18 +79,6 @@ function useMe() {
 }
 
 
-// A missing coin is not proof of payout. A history match identifies a
-// spending transaction only, without confirming the distribution or finality.
-export function findSpendingTx(txs, coin) {
-  const id = String(coin?.tx_id || '').toLowerCase();
-  const idx = coin?.index;
-  if (!id || !Number.isInteger(idx) || idx < 0 || idx > 0xffffffff) return '';
-  const matches = (Array.isArray(txs) ? txs : []).filter(t => Array.isArray(t?.inputs) && t.inputs.some(i =>
-    String(i?.previous_outpoint_hash || '').toLowerCase() === id &&
-    (i?.previous_outpoint_index === idx || i?.previous_outpoint_index === String(idx))));
-  return matches.length === 1 ? String(matches[0].transaction_id || '') : '';
-}
-
 function useSpendingTx(coin) {
   const [match, setMatch] = useState(null);
   const address = coin?.address, tx_id = coin?.tx_id, index = coin?.index;
@@ -109,66 +96,8 @@ function useSpendingTx(coin) {
     /^[a-f0-9]{64}$/i.test(match.tx) ? match.tx : '';
 }
 
-/**
- * After an open is sent: wait until the node shows the new game coin, then register the game.
- * A 409 "coin is not unspent" only means the node has not seen the coin yet, so it is retried;
- * a 409 "already" means it is registered. Returns true once registered.
- */
-export async function registerOpenedGame({ post, get, hash, txid, redeemHex, coinAddress = '', pause = sleep, seenTries = 20, tries = 20 }) {
-  const id = String(txid || '').toLowerCase();
-  if (coinAddress) {
-    for (let i = 0; i < seenTries; i += 1) {
-      const rows = await get(`/address/${encodeURIComponent(coinAddress)}/utxos`).catch(() => []);
-      if ((rows || []).some((r) => String(r?.outpoint?.transactionId || '').toLowerCase() === id)) break;
-      await pause(1500);
-    }
-  }
-  for (let i = 0; i < tries; i += 1) {
-    const reg = await post(`/chess/table/${hash}/games`, { genesis_tx_id: txid, outpoint_index: 0, redeem_hex: redeemHex });
-    const err = String(reg?.body?.error || '');
-    if (reg?.ok || (reg?.status === 409 && /already/i.test(err))) return true;
-    const retry = !reg || reg.status === 409 || reg.status === 404 || reg.status === 429 || reg.status >= 500;
-    if (!retry) return false;
-    await pause(2500);
-  }
-  return false;
-}
-
-async function getJson(path, signal) {
-  const { ok, body, status } = await requestJson(path, { cache: 'no-store', headers: { accept: 'application/json' } },
-    { signal, timeoutMs: 12000, fetchImpl: pacedFetch });
-  if (!ok) throw new Error(body?.error || (isNodeBusy(status) ? NODE_CATCHING_UP : 'The index did not answer.'));
-  return body;
-}
-
-// The backend caps a page at 50. Scan the index without an RPC per game,
-// then ask for the exact current coin using the row's exclusive cursor.
-export async function chessGameRow(hash, gtx, get = getJson, knownCursor = null) {
-  const base = `/chess/table/${hash}/games`;
-  const live = async cursor => {
-    const page = await get(`${base}?limit=1&cursor=${cursor + 1}`);
-    const first = page?.games?.[0];
-    return first?.genesis_tx_id === gtx ? first : null;
-  };
-  if (Number.isSafeInteger(knownCursor)) {
-    const existing = await live(knownCursor);
-    if (existing) return existing;
-  }
-  let cursor = null;
-  for (let page = 0; page < 50; page++) {
-    const result = await get(`${base}?limit=50&live_check=false${cursor ? '&cursor=' + cursor : ''}`);
-    if (!Array.isArray(result?.games)) throw new Error('The game index did not return a list of games.');
-    const row = result.games.find(g => g.genesis_tx_id === gtx);
-    if (row && Number.isSafeInteger(row.cursor)) return live(row.cursor);
-    if (!result.next_cursor) return null;
-    if (!Number.isSafeInteger(result.next_cursor) || (cursor && result.next_cursor >= cursor)) break;
-    cursor = result.next_cursor;
-  }
-  throw new Error('This game is outside the current index window. Refresh the table to check its state.');
-}
-
 const INITIAL_GAME = { row: null, daa: null, clock: null, error: '', loading: true, table: null };
-export function useChessGame(hash, gtx) {
+function useChessGame(hash, gtx) {
   const [state, setState] = useState(INITIAL_GAME);
   const scope = hash + '/' + gtx;
   const poll = useRef(null);
@@ -194,7 +123,8 @@ export function useChessGame(hash, gtx) {
         observeDaa(clock.nowDaa, startedAt);
       }
       const table = (tpl?.templates || []).find((t) => t.template_hash === hash) || null;
-      setState((s) => ({ scope, row, clock, daa: clock?.nowDaa ?? null, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
+      const frame = gameClockFrame(clock);
+      setState((s) => ({ scope, row, clock: frame, daa: clock?.nowDaa ?? null, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
     } catch (e) {
       if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, daa: null, clock: null, loading: false, error: String(e?.message || e) }));
     } finally {
@@ -235,23 +165,6 @@ export function useChessGame(hash, gtx) {
   }, [scope, load]);
   const reload = useCallback(() => load(true), [load]);
   return { ...(state.scope === scope ? state : INITIAL_GAME), reload };
-}
-
-/** Record the next coin of a game once the node shows it (a few retries while it confirms). */
-export async function observeCoin(hash, gtx, { tx_id, index = 0, redeem_hex, outpoint_index = 0 },
-  { tries = 7, waitMs = 2000, signal, fetchImpl } = {}) {
-  const deadline = Date.now() + 22000;
-  for (let i = 0; i < tries && Date.now() < deadline; i += 1) {
-    const reply = await requestJson(`/chess/table/${hash}/games/${gtx}/observe`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ tx_id, index, redeem_hex, outpoint_index }),
-    }, { signal, fetchImpl, timeoutMs: Math.max(1, Math.min(5000, deadline - Date.now())) });
-    if (reply.ok && reply.body?.success === true && reply.body.recorded === true) return reply;
-    if (reply.status < 500 && ![404, 409, 429].includes(reply.status)) break;
-    if (i + 1 < tries && Date.now() + waitMs < deadline) await sleep(waitMs);
-    else break;
-  }
-  throw new Error('The chess index could not record the next coin. Check the transaction before trying again.');
 }
 
 async function prepareMove(hash, step, body, signal) {
@@ -313,8 +226,8 @@ function PlayFocus() {
   return null;
 }
 
-function Clock({ side, daa, running, mine, low, id, stale }) {
-  const utc = !stale && running && Number(daa) > 0 ? formatUtcEstimate(Date.now() + (Number(daa) / getDaaRate()) * 1000) : '';
+function Clock({ side, daa, running, mine, low, id, stale, nowMs }) {
+  const utc = !stale && running && Number(daa) > 0 ? formatUtcEstimate(nowMs + (Number(daa) / getDaaRate()) * 1000) : '';
   const who = `${side === 'white' ? 'White' : 'Black'}${mine ? ', you' : ''}`;
   return (
     <div className={`chg-clock${!stale && running ? ' is-running' : ''}${!stale && low ? ' is-low' : ''}${mine ? ' is-mine' : ''}`} data-clock={side} aria-label={`${who} clock ${stale ? 'unavailable' : clockText(daa)}`}>
@@ -454,7 +367,7 @@ export function ChessGameView({ hash, gtx, data }) {
   useEffect(() => { setSelected(null); setPromo(null); setOfferDraw(false); }, [row?.current_coin?.tx_id, me.xonly]);
   // A static fixture can supply its fixed score. The live route always supplies
   // a stamped clock or an explicit null, including after a partial refresh.
-  const estimate = useGameClock(data.clock);
+  const { daa: estimate, nowMs } = useGameClock(data.clock);
   const now = data.clock === undefined ? data.daa : estimate;
   const daa = now == null ? null : data.daa;
   const lastMove = safeUint(fields?.last_move_daa);
@@ -784,7 +697,7 @@ export function ChessGameView({ hash, gtx, data }) {
       {livePlay ? <PlayFocus /> : null}
       <div className="chg-grid">
         <section className="chg-board-col" aria-label="Board">
-          <Clock stale={clockStopped} side={flip ? 'white' : 'black'} daa={flip ? clocks.white : clocks.black} running={clocks.running === (flip ? 'white' : 'black')} mine={myColor === (flip ? 'white' : 'black')} low={(flip ? clocks.white : clocks.black) < 600} id={flip ? white : black} />
+          <Clock nowMs={nowMs} stale={clockStopped} side={flip ? 'white' : 'black'} daa={flip ? clocks.white : clocks.black} running={clocks.running === (flip ? 'white' : 'black')} mine={myColor === (flip ? 'white' : 'black')} low={(flip ? clocks.white : clocks.black) < 600} id={flip ? white : black} />
           <div className={`chg-board-frame${turning ? ' is-turning' : ''}`}>
             <Board
               fields={fields?.board ? fields : { board: START_BOARD_HEX }}
@@ -799,7 +712,7 @@ export function ChessGameView({ hash, gtx, data }) {
               <Promotion color={myColor === 'black' ? 'b' : 'w'} onCancel={() => setPromo(null)} onPick={(p) => { const m = promo; setPromo(null); setSelected(null); routeStep(`Promote ${m.from}-${m.to}=${p.toUpperCase()}`, { from: m.from, to: m.to, promoCode: PROMO_CODE[p], action: offerDraw ? 1 : 0 }); setOfferDraw(false); }} />
             ) : null}
           </div>
-          <Clock stale={clockStopped} side={flip ? 'black' : 'white'} daa={flip ? clocks.black : clocks.white} running={clocks.running === (flip ? 'black' : 'white')} mine={myColor === (flip ? 'black' : 'white')} low={(flip ? clocks.black : clocks.white) < 600} id={flip ? black : white} />
+          <Clock nowMs={nowMs} stale={clockStopped} side={flip ? 'black' : 'white'} daa={flip ? clocks.black : clocks.white} running={clocks.running === (flip ? 'black' : 'white')} mine={myColor === (flip ? 'black' : 'white')} low={(flip ? clocks.black : clocks.white) < 600} id={flip ? black : white} />
         </section>
 
         <aside className="chg-side" aria-label="Game controls">
@@ -948,7 +861,7 @@ export const TABLE_COIN_SOMPI = 20000000;
  * What Covex Wallet shows for an open: the deposit and the table coin as two lines, and no
  * covenant fee line (the listed fee is taken at the payout, not here).
  */
-export function openReview(depositSompi, tableCoinSompi, networkFeeSompi, feeBps) {
+function openReview(depositSompi, tableCoinSompi, networkFeeSompi, feeBps) {
   const t = Number(tableCoinSompi) || TABLE_COIN_SOMPI;
   return {
     feeBps: null,
@@ -974,7 +887,6 @@ export function ChessOpenPanel({ game }) {
   const hash = selectedHash || tables[0]?.template_hash || '';
   const [kas, setKas] = useState('5');
   const [opened, setOpened] = useState(null);
-  const [pendingCommit, setPendingCommit] = useState('');
   const table = tables.find((t) => t.template_hash === hash) || null;
   const waiting = (game?.waiting || []).map((r) => ({ ...r, template_hash: r.template_hash || game.tables.find((t) => t.title === r.table)?.template_hash }));
   const active = game?.active || [];
@@ -990,7 +902,6 @@ export function ChessOpenPanel({ game }) {
     if (!isSeatTable(table)) throw new Error('This table does not draw colours on Kaspa.');
     const pair = newCommitPair();
     saveCommitSecret({ commitHex: pair.commitHex, secretHex: pair.secretHex, kind: 'chess' });
-    setPendingCommit(pair.commitHex);
     let fee = NETWORK_FEE_SOMPI;
     const coins = await fetchWalletCoins(me.address, me.xonly);
     let prep;

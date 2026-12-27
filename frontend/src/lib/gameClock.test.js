@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NOW_DAA_MAX_AGE_MS } from './composer/nowDaa.js';
-import { gameClockSample, gameClockEstimate } from './gameClock.js';
+import { gameClockFrame, gameClockSample, gameClockEstimate } from './gameClock.js';
 
 const sample = (value, time, previous) => gameClockSample({ success:true, virtual_daa_score:value }, time, previous);
 describe('game time estimates', () => {
@@ -17,6 +17,17 @@ describe('game time estimates', () => {
     expect(held).toBe(clock);
     expect(gameClockEstimate(held, expiry + 2)).toBeNull();
     expect(gameClockEstimate(sample(602700001, expiry + 3, held),expiry + 3)).toBe(602700001);
+  });
+  it('renders a new response at receipt without renewing a slow or repeated observation', () => {
+    const start = 10_500;
+    const fresh = sample(602700000, start);
+    const first = gameClockFrame(fresh, start + 300);
+    expect(gameClockEstimate(first, first.receivedAtMs)).toBeGreaterThan(602700000);
+    const late = gameClockFrame(sample(602700000, start + 900, fresh), start + NOW_DAA_MAX_AGE_MS + 1);
+    expect(late.fetchedAtMs).toBe(start);
+    expect(gameClockEstimate(late, late.receivedAtMs)).toBeNull();
+    expect(gameClockEstimate(first, start - 1)).toBeNull();
+    expect(gameClockFrame(null, start)).toBeNull();
   });
   it('leaves invalid or unavailable scores unknown', () => {
     for(const value of [null,undefined,0,false,true,'0','',{},'1.2','1e3','133x',-1,Number.MAX_SAFE_INTEGER+1]){

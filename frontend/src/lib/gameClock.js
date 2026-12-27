@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react';
+import { useEffect, useState } from 'react';
 import { isNowDaaUsable } from './composer/nowDaa.js';
 import { tickDaa } from './daa.js';
 import { safeUint } from './exactUint.js';
@@ -17,14 +17,28 @@ export function gameClockEstimate(reading, now = Date.now()) {
   return safeUint(tickDaa(reading.nowDaa, reading.fetchedAtMs, now));
 }
 
-// Read the wall clock on every render instead of adding a second on each
-// timer callback. A suspended tab may skip many callbacks before resuming.
+// Arrival starts a display frame. The request start still limits freshness.
+// Keep even an unchanged score's arrival separate from its original sample.
+export function gameClockFrame(reading, receivedAtMs = Date.now()) {
+  return reading ? { ...reading, receivedAtMs } : null;
+}
+
+// Use a single wall time for all clocks, UTC estimates and price ages.
+// A new response can arrive between ticks. Render that frame at receipt,
+// then keep sampling the wall clock so suspended tabs skip elapsed ticks.
 export function useGameClock(reading, interval = 1000) {
-  const [, tick] = useReducer(value => value + 1, 0);
+  const [tick, setTick] = useState(() => ({ reading, nowMs: Date.now() }));
   useEffect(() => {
-    if (!reading) return;
-    const timer = setInterval(tick, interval);
-    return () => clearInterval(timer);
+    const sample = () => setTick({ reading, nowMs: Date.now() });
+    const timer = window.setInterval(sample, reading ? interval : 1000);
+    document.addEventListener('visibilitychange', sample);
+    window.addEventListener('pageshow', sample);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', sample);
+      window.removeEventListener('pageshow', sample);
+    };
   }, [reading, interval]);
-  return gameClockEstimate(reading);
+  const nowMs = reading && tick.reading !== reading ? reading.receivedAtMs : tick.nowMs;
+  return { nowMs, daa: gameClockEstimate(reading, nowMs) };
 }

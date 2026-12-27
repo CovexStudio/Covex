@@ -3,7 +3,7 @@ import { relayMass, walletCoins, p2pkScript } from './gamePlay.js';
 import { planSeedSend } from './luckyPlan.js';
 import { checkRaffleCoin, checkRafflePlan } from './raffleFunding.js';
 import { loadChess, targetsFrom, positionNote } from './chessTable.js';
-import { chessGameRow } from '../components/ChessGamePage.jsx';
+import { chessGameRow } from './chessGameReads.js';
 
 describe('Transaction preparation', () => {
   it('uses the committed v1 budget, covenant binding bytes and full witness', () => {

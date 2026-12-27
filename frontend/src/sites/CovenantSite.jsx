@@ -2,13 +2,9 @@ import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import CoinNote from '../components/CoinNote.jsx';
 // CovenantSite.jsx - one full site per covenant kind (, 2026-11-25).
 //
-// /c/:kind is the kind's site: moving cover, live block score, a board or chart, the guided
-// Create flow, how it works and pays, every live and finished instance, and a Terminal with
-// the contract. /c/:kind/:covenantId is one instance: its chain state, its board or chart with
-// the wallet actions, its history read from the chain, and its script. The listing only holds
-// coins the node shows unspent with a covenant id; nothing is made up, signed or sent here
-// without the player's wallet, and the covenant on Kaspa decides every outcome.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+// Existing instances remain available for play, recovery and settlement.
+// New events start in Studio. The fixed Details sheet displays script evidence.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { apiUrl } from '../lib/apiBase';
 import { useWallet } from '../components/WalletContext';
@@ -26,7 +22,7 @@ import {
   CountdownRing, MiniBoard, PoolBars, PracticeCheckers, PracticeConnect4, PracticeTic, PriceChart, SideBar, Ticker,
 } from './siteBoards.jsx';
 import {
-  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, chartPrice, countdown, durationText, feeRangeText,
+  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, chartPrice, countdown, durationText, feeRangeText,
   eventTitle, findRow, koraclePoints, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
   isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
@@ -49,6 +45,9 @@ import './eventPremium.css';
 import './eventPass4.css';
 import './eventLayout.css';
 
+
+// All panels share the same estimate timestamp, including the expanded price history.
+const ReadingTime = createContext(null);
 
 function useJson(path, { every = 0, enabled = true } = {}) {
   const [state, setState] = useState({ body: null, error: '', at: 0 });
@@ -136,15 +135,6 @@ function useChainHistory(row, enabled) {
   return state;
 }
 
-function CopyText({ text, label = 'Copy' }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button type="button" className="cs-copy" onClick={() => { navigator.clipboard?.writeText(String(text || '')).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); }).catch(() => {}); }}>
-      {done ? 'Copied' : label}
-    </button>
-  );
-}
-
 function WalletPill({ quiet = false }) {
   const { address } = useWallet();
   // quiet: next to a solid primary button, so connecting reads as the second step, not a rival one.
@@ -198,10 +188,11 @@ function Hero({ kind, game, row, daa, observation, onLive, counts }) {
 }
 
 function StatePanel({ kind, row, daa }) {
+  const nowMs = useContext(ReadingTime);
   const stats = rowStats(kind, row);
   const dl = nextDeadline(kind, row, daa);
   const cd = dl ? countdown(dl[1], daa) : null;
-  const due = dl ? formatDaaDeadline(dl[1], daa, Date.now()) : { daa: '', utc: '' };
+  const due = dl ? formatDaaDeadline(dl[1], daa, nowMs) : { daa: '', utc: '' };
   return (
     <section className="cs-panel cs-state" aria-label={daa == null ? 'Last indexed state' : 'Live state from the chain'}>
       <div className="cs-panel-head">
@@ -291,15 +282,17 @@ function EventStats({ kind, row, points }) {
 }
 
 function KoracleNote({ points }) {
+  const nowMs = useContext(ReadingTime);
   const last = points[points.length - 1];
   if (!last) return <p className="cs-fine">No signed price round is archived yet.</p>;
-  const age = Math.max(0, Math.round(Date.now() / 1000 - last[0]));
+  const age = Math.max(0, Math.round(nowMs / 1000 - last[0]));
   return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the signed price at settlement.</p>;
 }
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
  * deadlines, or how to get there. No browser clock: every number here is read from the chain. */
 function SwitchCheckIn({ game, daa }) {
+  const nowMs = useContext(ReadingTime);
   const { address } = useWallet();
   const mine = address ? xonlyOfAddress(address) : '';
   const rows = [...(game?.waiting || []), ...(game?.active || [])];
@@ -316,7 +309,7 @@ function SwitchCheckIn({ game, daa }) {
         <ul className="cs-sw-mine">
           {own.map((r) => {
             const dl = nextDeadline('dead_switch', r, daa);
-            const due = dl ? formatDaaDeadline(dl[1], daa, Date.now()) : null;
+            const due = dl ? formatDaaDeadline(dl[1], daa, nowMs) : null;
             return (
               <li key={r.covenant_id}>
                 <span className="cs-sw-mine-main">
@@ -339,9 +332,10 @@ function SwitchCheckIn({ game, daa }) {
 
 /** The Switches tab side panel: what is armed and the next moment an heir can be paid. */
 function SwitchSummary({ rows, daa }) {
+  const nowMs = useContext(ReadingTime);
   const locked = coinTotal(rows);
   const next = rows.map((r) => nextDeadline('dead_switch', r, daa)).filter(Boolean).sort((x, y) => x[1] - y[1])[0];
-  const due = next ? formatDaaDeadline(next[1], daa, Date.now()) : null;
+  const due = next ? formatDaaDeadline(next[1], daa, nowMs) : null;
   return (
     <aside className="cs-panel cs-sw-summary" aria-label="Switches at a glance">
       <p className="cs-label">At a glance</p>
@@ -357,6 +351,7 @@ function SwitchSummary({ rows, daa }) {
 }
 
 function SwitchLive({ row, history, daa }) {
+  const nowMs = useContext(ReadingTime);
   const st = row.state || {};
   const coinTime = history.hops[0]?.time;
   const interval = Number(st.interval);
@@ -366,18 +361,18 @@ function SwitchLive({ row, history, daa }) {
     const target = base + interval;
     const leftDaa = Math.max(0, target - Number(daa));
     const p = Math.min(1, 1 - leftDaa / interval);
-    const due = formatDaaDeadline(target, daa, Date.now());
+    const due = formatDaaDeadline(target, daa, nowMs);
     const small = leftDaa ? [due.daa, due.utc, 'until anyone can pay the heir'].filter(Boolean).join(', ') : `anyone can pay the heir now, ${due.daa}`;
     return <CountdownRing progress={p} big={leftDaa ? durationText(leftDaa) : 'Due'} small={small} tone={p < 0.66 ? 'ok' : p < 1 ? 'warn' : 'due'} />;
   }
   if (!coinTime || !interval) {
     return <CountdownRing progress={0} big={durationText(interval)} small={history.loading ? 'reading the coin age' : 'interval'} />;
   }
-  const ageS = Math.max(0, Date.now() / 1000 - coinTime / 1000);
+  const ageS = Math.max(0, nowMs / 1000 - coinTime / 1000);
   const leftDaa = Math.max(0, interval - ageS * getDaaRate());
   const p = Math.min(1, (ageS * getDaaRate()) / interval);
   const targetDaa = daa != null && Number.isFinite(Number(daa)) ? Number(daa) + leftDaa : 0;
-  const due = targetDaa ? formatDaaDeadline(targetDaa, daa, Date.now()) : { daa: '', utc: '' };
+  const due = targetDaa ? formatDaaDeadline(targetDaa, daa, nowMs) : { daa: '', utc: '' };
   const small = leftDaa
     ? [due.daa, due.utc, 'until anyone can pay the heir'].filter(Boolean).join(', ')
     : 'anyone can pay the heir now';
@@ -594,94 +589,6 @@ function HistoryTab({ row, history }) {
   );
 }
 
-const SOURCE_OF = { price_event: ['price_event.sil', 'price_receipt.sil'], pool_event: ['pool_event.sil', 'pool_receipt.sil'], guess_cent: ['guess_pips.sil', 'guess_cent.sil', 'guess_receipt.sil'], tic_match: ['tic_match.sil'], connect4: ['connect4.sil', 'fee_vault.sil'], checkers: ['checkers.sil', 'fee_vault.sil'], dead_switch: ['dead_switch.sil', 'fee_vault.sil'] };
-
-async function sha256Hex(text) {
-  if (!globalThis.crypto?.subtle) return '';
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function SourceView({ kind }) {
-  const files = SOURCE_OF[kind] || [];
-  const [file, setFile] = useState(files[0]);
-  const [src, setSrc] = useState({ text: '', sha: '', error: '' });
-  const [pins, setPins] = useState(null);
-  useEffect(() => {
-    fetch('/covenant-src/manifest.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then(setPins).catch(() => setPins(null));
-  }, []);
-  useEffect(() => {
-    if (!file) return undefined;
-    let dead = false;
-    setSrc({ text: '', sha: '', error: '' });
-    fetch(`/covenant-src/${file}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('missing'))))
-      .then(async (text) => { const sha = await sha256Hex(text); if (!dead) setSrc({ text, sha, error: '' }); })
-      .catch(() => { if (!dead) setSrc({ text: '', sha: '', error: 'The source file could not be read.' }); });
-    return () => { dead = true; };
-  }, [file]);
-  const pin = pins?.files?.[file];
-  return (
-    <div className="cs-src">
-      <div className="cs-src-tabs" role="tablist" aria-label="Contract files">
-        {files.map((f) => <button key={f} type="button" role="tab" aria-selected={f === file} className={`cs-src-tab${f === file ? ' cs-src-tab-on' : ''}`} onClick={() => setFile(f)}>{f}</button>)}
-      </div>
-      <p className="cs-fine cs-mono cs-break">
-        sha256 {src.sha || '...'}{pin && src.sha ? (pin === src.sha ? '  matches the published source' : '  differs from the published source') : ''}
-      </p>
-      <pre className="cs-code">{src.error || src.text || 'Loading...'}</pre>
-    </div>
-  );
-}
-
-function TerminalTab({ kind, game, row }) {
-  const t = game?.tables?.[0] || {};
-  const lines = row ? [
-    ['covenant_id', row.covenant_id],
-    ['script hash', row.template_hash || t.template_hash || ''],
-    ['genesis_tx', row.genesis_tx_id],
-    ['coin', `${row.current_coin?.tx_id}:${row.current_coin?.index}`],
-    ['address', row.current_coin?.address || ''],
-    ['value', kasText(row.current_coin?.value_sompi)],
-    ['unspent', String(row.current_coin?.unspent)],
-    ['script', `${Math.round(String(row.redeem_hex || '').length / 2)} bytes`],
-    ['fee_bps', String(row.fee_bps ?? '')],
-  ] : [
-    ['contract', t.contract || ''],
-    ['code hash', t.template_hash || 'one compile (constants in the code)'],
-    ['entries', (t.move_entries || []).join(', ')],
-    ['join', t.join_entry || ''],
-    ['state', (t.state_fields || []).join(', ')],
-    ['ctor', (t.public_ctor || []).join(', ')],
-    ['fee.chain', contractFeeText(kind)],
-    ['fee.site', `${feeRangeText(kind, game?.fee)}, set by the event creator at publish; paid into the fee vault of the event's original creator`],
-    ['listing', 'unspent coins with a covenant id, checked on the node'],
-    ['live', `${(game?.waiting || []).length} waiting, ${(game?.active || []).length} ${EVENT_KIND_SET.has(kind) || kind === 'dead_switch' ? 'live' : 'in play'}, ${(game?.finished || []).length} finished`],
-  ];
-  return (
-    <div className="cs-term-wrap">
-      <div className="cs-term" role="region" aria-label="Terminal">
-        <div className="cs-term-bar" aria-hidden="true"><span /><span /><span /><em>{row ? `covex instance ${shortId(row.covenant_id)}` : `covex event ${kind}`}</em></div>
-        <pre className="cs-term-body">{lines.map(([k, v]) => `${k.padEnd(12, ' ')} ${v}`).join('\n')}</pre>
-      </div>
-      {row ? (
-        <section className="cs-panel" aria-label="Script and state">
-          <div className="cs-panel-head"><p className="cs-label">Redeem script, hex</p><CopyText text={row.redeem_hex} /></div>
-          <pre className="cs-code cs-code-hex">{row.redeem_hex}</pre>
-          <p className="cs-label cs-label-gap">State on chain</p>
-          <pre className="cs-code">{JSON.stringify(row.state, null, 2)}</pre>
-          {row.ctor_values ? <><p className="cs-label cs-label-gap">Constructor values</p><pre className="cs-code">{JSON.stringify(row.ctor_values, null, 2)}</pre></> : null}
-        </section>
-      ) : null}
-      <section className="cs-panel" aria-label="SilverScript source">
-        <p className="cs-label">SilverScript source</p>
-        <SourceView kind={kind} />
-      </section>
-    </div>
-  );
-}
-
-
 /** A covenant id that is not in the live list: say what this browser knows (cancelled, paid,
  *  just sent) before falling back to the plain message. Re-reads the remembered step every few
  *  seconds so a pending step turns into the live coin or the plain message by itself. */
@@ -737,7 +644,7 @@ export default function CovenantSite() {
   const kind = siteKindOf(params.kind);
   const covenantId = params.covenantId ? String(params.covenantId).toLowerCase() : '';
   const [search] = useSearchParams();
-  const { hash: urlHash } = useLocation();
+  const { hash: urlHash, key: locationKey } = useLocation();
   const { body, loading, error, clock } = useTemplates();
   const games = useMemo(() => siteGames(body), [body]);
   const gameAll = games.find((g) => g.key === kind) || null;
@@ -759,35 +666,37 @@ export default function CovenantSite() {
     return { ...gameBase, waiting: (gameBase.waiting || []).map(add), active: (gameBase.active || []).map(add) };
   }, [gameBase, coinDaa, kind]);
   const row = useMemo(() => (game ? findRow(game, covenantId) : null), [game, covenantId]);
-  const daa = useGameClock(clock, 250);
+  const { daa, nowMs } = useGameClock(clock, 250);
   // Details is the fixed control at the top right now, so the bar leaves it out.
   const tabs = siteTabLabels(kind, { instance: !!covenantId }).filter(([id]) => id !== 'terminal').filter(([id]) => id !== 'create');
   const homeTab = covenantId ? 'play' : 'games';
   // ?tab= wins; a #details (or #create, #how, #history) fragment names a tab too.
   const urlTab = search.get('tab') || tabFromHash(urlHash) || null;
-  const [tabState, setTabState] = useState(urlTab || homeTab);
-  useEffect(() => { if (urlTab) setTabState(urlTab); }, [urlTab]);
+  const [choice, setChoice] = useState(null);
+  const tabState = choice?.key === locationKey ? choice.tab : urlTab || homeTab;
   const tab = tabs.some(([id]) => id === tabState) ? tabState : homeTab;
   const history = useChainHistory(row, !!row && (tab === 'history' || kind === 'dead_switch'));
   // The tab lives in the URL for sharing, written with replaceState so the shell's
   // scroll-to-top on every router navigation does not throw the reader back to the hero.
   const go = useCallback((id) => {
-    setTabState(id);
+    setChoice({ key: locationKey, tab: id });
     if (typeof window === 'undefined') return;
     const u = new URL(window.location.href);
-    if (id === (window.location.pathname.split('/').filter(Boolean).length > 3 ? 'play' : 'games')) u.searchParams.delete('tab'); else u.searchParams.set('tab', id);
+    if (id === homeTab) u.searchParams.delete('tab'); else u.searchParams.set('tab', id);
     u.hash = '';
     window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}`);
     window.requestAnimationFrame(() => document.getElementById('cs-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }, []);
-  // A shared ?tab=create (or Details) link should open on the form, not the hero.
+  }, [homeTab, locationKey]);
+  // Visit a shared tab once. A new copy of the indexed row arrives on
+  // every poll, even when the user has since scrolled back to the hero.
+  const hasGame = !!game;
   useEffect(() => {
-    if (!urlTab || !game) return undefined;
+    if (!urlTab || !hasGame) return undefined;
     const t = window.requestAnimationFrame(() => {
       document.getElementById('cs-tabs')?.scrollIntoView({ behavior: 'auto', block: 'start' });
     });
     return () => window.cancelAnimationFrame(t);
-  }, [urlTab, game, covenantId]);
+  }, [urlTab, hasGame, locationKey]);
   // The tab bar scrolls sideways on a phone. Keep the active tab fully inside it on first paint
   // (including a #details or ?tab= link) and on every switch. Only the bar moves, never the page.
   useEffect(() => {
@@ -844,7 +753,7 @@ export default function CovenantSite() {
           <p>{loading ? 'Reading the listed events' : error || 'This covenant is not open here.'}</p>
         </div>
       ) : (
-        <>
+        <ReadingTime.Provider value={nowMs}>
           {daa == null && <p className="cs-fine" role="status">Clock unavailable. Showing the last indexed state while we check the chain again.</p>}
           <Hero kind={kind} game={game} row={row} daa={daa} observation={clock?.nowDaa} counts={counts} onStart={() => go('create')} onLive={() => go(row ? 'play' : 'games')} />
           <nav id="cs-tabs" className="cs-tabs" aria-label={`${game.title} sections`}>
@@ -869,7 +778,7 @@ export default function CovenantSite() {
             {tab === 'games' ? <Lobby kind={kind} game={game} daa={daa} current={row?.covenant_id} onStart={() => go('create')} /> : null}
             {tab === 'history' && row ? <HistoryTab row={row} history={history} /> : null}
           </div>
-        </>
+        </ReadingTime.Provider>
       )}
     </main>
   );
