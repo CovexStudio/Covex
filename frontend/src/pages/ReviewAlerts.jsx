@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { alertsDue, reminderLog, requestAlerts } from '../lib/activityReminders.js';
 
 export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
   const [log] = useState(()=>reminderLog());
   const [permission,setPermission] = useState('off');
+  const asking = useRef(false);
   const [,refresh] = useState(0);
   const active = log.active(alertsDue(rows,cutoff,lead),cutoff);
   useEffect(()=>{
@@ -24,8 +25,14 @@ export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
   },[active,log,permission]);
   async function toggle() {
     if (permission==='granted') return setPermission('off');
+    if (asking.current) return;
+    asking.current = true;
     setPermission('asking');
-    setPermission(await requestAlerts());
+    try {
+      setPermission(await requestAlerts());
+    } finally {
+      asking.current = false;
+    }
   }
   if (!lead) return null;
   return <>
@@ -42,7 +49,7 @@ export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
         onDismiss(row.id);
       }}>Dismiss reminder</button>
     </div>)}
-    <button type="button" disabled={permission==='asking'} onClick={toggle}>
+    <button type="button" aria-busy={permission==='asking'} aria-disabled={permission==='asking'} onClick={toggle}>
       {permission==='granted'?'Turn off browser alerts':'Enable browser alerts for this view'}
     </button>
     <p role="status">{permission==='denied'?'Permission denied. Reminders stay on this page. ':

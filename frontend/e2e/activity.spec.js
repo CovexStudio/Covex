@@ -52,7 +52,7 @@ test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate rep
     });
     Object.defineProperty(window,'Notification',{value:class {
       static permission='default';
-      static requestPermission(){window.calls.push('permission');return Promise.resolve('denied');}
+      static requestPermission(){window.calls.push('permission');return new Promise(resolve=>{window.deny=()=>resolve('denied');});}
       constructor(){window.calls.push('notification');}
     }});
     localStorage.setItem('covex_connected_wallet_at',String(Date.now()));
@@ -71,14 +71,27 @@ test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate rep
   await expect(review).toHaveAttribute('href','/cosign#slot.'+item.id);
   await expect(button(/Dismiss reminder/)).toHaveCount(1);
   expect(await page.evaluate(()=>window.calls)).toEqual([]);
-  await button(/Enable browser alerts/).click();
+  const alerts=button(/Enable browser alerts/);
+  await alerts.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>window.calls)).toEqual(['permission']);
+  await expect.soft(alerts).toBeFocused({timeout:800});
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(()=>window.calls)).toEqual(['permission']);
+  await page.evaluate(()=>window.deny());
   await expect(home.getByText(/Permission denied/)).toBeVisible();
+  await expect(alerts).toBeFocused({timeout:1000});
   expect(await page.evaluate(()=>window.calls)).toEqual(['permission']);
   await button(/Dismiss reminder/).press('Enter');
   await expect(button(/Dismiss reminder/)).toHaveCount(0);
   await expect(review).toBeVisible();
   await expect(review).toBeFocused();
   await expect(review).toBeInViewport();
+  const soon=home.locator('.ac-line strong.ac-soon');
+  await expect(soon).toHaveText('Expiring soon');
+  expect(await soon.evaluate(el=>{
+    const a=el.getBoundingClientRect(),b=el.nextElementSibling.getBoundingClientRect();
+    return b.top>=a.bottom-0.5 || b.left>=a.right+4;
+  })).toBe(true);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(site+'/cosign#slot.'+item.id);
   await expect(page.getByText('Spend ID '+item.id,{exact:true})).toBeVisible();

@@ -187,3 +187,23 @@ test('Claim Details distinguishes loading, failed reads, a missing claim and an 
   await expect(dialog).not.toContainText('no covenant on chain');
   await expect(retry).toHaveCount(0);
 });
+
+test('P5 · decorative graph does not intercept keyboard travel between Skip and Home', async ({page})=>{
+  await page.setViewportSize({width:320,height:780});
+  await page.route(site+'/dag/**', route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Test graph</title><button>Graph control</button>'});
+  });
+  for (const route of ['/','/activity']) {
+    await page.goto(site+route);
+    await page.locator('iframe.dag-frame').first().waitFor({state:'attached'});
+    const skip=page.getByRole('link',{name:'Skip to content'});
+    const home=page.locator('nav.site-header .site-logo');
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(home).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(skip).toBeFocused();
+  }
+});

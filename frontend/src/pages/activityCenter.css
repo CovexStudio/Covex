@@ -66,6 +66,8 @@
 .activity-center .ac-filters input::placeholder {color:var(--ac-muted)}
 .activity-center .ac-reminder {font-size:14px}
 .activity-center .ac-soon {color:var(--ac-warn);font-size:14px;font-weight:600}
+.activity-center .ac-line strong.ac-soon {display:block;margin:4px 0 2px}
+.activity-center .ac-line .ac-soon + span time {display:inline}
 @media(max-width:550px){
   .activity-center .ac-filters {grid-template-columns:minmax(0,1fr)}
   .activity-center .ac-filters :is(input,select) {font-size:16px}
@@ -82,6 +84,7 @@
 .activity-center .ac-card {min-width:0}
 .activity-center .ac-wallet summary {font:500 14px/1.5 Inter,system-ui,sans-serif}
 .activity-center .ac-line > * {min-width:0; max-width:100%}
+.activity-center .ac-line a {scroll-margin-block:0.5rem}
 .activity-center .ac-line .ac-link code {overflow-wrap:anywhere}
 .activity-center .ac-receipts li {border-top:1px solid var(--ac-border);padding-block:14px}
 .activity-center .ac-receipts li:last-child {padding-bottom:0}

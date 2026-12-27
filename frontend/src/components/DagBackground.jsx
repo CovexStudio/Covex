@@ -870,6 +870,8 @@ const DagBackground = () => {
                the header of this file. The header pause control does not restate it. */
             sandbox="allow-scripts allow-same-origin"
             aria-hidden="true"
+            tabIndex={-1}
+            inert
           />
         );
       })}

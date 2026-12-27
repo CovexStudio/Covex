@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { EditorView, ViewPlugin, Decoration, hoverTooltip, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { reopenEditor } from './editorState.js';
@@ -65,14 +65,14 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", lineHeight: '1.65' },
   '.cm-content': { caretColor: '#49eacb', padding: '0.625rem 0 40vh' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#49eacb', borderLeftWidth: '2px' },
-  '.cm-gutters': { backgroundColor: 'transparent', color: '#5d6b7a', border: 'none', paddingLeft: '0.375rem' },
+  '.cm-gutters': { backgroundColor: 'transparent', color: '#7e92a6', border: 'none', paddingLeft: '0.375rem' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 0.75rem 0 0.375rem', minWidth: '2.125rem' },
   '.cm-activeLine': { backgroundColor: 'rgba(73,234,203,0.045)' },
   '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#49eacb' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'rgba(73,234,203,0.22) !important' },
   '.cm-selectionMatch': { backgroundColor: 'rgba(112,199,255,0.16)' },
   '.cm-matchingBracket': { backgroundColor: 'rgba(73,234,203,0.18)', outline: '1px solid rgba(73,234,203,0.45)' },
-  '.cm-foldGutter .cm-gutterElement': { color: '#3f4b57' },
+  '.cm-foldGutter .cm-gutterElement': { color: '#7e92a6' },
   '.cm-tooltip': { backgroundColor: '#0b1116', border: '1px solid rgba(73,234,203,0.28)', borderRadius: '0.625rem', color: '#e8edf2', overflow: 'hidden' },
   '.cm-tooltip-autocomplete > ul': { fontFamily: "'JetBrains Mono', monospace", maxHeight: '17.5rem' },
   '.cm-tooltip-autocomplete > ul > li': { padding: '0.25rem 0.625rem' },
@@ -97,7 +97,7 @@ const highlight = HighlightStyle.define([
   { tag: [t.tagName], color: '#49eacb' },
   { tag: [t.attributeName], color: '#ffc857' },
   { tag: [t.attributeValue], color: '#9cf2a6' },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: '#5d6b7a', fontStyle: 'italic' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: '#7e92a6', fontStyle: 'italic' },
   { tag: [t.operator, t.punctuation, t.bracket], color: '#93a4b4' },
   { tag: [t.heading], color: '#ffffff', fontWeight: '700' },
   { tag: [t.unit], color: '#ffc857' },
@@ -105,6 +105,7 @@ const highlight = HighlightStyle.define([
 ]);
 
 export default function IdeEditor({ path, value, onChange, completions, states, fontSize, apiRef, onCursor, onProblems }) {
+  const tabHint = useId();
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const onChangeRef = useRef(onChange);
@@ -141,7 +142,7 @@ export default function IdeEditor({ path, value, onChange, completions, states, 
           onCursorRef.current?.({ line: line.number, col: head - line.from + 1, lines: u.state.doc.lines });
         }
       }),
-      EditorView.contentAttributes.of({ 'aria-label': `Code of ${path}` }),
+      EditorView.contentAttributes.of({ 'aria-label': `Code of ${path}`, 'aria-describedby': tabHint }),
     ]);
     const view = new EditorView({ state, parent: hostRef.current });
     viewRef.current = view;
@@ -179,5 +180,8 @@ export default function IdeEditor({ path, value, onChange, completions, states, 
     if (view) view.dispatch({ effects: fontComp.current.reconfigure(EditorView.theme({ '&': { fontSize: `${(fontSize || 13.5) / 16}rem` } })) });
   }, [fontSize]);
 
-  return <div ref={hostRef} className="ide-cm" data-path={path} />;
+  return <>
+    <span id={tabHint} hidden>Tab indents. Press Escape, then Tab to leave the editor or Escape, then Shift+Tab to move back.</span>
+    <div ref={hostRef} className="ide-cm" data-path={path} />
+  </>;
 }

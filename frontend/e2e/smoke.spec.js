@@ -60,6 +60,33 @@ test('P1a · a 320 px visitor can edit and reopen a blank project from Home with
   await code.click();
   await expect(input).toHaveText(text);
   await fits(scroller);
+  await input.focus();
+  const comment=input.locator('.cm-activeLine span').filter({hasText:'<!--'});
+  await expect(comment).toHaveCount(1);
+  // Composite the active-line tint over the actual editor surface.
+  const contrast=await comment.evaluate(el=>{
+    const rgba=value=>value.match(/[0-9.]+/g).map(Number);
+    const luminance=rgb=>rgb.slice(0,3).reduce((total,channel,index)=>{
+      const x=channel/255;
+      return total+[0.2126,0.7152,0.0722][index]*(x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);
+    },0);
+    const layers=[];
+    for (let parent=el;parent;parent=parent.parentElement) {
+      const color=rgba(getComputedStyle(parent).backgroundColor);
+      layers.unshift(color);
+      if ((color[3]??1)===1) break;
+    }
+    const surface=layers.reduce((bg,color)=>{
+      const alpha=color[3]??1;
+      return bg.map((c,i)=>c*(1-alpha)+color[i]*alpha);
+    },[255,255,255]);
+    return (luminance(rgba(getComputedStyle(el).color))+0.05)/(luminance(surface)+0.05);
+  });
+  expect.soft(contrast).toBeGreaterThanOrEqual(4.5);
+  await expect.soft(input).toHaveAccessibleDescription(/Escape, then Tab/i,{timeout:1000});
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button',{name:'Add asset'})).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect([...dialogs,...popups]).toEqual([]);
 });
