@@ -1,6 +1,6 @@
 import TreasuryRehearsal from './TreasuryRehearsal.jsx';
 import { addressHint } from '../lib/addressHint.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { Activity, ArrowRight, FileText, ListChecks, RefreshCw, Wallet } from '../lib/routeIcons.js';
@@ -17,8 +17,8 @@ import './activityCenter.css';
 function Loading({part,what}) {
   return part?.failed?<p role="alert">{what} unavailable. Refresh to try again.</p>:<p role="status">Checking {what.toLowerCase()}</p>;
 }
-function Go({to,children}) {
-  return <Link className="ac-link" to={to}>{children}<ArrowRight size={16} aria-hidden="true"/></Link>;
+function Go({to,children,linkRef}) {
+  return <Link ref={linkRef} className="ac-link" to={to}>{children}<ArrowRight size={16} aria-hidden="true"/></Link>;
 }
 
 function WalletCard({account,part,display}) {
@@ -100,6 +100,7 @@ function Drafts({drafts,display,address}) {
   </section>;
 }
 function ReviewRows({data,display}) {
+  const links=useRef(new Map());
   const [cutoff,setCutoff]=useState(()=>Date.now());
   const remind=display.options.lead;
   const {rows,next}=reviewSchedule(data.rows,cutoff,remind);
@@ -120,7 +121,7 @@ function ReviewRows({data,display}) {
     {rows.length>0&&<p className="ac-reminder">{remind?
       'On-page reminder set for '+display.count(remind)+' minutes before expiry.':
       'For an on-page expiry alert, open Display & reminders.'}</p>}
-    <ReviewAlerts rows={rows} cutoff={cutoff} lead={remind} display={display}/>
+    <ReviewAlerts onDismiss={id=>links.current.get(id)?.focus()} rows={rows} cutoff={cutoff} lead={remind} display={display}/>
     {rows.map(x=><div className="ac-line" key={x.id}>
       <div>
         <h3>{x.optional?'Optional signature':'Co-signature requested'}</h3>
@@ -128,9 +129,19 @@ function ReviewRows({data,display}) {
         {remind>0&&x.expiry-cutoff<=remind*60000&&<strong className="ac-soon">Expiring soon</strong>}
         <span>Expires <Stamp display={display} at={x.expiry} deadline/></span>
       </div>
-      <Go to={x.href}>Review spend</Go>
+      <Go to={x.href} linkRef={node=>{
+        if(node) links.current.set(x.id,node);
+        else links.current.delete(x.id);
+      }}>Review spend</Go>
     </div>)}
-    {data.incomplete?<p role="alert">Some requests could not be verified and are hidden. Refresh to check again.</p>:
+    {data.unavailable?.map(id=><div key={id} className="ac-line">
+      <div>
+        <h3>Request needs a new copy</h3>
+        <code>{id}</code>
+        <span>Co-sign cannot review this version or its transaction details. Keep the original file and ask the sender to check the spend.</span>
+      </div>
+    </div>)}
+    {data.incomplete?<p role="alert">Some requests could not be verified for review. Refresh to check again.</p>:
       rows.length===0&&<p className="ac-empty">No open signature requests found in this check.</p>}
   </>;
 }

@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { alertsDue, reminderLog, requestAlerts } from '../lib/activityReminders.js';
 
-export default function ReviewAlerts({rows,cutoff,lead,display}) {
+export default function ReviewAlerts({rows,cutoff,lead,display,onDismiss}) {
   const [log] = useState(()=>reminderLog());
   const [permission,setPermission] = useState('off');
   const [,refresh] = useState(0);
   const active = log.active(alertsDue(rows,cutoff,lead),cutoff);
-  const focus = useRef(null);
   useEffect(()=>{
     const sync=()=>refresh(n=>n+1);
     window.addEventListener('storage',sync);
@@ -30,7 +29,7 @@ export default function ReviewAlerts({rows,cutoff,lead,display}) {
   }
   if (!lead) return null;
   return <>
-    <div role="status" aria-atomic="true" tabIndex={-1} ref={focus}>
+    <div role="status" aria-atomic="true">
       {active.length>0&&<p className="ac-soon">{display.count(active.length)} {active.length===1?'request expires':'requests expire'} within {display.count(lead)} minutes.</p>}
     </div>
     {active.map(row=><div className="ac-line" key={row.reminderKey}>
@@ -38,7 +37,9 @@ export default function ReviewAlerts({rows,cutoff,lead,display}) {
       <button type="button" aria-label={'Dismiss reminder for request ending in '+row.id.slice(-10)} onClick={()=>{
         log.dismiss(row,Date.now());
         refresh(n=>n+1);
-        focus.current?.focus();
+        // The dismissed button disappears. Keep focus on the matching
+        // review link so Enter opens only the request the user chose.
+        onDismiss(row.id);
       }}>Dismiss reminder</button>
     </div>)}
     <button type="button" disabled={permission==='asking'} onClick={toggle}>

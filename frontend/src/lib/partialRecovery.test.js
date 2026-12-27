@@ -114,7 +114,7 @@ function runInput(tx, index) {
     ...tx.outputs.flatMap(o => [num(o.amount, 8), num(0, 2), ...data(o.scriptPublicKey.scriptPublicKey), num(0, 1)]),
     num(index, 2),
   ]);
-  const result = spawnSync(replay, ['replay2', wire.toString('hex')], { timeout:5000, stdio:'pipe' });
+  const result = spawnSync(replay, ['replay2-stdin'], { input:wire, timeout:5000, stdio:'pipe', env:{} });
   if (result.error || ![0,1].includes(result.status)) throw Error('Could not run the local replay engine.');
   return result.status === 0;
 }

@@ -2,10 +2,11 @@ import {importProject,explanation,kasAmount} from '../../src/lib/logicProject.js
 import {projectContext,buildProjectSpend,assembleSpend,preimageKey} from '../../src/lib/logicSpend.js';
 
 import { setupGroup } from './group-ui.js';
+import { matchSingleCoin, MAX_RECORD } from './evidence.js';
 
 const by=id=>document.getElementById(id);
 const show=(id,text)=>{by(id).textContent=text;};
-let project,context,plan,serial=0;
+let project,context,plan,snapshot,stopWatch,serial=0;
 function message(text){
   show('status',text);
   if(text)by('status').scrollIntoView({block:'center'});
@@ -29,12 +30,19 @@ function input(parent,labelText,key,limit){
   label.append(field);by(parent).append(label);
 }
 const values=id=>Object.fromEntries([...by(id).querySelectorAll('input')].filter(el=>el.value||id==='preimages').map(el=>[el.dataset.key,el.value.trim()]));
+function current(){
+  if(!snapshot||!plan)throw Error('Check the current coin record and review the transaction again.');
+  snapshot.assertCurrent();
+}
 function invalidate(){
+  serial++;stopWatch?.();stopWatch=null;snapshot=null;
+  show('freshness','');
+  by('unsigned').disabled=true;by('finish').disabled=true;
   plan=null;by('review').hidden=true;
   by('signers').replaceChildren();show('terms','');show('details','');
 }
 function clear(){
-  serial++;invalidate();project=null;context=null;
+  invalidate();project=null;context=null;
   by('group-open').hidden=false;
   by('context').hidden=true;by('reset').hidden=true;
   by('path').replaceChildren();by('preimages').replaceChildren();
@@ -82,12 +90,25 @@ function init(){
   });
   by('context').oninput=invalidate;
   by('path').onchange=pathChanged;
-  by('prepare').onclick=perform(()=>{
+  by('evidence').onchange=invalidate;
+  by('prepare').onclick=perform(async()=>{
     invalidate();
     if(!/^(0|[1-9][0-9]{0,9})$/.test(by('index').value))throw new Error('Enter the previous output index.');
+    const run=serial,file=by('evidence').files[0];
+    if(!file||file.size>MAX_RECORD)throw Error('Select an independent coin record of at most 32 KiB.');
+    const evidence=await file.text();
+    if(run!==serial)return;
+    const coin={txid:by('txid').value.trim().toLowerCase(),index:Number(by('index').value),
+      amountSompi:by('amount').value,scriptHex:by('lock').value.trim().toLowerCase()};
+    snapshot=matchSingleCoin(evidence,coin);
     plan=buildProjectSpend({project,network:project.network,branch:Number(by('path').value),recipient:by('recipient').value.trim(),
-      coin:{txid:by('txid').value.trim(),index:Number(by('index').value),amountSompi:by('amount').value,scriptHex:by('lock').value.trim().toLowerCase()},
-      preimages:values('preimages')});
+      coin,preimages:values('preimages')});
+    current();
+    stopWatch=snapshot.watch(reason=>{
+      invalidate();by('evidence').value='';message(reason);
+    });
+    show('freshness',snapshot.summary);
+    by('unsigned').disabled=false;by('finish').disabled=false;
     show('terms',[(plan.path.renew?'Re-lock at · ':'Destination · ')+plan.recipient,'Receives · '+kasAmount(plan.tx.outputs[0].value)+' KAS',
       'Fee · '+kasAmount(plan.fee)+' KAS','Lock time · '+plan.tx.lockTime,'Sequence · '+plan.tx.inputs[0].sequence,
       ...(plan.renewalExit?['Same lock. Relative delays restart. Check path '+(plan.renewalExit.branch+1)+' for a later withdrawal.']:plan.path.dest?.startsWith('aa20')?['Requires a separate successor script to spend again.']:[])].join('\n'));
@@ -95,9 +116,14 @@ function init(){
     for(const signer of plan.signers)input('signers',signer.name+' · '+signer.key,signer.id,130);
     by('review').hidden=false;by('review').scrollIntoView();
   });
-  by('unsigned').onclick=perform(()=>download('project-unsigned.json',plan.tx));
+  by('unsigned').onclick=perform(()=>{
+    current();
+    download('project-unsigned.json',plan.tx);
+  });
   by('finish').onclick=perform(()=>{
+    current();
     const body=assembleSpend(plan,values('signers'),values('preimages'));
+    current();
     download('project-transaction.json',body.transaction);
     message('Transaction export requested. No node check or broadcast occurred.');
   });

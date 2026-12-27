@@ -24,14 +24,18 @@ function field(parent, label, name, size, mode = 'text') {
 
 // Mounted only after the parent has verified a top-level file: document.
 export function setupGroup({ perform, message, download, open, close }) {
-  let inputs = [], session, serial = 0;
+  let inputs = [], session, stopWatch, serial = 0;
   const prompts = new Map();
   const answers = () => Object.fromEntries([...prompts].map(([key, field]) => [key, field.value.trim()]));
   const consent = () => by('consent').checked ? session?.id : null;
 
   function invalidate() {
     serial++;
+    stopWatch?.();
+    stopWatch = null;
     session = null;
+    for (const id of ['request','save','merge','finish']) by(id).disabled = true;
+    show('freshness','');
     by('review').hidden = true;
     by('consent').checked = false;
     by('release').checked = false;
@@ -99,6 +103,13 @@ export function setupGroup({ perform, message, download, open, close }) {
   }
 
   function buttons() {
+    if (!session) return;
+    try {
+      session.snapshot.assertCurrent();
+    } catch (error) {
+      message(error.message);
+      return;
+    }
     const confirmed = consent() === session.id;
     by('request').disabled = !confirmed || session.complete;
     by('save').disabled = !confirmed || !session.count;
@@ -140,6 +151,7 @@ export function setupGroup({ perform, message, download, open, close }) {
   }
   async function read(id, limit) {
     const file = by(id).files[0];
+    if (!file && id === 'coins') throw Error('Select an independent coin record for every input.');
     if (!file || file.size > limit) throw Error(id === 'file' ?
       'Choose a public project smaller than 160 KB.' : 'Choose a JSON record of at most 32 KiB.');
     const run = ++serial;
@@ -161,6 +173,7 @@ export function setupGroup({ perform, message, download, open, close }) {
     by('open').focus();
   };
   by('editor').oninput = invalidate;
+  by('coins').onchange = invalidate;
   by('file').onchange = perform(async () => {
     invalidate();
     const source = await read('file', 160000);
@@ -174,6 +187,12 @@ export function setupGroup({ perform, message, download, open, close }) {
     const text = await read('coins', MAX_RECORD);
     if (text === null) return;
     session = groupSpend(inputs.map(row => row.read()), text, by('recipient').value.trim(), answers());
+    stopWatch = session.snapshot.watch(reason => {
+      invalidate();
+      by('coins').value = '';
+      message(reason);
+    });
+    show('freshness',session.snapshot.summary);
     review();
   });
   by('consent').onchange = () => {

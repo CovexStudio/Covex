@@ -1,3 +1,4 @@
+import { inspectCosign } from './platform/cosignReview.js';
 import { reviewKey } from './activityReminders.js';
 import { leads, onMainnet, walletOnMainnet, timestamp } from './personalDisplay.js';
 import { apiUrl } from './apiBase.js';
@@ -112,6 +113,14 @@ async function reviews(data,signer,fetchImpl) {
       if (spend.expires_ms<=Math.max(Date.now(),data.now_ms) || spend.complete) continue;
       const mine=spend.missing.filter(slot=>slotIsFor(slot,signer));
       if (!mine.length) continue;
+      // A verified partial can still be incompatible with the Co-sign page.
+      // Show the request ID for recovery, without an unusable reminder.
+      try { inspectCosign(spend); }
+      catch {
+        result.incomplete=true;
+        (result.unavailable ??= []).push(spend.id);
+        continue;
+      }
       result.rows.push({id:spend.id,href:slotLink(spend.id,''),expiry:spend.expires_ms,
         reminderKey:reviewKey(signer,spend,mine), optional:mine.every(slot=>slot.optional)});
     } catch {result.incomplete=true;}

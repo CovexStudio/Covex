@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { encodeCvx1 } from '../../lib/platform/codec.js';
-import { reportCosignHint } from '../CosignPage.jsx';
+import { reportCosignHint } from '../../lib/platform/cosignHint.js';
 
 const PID = '79efa5a4d156d53aaa3c38237bc3c9a0b09ee52e9034a333eadf0f00340086a1';
 const TXID = '3010884fc64a96283249880ebf249c94f1f50b100fb8557d03f31efb0baac10a';

@@ -18,8 +18,10 @@ const owner = createHash('sha256').update('covex.mainnet.outpoints.v2:'+address)
 const receipt = {covenant_id:contract,network:'mainnet',participant:participantTag(signer),tx_id:parent,index:2};
 function example() {
   const scriptPublicKey='000020'+signer+'ac';
-  const tx={version:0,inputs:[0,1].map(index=>({transactionId:parent,index,sequence:'0',sigOpCount:1,
-    signatureScript:'',utxo:{amount:'100000000',scriptPublicKey}})),outputs:[{value:'199000000',scriptPublicKey}]};
+  const tx={version:1,lockTime:'0',subnetworkId:'00'.repeat(20),gas:'0',payload:'',
+    inputs:[0,1].map(index=>({transactionId:parent,index,sequence:'0',sigOpCount:0,computeBudget:10,
+      signatureScript:'',utxo:{amount:'100000000',scriptPublicKey,blockDaaScore:'5',isCoinbase:false,covenantId:null}})),
+    outputs:[{value:'199000000',scriptPublicKey}]};
   const item=buildPartial({plan:{inputs:[]},funding:{coins:[{},{}]},madeBy:signer,request:{txJsonString:JSON.stringify(tx)}});
   const read=readPartial(item);
   item.sigs[0]=Buffer.from(schnorr.sign(slotDigest(read.u,read.slots[0],read.parsed),key)).toString('hex');
@@ -75,6 +77,16 @@ test('P4a P4b P5a isolated wallet switch, expiry, reminder denial, duplicate rep
   await button(/Dismiss reminder/).press('Enter');
   await expect(button(/Dismiss reminder/)).toHaveCount(0);
   await expect(review).toBeVisible();
+  await expect(review).toBeFocused();
+  await expect(review).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(site+'/cosign#slot.'+item.id);
+  await expect(page.getByText('Spend ID '+item.id,{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.calls)).toEqual(['permission']);
+  await page.goBack();
+  await expect(page).toHaveURL(site+'/activity');
+  await expect(review).toHaveAttribute('href','/cosign#slot.'+item.id);
+  await expect(button(/Dismiss reminder/)).toHaveCount(0);
   await page.reload();
   await expect(review).toBeVisible();
   await expect(button(/Dismiss reminder/)).toHaveCount(0);

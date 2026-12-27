@@ -133,7 +133,7 @@ function wire(plan,body,index){
   }),n(tx.outputs.length,2),...tx.outputs.flatMap(o=>[n(o.amount,8),n(0,2),data(o.scriptPublicKey.scriptPublicKey),n(0,1)]),n(index,2)]);
 }
 function replay(buffer,ok){
-  const run=spawnSync(exe,['replay2',Buffer.from(buffer).toString('hex')],{timeout:5000,stdio:'pipe',env:{}});
+  const run=spawnSync(exe,['replay2-stdin'],{input:Buffer.from(buffer),timeout:5000,stdio:'pipe',env:{}});
   expect(run.status).toBe(ok?0:1);
   if(!ok)expect(String(run.stderr)).toMatch(/^(VerifyError|EvalFalse|EqualVerify|NumEqualVerify|NullFail|CheckSigVerify|CheckMultiSigVerify|InvalidStackOperation|UnsatisfiedLockTime|InvalidSignature)/);
 }

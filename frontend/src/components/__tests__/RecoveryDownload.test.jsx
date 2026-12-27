@@ -33,7 +33,7 @@ describe('Dated offline recovery download', () => {
   it('uses the same guide revision across the app, recovery instructions and project pages', () => {
     const guide = reader().match(reference)?.[0];
     expect(guide).toBeTruthy();
-    for (const name of ['README.md', 'docs/partial-recovery.md', 'docs/external-projects.md', 'docs/local-data.md']) {
+    for (const name of ['README.md', 'docs/partial-recovery.md', 'docs/external-projects.md', 'docs/local-data.md', 'docs/logic-studio.md']) {
       const text = read('../../../../' + name);
       expect(text, name).toContain(guide);
       expect(text, name).toContain(currentKit);
@@ -43,6 +43,10 @@ describe('Dated offline recovery download', () => {
     expect(instructions).toContain(recoveryArchive);
     expect(instructions).toContain(`releases/${currentKit}/SHA256SUMS`);
     expect(instructions).toContain('independently');
+    expect(instructions).toContain('Both require a fresh `covex.unspent.v1` observation');
+    expect(instructions).toContain('expires after 15 minutes');
+    expect(instructions).toContain('clock that moves backwards during review also blocks export');
+    expect(instructions).toContain('Revision 2 clears them immediately');
     expect(instructions).toContain('earlier readers accept records without an observation time or unspent status');
     expect(instructions).toContain('Logic project reader relies on your own check');
   });

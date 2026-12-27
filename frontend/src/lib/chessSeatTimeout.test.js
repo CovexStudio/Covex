@@ -195,7 +195,7 @@ function nativeStatus(row, tx, addFeeInput = false) {
       ...(out.covenant ? [n(1,1),n(out.covenant.authorizingInput,2),bytes(out.covenant.covenantId)] : [n(0,1)])]),
     ...(addFeeInput ? [n(26000000,8),n(0,2),script('20'+id(20)+'ac'),n(0,1)] : []),n(0,2),
   ]);
-  const result=spawnSync(replay,['replay2',wire.toString('hex')],{timeout:4000,env:{}});
+  const result=spawnSync(replay,['replay2-stdin'],{input:wire,timeout:4000,env:{}});
   if (result.error) throw Error('Native chess replay unavailable.');
   return result.status;
 }

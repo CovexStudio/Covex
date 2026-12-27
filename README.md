@@ -93,7 +93,7 @@ Open Studio directly to design locally. Funded workspaces are scoped to an accou
 | Check a sample project | [Test fixtures](docs/studio-examples/README.md)&emsp;[Browser checks](docs/HANDBOOK.md#browser-checks) |
 | Work on a funded interface | [Projects](docs/studio-projects.md)&emsp;[Design](docs/design-editor.md)&emsp;[Paid placement](https://covex.studio/pricing) |
 | Inspect a proposed spend | [My activity](https://covex.studio/activity)&emsp;[Co-sign format](docs/partial-recovery.md) |
-| Prepare for an outage | [Offline project and Co-sign tools for 20261226](https://github.com/CovexStudio/covex-recovery/blob/87a30df9a3fa4f94fc79910e40655104879ad42e/docs/offline-kit.md) |
+| Prepare for an outage | [Offline project and Co-sign tools for 20261227-r2](https://github.com/CovexStudio/covex-recovery/blob/c07c8905e038e575dabe00680ca666242cb6e269/docs/offline-kit.md) |
 
 ## What a result tells you
 

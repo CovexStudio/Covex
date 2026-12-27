@@ -87,7 +87,7 @@ class ReleaseTests(unittest.TestCase):
         self.write('site/release.json', dict(frontend_git='1'*40, wallet_commit='2'*40, network='mainnet',
                                             release=True, dirty=False, product='covex', generated_at=pair['builtAt']))
         # A previous browser may still need the old immutable filename.
-        self.current = 'covex-recovery-20261226.zip'
+        self.current = 'covex-recovery-20261227-r2.zip'
         self.previous = 'covex-recovery-20261221.zip'
         self.kits = root/'recovery-archives.sha256'
         kit_pins = patch.object(gate, 'RECOVERY', self.kits, create=True)
@@ -362,7 +362,8 @@ class ReleaseTests(unittest.TestCase):
             gate.release(self.stage,self.pins)
 
     def test_matching_substitutes_in_both_locations_are_refused(self):
-        for name in (self.current,self.previous,'covex-recovery-20990101.zip'):
+        for name in (self.current,self.previous,'covex-recovery-20261226.zip',
+                     'covex-recovery-20261227.zip','covex-recovery-20990101.zip'):
             paths = [self.stage/folder/name for folder in ('recovery','site/tools')]
             prior = paths[0].read_bytes() if paths[0].exists() else None
             for path in paths:
@@ -607,8 +608,9 @@ class RecoveryRegistryTests(unittest.TestCase):
         exact = paired(current,pins[current])
         gate.check_recovery(exact)
         gate.check_recovery({**earlier, **exact})
-        with self.assertRaisesRegex(ValueError,'Recovery archive'):
-            gate.check_recovery({**earlier, **paired(current,pins[previous])})
+        for older in list(pins)[:-1]:
+            with self.subTest(older=older), self.assertRaisesRegex(ValueError,'Recovery archive'):
+                gate.check_recovery({**earlier, **paired(current,pins[older])})
 
 
 if __name__ == '__main__':

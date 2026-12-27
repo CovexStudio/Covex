@@ -69,10 +69,14 @@ it('deduplicates device drafts and excludes funded content, sources and snapshot
   expect(deviceDrafts('testnet',host)).toEqual({studio:1,logic:0});
   expect(deviceDrafts('mainnet',{})).toEqual({studio:null,logic:null});
 });
-function partial() {
+function partial(legacy=false) {
   const scriptPublicKey='000020'+signer+'ac';
-  const tx={version:0,inputs:[0,1].map(index=>({transactionId:id,index,sequence:'0',sigOpCount:1,
+  const old={version:0,inputs:[0,1].map(index=>({transactionId:id,index,sequence:'0',sigOpCount:1,
     signatureScript:'',utxo:{amount:'100000000',scriptPublicKey}})),outputs:[{value:'199000000',scriptPublicKey}]};
+  const tx=legacy?old:{version:1,lockTime:'0',subnetworkId:'00'.repeat(20),gas:'0',payload:'',
+    inputs:[0,1].map(index=>({transactionId:id,index,sequence:'0',sigOpCount:0,computeBudget:10,
+      signatureScript:'',utxo:{amount:'100000000',scriptPublicKey,blockDaaScore:'5',isCoinbase:false,covenantId:null}})),
+    outputs:[{value:'199000000',scriptPublicKey}]};
   const p=buildPartial({plan:{inputs:[]},funding:{coins:[{},{}]},madeBy:signer,request:{txJsonString:JSON.stringify(tx)}});
   const r=readPartial(p);
   p.sigs[0]=Buffer.from(schnorr.sign(slotDigest(r.u,r.slots[0],r.parsed),key)).toString('hex');
@@ -94,4 +98,12 @@ it('offers a review only after checking the partial hash, signer, signature, exp
   const r=readPartial(spend);
   spend.sigs[1]=Buffer.from(schnorr.sign(slotDigest(r.u,r.slots[1],r.parsed),key)).toString('hex');
   expect((await check(spend)).rows).toEqual([]);
+});
+
+it('keeps content-verified but unsupported legacy requests out of actionable reviews',async()=>{
+  const spend=partial(true);
+  const result=await check(spend);
+  expect(result.rows).toEqual([]);
+  expect(result.incomplete).toBe(true);
+  expect(result.unavailable).toEqual([spend.id]);
 });

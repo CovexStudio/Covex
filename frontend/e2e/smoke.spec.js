@@ -17,6 +17,100 @@ test('P1a · a visitor can start a local design or import a project without conn
   }
 });
 
+test('P1a · a 320 px visitor can edit and reopen a blank project from Home without a wallet',async({page})=>{
+  const dialogs=[],popups=[];
+  page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.dismiss();});
+  page.on('popup',popup=>popups.push(popup.url()));
+  const fits=async locator=>{
+    await expect(locator).toBeVisible();
+    await expect.poll(()=>locator.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth+0.5 && el.scrollWidth<=el.clientWidth+1 &&
+        document.documentElement.scrollWidth<=innerWidth;
+    })).toBe(true);
+  };
+  await page.setViewportSize({width:320,height:844});
+  await page.goto(site);
+  const start=page.getByRole('navigation',{name:'Project shortcuts'}).getByRole('link',{name:'Start blank'});
+  await fits(start);
+  await start.click();
+  const dialog=page.getByRole('dialog',{name:'New project'});
+  await fits(dialog);
+  const create=dialog.getByRole('button',{name:'Create project'});
+  await fits(create);
+  await create.click();
+  await expect(page).toHaveURL(/\/studio\/w\/local-[a-f0-9]{32}$/);
+  await expect(page.getByTestId('ide-canvas')).toBeVisible();
+  const code=page.locator('.local-tabs').getByRole('button',{name:'Code',exact:true});
+  await fits(code);
+  await code.click();
+  const input=page.getByLabel('Code of index.html',{exact:true});
+  await expect(input).toBeEditable();
+  const scroller=page.locator('.local-studio .cm-scroller');
+  await fits(scroller);
+  await input.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  const text='<h1>My first local project</h1><!--'+'a'.repeat(90)+'-->';
+  await page.keyboard.insertText(text);
+  await expect(input).toHaveText(text);
+  await fits(scroller);
+  await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('ide-canvas')).toBeVisible();
+  await code.click();
+  await expect(input).toHaveText(text);
+  await fits(scroller);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect([...dialogs,...popups]).toEqual([]);
+});
+
+test('P1b · reduced motion keeps Home usable during a held chain read and a missing balance',async({page})=>{
+  const id='a'.repeat(64);
+  const removed={success:true,removed:[]};
+  const bundle={ok:true,projects:[{id,created_at:1780000000,record:{name:'Open challenge',kind:{title:'Game',action:'Open'}}}],
+    removed,instances:{[id]:{ok:true,project:id,node_read:false,instances:[]}}};
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  let waiting=0;
+  await page.route(site+'/api/**',async route=>{
+    const req=route.request(),path=new URL(req.url()).pathname;
+    if(req.method()!=='GET')return route.fallback();
+    if(path==='/api/explore/bundle')return route.fulfill({json:bundle});
+    if(path==='/api/explore/removed-pages')return route.fulfill({json:removed});
+    if(path==='/api/covenants'||path==='/api/status'){
+      waiting++;
+      try{await gate;}finally{waiting--;}
+    }
+    return route.fallback();
+  });
+  const quiet=async()=>{
+    await expect(page.getByRole('button',{name:'Continue the live BlockDAG'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.getAnimations().filter(a=>
+      a.playState==='running'&&a.effect?.getTiming().iterations===Infinity).length)).toBe(0);
+    await expect(page.locator('body')).not.toContainText(/(?:^|[^\d.])0(?:\.0+)?\s*(?:KAS|sompi)\b/i);
+  };
+  await page.setViewportSize({width:320,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  try {
+    await page.goto(site,{waitUntil:'domcontentloaded'});
+    await expect.poll(()=>waiting).toBeGreaterThan(0);
+    await expect(page.locator('.ev-count')).toHaveText('Loading listings');
+    await quiet();
+    await page.getByRole('button',{name:'Open menu'}).click();
+    await expect(page.getByRole('link',{name:'Pricing',exact:true}).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button',{name:'Open menu'})).toBeVisible();
+    expect(waiting).toBeGreaterThan(0);
+  } finally {release();}
+  const card=page.locator('.ev-dir-card').filter({hasText:'Open challenge'});
+  await expect(card).toContainText('Balance unavailable');
+  await expect(card).toContainText('Status unavailable');
+  await quiet();
+  await page.getByRole('navigation',{name:'Project shortcuts'}).getByRole('link',{name:'Explore events'}).click();
+  await expect(page).toHaveURL(site+'/explore');
+  await expect(page.getByRole('searchbox').first()).toBeVisible();
+});
+
 test('A6a · opening the editor from the legacy entry needs no wallet', async ({page}) => {
   await page.goto(site+'/sandbox');
   await expect(page.getByTestId('build-editor-input').first()).toBeVisible();

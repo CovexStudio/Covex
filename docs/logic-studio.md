@@ -149,15 +149,24 @@ A signature commits to the transaction digest. It does not approve user-visible 
 4. Funding uses [native v1 replay](../backend/src/scenario/planned.rs) with the proposed amount, actual branch order, transaction timing and witness budget. It substitutes fresh participant keys, a zero outpoint, and an unbound synthetic previous output. A second replay removes one required signature. Each renewal also needs a tested withdrawal from the remaining amount. The app compares both replay digests and checks the resulting values, budgets and fees against the actual funding preview.
 5. The rehearsal tests script feasibility with a server-side engine. It cannot confirm key ownership, current maturity, future fees, mempool acceptance or availability of other signers. A queue timeout, unavailable engine, unexpected result or mismatched response stops the review. The synthetic request still reveals the proposed amount and script structure.
 
+## Confirm previous outputs offline
+
+The Logic reader in the **20261227-r2** archive requires a current independent coin record for both a single project and a combined payment. The original project file still works. Readers released before December 27 relied on manual checks and could show a preview for an output that had already been spent. Use the [verification guide](https://github.com/CovexStudio/covex-recovery/blob/c07c8905e038e575dabe00680ca666242cb6e269/docs/offline-kit.md) to check the ZIP and both readers against independently trusted checksums. Keep historical copies unchanged.
+
+On a separate device, use your own synchronized mainnet node with a UTXO index and a client that exposes covenant bindings. Follow the [independent record instructions](../frontend/tools/offline-guide.txt). The reader shows the JSON format under **Prepare an independent coin record**. Use one row for every input and the same tip for the whole record. Do not use the project, a signer request or an old transaction as evidence that an output remains unspent.
+
+After 15 minutes, or if the clock moves backwards, the reader closes the review and clears the selected coin file. Obtain a new observation. Keep your original approval files and compare the entire review again before importing approvals. A new observation for the same payment preserves the approval identity. A changed input, amount or destination needs its own review. If the coin is spent, stop and verify any successor independently. The offline checks cannot authenticate the record or detect a later spend. Confirm current inputs, maturity, fee and execution again with your node before any signature or submission.
+
 ## Verify funding and offline recovery
 
-After a frontend build, run these from `frontend`. Set `COVEX_TOCCATA_REPLAY2` to a compatible native version 1 replay executable and `COVEX_TOCCATA_EXEC` to the version 0 helper. Inspect skips when either binary is unavailable.
+After a frontend build, run these from `frontend`. Set `COVEX_TOCCATA_REPLAY2` to a compatible native version 1 replay executable and `COVEX_TOCCATA_EXEC` to the version 0 helper. Inspect skips when either binary is unavailable. For the last check, set `COVEX_PROJECT_TOOL` to the verified folder extracted from the current ZIP.
 
 ```sh
 npm test -- src/lib/logicProject.test.js src/lib/logicSpend.test.js src/lib/logicRecognition.test.js
 (cd ../backend && cargo test --locked --bin covex-backend scenario:: -- --test-threads=1)
 ENGINES="chromium firefox webkit" node scripts/check-project-actions.mjs
 ENGINES="chromium firefox webkit" node scripts/check-project-recovery.mjs
+ENGINES="chromium firefox webkit" node scripts/check-project-evidence.mjs
 ```
 
 The [funding planner](../frontend/src/lib/logicFunding.js), [spend assembler](../frontend/src/lib/logicSpend.js) and [native tests](../frontend/src/lib/logicSpend.test.js) show the complete input and output encodings. The browser checks use temporary identities, a mock relay or a local HTML file. No production transaction is needed.

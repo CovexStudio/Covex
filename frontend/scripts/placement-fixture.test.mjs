@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { placementFixture } from './placement-fixture.mjs';
 import { eligiblePaidStatus } from '../src/lib/paidStatus.js';
 import { readPlacementStatus, placementFromPaidStatus } from '../src/lib/eventOrder.js';

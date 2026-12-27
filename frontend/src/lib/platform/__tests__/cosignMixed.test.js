@@ -118,7 +118,7 @@ function runInput(tx, prev, index) {
       num(o.covenant ? 1 : 0, 1), ...(o.covenant ? [num(o.covenant.authorizingInput, 2), hex(o.covenant.covenantId)] : [])]),
     num(index, 2),
   ]);
-  const result = spawnSync(replay, ['replay2', wire.toString('hex')], { timeout:5000, stdio:'pipe' });
+  const result = spawnSync(replay, ['replay2-stdin'], { input:wire, timeout:5000, stdio:'pipe', env:{} });
   if (result.error || ![0,1].includes(result.status)) throw Error('Could not run the local replay engine.');
   return result.status === 0;
 }

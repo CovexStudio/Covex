@@ -40,7 +40,10 @@ const rows = ['vault', 'savings'].map((name, index) => {
 });
 const coins = rows.map(({ txid,index,amountSompi,source }) => ({ txid,index,amountSompi,version:0,
   scriptHex:group.readGroupProject(source).program.lock, isCoinbase:false, covenantId:null }));
-const evidence = JSON.stringify({ network:'mainnet', coins });
+const evidence = JSON.stringify({ network:'mainnet',
+  coins:coins.map(c => ({...c,unspent:true,blockDaaScore:'100'})),
+  observation:{schema:'covex.unspent.v1',tipHash:'ab'.repeat(32),tipDaaScore:'110',synced:true,observedAtMs:Date.now()},
+});
 const answers = { [answerKey]:answer };
 const plan = group.groupSpend(rows, evidence, address, answers);
 const json = text => ({ name:'fixture.json', mimeType:'application/json', buffer:Buffer.from(text) });

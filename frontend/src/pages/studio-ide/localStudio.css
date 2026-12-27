@@ -58,6 +58,14 @@
   .local-studio .local-tools :is(form,select) {flex:1 1 160px}
   .local-studio .local-tools :is(form,input) {width:100%}
   .local-studio .local-tools span {flex-basis:100%}
+  /* Use the same soft wrapping as the Studio desk on compact screens.
+     Keep indentation and the original source bytes intact. */
+  .local-studio .ide-cm .cm-content {
+    white-space:break-spaces;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+    flex-shrink:1;
+  }
 }
 @media (max-height:550px){
   .local-studio #workspace-main {display:block;overflow:auto}

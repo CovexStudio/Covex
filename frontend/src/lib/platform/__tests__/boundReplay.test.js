@@ -61,7 +61,10 @@ function legacyBody(output) {
 }
 
 function offlineVerdict(engine, mode, wire) {
-  const r = spawnSync(engine, [mode, bytesToHex(wire)], { encoding: 'utf8', timeout: 5000 });
+  const v1 = mode === 'replay2-stdin';
+  const r = spawnSync(engine, v1 ? [mode] : [mode, bytesToHex(wire)], {
+    input: v1 ? Buffer.from(wire) : undefined, encoding: 'utf8', timeout: 5000, env: {},
+  });
   if (r.error) throw r.error;
   // A malformed fixture, missing engine or process failure is never a
   // negative script verdict. Only this fixture's failed comparison qualifies.
@@ -93,7 +96,7 @@ describe('B3 synthetic destination and previous-output context', () => {
       const v0 = index => offlineVerdict(process.env.COVEX_TOCCATA_EXEC, 'replay', replayBytes(transaction, null, index));
       expect(v0(0)).toBe('accepted');
       expect(v0(1)).toBe(result);
-      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2', transitionWire(req))).toBe(result);
+      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2-stdin', transitionWire(req))).toBe(result);
     });
 
   it.skipIf(!process.env.COVEX_FIXTURE_REPLAY_URL).each([[pay, 'accepted'], [changedPay, 'rejected']])(
@@ -113,7 +116,7 @@ describe('B3 synthetic destination and previous-output context', () => {
       const v1 = await replayTransition(current, { fetchImpl: (_, init) => localRequest(JSON.parse(init.body)) });
       expect(v1.accepted).toBe(result === 'accepted');
       expect(v1.reason).toBe(result === 'accepted' ? null : 'EvalFalse');
-      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2', transitionWire(req))).toBe(result);
+      expect(offlineVerdict(process.env.COVEX_TOCCATA_REPLAY2, 'replay2-stdin', transitionWire(req))).toBe(result);
     });
 
   it.skipIf(!process.env.COVEX_FIXTURE_REPLAY_URL)('rejects every missing v1 wire field before giving a verdict', async () => {
@@ -210,7 +213,7 @@ describe('Bound transaction editor', () => {
   it.skipIf(!process.env.COVEX_TOCCATA_REPLAY2)('replays a test signature and rejects changed payments, bindings, payloads and witnesses in the native v1 engine', () => {
     const { req } = prepareTransition(signedPlan);
     const run = data => {
-      const result = spawnSync(process.env.COVEX_TOCCATA_REPLAY2, ['replay2', bytesToHex(transitionWire(data))], { encoding: 'utf8', timeout: 5000 });
+      const result = spawnSync(process.env.COVEX_TOCCATA_REPLAY2, ['replay2-stdin'], { input: Buffer.from(transitionWire(data)), encoding: 'utf8', timeout: 5000, env: {} });
       if (result.error) throw result.error;
       return [result.status, result.stderr.trim()];
     };
