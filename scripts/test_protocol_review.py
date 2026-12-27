@@ -1,6 +1,7 @@
 import copy
 import json
 import runpy
+import stat
 import sys
 import unittest
 from unittest.mock import patch
@@ -307,9 +308,22 @@ class CandidateTests(unittest.TestCase):
             with self.subTest(name=name):
                 path = self.stage/name
                 raw = path.read_bytes()
-                path.write_bytes(b'replaced')
-                self.refused('inventory|shell|archive')
-                path.write_bytes(raw)
+                mode = stat.S_IMODE(path.stat().st_mode)
+
+                def write_fixture(data):
+                    # The compiler is 0500. Change only bytes during verification.
+                    path.chmod(mode | stat.S_IWUSR)
+                    try:
+                        path.write_bytes(data)
+                    finally:
+                        path.chmod(mode)
+
+                try:
+                    write_fixture(b'replaced')
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode)
+                    self.refused('inventory|shell|archive')
+                finally:
+                    write_fixture(raw)
         for change in ({'version':True},{'protocol':True},{'files':{}}):
             self.pin('inventory',{**self.inventory, **change})
             self.freeze()
