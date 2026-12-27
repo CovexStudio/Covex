@@ -132,7 +132,7 @@ describe('chain observation expiry under a healthy HTTP response', () => {
     { scanned_unchanged_secs:undefined }, { scanned_unchanged_secs:0.1 }, { scanned_unchanged_secs:true },
     { stall_reason:'node_tip_frozen' }, { last_error:'untrusted source' },
     { stall_reason:undefined }, { last_error:undefined },
-  ])('refuses incomplete or contradictory chain evidence %j', changes => {
+  ])('refuses incomplete or contradictory chain evidence %# %o', changes => {
     const bad = read(changes);
     expect(bad.state).toBe('unavailable');
     expect(bad.reason).toContain('2 seconds');

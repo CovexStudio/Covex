@@ -11,7 +11,7 @@ export default defineConfig({
     browserName: 'chromium', serviceWorkers: 'block', contextOptions: { reducedMotion: 'reduce' },
     screenshot: 'only-on-failure', trace: 'off',
   },
-  projects: ['smoke', 'overflow', 'hosted', 'extension', 'studio-local', 'public-pages', 'shell-mobile', 'activity'].map(name => ({
+  projects: ['smoke', 'overflow', 'hosted', 'extension', 'studio-local', 'public-pages', 'shell-mobile', 'activity', 'home-resize'].map(name => ({
     name, testMatch: '**/' + name + '.spec.js',
   })),
 });
