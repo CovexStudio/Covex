@@ -128,3 +128,47 @@ it('stops new hosted, extension, connector and standalone requests while preserv
   result.resolve({receipt:'fixture'});
   await expect(inFlight).resolves.toEqual({receipt:'fixture'});
 });
+
+function lifecycle(handlers, phase) {
+  const pending = [];
+  handlers[phase]({waitUntil: promise => pending.push(promise)});
+  expect(pending.length).toBeGreaterThan(0);
+  return Promise.all(pending);
+}
+
+it.each(['open','addAll','keys','delete'])('keeps the worker update usable when cache %s fails', async operation => {
+  const {handlers,caches,host}=worker();
+  host.self.skipWaiting=vi.fn(async()=>{});
+  host.self.clients.claim=vi.fn(async()=>{});
+  const refuse=vi.fn(async()=>{throw new DOMException('Unavailable','QuotaExceededError');});
+  if (operation==='addAll') caches.open=async()=>({addAll:refuse});
+  else caches[operation]=refuse;
+  await lifecycle(handlers,'install');
+  expect(host.self.skipWaiting).toHaveBeenCalledOnce();
+  await lifecycle(handlers,'activate');
+  expect(refuse).toHaveBeenCalledOnce();
+  expect(host.self.clients.claim).toHaveBeenCalledOnce();
+  if (operation==='delete') expect(refuse).toHaveBeenCalledWith('covex-v9');
+});
+
+it('reports a worker lifecycle failure separately from unavailable storage',async()=>{
+  const {handlers,host}=worker();
+  host.self.skipWaiting=async()=>{throw new Error('install refused');};
+  await expect(lifecycle(handlers,'install')).rejects.toThrow('install refused');
+  host.self.clients.claim=async()=>{throw new Error('claim refused');};
+  await expect(lifecycle(handlers,'activate')).rejects.toThrow('claim refused');
+});
+
+it('keeps the network response when the browser denies cache access synchronously', async()=>{
+  const {caches,event,host}=worker();
+  const blocked=vi.fn(()=>{throw new DOMException('Storage blocked','SecurityError');});
+  caches.match=blocked;
+  caches.open=blocked;
+  host.fetch.mockResolvedValue(new Response('valid module',{headers:{'content-type':'application/javascript'}}));
+  const {reply,pending}=event('/assets/LogicStudio-bundle.js');
+  const [response]=await Promise.all([reply,...pending]);
+  expect(await response.text()).toBe('valid module');
+  expect(host.fetch).toHaveBeenCalledOnce();
+  expect(blocked).toHaveBeenCalledTimes(2);
+  expect(event('/api/health').reply).toBeUndefined();
+});

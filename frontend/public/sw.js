@@ -22,19 +22,30 @@ const ASSET_RE = /^\/assets\/.+\.(?:js|css|woff2?|ttf|png|jpe?g|svg|webp|gif|ico
 // pre-cache index.html here: it must come fresh so the newest chunk hashes load.
 const SHELL = ['/manifest.json', '/covex-logo-192.png', '/covex-logo-512.png', '/covex-icon-512.png', '/apple-touch-icon.png', '/icon.svg'];
 
+// CacheStorage can throw on access as well as reject a request. A missing
+// offline copy must not block a worker update or discard a network response.
+// Keep lifecycle and network failures outside this storage-only fallback.
+async function optionalStorage(operation) {
+  try {
+    return await operation();
+  } catch {
+    return undefined;
+  }
+}
+
 self.addEventListener('install', (event) => {
-  // Pre-cache the install shell so an Add-to-Home-Screen launch works offline.
   event.waitUntil(
-    caches.open(CACHE)
-      .then((c) => c.addAll(SHELL).catch(() => {})) // tolerate a missing asset
+    optionalStorage(async () => (await caches.open(CACHE)).addAll(SHELL))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => /^covex-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
+    optionalStorage(() => caches.keys())
+      .then((keys = []) => Promise.all(keys
+        .filter((key) => /^covex-v\d+$/.test(key) && key !== CACHE)
+        .map((key) => optionalStorage(() => caches.delete(key)))))
       .then(() => self.clients.claim())
   );
 });
@@ -66,7 +77,7 @@ self.addEventListener('fetch', (event) => {
 
   // Scope every lookup to this worker. A quota error must not hide an
   // otherwise successful HTTP response or leave a rejected promise behind.
-  const cached = key => caches.match(key, {cacheName:CACHE}).catch(() => undefined);
+  const cached = key => optionalStorage(() => caches.match(key, {cacheName:CACHE}));
   const asset = ASSET_RE.test(url.pathname);
   const navigation = event.request.mode === 'navigate';
   let writing;
@@ -94,7 +105,7 @@ self.addEventListener('fetch', (event) => {
       const key = asset ? (valid ? event.request : null) : navigation && mime === 'text/html' ? '/index.html' : null;
       if (key) {
         const copy = result.clone();
-        writing = caches.open(CACHE).then(c => c.put(key,copy)).catch(() => {});
+        writing = optionalStorage(async () => (await caches.open(CACHE)).put(key,copy));
       }
     }
     return result;

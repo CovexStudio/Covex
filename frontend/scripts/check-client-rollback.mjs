@@ -37,6 +37,7 @@ const original={
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.wasm':'application/wasm',
   '.ico':'image/x-icon','.woff2':'font/woff2','.woff':'font/woff','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp'};
 let active=previous, wrongMime=false, reads=0, writes=0, navigations=0, missing=0, lookupState='offline';
+let holdReplacement=false;
 const server=createServer((req,res)=>{
   const reply=(status,type,body='')=>{
     res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
@@ -44,6 +45,11 @@ const server=createServer((req,res)=>{
   };
   if (!['GET','HEAD'].includes(req.method)) { writes++; return reply(405,'text/plain'); }
   const path=new URL(req.url,'http://127.0.0.1').pathname;
+  if (holdReplacement && path==='/sw.js') {
+    // A changed script without skipWaiting stays installed behind the
+    // current controller. This fixture is served only by the loopback test.
+    return reply(200,'application/javascript',"self.addEventListener('install',()=>{});");
+  }
   if (path==='/api/covenants/'+txid) reads++;
   if (path.startsWith('/api/covenants/'+txid)) {
     if (lookupState==='missing' || (lookupState==='mixed' && path.includes('%3A0'))) return reply(404,'application/json','{"error":"Missing fixture"}');
@@ -204,6 +210,34 @@ try {
   assert.equal(writes,0,'No signing or submit request is part of this test.');
   assert.deepEqual(errors,[]);
   console.log('Restored the original draft with its exact text. No write request or page error.');
+
+  // Same URL, different bytes. The browser has not fired controllerchange.
+  const alert=page.getByRole('complementary',{name:'Site update'});
+  assert.equal(await alert.count(),0);
+  const documents=navigations;
+  holdReplacement=true;
+  await page.evaluate(async()=>{
+    const reg=await navigator.serviceWorker.ready;
+    await reg.update();
+  });
+  await page.waitForFunction(async()=>{
+    const reg=await navigator.serviceWorker.getRegistration();
+    return reg.waiting?.state==='installed' && reg.waiting.scriptURL===reg.active?.scriptURL
+      && navigator.serviceWorker.controller===reg.active;
+  });
+  await alert.getByText(/New wallet requests are paused/).waitFor();
+  await alert.getByText(/close all Covex tabs/).waitFor();
+  await button('Covex update · Minimize').click();
+  await button('Update required · Show steps').click();
+  await alert.getByText(/check any pending transfer/).waitFor();
+  await preserved();
+  assert.equal(await stored(),design);
+  assert.equal(navigations,documents,'No automatic reload while an update waits');
+  assert.equal(writes,0);
+  assert.deepEqual(errors,[]);
+  await shot('waiting-worker');
+  console.log('Same URL replacement still waiting. Visible update and recovery steps, receipts and draft intact.');
+
 } catch(error) {
   await shot('failure');
   console.error('Stage:',new URL(page.url()).pathname,'navigations',navigations,'reads',reads,'writes',writes,'missing',missing,'errors',errors);

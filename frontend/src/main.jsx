@@ -23,6 +23,7 @@ import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import SiteUpdateNotice from './components/SiteUpdateNotice.jsx'
 import { flagSiteUpdate } from './lib/siteUpdate.js'
+import { watchWorkerReplacement } from './lib/siteWorkerUpdate.js'
 import { restoreReturnPathOnBoot } from './lib/returnPath.js';
 import { consumeWalletReturn } from './lib/walletReturn.js';
 import { consumeUrlReturn } from './wallet/hosted/hostedProvider.js';
@@ -82,7 +83,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     }
     flagSiteUpdate()
   })
-  navigator.serviceWorker.register(workerUrl.href, { updateViaCache: 'none' }).catch(() => {})
+  navigator.serviceWorker.register(workerUrl.href, { updateViaCache: 'none' })
+    .then(registration => watchWorkerReplacement(registration, navigator.serviceWorker, flagSiteUpdate))
+    .catch(() => {})
 } else if ('serviceWorker' in navigator) {
   // Dev: actively evict a worker a previous production build (or `vite preview`)
   // installed on this same origin. Leaving it registered is what made the guard
