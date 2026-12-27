@@ -50,22 +50,26 @@ export function isDagShellHtml(status, contentType, body) {
   return String(body || '').trim().length > 0;
 }
 
-async function readOnce(fetchImpl, url, timeoutMs) {
+async function readOnce(fetchImpl, url, timeoutMs, signal) {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = setTimeout(() => { try { ctrl?.abort(); } catch { /* ignore */ } }, timeoutMs);
+  const cancel = () => ctrl?.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, timeoutMs);
   try {
     const res = await fetchImpl(url, {
       cache: 'no-store',
       credentials: 'same-origin',
-      signal: ctrl ? ctrl.signal : undefined,
+      signal: ctrl?.signal ?? signal,
     });
     const contentType = contentTypeOf(res.headers);
     const body = await res.text().catch(() => '');
+    if (ctrl?.signal.aborted) return { ok: false, status: 0, contentType: '', body: '' };
     return { ok: res.ok, status: res.status, contentType, body };
   } catch {
     return { ok: false, status: 0, contentType: '', body: '' };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -78,15 +82,88 @@ export async function probeDagRelay(opts = {}) {
   const apiPath = opts.apiPath || DAG_API_HEALTH_PATH;
   const timeoutMs = opts.timeoutMs || DEFAULT_TIMEOUT_MS;
 
-  const shell = await readOnce(fetchImpl, shellPath, timeoutMs);
+  const { signal } = opts;
+  if (signal?.aborted) return { ok: false, reason: 'aborted' };
+  const shell = await readOnce(fetchImpl, shellPath, timeoutMs, signal);
+  if (signal?.aborted) return { ok: false, reason: 'aborted' };
   if (!isDagShellHtml(shell.status, shell.contentType, shell.body)) {
     return { ok: false, reason: 'shell', status: shell.status, contentType: shell.contentType };
   }
-  const api = await readOnce(fetchImpl, apiPath, timeoutMs);
+  const api = await readOnce(fetchImpl, apiPath, timeoutMs, signal);
+  if (signal?.aborted) return { ok: false, reason: 'aborted' };
   if (!isJsonPayload(api.status, api.contentType, api.body)) {
     return { ok: false, reason: 'api', status: api.status, contentType: api.contentType };
   }
   return { ok: true };
+}
+
+// WebKit can reject a newly started read between beforeunload and pagehide,
+// while the old document is still visible. Suspend queued and active probes
+// together. Leave the visualizer iframe and its independent controls alone.
+export function watchDagRelayHealth(probe, onHealthy, host = window) {
+  const delays = [4000, 8000, 15000, 30000];
+  let attempt = 0, active = null, exitEvent = null;
+  let timer = setTimeout(run, delays[0]);
+
+  async function run() {
+    if (exitEvent) return;
+    const controller = new AbortController();
+    active = controller;
+    const result = await probe(controller.signal);
+    if (controller.signal.aborted) return;
+    active = null;
+    if (result.ok) {
+      dispose();
+      onHealthy();
+      return;
+    }
+    attempt = Math.min(attempt + 1, delays.length - 1);
+    timer = setTimeout(run, delays[attempt]);
+  }
+
+  function cancel() {
+    clearTimeout(timer);
+    active?.abort();
+    active = null;
+  }
+
+  function leave(event) {
+    exitEvent = event;
+    cancel();
+    if (event.type === 'beforeunload') {
+      host.addEventListener('pointerdown', resume);
+      host.addEventListener('keydown', resume);
+    }
+  }
+
+  function resume(event) {
+    if (!exitEvent) return;
+    // A dirty editor can prevent navigation after our listener runs. Input
+    // alone does not mean a slow navigation stopped. Never resume a page
+    // held in the back-forward cache until the browser actually restores it.
+    if (event.type !== 'pageshow' &&
+        (exitEvent.type !== 'beforeunload' || !exitEvent.defaultPrevented)) return;
+    host.removeEventListener('pointerdown', resume);
+    host.removeEventListener('keydown', resume);
+    exitEvent = null;
+    attempt = 0;
+    timer = setTimeout(run, delays[0]);
+  }
+
+  function dispose() {
+    cancel();
+    exitEvent = null;
+    host.removeEventListener('beforeunload', leave);
+    host.removeEventListener('pagehide', leave);
+    host.removeEventListener('pageshow', resume);
+    host.removeEventListener('pointerdown', resume);
+    host.removeEventListener('keydown', resume);
+  }
+
+  host.addEventListener('beforeunload', leave);
+  host.addEventListener('pagehide', leave);
+  host.addEventListener('pageshow', resume);
+  return dispose;
 }
 
 function looksLikeHtmlJsonError(message) {

@@ -3,7 +3,7 @@ import { useTheme } from './useTheme';
 import { useDagPaused } from '../lib/dagLive.js';
 import { getDagMoving, setDagMoving } from '../lib/dagMoving.js';
 import { sampleLiveMotion } from '../lib/kgiBlocks.js';
-import { probeDagRelay, watchAndGuardDagFrame } from '../lib/dagRelayHealth.js';
+import { probeDagRelay, watchAndGuardDagFrame, watchDagRelayHealth } from '../lib/dagRelayHealth.js';
 
 /**
  * The page backdrop: the live Kaspa DAG view, relayed through this origin, with a first-party
@@ -580,25 +580,10 @@ const DagBackground = () => {
   // slow relay cannot flash a second DAG picture.
   useEffect(() => {
     if (!mountLayers) return undefined;
-    let cancelled = false;
-    let timer = 0;
-    let attempt = 0;
-    const delays = [4000, 8000, 15000, 30000];
-    const run = async () => {
-      const result = await probeDagRelay({ theme });
-      if (cancelled) return;
-      if (result.ok) {
-        setFrameFailed(false);
-        return;
-      }
-      attempt += 1;
-      timer = window.setTimeout(run, delays[Math.min(attempt, delays.length - 1)]);
-    };
-    timer = window.setTimeout(run, delays[0]);
-    return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-    };
+    return watchDagRelayHealth(
+      signal => probeDagRelay({ theme, signal }),
+      () => setFrameFailed(false),
+    );
   }, [mountLayers, theme]);
 
   // Mark a layer painted; it becomes (or stays) the newest live layer for its theme.
