@@ -78,3 +78,21 @@ html.dark main.instrument-page .cx-plans .pricing-tier-card .plan-name svg { col
     padding-top: .25rem;
   }
 }
+/* Quoted KAS can use fewer digits, a smaller font or a second line for
+   the currency. Align the last price line across each comparison row. */
+@media (min-width: 640px) {
+  .cx-plans .plan-grid:has([data-price-state="kas"]) [data-price-state] {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  @supports (grid-template-rows: subgrid) {
+    .cx-plans .plan-grid:has([data-price-state="kas"]) .pricing-tier-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: subgrid;
+      grid-row: span 4;
+      row-gap: 0;
+    }
+  }
+}

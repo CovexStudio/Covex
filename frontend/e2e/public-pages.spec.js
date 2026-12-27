@@ -491,3 +491,130 @@ test('Build navigation seeds once and leaves the keyboard editor under creator c
   await expect(page.locator('[data-added-rule]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+async function measureAtWidth(page,width){
+  await page.setViewportSize({width,height:844});
+  // WebKit can report the new viewport one frame before applying its media queries.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+}
+
+test('Pricing aligns currency and duration across different exact KAS amounts',async({page})=>{
+  const amounts=['100.00000001','250','184467440737.09551615'];
+  const sompi=['10000000001','25000000000','18446744073709551615'];
+  await api(page);
+  await page.route('**/api/tiers',r=>r.fulfill({json:{
+    currency:'KAS',on_sale:true,tiers:[
+      {name:'EXPLORER',currency:'KAS',price_kas:0},
+      ...plans.map((name,i)=>({name,currency:'KAS',price_kas_exact:amounts[i],price_sompi_exact:sompi[i]})),
+    ],
+  }}));
+  await page.goto(site+'/pricing');
+  const prices=page.locator('.pricing-tier-card [data-price-state]');
+  await expect(prices.locator('[data-plan-amount]')).toHaveText(['0',...amounts]);
+  await expect(prices.last()).toContainText('one payment, 30 days');
+  await page.evaluate(()=>document.fonts.ready);
+  for(const width of [1360,1056,640,320]){
+    await measureAtWidth(page,width);
+    const rows=await prices.evaluateAll(items=>items.map(el=>{
+      const amount=el.querySelector('[data-plan-amount]');
+      const unit=amount.nextElementSibling;
+      const duration=el.lastElementChild;
+      return {
+        top:el.closest('.pricing-tier-card').getBoundingClientRect().top,
+        unit:unit.getBoundingClientRect().top, duration:duration.getBoundingClientRect().top,
+        text:unit.textContent,
+        clipped:[amount,unit,duration].some(x=>x.scrollWidth>x.clientWidth+1),
+      };
+    }));
+    for(const row of rows){
+      expect(row.text).toBe('KAS');
+      expect(row.clipped).toBe(false);
+      for(const peer of rows.filter(other=>Math.abs(other.top-row.top)<1)){
+        expect(Math.abs(peer.unit-row.unit),width+' KAS').toBeLessThan(1.5);
+        expect(Math.abs(peer.duration-row.duration),width+' period').toBeLessThan(1.5);
+      }
+    }
+  }
+});
+
+test('Developers keeps endpoint names and method annotations readable at narrow widths',async({page})=>{
+  await page.goto(site+'/developers');
+  const methods=page.locator('.dev-page .api-section > ul > li');
+  await expect(methods.first()).toContainText('Review');
+  const endpoints=page.locator('.api-path .api-route').filter({hasText:/^\/address\/\{addr\}\/(balance|utxos)$/});
+  await expect(endpoints).toHaveCount(2);
+  await page.evaluate(()=>document.fonts.ready);
+  for(const width of [320,375,640,1360]){
+    await measureAtWidth(page,width);
+    const layouts=await methods.evaluateAll(rows=>rows.map(row=>{
+      const method=document.createRange();
+      method.selectNodeContents(row.firstChild);
+      const bounds=method.getBoundingClientRect();
+      const label=row.querySelector('span').getBoundingClientRect();
+      return {stacked:label.top>=bounds.bottom, x:Math.round(label.left),fits:row.scrollWidth<=row.clientWidth+1};
+    }));
+    expect(layouts.length).toBeGreaterThan(1);
+    expect(new Set(layouts.map(x=>x.stacked)).size,width+' method alignment').toBe(1);
+    expect(new Set(layouts.map(x=>x.x)).size).toBe(1);
+    expect(layouts.every(x=>x.fits)).toBe(true);
+    for(const endpoint of await endpoints.all()){
+      const lines=await endpoint.evaluate(el=>{
+        const text=document.createRange();
+        text.selectNodeContents(el);
+        return el.scrollWidth<=el.clientWidth+1 ? text.getClientRects().length : 0;
+      });
+      expect(lines,width+' '+await endpoint.textContent()).toBe(1);
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
+test('Developers opens an explicitly chosen path and returns to its button from the heading',async({page})=>{
+  await page.setViewportSize({width:320,height:780});
+  await page.goto(site+'/developers');
+  const title=page.locator('.api-detail h2');
+  const balance=page.locator('[data-api-path="GET /address/{addr}/balance"]');
+  await expect(title).toHaveText('/status');
+  await expect(title).not.toBeFocused();
+  await balance.hover();
+  await expect(title).toHaveText('/status');
+  await expect(title).not.toBeFocused();
+  await balance.focus();
+  await page.keyboard.press('Enter');
+  await expect(title).toHaveText('/address/{addr}/balance');
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport({ratio:1});
+  expect((await title.boundingBox()).y).toBeGreaterThan(56);
+  await expect(page.locator('html')).toHaveAttribute('data-header-scrolled','1');
+  await page.keyboard.press('Escape');
+  await expect(balance).toBeFocused();
+  await expect(balance).toBeInViewport();
+  await page.keyboard.press('Space');
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(balance).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.api-detail .api-field').first()).toBeFocused();
+  await page.locator('[data-api-path="GET /address/{addr}/utxos"]').click();
+  await expect(title).toHaveText('/address/{addr}/utxos');
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport({ratio:1});
+
+  await measureAtWidth(page,1360);
+  const filter=page.getByRole('searchbox',{name:'Filter paths'});
+  await filter.fill('balance');
+  await expect(filter).toBeFocused();
+  await filter.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(title).toBeInViewport({ratio:1});
+  await balance.focus();
+  const before=await page.evaluate(()=>scrollY);
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveText('/address/{addr}/balance');
+  expect(await page.evaluate(()=>scrollY)).toBe(before);
+  await page.keyboard.press('Escape');
+  await expect(balance).toBeFocused();
+  await expect(filter).toHaveValue('balance');
+});

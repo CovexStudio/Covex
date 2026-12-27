@@ -1,10 +1,11 @@
 import './docsReading.css';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LearnHero } from '../components/LearnShell.jsx';
 import CodeViewport from '../components/CodeViewport.jsx';
 import CopyButton from '../components/CopyButton';
 import { apiUrl } from '../lib/apiBase';
+import { syncHeaderScroll } from '../lib/scrollToHash.js';
 import {
   API_ENDPOINTS,
   API_GROUPS,
@@ -53,6 +54,20 @@ function MethodBadge({ method }) {
   );
 }
 
+// A narrow console stacks the selected request below the entire list.
+// Preserve the current scroll position if the heading is already in view.
+function focusConsoleItem(item) {
+  if (!item?.isConnected) return;
+  item.focus({ preventScroll: true });
+  const row = item.closest('.api-detail > div') || item;
+  const { top, bottom } = row.getBoundingClientRect();
+  const inset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  if (top < inset || bottom > window.innerHeight) {
+    row.scrollIntoView({ block: 'start', behavior: 'instant' });
+    syncHeaderScroll(document);
+  }
+}
+
 export default function Developers() {
   const [selectedId, setSelectedId] = useState('GET /status');
   const [values, setValues] = useState({});
@@ -63,6 +78,8 @@ export default function Developers() {
   const [snippet, setSnippet] = useState('curl');
   const [health, setHealth] = useState(null);
   const abortRef = useRef(null);
+  const titleRef = useRef(null);
+  const chosenPath = useRef(null);
   const selected = endpointById(selectedId) || API_ENDPOINTS[0];
   const blocked = runDisabledReason(selected, values, { source });
   const request = buildEndpointRequest(selected, values);
@@ -152,7 +169,13 @@ export default function Developers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function choose(id) {
+  useLayoutEffect(() => {
+    if (chosenPath.current) focusConsoleItem(titleRef.current);
+  }, [selectedId]);
+
+  function choose(id, button) {
+    chosenPath.current = button;
+    if (id === selectedId) focusConsoleItem(titleRef.current);
     abortRef.current?.abort();
     const next = endpointById(id) || API_ENDPOINTS[0];
     setSelectedId(id);
@@ -263,7 +286,8 @@ export default function Developers() {
                               type="button"
                               data-api-path={item.id}
                               aria-current={on ? 'true' : undefined}
-                              onClick={() => choose(item.id)}
+                              aria-controls="api-detail"
+                              onClick={(event) => choose(item.id, event.currentTarget)}
                               className={on ? 'api-path api-path-on' : 'api-path'}
                             >
                               <MethodBadge method={item.method} />
@@ -278,10 +302,23 @@ export default function Developers() {
               )}
             </aside>
 
-            <div className="api-detail min-w-0">
+            <div id="api-detail" className="api-detail min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <MethodBadge method={selected.method} />
-                <h2 data-title-plain="1" className="min-w-0 font-mono text-[15px] font-semibold text-white">{selected.path}</h2>
+                <h2
+                  ref={titleRef}
+                  tabIndex={-1}
+                  data-title-plain="1"
+                  data-focus-fragment=""
+                  aria-label={selected.id}
+                  className="min-w-0 font-mono text-[15px] font-semibold text-white"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' || (event.shiftKey && event.key === 'Tab')) {
+                      event.preventDefault();
+                      focusConsoleItem(chosenPath.current);
+                    }
+                  }}
+                >{selected.path}</h2>
                 {EXPERIMENTAL_PATHS.includes(selected.id) ? (
                   <span className="text-[13px] text-amber-300">Experimental</span>
                 ) : null}
