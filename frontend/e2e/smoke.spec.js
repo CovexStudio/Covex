@@ -206,3 +206,40 @@ test('D2 · corrupt local history is never presented as empty', async ({page}) =
   await expect(page.getByText(/Cannot verify the payment journal/)).toBeVisible();
   await expect(page.getByText(/No unresolved receipts/)).toHaveCount(0);
 });
+
+test('P1a · a late browser scroll on Back keeps the home project shortcuts in reach',async({page})=>{
+  await page.setViewportSize({width:320,height:844});
+  await page.goto(site);
+  const links=page.getByRole('navigation',{name:'Project shortcuts'});
+  const start=links.getByRole('link',{name:'Start blank'});
+  const next=links.getByRole('link',{name:'Import project'});
+  await expect(start).toBeInViewport();
+  await page.evaluate(()=>window.scrollTo({top:96,behavior:'instant'}));
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(96);
+  await start.click();
+  await expect(page.getByRole('dialog',{name:'New project'})).toBeVisible();
+  // WebKit can apply an offset after the new history entry has painted.
+  // Force the ordering that left the user looking at the results footer.
+  await page.evaluate(()=>{
+    window.addEventListener('popstate',()=>{
+      const jump=()=>{
+        if(!document.querySelector('.project-shortcuts'))return requestAnimationFrame(jump);
+        scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'});
+        window.lateOffset=scrollY;
+      };
+      requestAnimationFrame(jump);
+    },{once:true});
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(site+'/');
+  await expect.poll(()=>page.evaluate(()=>window.lateOffset)).toBeGreaterThan(650);
+  await expect(next).toBeInViewport();
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(96);
+  await next.click();
+  await expect(page.getByRole('dialog',{name:'Import project'})).toBeVisible();
+  await page.goBack();
+  await expect(next).toBeInViewport();
+  await page.keyboard.press('End');
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(650);
+  await expect(next).not.toBeInViewport();
+});

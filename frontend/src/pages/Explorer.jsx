@@ -6,7 +6,8 @@ import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { currentListing, useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { syncHeaderScroll } from '../lib/scrollToHash.js';
 import { ChainId } from '../components/ChainId.jsx';
 import MotionStaggerGrid from '../components/MotionStaggerGrid';
 
@@ -907,6 +908,54 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
   );
 }
 
+
+// A browser can finish restoring the Studio dialog's scroll position after
+// Back has already mounted Home. Remember just the last shortcut in this tab.
+// Ordinary history, fragments and the visitor's next input stay in charge.
+let shortcutReturn;
+function ProjectShortcuts({children}) {
+  const {key,hash} = useLocation();
+  const navigationType = useNavigationType();
+  const nav = useRef(null);
+  const remember = event => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.metaKey ||
+        event.shiftKey || event.ctrlKey || !event.target.closest('a')) return;
+    shortcutReturn = {key,top:window.scrollY};
+  };
+  useLayoutEffect(() => {
+    const saved = shortcutReturn;
+    if (!saved || saved.key !== key || hash || navigationType !== 'POP') return;
+    const inputs = ['wheel','touchstart','pointerdown','keydown'];
+    let frame;
+    const repair = () => {
+      if (!nav.current || shortcutReturn !== saved) return;
+      const {top,bottom} = nav.current.getBoundingClientRect();
+      if (bottom > 64 && top < window.innerHeight) return;
+      window.scrollTo({top:saved.top,behavior:'instant'});
+      syncHeaderScroll(document);
+    };
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      for (const name of inputs) window.removeEventListener(name,finish,true);
+    };
+    const finish = () => {
+      cleanup();
+      if (shortcutReturn === saved) shortcutReturn = undefined;
+    };
+    const timer = setTimeout(()=>{repair();finish();},250);
+    for (const name of inputs) window.addEventListener(name,finish,{capture:true,passive:true});
+    repair();
+    frame = requestAnimationFrame(()=>{
+      repair();
+      frame = requestAnimationFrame(repair);
+    });
+    return cleanup;
+  },[key,hash,navigationType]);
+  return <nav ref={nav} className="project-shortcuts" aria-label="Project shortcuts" onClickCapture={remember}>
+    {children}
+  </nav>;
+}
 
 export default function Explorer({ exploreOnly = false } = {}) {
   const {tipDaa, checkedAt} = useMainnetTipDaa();
@@ -1913,11 +1962,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
               </Link>
             </Button>
           </div>
-          <nav className="project-shortcuts" aria-label="Project shortcuts">
+          <ProjectShortcuts>
             <Link to="/studio?new=1">Start blank</Link>
             <Link to="/studio?import=1">Import project</Link>
             <Link to="/explore">Explore events</Link>
-          </nav>
+          </ProjectShortcuts>
           </div>
           <a
             href="#explorer-results"
