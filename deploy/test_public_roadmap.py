@@ -90,3 +90,7 @@ class PublicRoadmapTests(unittest.TestCase):
             index.write_text(data+f'<script src="{value}"></script>')
             with self.subTest(value=value), self.assertRaises(ValueError):
                 public.paths(self.f.stage/'site', public.gate.inventory(self.f.stage))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1849,7 +1849,7 @@ pub fn game_json(v: GameView) -> Value {
             "opening_spent" => "The opening coin was spent (joined or cancelled); no later coin of this game has been recorded yet.",
             "live" => "A game coin of this table is recorded; play continues on chain.",
             "seated" => "Both players are seated; the colours are drawn when the opener reveals. With no reveal within the table clock anyone may send forfeit and the joiner wins.",
-            _ => "The recorded game coin has a result. The game value goes to the player keys; on a win in a fee table the listed fee stays in the covenant.",
+            _ => "The game has a result. Check the payout record for the recipients and applicable fees.",
         },
         "member": v.lrole.unwrap_or_else(|| "opening".into()),
         "current_coin": { "tx_id": v.coin_tx, "index": v.coin_idx, "unspent": v.unspent },
@@ -2429,6 +2429,23 @@ mod tests {
         let m = parse_covenant_lines(&format!("{tx} 0 {id} 0\n{tx} 1\n{tx} 2 xyz\nnot a line\n"));
         assert_eq!(m.len(), 1);
         assert_eq!(m.get(&(tx, 0)), Some(&id));
+    }
+}
+
+#[cfg(test)]
+mod game_view_tests {
+    use super::{game_json, GameView};
+    use serde_json::json;
+
+    #[test]
+    fn result_alone_does_not_determine_fee_destination_or_payout() {
+        for status in 1..=6 {
+            let game = game_json(view(Some(status), Some(true)));
+            let note = game["status_note"].as_str().unwrap();
+            assert!(note.contains("applicable fees"), "{note}");
+            assert!(!note.contains("stays in the covenant"));
+            assert!(!note.contains("already paid"));
+        }
     }
 
     fn view(lstatus: Option<i16>, unspent: Option<bool>) -> GameView {

@@ -84,6 +84,8 @@ python3 deploy/test_running_release.py
 python3 deploy/test_release_rehearsal.py
 python3 -B deploy/test_rollout_observations.py
 python3 -B deploy/test_public_roadmap.py
+python3 -B deploy/test_dependency_inventory.py
+python3 -B deploy/test_source_integration.py
 # In the isolated build job, only for the trusted, locally compiled binary
 python3 deploy/test_release_binary.py "$LOCAL_BACKEND" "$COVEX_COMMIT_SHA"
 python3 deploy/stage_contract_archive.py "$PUBLIC_ARCHIVE" "$STAGE/site"

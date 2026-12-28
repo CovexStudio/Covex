@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from unittest import TestCase
+from unittest import TestCase, main
 
 from dependency_inventory import cargo_entries, inventory, npm_entries
 
@@ -28,3 +28,7 @@ class InventoryTests(TestCase):
     def test_duplicate_keys_cannot_replace_a_reviewed_package(self):
         with self.assertRaises(ValueError):
             list(npm_entries('{"lockfileVersion":3,"packages":{},"packages":{"":{}}}'))
+
+
+if __name__ == '__main__':
+    main()

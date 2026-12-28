@@ -1,11 +1,29 @@
 """Offline publication checks using an isolated Git object database."""
 import os
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 import check_source_integration as gate
+
+
+class VerificationCommands(unittest.TestCase):
+    def test_direct_checks_run_their_assertions(self):
+        for name, case in (
+            ('test_public_roadmap.py', 'test_exact_metadata_chunks_social_image_and_second_read'),
+            ('test_dependency_inventory.py', 'test_workspace_locks_and_privileged_packages'),
+        ):
+            with self.subTest(script=name):
+                result = subprocess.run(
+                    [sys.executable, '-B', str(Path(__file__).with_name(name)), '-v'],
+                    text=True, capture_output=True, timeout=30,
+                )
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                self.assertRegex(output, rf'(?m)^{case} .* \.\.\. ok$')
+                self.assertRegex(output, r'Ran [1-9]\d* tests? in ')
 
 
 class IntegrationTests(unittest.TestCase):
