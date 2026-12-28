@@ -1,6 +1,7 @@
 // Public chess index reads and observer retries. The caller owns consent and dispatch.
 import { requestJson } from './submitCovenantSpend.js';
 import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from './edgeReadPace.js';
+import { safeUint } from './exactUint.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,7 +64,16 @@ export async function chessGameRow(hash, gtx, get = getJson, knownCursor = null)
   const live = async cursor => {
     const page = await read(`${base}?limit=1&cursor=${cursor + 1}`, 1);
     const first = page.games[0];
-    return first?.genesis_tx_id === gtx && first.cursor === cursor ? first : null;
+    if (first?.genesis_tx_id !== gtx || first.cursor !== cursor) return null;
+    // A scan only identifies a row. A live response also needs a real
+    // outpoint and an explicit observation (null means no chain read).
+    const coin = first.current_coin;
+    if (!['waiting', 'opening_spent', 'seated', 'live', 'ended', 'active'].includes(first.status) ||
+        !coin || typeof coin.tx_id !== 'string' || !/^[0-9a-f]{64}$/i.test(coin.tx_id) ||
+        !Number.isInteger(coin.index) || coin.index < 0 || coin.index > 0xffffffff ||
+        ![null, true, false].includes(coin.unspent) ||
+        (coin.unspent === true && !safeUint(coin.value_sompi))) throw unavailable();
+    return first;
   };
   if (validCursor(knownCursor)) {
     const existing = await live(knownCursor);

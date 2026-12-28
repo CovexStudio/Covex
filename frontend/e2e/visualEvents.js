@@ -114,13 +114,19 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
   for(const phase of ['waiting','seated','opening_spent'])test('VI chess deposit evidence for '+phase,async({page},info)=>{
     await fixture(page);
     const seat=phase==='seated';
-    const opening={...row,status:phase,member:seat?'seat':'opening',state:null,forfeit_after_daa:12000,current_coin:{...row.current_coin,
+    const opening={...row,status:phase,member:seat?'seat':'opening',white_pk:null,black_pk:seat?row.black_pk:null,
+      state:seat?{member:'seat',fields:{opener_pk:row.white_pk,joiner_pk:row.black_pk,deposit:row.deposit_sompi}}:null,
+      forfeit_after_daa:12000,current_coin:{...row.current_coin,
       unspent:phase!=='opening_spent',value_sompi:seat?1000000000:500000000}};
     await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
     await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[opening]}}));
     await page.goto(site+'/c/chess/'+hash+'/'+game);
     const view=page.locator('[data-chess-game]');
     await expect(view).toBeVisible();
+    if(phase==='opening_spent')await page.screenshot({path:info.outputPath('opening-clock.png'),fullPage:true});
+    await expect.soft(view.locator('.chg-clock-id')).toHaveCount(0,{timeout:1000});
+    await expect.soft(view.locator('.chg-clock-daa')).toHaveCount(0,{timeout:1000});
+    await expect.soft(view.locator('[data-clock][aria-label$="unavailable"]')).toHaveCount(2,{timeout:1000});
     if(phase==='opening_spent'){
       await page.screenshot({path:info.outputPath('opening-spent.png'),fullPage:true});
       await expect(view).toContainText('Opening deposit 5 KAS');
@@ -141,6 +147,44 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       if(seat)await expect(view.locator('[data-action="forfeit"]')).toBeEnabled();
     }
     await expect(page.locator(selector)).toHaveCount(1);
+  });
+  test('VI chess opening uses the recorded table clock before play',async({page})=>{
+    await fixture(page);
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,
+      templates:[{kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:18000}]}}));
+    const opening={...row,status:'waiting',white_pk:null,black_pk:null,state:null,member:'opening',
+      current_coin:{...row.current_coin,value_sompi:row.deposit_sompi}};
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[opening]}}));
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    await expect(page.locator('.chg-clock-daa')).toHaveText(['18,000 DAA','18,000 DAA']);
+    await expect(page.locator('.chg-clock-time')).toHaveText(['30:00','30:00']);
+  });
+  test('VI chess Details ignores an unconfirmed gross amount from an older index',async({page})=>{
+    await fixture(page);
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
+    const prior={...row,status:'live',current_coin:{...row.current_coin,unspent:null}};
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[prior]}}));
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    await page.locator('[data-clock="white"]').waitFor({timeout:5000});
+    await page.locator(selector).click();
+    const panel=page.getByRole('dialog',{name:'Details',exact:true});
+    await expect(panel.locator('.cd-instance-line')).toContainText('Amount unavailable',{timeout:1500});
+    await expect(panel).not.toContainText('10 KAS');
+    await expect(panel).toContainText('spend status unavailable');
+  });
+  test('VI chess paid game distinguishes a payout from a retained fee',async({page})=>{
+    await fixture(page);
+    const paid={...row,status:'ended',state:{...row.state,fields:{...row.state.fields,status:6}},
+      current_coin:{...row.current_coin,unspent:false,value_sompi:20000000}};
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[paid]}}));
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    const view=page.locator('[data-chess-game]');
+    await expect(view).toContainText('Draw, paid out');
+    await expect(view).not.toContainText('fee remains in this game coin',{timeout:1000});
+    await expect(view).toContainText('Fee balance unverified');
+    await expect(view.locator('[data-action="owner-claim"]')).toHaveCount(0);
+    await expect(view.getByRole('button',{name:'Refresh board'})).toBeVisible();
   });
   test('VI chess index failure never becomes an empty result',async({page})=>{
     await fixture(page);

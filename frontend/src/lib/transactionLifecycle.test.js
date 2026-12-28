@@ -43,11 +43,20 @@ describe('Transaction preparation', () => {
 });
 
 describe('Chess index and local move hints', () => {
+  const liveCoin = {
+    status:'live',state:{member:'router',fields:{status:0}},
+    current_coin:{tx_id:'2'.repeat(64),index:0,unspent:true,value_sompi:999000000},
+  };
   it('distinguishes an empty scan from a failed live check of a known game',async()=>{
-    const target={cursor:11,genesis_tx_id:'wanted'};
+    const target={...liveCoin,cursor:11,genesis_tx_id:'wanted'};
     const scan={games:[target]};
     expect(await chessGameRow('table','wanted',async()=>({games:[]}))).toBeNull();
     for (const bad of [{},{games:[]},{games:[null]},{games:[{...target,genesis_tx_id:'other'}]},
+      {games:[{cursor:11,genesis_tx_id:'wanted'}]}, {games:[{...target,current_coin:null}]},
+      {games:[{...target,status:null}]}, {games:[{...target,current_coin:{...liveCoin.current_coin,unspent:'yes'}}]},
+      {games:[{...target,current_coin:{...liveCoin.current_coin,index:-1}}]},
+      {games:[{...target,current_coin:{...liveCoin.current_coin,value_sompi:null}}]},
+      {games:[{...target,current_coin:{...liveCoin.current_coin,tx_id:'bad'}}]},
       {games:[{...target,cursor:12}]},{games:[target,target]},{success:false,games:[target]}]) {
       const read=path=>path.includes('live_check=false')?scan:bad;
       await expect(chessGameRow('table','wanted',read)).rejects.toThrow('game index');
@@ -63,7 +72,7 @@ describe('Chess index and local move hints', () => {
     const row = {cursor: 11, genesis_tx_id:'wanted'};
     const get = async path => {
       calls.push(path);
-      if (path.endsWith('limit=1&cursor=12')) return {games:[{...row,live:true}]};
+      if (path.endsWith('limit=1&cursor=12')) return {games:[{...row,...liveCoin,live:true}]};
       return path.endsWith('cursor=50') ? {games:[row]} : {games:[],next_cursor:50};
     };
     expect(await chessGameRow('table','wanted',get)).toMatchObject({live:true});

@@ -323,8 +323,10 @@ export function ChessGameView({ hash, gtx, data }) {
   // 2026-11-30: hooks stay above every early return.
   const unavailable = status >= 1 && status <= 3 && (data.error || row?.current_coin?.unspent !== true);
   const spendingTx = useSpendingTx(!data.error && unavailable && row?.current_coin?.unspent === false ? row.current_coin : null);
-  const white = row?.white_pk || fields?.white_player || '';
-  const black = row?.black_pk || fields?.black_player || '';
+  // Until reveal the index stores the joiner in black_pk without assigning a colour.
+  const undrawn = seated || member === 'opening';
+  const white = undrawn ? '' : row?.white_pk || fields?.white_player || '';
+  const black = undrawn ? '' : row?.black_pk || fields?.black_player || '';
   const myColor = me.xonly && me.xonly === white ? 'white' : me.xonly && me.xonly === black ? 'black' : null;
   const turn = Number(fields?.turn) === 1 ? 'black' : 'white';
   const journal = useMemo(() => createMoveJournal(hash, gtx), [hash, gtx]);
@@ -375,12 +377,13 @@ export function ChessGameView({ hash, gtx, data }) {
   const { daa: estimate, nowMs } = useGameClock(data.clock);
   const now = data.clock === undefined ? data.daa : estimate;
   const daa = now == null ? null : data.daa;
-  const seatReady = !waitForBoard && Number.isSafeInteger(daa) && daa > 0;
+  const seatReady = !waitForBoard && !!safeUint(row?.current_coin?.value_sompi) && Number.isSafeInteger(daa) && daa > 0;
   const lastMove = safeUint(fields?.last_move_daa);
-  const clockStopped = status === 0 && !!fields?.board && (
-    daa == null || lastMove == null || daa < lastMove ||
-    safeUint(fields.white_left) == null || safeUint(fields.black_left) == null
-  );
+  const initialClock = safeUint(table?.clock_initial_daa);
+  const clockStopped = fields?.board
+    ? safeUint(fields.white_left) == null || safeUint(fields.black_left) == null ||
+      (status === 0 && (daa == null || lastMove == null || daa < lastMove))
+    : !initialClock;
   const [log, setLog] = useState(() => { try { return readMoveLog(localStorage.getItem(`covex-chess-log:${gtx}`)); } catch { return []; } });
   const prevRef = useRef(null);
 
@@ -402,7 +405,7 @@ export function ChessGameView({ hash, gtx, data }) {
     });
   }, [fields, member, gtx]);
 
-  const clocks = fields?.board ? clocksNow(fields, now) : { white: Number(table?.clock_initial_daa || 6000), black: Number(table?.clock_initial_daa || 6000), running: null };
+  const clocks = fields?.board ? clocksNow(fields, now) : { white: initialClock, black: initialClock, running: null };
   // Anyone may tap a piece of the side to move to see its legal squares; only that player can move it.
   const targets = useMemo(() => (status === 0 && selected && game ? targetsFrom(game, selected) : []), [status, selected, game]);
   const note = positionNote(game);
@@ -558,7 +561,7 @@ export function ChessGameView({ hash, gtx, data }) {
     const body = {
       ...coinBody(row),
       entry,
-      coin_value_sompi: Number(row.current_coin?.value_sompi || Number(row.deposit_sompi) * 2),
+      coin_value_sompi: safeUint(row.current_coin?.value_sompi),
       start_daa: startDaa,
       ...(entry === 'reveal' ? { secret_hex: secretToUse } : {}),
     };
@@ -832,8 +835,12 @@ export function ChessGameView({ hash, gtx, data }) {
                 </>
               ) : (
                 <>
-                  <p className="cg-fine">Paid out. The listed fee remains in this game coin.</p>
-                  {me.xonly && fields?.owner_pk && String(fields.owner_pk).toLowerCase() === me.xonly ? (
+                  {waitForBoard ? <>
+                    <p className="chg-paid">Fee balance unverified</p>
+                    <p className="cg-fine">The payout was recorded. Check the transaction history to see whether a fee remains.</p>
+                    <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" onClick={data.reload}>Refresh board</button>
+                  </> : <p className="cg-fine">Paid out. The node reports {kasText(row.current_coin.value_sompi)} in the remaining game coin.</p>}
+                  {!waitForBoard && me.xonly && fields?.owner_pk && String(fields.owner_pk).toLowerCase() === me.xonly ? (
                     <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || waitForBoard} onClick={ownerClaimStep} data-action="owner-claim">
                       Withdraw game fee (1% stays locked)
                     </button>

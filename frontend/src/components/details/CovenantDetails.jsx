@@ -538,7 +538,13 @@ export default function CovenantDetails({ kind: siteKind, row, title, game, ches
     return out;
   }, [row]);
   const onLine = (c) => (line) => { setFocus({ c: c.source_sha256, line }); document.getElementById('cd-source')?.setAttribute('open', ''); };
-  const valueSompi = asSompi(row?.current_coin?.value_sompi ?? coin.amount);
+  // Older Chess indexes substituted gross deposits when they couldn't
+  // observe the coin. In that case only use the transaction's own output.
+  const measured = asSompi(coin.amount);
+  const indexed = asSompi(row?.current_coin?.value_sompi);
+  const valueSompi = chess && row.current_coin?.unspent !== true ? measured
+    : chess && measured !== null && indexed !== null && indexed !== measured ? null
+      : asSompi(row?.current_coin?.value_sompi ?? coin.amount);
   const unspent = !indexUnavailable && row?.current_coin?.unspent === true;
   const tvl = indexUnavailable ? null : asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
   const feeAccrued = row?.fee_accrued_sompi ?? row?.accrued_fee_sompi ?? null;
