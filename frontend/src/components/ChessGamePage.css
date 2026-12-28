@@ -125,6 +125,7 @@ main.chg-hall {
 .chg-hall .chg-move-n { color: var(--hall-gold); font-style: italic; }
 .chg-hall .cg-btn { border-radius: 6px; letter-spacing: 0.02em; }
 .chg-hall .cg-btn-solid { background: linear-gradient(180deg, var(--hall-gold-hi), var(--hall-gold) 55%, var(--hall-gold-lo)); color: #120d06 !important; border: 1px solid rgba(236, 213, 154, 0.7); box-shadow: 0 8px 22px -12px rgba(201, 164, 92, 0.7); }
+main.sg-page.chg-hall .sg-detail a.cg-btn.cg-btn-solid,
 main.chg-page.chg-hall .chg-wrap .cg-btn-solid {
   --hall-gold-lo: #a6813f;
   color: #120d06 !important;

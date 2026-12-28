@@ -121,7 +121,10 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
         .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
           el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
       const first = options[0], last = options.at(-1), active = portal.activeElement;
-      if (!first || !options.includes(active) || (e.shiftKey ? active === first : active === last)) {
+      // Firefox also tabs into native scroll regions without a tabindex.
+      // Let the browser move from those regions to their child controls.
+      const entering = active === panel.current || !panel.current.contains(active);
+      if (!first || entering || (e.shiftKey ? active === first : active === last)) {
         e.preventDefault();
         ((e.shiftKey ? last : first) || panel.current).focus();
       }

@@ -162,7 +162,7 @@ function RetiredCreate() {
   return (
     <div className="cg-create" data-create-retired="1">
       <p className="cg-fine">New events are made in Studio. This page is kept so games and entries opened here before can still be finished, refunded and claimed.</p>
-      <Link className="cg-btn cg-btn-solid inline-flex items-center justify-center no-underline" style={{ color: '#05050A' }} to="/sandbox">Open Studio</Link>
+      <Link className="cg-btn cg-btn-solid inline-flex items-center justify-center no-underline" style={{ color: '#05050A' }} to="/studio">Open Studio</Link>
     </div>
   );
 }

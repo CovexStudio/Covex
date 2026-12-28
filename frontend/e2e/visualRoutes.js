@@ -183,8 +183,19 @@ export function registerVisualRoutes({test,expect,site,fixture,controlIssues,sel
         await expect(code).not.toContainText('sdk.js');
         const methods=section.locator('dt');
         await expect(methods).toHaveText(['requestAccounts','getBalance','signMessage','sendKaspa','signPskt','getReceiveAddress']);
-        await section.evaluate(el=>window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-165,behavior:'instant'}));
+        const firstPaint=await section.evaluate(el=>{
+          window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-165,behavior:'instant'});
+          // Read before the passive scroll event. On mobile a single uncovered
+          // frame lets the previous paragraph show through the navigation.
+          const header=document.querySelector('nav.site-header');
+          return {y:window.scrollY,fill:getComputedStyle(header,'::before').backgroundColor};
+        });
         await page.screenshot({path:info.outputPath('extension.png')});
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        await page.screenshot({path:info.outputPath('extension-settled.png')});
+        expect(firstPaint.y).toBeGreaterThan(0);
+        expect.soft(firstPaint.fill,'header before scroll event').toBe('rgb(0, 0, 0)');
+        expect(await page.locator('nav.site-header').evaluate(el=>getComputedStyle(el,'::before').backgroundColor)).toBe('rgb(0, 0, 0)');
         await methods.last().scrollIntoViewIfNeeded();
         await page.screenshot({path:info.outputPath('methods.png')});
         expect(await code.evaluate(el=>el.parentElement.scrollWidth-el.parentElement.clientWidth)).toBeLessThanOrEqual(1);

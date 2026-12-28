@@ -1,5 +1,23 @@
 import { hash, game, row, tip } from './chessFixture.js';
 
+// Measure text against every painted gold stop, including the darkest end.
+function hallContrast(el) {
+  const css=getComputedStyle(el);
+  const luminance=color=>{
+    const rgb=color.match(/[\d.]+/g).map(Number);
+    if(rgb.length!==3)throw new Error('Expected an opaque color');
+    const [r,g,b]=rgb.map(n=>n<=10.31475?n/3294.6:((n/255+.055)/1.055)**2.4);
+    return .2126*r+.7152*g+.0722*b;
+  };
+  const stops=css.backgroundImage.match(/rgba?\([^)]+\)/g) || [css.backgroundColor];
+  const text=luminance(css.color);
+  if(Number(css.opacity)!==1)return 0;
+  return Math.min(...stops.map(color=>{
+    const fill=luminance(color);
+    return (Math.max(text,fill)+.05)/(Math.min(text,fill)+.05);
+  }));
+}
+
 // A site's own Contract details action reports page.chrome via the real
 // site kit. It may open the host sheet, but cannot take ownership of it.
 export function registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues}) {
@@ -54,12 +72,49 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       await page.screenshot({path:info.outputPath(label+'-scrolled.png')});
       expect(await controlIssues(page,{scrolled:true}),label+' scrolled').toEqual([]);
       expect(await measure()).toEqual(geometry);
+      if(label==='hall'){
+        const studio=page.locator('.chg-hall [data-create-retired] a.cg-btn-solid');
+        await expect(studio).toHaveText('Open Studio');
+        expect.soft(await studio.evaluate(hallContrast),'chess hall link contrast').toBeGreaterThanOrEqual(4.5);
+      }
       await trigger.click();
       await expect(panel).toBeVisible();
       if(content)await expect(panel.locator(content)).toBeVisible();
       await page.screenshot({path:info.outputPath(label+'-details.png')});
       if(label.startsWith('board-')){
         const owner=panel.locator('.cd-instance-line');
+        const copy=owner.locator('button.cvx-id-copy');
+        await expect(copy).toBeVisible();
+        const sequence=[];
+        for(let i=0;i<6;i++){
+          await page.keyboard.press('Tab');
+          const active=await copy.evaluate(el=>{
+            const current=el.getRootNode().activeElement;
+            return {label:current?.getAttribute('aria-label'),name:current?.className,
+              copy:current===el,visible:current?.matches(':focus-visible')};
+          });
+          sequence.push(active);
+          if(active.copy)break;
+        }
+        await info.attach(label+'-keyboard',{body:JSON.stringify(sequence),contentType:'application/json'});
+        expect(sequence.at(-1),JSON.stringify(sequence)).toMatchObject({copy:true,visible:true});
+        await expect(copy).toBeFocused();
+        await copy.scrollIntoViewIfNeeded();
+        await page.screenshot({path:info.outputPath(label+'-copy-focus.png')});
+        const hit=await copy.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          const root=el.getRootNode();
+          const points=[rect.top+3,rect.top+rect.height/2,rect.bottom-3];
+          const style=getComputedStyle(el);
+          return {opacity:Number(style.opacity),height:rect.height,
+            outline:parseFloat(style.outlineWidth),offset:parseFloat(style.outlineOffset),
+            hits:points.map(y=>el.contains(root.elementFromPoint(rect.x+rect.width/2,y)))};
+        });
+        expect.soft(hit.opacity,'Copy text uses the full foreground contrast').toBe(1);
+        expect.soft(hit.height).toBeGreaterThanOrEqual(44);
+        expect.soft(hit.outline).toBeGreaterThanOrEqual(2);
+        expect.soft(hit.offset).toBeLessThanOrEqual(-hit.outline);
+        expect.soft(hit.hits,'unclipped Copy hit area').toEqual([true,true,true]);
         await expect(owner).toContainText('Fee owner key');
         expect(await owner.evaluate(el=>el.lastChild.nodeType===Node.TEXT_NODE && el.lastChild.textContent.trim()==='.'),'orphan punctuation after key').toBe(false);
       }
@@ -92,6 +147,9 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
     await page.goto(site+'/studio/games/chess');
     await page.locator('.chg-hall #sg-title').waitFor();
     await inspect('hall','[data-covenant-details="chess"]');
+    await page.locator('.chg-hall [data-create-retired]').getByRole('link',{name:'Open Studio'}).click();
+    await expect(page).toHaveURL(site+'/studio');
+    await expect(page.locator(selector)).toHaveCount(1);
     for(const prefix of ['/studio/games','/c','/studio/c']){
       await page.goto(site+prefix+'/chess/'+hash+'/'+game);
       await page.locator('[data-clock="white"]').waitFor();

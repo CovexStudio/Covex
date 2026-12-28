@@ -21,6 +21,12 @@ describe('built-in create paths are retired', () => {
     expect(s).toMatch(/export const BUILTIN_CREATE_RETIRED = true;/);
     expect(s).toMatch(/if \(BUILTIN_CREATE_RETIRED\) return <RetiredCreate \/>;/);
   });
+  it.each(['src/sites/CovenantSite.jsx', 'src/components/ExploreCovenantGames.jsx'])(
+    'the retired creator link in %s opens Studio directly', file => {
+      const link = src(file).match(/<Link\b[^>]*>Open Studio<\/Link>/);
+      expect(link?.[0]).toContain('to="/studio"');
+    },
+  );
   it('no route opens a built-in create step', () => {
     expect(src('src/sites/StudioKindRoute.jsx')).not.toMatch(/tab=create/);
     const app = src('src/App.jsx');

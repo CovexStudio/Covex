@@ -837,7 +837,7 @@ export default function CovenantSite() {
               <section className="cs-panel cs-panel-create" aria-label="New events" data-create-retired="1">
                 <p className="cs-label">New events are made in Studio</p>
                 <p className="cs-fine">Open an existing event to check its history and remaining actions. To make a new event, write its covenant and interface in Studio.</p>
-                <p><Link to="/sandbox" className="cs-btn cs-btn-solid">Open Studio</Link></p>
+                <p><Link to="/studio" className="cs-btn cs-btn-solid">Open Studio</Link></p>
               </section>
             ) : null}
             {tab === 'how' ? <HowTab kind={kind} row={row} /> : null}

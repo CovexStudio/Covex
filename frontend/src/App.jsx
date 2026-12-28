@@ -534,7 +534,7 @@ function AppChrome() {
           ) : null}
           <LegalGateHost />
           {siteMode ? null : (
-          <nav className="site-header fixed top-0 w-full z-40" data-editor-focus={workspace ? "true" : undefined}>
+          <nav className="site-header fixed top-0 w-full z-40" data-home={location.pathname === '/' ? 'true' : undefined} data-editor-focus={workspace ? "true" : undefined}>
             <div className="flex h-16 w-full items-center px-3 sm:px-6">
               <Link to="/" aria-label="Covex home" className="site-logo group flex min-h-11 shrink-0 items-center">
                 <span className="cx-home-mark"><CovexMark decorative size={34} /></span>

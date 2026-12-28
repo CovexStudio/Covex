@@ -95,10 +95,9 @@ html body footer.site-footer > .max-w-6xl {
   mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.62) 32%, rgba(0, 0, 0, 0.22) 68%, transparent 100%);
 }
 
-/* Scrolled header (owner 2026-12-10): no page content may show through the shared header while the
-   page is scrolled, on any page, including event pages with an integrated site frame. Once scrolled
-   the header fill is the solid page black. At the top of the page the fill is unchanged, so the live
-   DAG stays visible behind the front page hero and nothing is drawn over the covenant call to action. */
+/* Keep the DAG behind the home hero. Elsewhere paint the backing on
+   first render, before a jump or restored scroll can expose text behind it. */
+html body nav.site-header.fixed:not([data-home])::before,
 html[data-header-scrolled="1"] nav.site-header::before,
 html[data-header-scrolled="1"] nav.site-header:has(#mobile-nav-drawer)::before,
 html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
