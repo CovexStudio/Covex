@@ -176,6 +176,20 @@ export function registerVisualRoutes({test,expect,site,fixture,controlIssues,sel
       await page.keyboard.press('Escape');
       await expect(target).toBeFocused();
       await expect(page.locator('html.cxd-lock')).toHaveCount(0);
+      if(path==='/developers'){
+        const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Wallet actions'})}).last();
+        const code=section.locator('pre code');
+        await expect(code).toContainText('window.covex');
+        await expect(code).not.toContainText('sdk.js');
+        const methods=section.locator('dt');
+        await expect(methods).toHaveText(['requestAccounts','getBalance','signMessage','sendKaspa','signPskt','getReceiveAddress']);
+        await section.evaluate(el=>window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-165,behavior:'instant'}));
+        await page.screenshot({path:info.outputPath('extension.png')});
+        await methods.last().scrollIntoViewIfNeeded();
+        await page.screenshot({path:info.outputPath('methods.png')});
+        expect(await code.evaluate(el=>el.parentElement.scrollWidth-el.parentElement.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      }
     });
   }
 }

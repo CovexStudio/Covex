@@ -47,3 +47,9 @@
   .dev-page .api-list .api-path { padding-inline: .375rem; gap: .375rem; }
   .dev-page .api-list .api-method { min-width: 3ch; }
 }
+
+.api-wallet-example,
+.api-wallet-example code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

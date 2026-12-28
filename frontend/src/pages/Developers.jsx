@@ -464,12 +464,23 @@ export default function Developers() {
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
             The Covex Wallet extension exposes <code>window.covex</code>. Call this example from a Connect button on your HTTPS page. The wallet asks for permission before sharing an account with a new site.
           </p>
-          <CodeViewport label="Wallet integration example" className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`async function connectWallet() {
+          <CodeViewport label="Wallet integration example" className="api-code api-wallet-example mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`async function connectWallet() {
   const wallet = window.covex;
-  if (!wallet?.isCovex) throw new Error("Covex Wallet is unavailable.");
-  const accounts = await wallet.requestAccounts();
-  if (!accounts.length) throw new Error("No account connected.");
-  return wallet.getReceiveAddress();
+  if (!wallet?.isCovex) {
+    throw new Error(
+      "Covex Wallet unavailable"
+    );
+  }
+  const accounts = await
+    wallet.requestAccounts();
+  if (!accounts.length) {
+    throw new Error(
+      "No account connected"
+    );
+  }
+  const address = await
+    wallet.getReceiveAddress();
+  return address;
 }`}</code></CodeViewport>
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
             Reading a balance or receiving address does not authorize spending. Signatures and payments require a separate wallet review. If a payment reply is lost, check the wallet history before trying again.
