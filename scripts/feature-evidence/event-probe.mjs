@@ -27,7 +27,62 @@ for(const prefix of ['/c','/studio/c','/studio/games']){
   jobs[prefix+'/chess/:hash/:gtx']=prefix+'/chess/'+hash+'/'+game;
 }
 
-async function probe(browser,url,missing){
+// Exercise the real sandbox and inspect the host independently of the SDK
+// replies. Use the same public fixture for valid and refused requests.
+async function observeBridge(page,negative){
+  const output={};
+  const child=page.frameLocator('.ps-frame').getByRole('button',{name:'Creator rules'});
+  const control=page.locator('[data-covex-details-control]:visible');
+  const sheet=page.getByRole('dialog',{name:'Details',exact:true});
+  const layout=page.locator('.ps-page');
+  await page.locator('.ps-page[data-layout="integrated"]').waitFor();
+  await child.waitFor();
+  const call=(name,params)=>child.evaluate(async(_,args)=>{
+    try{return await window.Covex.call('page.'+args.name,args.params);}
+    catch(e){
+      if(String(e.message).includes('Bad params for page.'+args.name+':'))return {rejected:true};
+      throw e;
+    }
+  },{name,params});
+  const chrome=await call('chrome',{details:negative?'yes':true});
+  await expect(control).toHaveAccessibleName('Details');
+  output.chrome={reply:chrome,controls:await control.count(),reachable:await control.evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  })};
+  const details=await call('details',negative?{part:'wallet'}:{});
+  if(!negative)await sheet.locator('[data-covex-details="event"]').waitFor();
+  await call('info');
+  output.details={reply:details,sheets:await sheet.count(),expanded:await control.getAttribute('aria-expanded')};
+  if(!negative){await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);}
+  // The shared address must keep the selected instance and legal route
+  // values. No clipboard access is allowed until the copy action.
+  const card=await child.evaluate(()=>window.Covex.page.shareCard());
+  const reads=await page.evaluate(()=>window.copyAttempts.length);
+  const copy=await child.evaluate(()=>window.Covex.page.share());
+  output.share={card,reads,copied:copy.copied,attempts:await page.evaluate(()=>window.copyAttempts)};
+  if(!negative){
+    await call('params',{params:{round:'2',table:'blue'}});
+    await page.waitForURL(u=>u.searchParams.get('p.table')==='blue');
+  }
+  output.route=await call('route');
+  output.link=await call('link',{page:negative?9:'round.html',params:{turn:'White move'}});
+  const params=await call('params',{params:negative?{'bad key':'x'}:{round:'3'}});
+  if(!negative)await page.waitForURL(u=>u.searchParams.get('p.round')==='3');
+  output.params={reply:params,route:await call('route'),round:new URL(page.url()).searchParams.get('p.round')};
+  const theme=await call('theme',negative?{text:'#111',bg:'#111',radius:8}:{radius:8});
+  const radius=()=>layout.evaluate(el=>getComputedStyle(el).getPropertyValue('--ev-radius').trim());
+  if(!negative)await expect.poll(radius).toBe('8px');
+  output.theme={fallback:theme.fell_back,radius:await radius()};
+  const changed=await call('layout',{layout:negative?'plain':'integrated'});
+  await expect(layout).toHaveAttribute('data-layout',negative?'plain':'integrated');
+  output.layout={reply:changed.layout,actual:await layout.getAttribute('data-layout'),controls:await control.count()};
+  const info=await child.evaluate(()=>window.Covex.page.info());
+  output.info={id:info.id,name:info.name,url:info.url,layout:info.layout,fields:Object.keys(info).sort()};
+  return output;
+}
+
+async function probe(browser,url,missing,bridgeMode){
   const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:390,height:844}});
   const page=await context.newPage();
   const failures=[];
@@ -72,7 +127,24 @@ async function probe(browser,url,missing){
       if(!existsSync(file)||!realpathSync(file).startsWith(root+sep)||!statSync(file).isFile())return route.fulfill({status:404});
       return route.fulfill({path:file});
     });
+    if(bridgeMode)await context.addInitScript(deny=>{
+      if(self!==top)return;
+      window.copyAttempts=[];
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+        window.copyAttempts.push(text);
+        if(deny)throw new DOMException('Denied','NotAllowedError');
+      }}});
+      document.execCommand=()=>false;
+    },bridgeMode==='negative');
     await page.goto(site+url);
+    if(bridgeMode){
+      const outcomes=await observeBridge(page,bridgeMode==='negative');
+      assert.deepEqual(failures,[]);
+      assert.equal(context.pages().length,1);
+      assert.equal(await page.locator('dialog[open],[role=dialog]:visible').count(),0);
+      for(const value of Object.values(outcomes))Object.assign(value,observed);
+      return outcomes;
+    }
     if(board){
       if(missing)await page.getByText('This game is not in the table index yet.',{exact:true}).waitFor();
       else await page.locator('[data-clock="white"]').waitFor();
@@ -103,7 +175,10 @@ async function probe(browser,url,missing){
     await action.click();
     const sheet=page.getByRole('dialog',{name:'Details',exact:true});
     await expect(sheet).toBeVisible();
-    if(board)await sheet.locator('[data-covenant-details="chess"]').waitFor();
+    if(board)await sheet.locator('[data-covenant-details="chess"]').waitFor().catch(async error=>{
+      console.error('Chess inspection',page.url(),await sheet.ariaSnapshot(),failures);
+      throw error;
+    });
     else if(missing)await sheet.getByRole('heading',{name:'Event record unavailable'}).waitFor();
     else await sheet.locator('[data-covex-details="event"]').waitFor();
     observed.inspection=await sheet.locator('[data-covenant-details="chess"]').count()?'chess':
@@ -121,6 +196,13 @@ async function probe(browser,url,missing){
 const browser=await chromium.launch();
 const result={};
 try{
+  for(const mode of ['positive','negative']){
+    const path='/studio/c/'+event+'/'+instance+'?p.round=2'+(mode==='negative'?'&p.bad%20key=value':'');
+    const observations=await probe(browser,path,false,mode);
+    for(const [name,value] of Object.entries(observations)){
+      (result['bridge:page.'+name]??={})[mode]=value;
+    }
+  }
   for(const [key,url] of Object.entries(jobs)){
     const cases=result['route:'+key]={};
     for(const mode of ['positive','negative']){

@@ -9,6 +9,55 @@ from studio import binding
 
 PROBE = Path(__file__).with_name('event-probe.mjs')
 BOARD = ROOT/'frontend/e2e/chessFixture.js'
+HOST = ROOT/'frontend/src/sites/CreatorEventPage.jsx'
+KIT = ROOT/'frontend/public/site-sdk/v1.js'
+VALIDATOR = ROOT/'frontend/src/lib/platform/bridge.js'
+LINKS = ROOT/'frontend/src/lib/platform/siteRoute.js'
+
+
+def page_contracts():
+    project, instance = '7'*64, 'b'*64
+    origin = 'https://covex.invalid'
+    base = origin+'/covenant/e/'+project+'/'+instance
+    event = origin+'/studio/c/'+project+'/'+instance
+    card = dict(url=base+'?p.round=2', image=origin+'/api/og-event/'+project+'/card.png')
+    fields = ['cover_url', 'cover_video_url', 'creator_address', 'id', 'instances', 'layout',
+              'locked_sompi', 'name', 'url']
+    identity = dict(id=project, name='North Ridge', url=event, fields=fields)
+    refused = dict(rejected=True)
+    current = dict(page='index.html', params=dict(round='2'))
+    updated = dict(page='index.html', params=dict(round='3'))
+    tests = {
+        'chrome': (dict(reply=True, controls=1, reachable=True),
+                   dict(reply=refused, controls=1, reachable=True), dict(controls=1, reachable=True)),
+        'details': (dict(reply=True, sheets=1, expanded='true'),
+                    dict(reply=refused, sheets=0, expanded='false'), dict(sheets=1, expanded='true')),
+        'share': (dict(card=card, reads=0, copied=True, attempts=[card['url']]),
+                  dict(card=card, reads=0, copied=False, attempts=[card['url']]), dict(reads=0)),
+        'route': (dict(current, params=dict(round='2', table='blue')), current, dict(page='index.html')),
+        'link': (dict(url=base+'?page=round&p.turn=White+move'), refused, dict(matchesPublicEvent=True)),
+        'params': (dict(reply=dict(params=updated['params']), route=updated, round='3'),
+                   dict(reply=refused, route=current, round='2'), dict(round='3')),
+        'theme': (dict(fallback=False, radius='8px'), dict(fallback=True, radius='14px'), dict(readable=True)),
+        'layout': (dict(reply='integrated', actual='integrated', controls=1),
+                   dict(reply='plain', actual='plain', controls=1), dict(controls=1)),
+        'info': (dict(identity, layout='integrated'), dict(identity, layout='plain'), dict(fields=fields)),
+    }
+    results = {}
+    for action, (positive, negative, live) in tests.items():
+        name = 'page.'+action
+        results['bridge:'+name] = dict(
+            version='covex.event-page.v1', owner='Creator event host',
+            implementation=binding(HOST), entry="'"+name+"':", kit=binding(KIT),
+            validator=binding(VALIDATOR), links=binding(LINKS),
+            expectedSource='Site SDK page methods, public event identity, safe host actions and documented deep links.',
+            boundary=('Exercise valid and refused calls inside an isolated creator frame. Only observe public '
+                      'event controls and local navigation on a verified page in production. No clipboard write.'),
+            liveMode='browser-local',
+            cases={key:dict(observer='render' if action in ('chrome','details','layout','theme') else 'read-back',
+                            test=binding(PROBE), expected=dict(value,writes=0,walletRequests=0,dialogs=0))
+                   for key,value in [('positive',positive), ('negative',negative), ('live',live)]})
+    return results
 
 
 def contracts():
@@ -43,6 +92,7 @@ def contracts():
             liveMode='read-only', fixture=binding(BOARD),
             cases={key:dict(observer='render', test=binding(PROBE), expected=expected)
                    for key,expected in [('positive',positive), ('negative',negative), ('live',live)]})
+    result.update(page_contracts())
     return result
 
 
@@ -52,5 +102,5 @@ if __name__ == '__main__':
     cli.add_argument('directory', type=Path)
     args = cli.parse_args()
     scope = measure_routes(args.bundle, args.directory, PROBE, contracts)
-    print('Observed event routes', len(scope['checked']))
+    print('Observed event routes and page methods', len(scope['checked']))
     print('Scope SHA-256', digest(encode(scope)))

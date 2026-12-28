@@ -49,6 +49,10 @@ The extension probe calls the shipped page interface with an in-memory recorder.
 
 The event packet opens direct and shared links on a 390px viewport. A creator document advertises its own rules action through the site kit. A second case removes the project record entirely. Both must leave one trusted Covex control in the same position, including after scrolling. The chess cases compare the populated two-clock board with an absent game on the same table. Each inspection opens the correct sheet and restores focus on Escape. New wallet requests, writes or extra dialogs fail the observation.
 
+Use the complete site directory, including the verified contract archive staged for the replica. A raw frontend build without the published files cannot supply contract rules for a game missing from the index. The visual suite separately interrupts and restores that lookup.
+
+The same packet checks nine page methods through the real sandbox. It compares bridge replies with the host address, the rendered layout, the number of reachable Details controls, the open sheet and a simulated clipboard. An invalid request cannot replace the trusted button, open a wallet section or change a route value. Card reads leave the clipboard alone. An explicit copy must distinguish success from denial.
+
 ## Editor and service checks
 
 The authoring packet verifies persisted project contents after reopening and checks that rejected edits leave the saved project intact. The service packet runs the compiled Rust routers in memory, with a closed database and no listening port. It checks which public documents load on shared paths and whether the public router excludes operator and unmounted endpoints. These results cover the local router only. They do not establish the behavior of a deployed reverse proxy.
