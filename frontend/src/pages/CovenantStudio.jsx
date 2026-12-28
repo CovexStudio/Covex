@@ -21,8 +21,8 @@ import StudioEssentials from '../components/StudioEssentials';
 // Same funding truth the live page uses, so the Studio preview cannot show the creator a number
 // their visitors will never see. See lib/covenantFunding.js.
 import { CovenantUnavailable } from '../components/CovenantUnavailable.jsx';
-import { detailKas, readCovenantDetail, readStudioSettings, refreshedFunding } from '../lib/covenantDetailRead.js';
-import { displayBalanceKas, deployTimeKas, fundingState } from '../lib/covenantFunding.js';
+import { detailKas, indexedCovenantId, readCovenantDetail, readStudioSettings, refreshStudioFunding } from '../lib/covenantDetailRead.js';
+import { displayBalanceKas, fundingState } from '../lib/covenantFunding.js';
 import { buildReviewedEventIndex, eventForCovenant, overlayStatusOnStudioLive, pageStatusForRecord } from '../lib/eventLifecycle.js';
 import ToolsPalette from '../components/ToolsPalette.jsx';
 import StudioCommandPalette from '../components/StudioCommandPalette.jsx';
@@ -808,9 +808,12 @@ export default function CovenantStudio() {
     Promise.all([attempt(known ? 0 : 2, 300), settings])
       .then(([base, terminal]) => {
         if (cancelled) return;
+        if (!indexedCovenantId(base, id)) throw new Error('The indexed covenant does not match this page.');
         if (!terminal) throw new Error('Could not read the page settings.');
         const c = {
           ...base,
+          studioStale: false,
+          lastKnownKas: null,
           custom_ui_config: terminal.config || {},
           custom_ui_html: terminal.ui_html || '',
         };
@@ -882,13 +885,13 @@ export default function CovenantStudio() {
     let current = 0;
     const tick = () => {
       const reading = ++current;
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`))
+      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { cache: 'no-store', signal: AbortSignal.timeout(10000) })
         .then(readCovenantDetail)
+        .catch(() => null)
         .then((f) => {
           if (reading !== current) return;
-          setCovenant((c) => (c ? { ...c, ...refreshedFunding(f) } : c));
-        })
-        .catch(() => {});
+          setCovenant((c) => refreshStudioFunding(c, f, id));
+        });
     };
     const iv = setInterval(tick, 20000);
     return () => { ++current; clearInterval(iv); };
@@ -952,8 +955,7 @@ export default function CovenantStudio() {
     [profile, covenant, creatorName, creatorDescription],
   );
   const lockStrip = useMemo(() => {
-    const verified = covenant ? displayBalanceKas(covenant) : null;
-    const amountKas = verified == null && covenant ? deployTimeKas(covenant) : verified;
+    const amountKas = covenant ? displayBalanceKas(covenant) : null;
     const amount = amountKas == null || Number.isNaN(Number(amountKas)) ? '' : `${detailKas(amountKas)} KAS`;
     return {
       kind: profile?.title || covenant?.redeem_kind || '',
@@ -1636,17 +1638,24 @@ export default function CovenantStudio() {
     const connected = !!address;
     const claimedOwner = !!(connected && covenant?.owner_addr && address === covenant.owner_addr);
     const gateName = covenantDisplayName(covenant);
+    const gateId = indexedCovenantId(covenant, id) || id;
+    const [gateTx, gateOutput] = gateId.split(':');
     const gateState = fundingState(covenant);
     const gateBalance = displayBalanceKas(covenant);
     // funding_state can still say funded after the UTXO is spent. spendable is the
     // same flag the editor uses, so this gate must not print a locked balance then.
-    const gateHeld = covenant?.spendable === false
-      ? 'This covenant is already spent. Nothing is locked on chain right now.'
-      : gateState === 'empty'
-        ? 'Nothing is locked on chain right now.'
-        : gateState === 'funded' && gateBalance != null
-          ? `${detailKas(gateBalance)} KAS locked on chain.`
-          : 'The chain balance has not been checked yet.';
+    let gateHeld = 'The chain balance has not been checked yet.';
+    if (covenant.studioStale) {
+      gateHeld = 'Current balance unavailable.';
+      if (covenant.spendable === false) gateHeld += ' The last check showed this covenant was spent.';
+      else if (covenant.lastKnownKas != null) gateHeld += ` Last confirmed balance was ${detailKas(covenant.lastKnownKas)} KAS.`;
+    } else if (covenant.spendable === false) {
+      gateHeld = 'This covenant is already spent. Nothing is locked on chain right now.';
+    } else if (gateState === 'empty') {
+      gateHeld = 'Nothing is locked on chain right now.';
+    } else if (gateState === 'funded' && gateBalance != null) {
+      gateHeld = `${detailKas(gateBalance)} KAS locked on chain.`;
+    }
     const gateHeadline = claimedOwner
       ? 'The deployer wallet publishes this page'
       : connected
@@ -1663,7 +1672,7 @@ export default function CovenantStudio() {
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#f3f5f8] light:text-slate-700">Studio</p>
           <p className="mt-2 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:text-[14px]">Design and publish the public page for this covenant.</p>
           <h1 className="mt-1 text-3xl font-black tracking-tight text-white [overflow-wrap:anywhere] light:text-slate-900 sm:mt-3 sm:text-4xl"><GreenWord text={gateName} /></h1>
-          <p className="mt-1 font-mono text-[12px] text-[#c5cdd6] light:text-slate-600 sm:mt-2">{truncMiddle(String(id || ''), 8)}</p>
+          <p className="mt-1 font-mono text-[12px] text-[#c5cdd6] light:text-slate-600 sm:mt-2" title={gateId}>{truncMiddle(gateTx, 8)}{gateOutput && ':' + gateOutput}</p>
           <p className="mt-1.5 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:mt-3 sm:text-[14px] sm:leading-relaxed">{gateHeld}</p>
           <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-white/10 bg-black/30 p-3 light:border-slate-200 light:bg-slate-50 sm:mt-8 sm:gap-3 sm:p-4">
             <Lock size={18} className="mt-0.5 shrink-0 text-[#49eacb] sm:hidden" aria-hidden="true" />
@@ -1832,7 +1841,7 @@ export default function CovenantStudio() {
         <div className="cvx-notice cvx-notice--danger flex items-start gap-2 px-3 md:px-5 py-3 border-b border-white/[0.08] light:border-slate-200">
           <AlertTriangle size={14} className="text-rose-300 light:text-rose-700 shrink-0 mt-0.5" />
           <p className="text-[12px] text-[#f7f8fa] light:text-slate-700 leading-relaxed">
-            <span className="font-bold">This covenant is already spent.</span> You can still design and
+            <span className="font-bold">{covenant.studioStale ? 'The last check showed this covenant was spent.' : 'This covenant is already spent.'}</span> You can still design and
             publish its page as a record, but remove any deposit or action blocks: they would invite a
             visitor to fund a covenant that can no longer pay out.
           </p>

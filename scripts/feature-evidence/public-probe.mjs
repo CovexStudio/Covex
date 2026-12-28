@@ -71,6 +71,97 @@ async function home(page, negative) {
   return {...result, back:path(page), focusAfter:await page.evaluate(()=>document.activeElement.getAttribute('href'))};
 }
 
+const recordId='7b'.repeat(32);
+
+async function shortHome(page,negative) {
+  const suffix=negative?'?next=https%3A%2F%2Foutside.invalid#unknown':'?view=recent#explorer-results';
+  await page.goto(site+'/c'+suffix);
+  if(!negative){
+    await page.locator('.ev-directory[aria-label="Public listings"]').waitFor();
+    return {destination:path(page),search:await page.getByRole('searchbox').first().isVisible(),
+      controls:await page.locator('[data-covex-details-control]:visible').count()};
+  }
+  const shortcuts=page.getByRole('navigation',{name:'Project shortcuts'});
+  const link=shortcuts.locator('a[href="#explorer-results"]');
+  await link.waitFor();
+  const destination=path(page);
+  await link.press('Enter');
+  await expect(page.locator('#explorer-results')).toBeFocused();
+  return {destination,focus:await page.evaluate(()=>document.activeElement.id),
+    controls:await page.locator('[data-covex-details-control]:visible').count()};
+}
+
+async function buildLink(page,negative,legacy=false) {
+  const field=page.getByTestId('build-claim-input');
+  const lookups=[];
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(url.pathname==='/api/claim/lookup'||url.pathname==='/api/covenants/'+recordId)lookups.push(url.pathname);
+  });
+  if(legacy){
+    await page.goto(site+'/deploy?claim='+recordId.toUpperCase()+(negative?'0':''));
+  }else{
+    await page.goto(site+'/build#claim');
+    await field.fill(negative?'kaspatest:invalid':recordId);
+    await field.press('Enter');
+  }
+  const desk=page.locator('#build-desk');
+  await desk.waitFor();
+  await page.waitForURL(url=>url.pathname==='/build');
+  const result={destination:path(page)};
+  if(!legacy||!negative){
+    const alert=page.locator('.cl-find').getByRole('alert');
+    await alert.waitFor();
+    result.input=await field.inputValue();
+    result.message=await alert.innerText();
+    await field.fill('');
+    await expect(alert).toHaveCount(0);
+    result.reset=await page.getByRole('button',{name:'Find it',exact:true}).isDisabled();
+  }
+  const fund=page.locator('nav[aria-label="Build workspace"]').getByRole('button',{name:'Review & Fund'});
+  return {...result,lookups,claim:await field.count(),sign:await page.getByTestId('build-claim-sign').count(),
+    disabled:await fund.isDisabled(),controls:await page.locator('[data-covex-details-control]:visible').count()};
+}
+
+async function covenantLink(page,negative,mode){
+  const record={tx_id:recordId,name:'Field trip',network:'mainnet',covenant_type:'P2SH',creator_addr:'fixture',
+    current_balance_kas:1.12345678,funding_state:'funded',balance_checked_at:1800000000,timestamp:1800000000};
+  const endpoint=site+'/api/covenants/'+recordId;
+  const destination='/covenant/'+recordId;
+  let state=negative?'mismatch':mode==='fix'?'missing':'ready';
+  const reads=[];
+  await page.route(endpoint,route=>{
+    if(route.request().method()!=='GET')return route.fallback();
+    reads.push(state);
+    if(state==='missing')return route.fulfill({status:404,json:{}});
+    const covenant=state==='ready'?record:{...record,tx_id:'8b'.repeat(32),current_balance_kas:9.12};
+    return route.fulfill({json:{success:true,covenant}});
+  });
+  await page.route(site+'/api/terminal-config/'+recordId,route=>route.request().method()==='GET'?
+    route.fulfill({json:{success:true,config:{},revision:0}}):route.fallback());
+  await page.goto(site+destination+(mode?'/'+mode:''));
+  const view=mode?page.getByRole('region',{name:'Open the Studio'}):page.locator('[data-covenant-audit="banner"]');
+  let failure=null;
+  if(state!=='ready'){
+    const heading=page.getByRole('heading',{name:negative?'Covenant could not be loaded':'Covenant not found'});
+    await heading.waitFor();
+    failure=await heading.innerText();
+    await expect(view).toHaveCount(0);
+    await expect(page.getByText(/9\.12 KAS/)).toHaveCount(0);
+    state='ready';
+    await page.getByRole('button',{name:'Try again'}).click();
+  }
+  await view.waitFor();
+  if(mode)await expect(view).toContainText('1.12345678 KAS');
+  const target=page.locator('[data-covex-details-control]:visible');
+  await target.click();
+  const dialog=page.getByRole('dialog',{name:'Details',exact:true});
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(target).toBeFocused();
+  return {destination:path(page),failure,reads:[...new Set(reads)],controls:await target.count(),restored:await view.isVisible()};
+}
+
 async function studioLink(page, negative) {
   const id='7a'.repeat(32);
   const address='/studio/'+(negative?id+'0':'0X'+id.toUpperCase());
@@ -334,7 +425,11 @@ const browser = await chromium.launch();
 const result = {};
 try {
   for (const [url,run] of Object.entries({'/':home,'/studio':studio,'/explore':explore,'/roadmap':roadmap,
-    '/pricing':pricing,'/opcodes':opcodes,'/studio/:id':studioLink})) {
+    '/pricing':pricing,'/opcodes':opcodes,'/studio/:id':studioLink,'/c':shortHome,
+    '/build':buildLink,'/deploy':(page,negative)=>buildLink(page,negative,true),
+    '/covenant/:id':(page,negative)=>covenantLink(page,negative,''),
+    '/covenant/:id/studio':(page,negative)=>covenantLink(page,negative,'studio'),
+    '/covenant/:id/fix':(page,negative)=>covenantLink(page,negative,'fix')})) {
     const cases = result['route:'+url] = {};
     for (const name of ['positive','negative']) {
       try { cases[name] = await probe(browser,run,name==='negative'); }

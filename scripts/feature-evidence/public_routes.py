@@ -34,7 +34,42 @@ def contracts():
     # Changing the selection preserves the current fragment. Following the
     # backlink from the opcode directory explicitly targets the section.
     selected = '/roadmap?opcode=OpFieldDefine'
+    tx = '7b'*32
+    ready = dict(failure=None, reads=['ready'], controls=1, restored=True)
+    unavailable = dict(ready, failure='Covenant could not be loaded', reads=['mismatch','ready'])
+    editor = '/covenant/'+tx+'/studio'
+    claims = dict(sign=0, disabled=True, controls=1)
+    # Simulate a 503 from the index and the lookup endpoint. Each read gets
+    # two retries, with no transition to wallet confirmation or proof creation.
+    interrupted = dict(claims, claim=1, input=tx, reset=True, message='The lookup failed.',
+                       lookups=['/api/covenants/'+tx]*3+['/api/claim/lookup']*3)
     return {
+        'route:/c': contract(
+            '/c', 'Open the historical listings anchor and verify search is available. Reject external next targets.',
+            dict(destination='/explore', search=True, controls=1),
+            dict(destination='/?next=https%3A%2F%2Foutside.invalid#unknown', focus='explorer-results', controls=1)),
+        'route:/build': contract(
+            '/build', 'Open the claim section with an empty input. Only simulate unavailable reads and a wrong network offline.',
+            dict(interrupted, destination='/build#claim'),
+            dict(claims, destination='/build#claim', claim=1, input='kaspatest:invalid', reset=True,
+                 message='Use a Kaspa mainnet covenant address.', lookups=[]),
+            dict(claims, destination='/build#claim', claim=1, lookups=[])),
+        'route:/deploy': contract(
+            '/deploy', 'Follow the old link with no inputs. Check the funding step stays locked. Test claim IDs offline only.',
+            dict(interrupted, destination='/build?claim='+tx+'#claim'),
+            dict(claims, destination='/build?step=fund', claim=0, lookups=[])),
+        'route:/covenant/:id': contract(
+            '/covenant/:id', 'Inspect a public covenant, open Details and dismiss. Rehearse a mismatched reply offline.',
+            dict(ready, destination='/covenant/'+tx), dict(unavailable, destination='/covenant/'+tx),
+            dict(controls=1, restored=True)),
+        'route:/covenant/:id/studio': contract(
+            '/covenant/:id/studio', 'Inspect the disconnected Studio gate and Details. Only retry synthetic failures offline.',
+            dict(ready, destination=editor), dict(unavailable, destination=editor),
+            dict(controls=1, restored=True)),
+        'route:/covenant/:id/fix': contract(
+            '/covenant/:id/fix', 'Follow a public legacy page link to Studio without connecting. Rehearse missing and stale records offline.',
+            dict(ready, destination=editor, failure='Covenant not found', reads=['missing','ready']),
+            dict(unavailable, destination=editor), dict(controls=1, restored=True)),
         'route:/': contract(
             '/', 'Use the community shortcut, open Explore and return via browser Back.',
             dict(links=['/sandbox', '/studio?new=1', '/studio?import=1', '#explorer-results', '/explore'],

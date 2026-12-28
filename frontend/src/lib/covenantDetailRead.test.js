@@ -21,6 +21,14 @@ describe('covenant detail reads', () => {
     await expect(readCovenantDetail(new Response('<html>'))).rejects.toThrow();
   });
 
+  it('rejects a conflicting network or failure flag even with a complete record', async () => {
+    for (const patch of [{network:'testnet'}, {error:'stale'}, {ok:false}, {success:false}]) {
+      await expect(readCovenantDetail(response(200, {...patch,covenant:fixture}))).rejects.toThrow();
+      await expect(readCovenantDetail(response(200, {covenant:{...fixture,...patch}}))).rejects.toThrow();
+    }
+    await expect(readCovenantDetail(response(200, {network:'mainnet-1',covenant:fixture}))).resolves.toEqual(fixture);
+  });
+
   it('does not make a missing Studio configuration into a missing covenant', async () => {
     for (const result of [response(404, {}), response(503, {}), response(200, { success: false }),
       response(200, { success: true, config: [] }), response(200, { success: true })]) {
@@ -48,6 +56,24 @@ describe('indexed page origin and settings', () => {
   const row = {tx_id:tx+':7',network:'mainnet',address:'lock'};
   const legacy = {...row,tx_id:tx,outpoint_index:7};
   const get = async () => import('./covenantDetailRead.js');
+
+  it('keeps a bare Studio link pinned to the original output during refresh', async () => {
+    const { refreshStudioFunding } = await get();
+    const current={...legacy,custom_ui_html:'draft',funding_state:'funded',current_balance_kas:1.12345678};
+    for (const patch of [{outpoint_index:8},{tx_id:'8b'.repeat(32)},{network:'testnet'},{txid:'8b'.repeat(32)}]) {
+      const stale=refreshStudioFunding(current,{...legacy,...patch,current_balance_kas:9.12},tx);
+      expect(displayBalanceKas(stale)).toBeNull();
+      expect(stale).toMatchObject({outpoint_index:7,studioStale:true,lastKnownKas:1.12345678,custom_ui_html:'draft'});
+      expect(refreshStudioFunding(stale,null,tx)).toBe(stale);
+      const recovered=refreshStudioFunding(stale,{...current,current_balance_kas:1.01},tx);
+      expect(recovered.studioStale).toBe(false);
+      expect(displayBalanceKas(recovered)).toBe(1.01);
+    }
+    expect(refreshStudioFunding(current,{...legacy,current_balance_kas:1.01},tx+':0').studioStale).toBe(true);
+    expect(refreshStudioFunding(null,legacy,tx)).toBeNull();
+    expect(refreshStudioFunding(current,{...legacy,current_balance_kas:1.01},tx))
+      .toMatchObject({custom_ui_html:'draft',current_balance_kas:1.01});
+  });
 
   it('keeps exact configuration reads isolated and permits a proven bare storage key', async () => {
     const { readIndexedStudioSettings } = await get();

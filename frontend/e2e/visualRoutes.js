@@ -39,6 +39,55 @@ function listedEvents(){
 }
 
 export function registerVisualRoutes({test,expect,site,fixture,controlIssues,selector}) {
+  for(const width of [390,1440])test('VI Studio binds the editor and balance refresh to the requested output '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    await page.clock.install();
+    const tx='7a'.repeat(32);
+    const record={tx_id:tx,network:'mainnet',name:'Field trip',covenant_type:'P2SH',
+      creator_addr:'fixture',funding_state:'funded',current_balance_kas:1.12345678,spendable:true,
+      balance_checked_at:1800000000,timestamp:1800000000,outpoint_index:7};
+    let reply={...record,tx_id:'8b'.repeat(32),current_balance_kas:9.12};
+    const endpoint=site+'/api/covenants/'+tx;
+    await page.route(endpoint,route=>reply?route.fulfill({json:{success:true,covenant:reply}}):route.fulfill({status:503,json:{}}));
+    await page.route(site+'/api/terminal-config/'+tx,route=>route.fulfill({json:{success:true,config:{},revision:0}}));
+    await page.goto(site+'/covenant/'+tx+'/fix');
+    await expect(page).toHaveURL(site+'/covenant/'+tx+'/studio');
+    const gate=page.getByRole('region',{name:'Open the Studio'});
+    const unavailable=page.getByRole('heading',{name:'Covenant could not be loaded'});
+    await gate.or(unavailable).waitFor();
+    await page.screenshot({path:info.outputPath('studio-mismatch.png')});
+    await expect(unavailable).toBeVisible();
+    await expect(gate).toHaveCount(0);
+    await expect(page.locator(selector)).toHaveCount(1);
+    reply=record;
+    await page.getByRole('button',{name:'Try again'}).click();
+    await expect(gate).toContainText('1.12345678 KAS');
+    await expect(gate).toContainText(':7');
+    const refresh=async next=>{
+      reply=next;
+      const read=page.waitForResponse(endpoint);
+      await page.clock.fastForward(20100);
+      await (await read).finished();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    };
+    await refresh({...record,outpoint_index:8,current_balance_kas:4.56});
+    await expect(gate).toContainText('Last confirmed balance was 1.12345678 KAS');
+    await expect(gate).not.toContainText('locked on chain');
+    await page.screenshot({path:info.outputPath('studio-stale.png')});
+    await refresh({...record,current_balance_kas:1.23456789});
+    await expect(gate).toContainText('1.23456789 KAS locked on chain');
+    await page.screenshot({path:info.outputPath('studio-recovered.png')});
+    await refresh(null);
+    await expect(gate).toContainText('Last confirmed balance was 1.23456789 KAS');
+    await refresh({...record,spendable:false});
+    await expect(gate).toContainText('This covenant is already spent.');
+    await refresh(null);
+    await expect(gate).toContainText('The last check showed this covenant was spent.');
+    await expect(gate).not.toContainText('right now');
+    await expect(gate).not.toContainText('1.12345678');
+    await page.screenshot({path:info.outputPath('studio-stale-spent.png')});
+  });
   for(const width of [390,1440])test('VI Studio rejects partial covenant IDs without a lookup '+width,async({page},info)=>{
     await page.setViewportSize({width,height:width===390?844:900});
     await fixture(page);

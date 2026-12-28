@@ -1,4 +1,5 @@
-import { exploreMainnet, explorePageKey, matchesExploreId } from './explorePageKey.js';
+import { exploreMainnet, explorePageKey, exploreRowId, matchesExploreId } from './explorePageKey.js';
+import { displayBalanceKas } from './covenantFunding.js';
 import { readStudioConfigByAlias, studioConfigAliases } from './studioConfigAlias.js';
 
 // Keep an explicit zero on navigation. A bare ID with independent index
@@ -41,10 +42,24 @@ export async function readCovenantDetail(response) {
   }
   const body = await response.json();
   const record = body?.covenant;
-  if (body?.success === false || typeof record?.tx_id !== 'string' || !record.tx_id.trim()) {
+  if (typeof record?.tx_id !== 'string' || !record.tx_id.trim() ||
+      [body,record].some(row => row.success === false || row.ok === false || row.error || !exploreMainnet(row.network))) {
     throw new Error('The index returned an incomplete covenant record.');
   }
   return record;
+}
+
+// A historical bare link can resolve to a nonzero output. A later response
+// must match both the original request and the specific output we opened.
+export function refreshStudioFunding(current, incoming, requested) {
+  if (!current) return current;
+  if (!requested || !indexedCovenantId(incoming, requested) ||
+      !indexedCovenantId(current, requested) || exploreRowId(current) !== exploreRowId(incoming)) {
+    if (current.studioStale) return current;
+    return { ...current, studioStale:true, lastKnownKas:displayBalanceKas(current),
+      funding_state:'unverified', current_balance_kas:null, balance_checked_at:null };
+  }
+  return { ...current, ...refreshedFunding(incoming), studioStale:false, lastKnownKas:null };
 }
 
 export async function readStudioSettings(response) {
