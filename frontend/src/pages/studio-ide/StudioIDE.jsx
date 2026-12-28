@@ -1,3 +1,4 @@
+import { studioPreviewLabel, studioSaveLabel } from '../../components/details/detailsState.js';
 import { WorkspaceDetails } from '../../components/details/WorkspaceDetails.jsx';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -1498,7 +1499,7 @@ function Workspace({ cid }) {
   </main></div>, document.body);
 
   const fileList = sortPaths(Object.keys(files));
-  const saveLabel = { local: session ? 'Saving' : 'Saved in this browser', pending: 'Editing', saving: 'Saving', saved: 'Saved', error: 'Not saved' }[saveState] || 'Saved';
+  const saveLabel = studioSaveLabel({liveOnly, state:saveState, connected:!!session});
   const name = facts?.contract || entry?.contract || 'Covenant';
   const guideAt = guide >= 0 ? GUIDE[guide]?.at : '';
 
@@ -2178,6 +2179,10 @@ function Workspace({ cid }) {
     <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <WorkspaceDetails title="Studio" name={meta.name || plainName(name) || 'Covenant'} fields={[
         ['View', {canvas:'Design',code:'Code',split:'Code and preview',preview:'Preview'}[mode] || 'Workspace'],
+        ['Preview', studioPreviewLabel({
+          scene: !!screen, saved: !!view, revision: Number(rev), published: liveOnly,
+          running: !!(localLive && liveLocalDoc), layout: !!lookDoc,
+        })],
         ['Save status', saveLabel], ['Funding', originText],
         ['Publication', existing?.id ? 'Published record found' : 'Publication unconfirmed'],
         ['Compile status', facts?.size ? 'A compiled script is attached' : 'No confirmed script size'],

@@ -18,6 +18,10 @@ describe('public roadmap', () => {
     expect(copy).toContain('local preview shows the layout with scripts off');
     expect(copy).toContain('Rehearse participant actions with simulated responses');
     expect(html).not.toContain('fictional credits');
+    const prototype = html.match(/Kaspa prototype<\/a> we reviewed\s+on <time dateTime="([^"]+)"/);
+    const footer = html.match(/Reviewed <time dateTime="([^"]+)"/);
+    expect(prototype?.[1]).toEqual(roadmap.reviewed);
+    expect(footer?.[1]).toEqual(roadmap.reviewed);
     expect(html).toContain(roadmap.reviewed);
     expect(roadmap.tracks).toHaveLength(6);
     for (const track of roadmap.tracks) {
@@ -33,7 +37,7 @@ describe('public roadmap', () => {
   });
   it('registers the public entry points', () => {
     for (const file of ['App.jsx', 'components/LearnMenu.jsx', 'pages/Developers.jsx', 'pages/OpcodeCookbook.jsx',
-      'pages/studio-ide/IdePicker.jsx', 'lib/shareCards.js', '../public/sitemap.xml']) {
+      'pages/studio-ide/IdePicker.jsx', 'pages/Readme.jsx', 'components/learn/LearnNav.jsx', 'lib/shareCards.js', '../public/sitemap.xml']) {
       expect(readFileSync(new URL('../../' + file, import.meta.url), 'utf8')).toContain('/roadmap');
     }
   });

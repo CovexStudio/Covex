@@ -534,25 +534,61 @@ const Pricing = () => {
   // disabled, because "some amount" sent to the treasury is a payment credited to nobody.
   const pricesKnown = tierQuote && tierQuote !== 'unavailable';
   const [planInView, setPlanInView] = useState('FREE');
-  const jumpToPlan = useCallback((id) => {
-    const el = document.querySelector(`[data-cx-tier="${id}"]`);
+  const planNav = useRef(null);
+  const jumpToPlan = useCallback((id, keyboard) => {
+    const nav = planNav.current;
+    const el = nav?.closest('.pricing-board')?.querySelector(`[data-cx-tier="${id}"]`);
     if (!el) return;
     const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const top = el.getBoundingClientRect().top + window.scrollY - 124;
+    const pin = parseFloat(getComputedStyle(nav).top) + nav.getBoundingClientRect().height;
+    const top = el.getBoundingClientRect().top + window.scrollY - pin - 12;
+    if (keyboard) el.focus({ preventScroll: true });
     window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
-    el.focus({preventScroll:true});
     setPlanInView(id);
   }, []);
   useEffect(() => {
-    if (typeof IntersectionObserver !== 'function') return undefined;
-    const cards = [...document.querySelectorAll('[data-cx-tier]')];
+    const nav = planNav.current;
+    const board = nav?.closest('.pricing-board');
+    if (!board) return undefined;
+    const header = document.querySelector('nav.site-header');
+    const cards = [...board.querySelectorAll('[data-cx-tier]')];
     if (!cards.length) return undefined;
-    const io = new IntersectionObserver((entries) => {
-      const hit = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (hit) setPlanInView(hit.target.getAttribute('data-cx-tier'));
-    }, { rootMargin: '-130px 0px -55% 0px', threshold: 0 });
-    cards.forEach((c) => io.observe(c));
-    return () => io.disconnect();
+    // Keep the active tier at the reading edge. The next card may be
+    // partially visible, especially on tall phones or with a short quote.
+    let frame = null;
+    const sync = () => {
+      frame = null;
+      if (!nav.offsetHeight) return;
+      const line = nav.getBoundingClientRect().bottom + 16;
+      let active = cards[0];
+      for (const card of cards) {
+        if (card.getBoundingClientRect().top > line) break;
+        active = card;
+      }
+      setPlanInView(active.dataset.cxTier);
+    };
+    const schedule = () => {
+      if (frame === null) frame = requestAnimationFrame(sync);
+    };
+    const measure = () => {
+      if (header) board.style.setProperty('--cx-plan-header', Math.ceil(header.getBoundingClientRect().bottom) + 'px');
+      board.style.setProperty('--cx-plan-picker', nav.offsetHeight + 'px');
+      schedule();
+    };
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (header) sizes?.observe(header);
+    sizes?.observe(nav);
+    sizes?.observe(board);
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', measure);
+      sizes?.disconnect();
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+    // The confirmation view hides this board. Remeasure when it returns.
   }, [awaitingConfirmation]);
   const tiers = useMemo(
     () =>
@@ -882,14 +918,14 @@ const Pricing = () => {
           </div>
         )}
         <div className="plan-compare">
-        <nav className="cxu-plan-switch" aria-label="Jump to a plan" data-testid="pricing-plan-switch">
+        <nav ref={planNav} className="cxu-plan-switch" aria-label="Jump to a plan" data-testid="pricing-plan-switch">
           {tiers.map((tier) => (
             <button
               key={tier.id}
               type="button"
               className="cxu-plan-switch-btn"
               aria-current={planInView === tier.id ? 'true' : undefined}
-              onClick={() => jumpToPlan(tier.id)}
+              onClick={(event) => jumpToPlan(tier.id, event.detail === 0)}
             >
               {tier.name}
             </button>

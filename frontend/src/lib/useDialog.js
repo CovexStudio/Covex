@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 // Shared accessible-dialog focus management. Mirrors the contract already used by
 // RecoveryKitModal / WalletButton: while open, Tab cycles inside the dialog subtree, focus moves
@@ -20,16 +20,17 @@ export function useDialog({ open, onClose, focusContainer = false }) {
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return undefined;
     previouslyFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
     const root = dialogRef.current;
-    // A trusted event review is a body portal. Suspend the shadow dialog
-    // while reviewing it and remember the actual focused descendant.
-    const details = root?.matches('body > .ps-sheet-back') &&
+    // A trusted event review can open from inside the shadow dialog. Transfer
+    // focus before the observer isolates new background nodes. The creator
+    // iframe cannot register a dialog in the host document.
+    const details = root?.matches('body > .ps-sheet-back[role="dialog"]') &&
       document.querySelector('body > [data-covex-details-host][aria-modal="true"]:not([inert])');
     if (details) {
-      previouslyFocusedRef.current = details.shadowRoot?.activeElement || details.shadowRoot?.querySelector('[data-covex-details-sheet]');
+      previouslyFocusedRef.current = details.shadowRoot?.activeElement;
       details.inert = true;
     }
     const focusables = () => (root
@@ -78,6 +79,9 @@ export function useDialog({ open, onClose, focusContainer = false }) {
       const prev = previouslyFocusedRef.current;
       if (prev && typeof prev.focus === 'function') {
         try { prev.focus(); } catch { /* element gone */ }
+      }
+      if (details?.isConnected && !details.shadowRoot?.activeElement) {
+        details.shadowRoot?.querySelector('[data-covex-details-sheet]')?.focus({preventScroll:true});
       }
     };
   }, [open, focusContainer]);

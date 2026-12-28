@@ -3,7 +3,7 @@
    line on desktop; on a phone the sentence wraps inside the card and the close button stays centred
    at the right. No glow, no bullets, no decorative lines. */
 html body .welcome-notice {
-  margin-top: calc(64px + env(safe-area-inset-top, 0px));
+  margin-top: var(--cx-header-height, calc(64px + env(safe-area-inset-top, 0px)));
   padding: 10px 16px 2px;
   background: transparent !important;
   border-bottom: 0 !important;

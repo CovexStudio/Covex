@@ -17,13 +17,91 @@ const events = tiers.slice(1).map(({ name }, i) => ({
   amount_kaspa: [1000.00000001, 0.00000001, 87654.12345678][i],
 }));
 const origin = 'http://localhost';
-const widths = [320, 360, 375, 390, 393, 412, 430, 568, 768, 820, 1024, 1280, 1440, 1920, 2560];
+const widths = [320, 360, 375, 390, 393, 412, 430, 568, 639, 640, 641, 768, 820, 1024, 1280, 1440, 1920, 2560];
+
+async function checkPlanReturn(page, engine) {
+  const nav = page.locator('[data-testid="pricing-plan-switch"]');
+  const buttons = nav.getByRole('button');
+  const cards = page.locator('.pricing-tier-card');
+  const errors = [];
+  const settle = () => page.evaluate(() => new Promise(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  const inset = await page.evaluate(() => {
+    const header = document.querySelector('nav.site-header');
+    const notice = document.querySelector('[data-welcome-notice]');
+    return [header.getBoundingClientRect().bottom, parseFloat(getComputedStyle(notice).marginTop)];
+  });
+  if (inset[0] !== inset[1]) errors.push('notice margin vs header '+inset.join('/'));
+  for (const [index,key] of [[3,'Enter'],[1,'Space']]) {
+    await buttons.nth(index).focus();
+    await page.keyboard.press(key);
+    await settle();
+    if (!await cards.nth(index).evaluate(el=>document.activeElement===el)) errors.push(key+' missed card');
+    await page.keyboard.press('Tab');
+    if (!await cards.nth(index).locator('.plan-action').evaluate(el=>document.activeElement===el)) errors.push(key+' missed action');
+  }
+  // Only local fixtures can enter this flow. Stop at Cancel, before any
+  // wallet choice, address entry or payment intent.
+  assert.equal(new URL(page.url()).origin, origin);
+  await cards.nth(1).locator('.plan-action').click();
+  await page.getByRole('button',{name:'Continue to Covex',exact:true}).click();
+  await page.locator('.tps-back').click();
+  await cards.nth(3).waitFor();
+  await settle();
+  for (const index of [0,2,3]) {
+    await cards.nth(index).evaluate(el => {
+      const chooser=document.querySelector('[data-testid="pricing-plan-switch"]');
+      const start=parseFloat(getComputedStyle(chooser).top)+chooser.offsetHeight+12;
+      window.scrollBy({top:el.getBoundingClientRect().top-start,behavior:'instant'});
+    });
+    await settle();
+    if (await buttons.nth(index).getAttribute('aria-current') !== 'true') errors.push('scroll after cancel '+index);
+  }
+  assert.deepEqual(errors, [],engine+' '+errors.join(', '));
+}
+
+async function checkPlanJump(page, engine, width) {
+  const chooser = page.locator('[data-testid="pricing-plan-switch"]');
+  assert.equal(await chooser.isVisible(), width < 640, 'plan switcher breakpoint '+width);
+  if (width >= 640) return;
+  for (const index of [1, 3, 2, 0]) {
+    const option = chooser.getByRole('button').nth(index);
+    await option.click();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const hit = await chooser.evaluate((nav, i) => {
+      const rect = nav.getBoundingClientRect();
+      const header = document.querySelector('nav.site-header').getBoundingClientRect();
+      const card = document.querySelectorAll('.pricing-tier-card')[i].getBoundingClientRect();
+      const buttons = [...nav.querySelectorAll('button')];
+      return {
+        headerBottom: header.bottom, switchTop: rect.top, switchBottom: rect.bottom, cardTop: card.top,
+        current: buttons.findIndex(b => b.getAttribute('aria-current') === 'true'),
+        visible: buttons.every(b => {
+          const r = b.getBoundingClientRect();
+          return r.width >= 44 && r.height >= 44 && [r.top+2, r.top+r.height/2, r.bottom-2].every(y =>
+            b.contains(document.elementFromPoint(r.left+r.width/2, y)));
+        }),
+      };
+    }, index);
+    if (reports && index === 1 && [320,390,568,639].includes(width)) {
+      await page.screenshot({path:resolve(reports, engine+'-plan-jump-'+width+'.png')});
+    }
+    // The pinned row meets the header. A gap exposes a sliver of the
+    // previous card's payment button behind this row during a jump.
+    assert(hit.switchTop >= hit.headerBottom && hit.switchTop < hit.headerBottom + 1 && hit.visible &&
+      hit.cardTop >= hit.switchBottom + 6 && hit.cardTop < hit.switchBottom + 25 && hit.current === index,
+      engine+' plan '+index+' at '+width+' '+JSON.stringify(hit));
+  }
+}
 for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' ')) {
   const browser = await {chromium, firefox, webkit}[engine].launch({
     executablePath: engine === 'webkit' ? process.env.WEBKIT_EXECUTABLE_PATH : undefined,
   });
   try {
     let status = "free";
+    // The preflight requests the same offer again. A new timestamp per
+    // request would turn this cancellation case into a quote change.
+    const issued = Math.floor(Date.now()/1000);
     const context = await browser.newContext({ reducedMotion: 'reduce', serviceWorkers: 'block', locale: 'en-US' });
     await context.routeWebSocket('**/*', ws => ws.close());
     await context.route('**/*', async route => {
@@ -32,8 +110,8 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
       if (host !== origin || request.method() !== 'GET') return route.abort();
       if (pathname.startsWith('/api/')) {
         const json = pathname === '/api/tiers' ? {
-          tiers, currency: 'EUR', on_sale: true, quote_valid_until: Math.floor(Date.now()/1000) + 300,
-          rate: {status: 'fresh', eur_per_kas: 0.08, stale: false, fetched_at: Math.floor(Date.now()/1000)},
+          tiers, currency: 'EUR', on_sale: true, quote_valid_until: issued + 300,
+          rate: {status: 'fresh', eur_per_kas: 0.08, stale: false, fetched_at: issued},
         } :
           pathname === '/api/paid-status' ? {status, network:'mainnet', validity_secs:2592000} :
           pathname === '/api/events' ? {events} :
@@ -101,6 +179,30 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
           return problems;
         }, selector);
         assert.deepEqual(issues, [], engine+' '+path+' '+width+' '+issues.join(', '));
+        if (path === 'pricing') {
+          const errors = await page.evaluate(() => {
+            const failures = [];
+            const top = node => node.getBoundingClientRect().top;
+            const rows = new Map();
+            for (const card of document.querySelectorAll('.pricing-tier-card')) {
+              const icons = card.querySelectorAll('h3 svg');
+              if (icons.length !== 1 || icons[0].getBoundingClientRect().width < 22) failures.push('tier glyph');
+              if (card.querySelector('.cxu-tier-pill')) failures.push('duplicate plan label');
+              const values = [...card.querySelectorAll('h3,.pricing-feature p,button')].map(top);
+              const line = Math.round(top(card));
+              if (rows.has(line)) {
+                if (values.some((y, i) => Math.abs(y - rows.get(line)[i]) > 1)) failures.push('uneven pricing row');
+              } else rows.set(line, values);
+            }
+            const fields = [...document.querySelectorAll('.cxu-finder-field input')];
+            if (fields.length !== 2) failures.push('calculator inputs');
+            else if (fields[0].offsetLeft !== fields[1].offsetLeft && Math.abs(top(fields[0])-top(fields[1])) > 1) failures.push('uneven inputs');
+            return failures;
+          });
+          assert.deepEqual(errors, [], engine + ' ' + width + ' ' + errors.join(', '));
+          await checkPlanJump(page, engine, width);
+          if (width === 390) await checkPlanReturn(page, engine);
+        }
       }
       if (path === 'treasury') {
         for (const [i, row] of events.entries()) {

@@ -1,5 +1,5 @@
 // The one Details control of every event page. Covex draws it, always in the same
-// place: the top right of the back control's row, outside anything a creator wrote.
+// place: the trailing edge of the product header, outside anything a creator wrote.
 // It opens a sheet (the whole screen on a phone, a side panel on a wider screen) that holds the
 // page's own Details content. ?details in the address opens it, so the view can be linked.
 import { DetailsPlacement, detailsHref, wantsDetails } from './detailsState.js';
@@ -98,13 +98,14 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
     const isolate = nodes => {
       for (const element of nodes) {
         if (element.parentNode !== document.body || !background(element)) continue;
+        if (host.inert && element.matches('.ps-sheet-back[role="dialog"][aria-modal="true"]')) continue;
         inactive.add(element);
         element.inert = true;
       }
     };
     isolate(document.body.children);
     const observer = new MutationObserver(records => {
-      if (!host.inert) for (const record of records) isolate(record.addedNodes);
+      for (const record of records) isolate(record.addedNodes);
     });
     observer.observe(document.body, { childList: true });
     panel.current?.focus({preventScroll:true});

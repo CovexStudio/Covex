@@ -79,6 +79,13 @@ function OpcodeResearch() {
   );
 }
 
+function ReviewDate() {
+  const label = new Date(roadmap.reviewed).toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+  return <time dateTime={roadmap.reviewed}>{label}</time>;
+}
+
 function Review() {
   const { search, hash } = useLocation();
   const { area, opcode } = lessonSelection(search);
@@ -150,7 +157,7 @@ function ResearchDetails({ area, opcode, expanded }) {
             ))}
         </section>
       </details>
-      <p className="mt-4 font-mono text-[12px] leading-relaxed text-[#b4bcc7]">Reviewed <time dateTime={roadmap.reviewed}>{new Date(roadmap.reviewed).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</time></p>
+      <p className="mt-4 font-mono text-[12px] leading-relaxed text-[#b4bcc7]">Reviewed <ReviewDate /></p>
     </section>
   );
 }
@@ -214,7 +221,7 @@ export default function Roadmap() {
             </p>
             <p id="mainnet" tabIndex={-1} data-focus-fragment="" className={copy + ' scroll-mt-28'}>
               The <a href={roadmap.sources.prototype} rel="noreferrer" className={link}>Kaspa prototype</a> we reviewed
-              on <time dateTime="2026-12-28">28 December 2026</time> is research.
+              on <ReviewDate /> is research.
               Verifying the result, settling on mainnet and recovering funds independently remain open questions.
               Each needs protocol support and a separate review before Covex enables it.
             </p>

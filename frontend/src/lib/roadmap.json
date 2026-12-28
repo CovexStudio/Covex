@@ -1,7 +1,7 @@
 {
   "schema": "covex.research-reference.v1",
   "policy_input": false,
-  "reviewed": "2026-12-26",
+  "reviewed": "2026-12-28",
   "reference": "v2.3.0",
   "branch": "pq",
   "candidate": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",

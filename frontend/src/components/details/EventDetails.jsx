@@ -692,29 +692,39 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
       const secs = root.querySelectorAll('.ed-sec');
       const last = secs[secs.length - 1];
       if (!last) return;
-      end.style.height = '0px';
       const lh = last.querySelector('.ed-sec-title') || last;
-      const below = sc.scrollHeight - (sc.scrollTop + lh.getBoundingClientRect().top - (sc.getBoundingClientRect ? sc.getBoundingClientRect().top : 0));
-      end.style.height = Math.max(0, Math.ceil(sc.clientHeight - below - 14)) + 'px';
+      // Measure the content up to the spacer. Resetting its height here can
+      // clamp scrollTop and feed rounded scrollHeight back into the observer.
+      const below = end.getBoundingClientRect().top - lh.getBoundingClientRect().top;
+      const padding = parseFloat(getComputedStyle(sc).paddingBottom) || 0;
+      const height = Math.max(0, Math.ceil(sc.clientHeight - below - padding - 14)) + 'px';
+      if (end.style.height !== height) end.style.height = height;
     };
     fit();
-    const later = window.setTimeout(fit, 600);
     sc.addEventListener('scroll', spy, { passive: true });
     spy();
     const nav = tocEl.current;
     nav?.addEventListener('scroll', fade, { passive: true });
     fade();
-    // Fitting the last section resizes the observed root. Wait until the
-    // current observation is delivered before writing the spacer height.
-    let frame = 0;
+    // Apply layout changes after observer delivery, coalescing font loads,
+    // panels opening and viewport resizes into one measurement per frame.
+    let frame = null;
     const schedule = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; fit(); fade(); });
+      if (frame !== null) return;
+      frame = window.requestAnimationFrame(() => { frame = null; fit(); fade(); });
     };
-    let ro = null;
-    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(schedule); ro.observe(root); if (nav) ro.observe(nav); if (sc.nodeType === 1) ro.observe(sc); }
-    window.addEventListener('resize', fit);
-    return () => { if (frame) cancelAnimationFrame(frame); window.clearTimeout(later); nav?.removeEventListener('scroll', fade); sc.removeEventListener('scroll', spy); ro?.disconnect(); window.removeEventListener('resize', fit); };
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    ro?.observe(root);
+    if (nav) ro?.observe(nav);
+    if (sc.nodeType === 1) ro?.observe(sc);
+    window.addEventListener('resize', schedule);
+    return () => {
+      ro?.disconnect();
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      nav?.removeEventListener('scroll', fade);
+      sc.removeEventListener('scroll', spy);
+      window.removeEventListener('resize', schedule);
+    };
   }, [open, shown.length, d.contracts.length]);
   const text = overviewText(d);
   const terms = participationTerms(d);
