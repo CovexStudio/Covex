@@ -45,7 +45,7 @@ export default function SiteBackBar({ details = null, detailsTitle = 'Details', 
         </svg>
       </Link>
       {label ? <div className="cs-backbar-label">{label}</div> : null}
-      <DetailsSheet title={detailsTitle}>{details}</DetailsSheet>
+      <DetailsSheet icon title={detailsTitle}>{details}</DetailsSheet>
     </div>
   );
 }

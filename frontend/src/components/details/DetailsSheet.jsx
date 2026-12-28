@@ -12,7 +12,7 @@ import detailsStyleUrl from './detailsShadow.css?url';
 // a shadow root on document.body, so no page stylesheet and no event theme (body[data-ev-theme])
 // can change its colours, fonts or background. Inherited properties are reset on the shadow host.
 function detailsShadowRoot() {
-  if (typeof document === 'undefined' || !document.body) return null;
+  if (typeof document === 'undefined' || document.body?.nodeType !== 1) return null;
   let host = document.querySelector(':scope > body > [data-covex-details-host]');
   if (!host) {
     host = document.createElement('div');
@@ -41,20 +41,21 @@ function headerBottom() {
 }
 
 export default function DetailsSheet(props) {
-  // A nested Studio preview has its own React root. Its host already owns
-  // inspection. Never create a second trigger or dialog in that document.
-  if (typeof window !== 'undefined' && window.self !== window.top) return null;
+  const placement = useContext(DetailsPlacement);
+  const embedded = typeof window !== 'undefined' && window.self !== window.top;
+  const register = !embedded && !props.fallback && !props.hideTrigger && placement?.slot ? placement.setContent : null;
+  useLayoutEffect(() => {
+    if (!register) return undefined;
+    const contribution = {title:props.title,children:props.children};
+    register(contribution);
+    return () => register(current => current === contribution ? null : current);
+  }, [register, props.title, props.children]);
+  if (embedded || register) return null;
   return <Inspector {...props} />;
 }
 
-function Inspector({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false }) {
+function Inspector({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false, terminal = false }) {
   const placement = useContext(DetailsPlacement);
-  const setLocal = placement?.setLocal;
-  useLayoutEffect(() => {
-    if (!setLocal || fallback || hideTrigger) return undefined;
-    setLocal(true);
-    return () => setLocal(false);
-  }, [setLocal, fallback, hideTrigger]);
   const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? wantsDetails(window.location.search, window.location.hash) : false));
   const [top, setTop] = useState(0);
   const btn = useRef(null);
@@ -72,17 +73,15 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onPop); };
   }, []);
 
-  // A deep link may open the route fallback while a creator record loads.
-  // Wait for that sheet to unmount before taking its focus and scroll lock.
-  const ownsDialog = open && (fallback || !placement || placement.local || hideTrigger);
   const portal = detailsShadowRoot();
   useLayoutEffect(() => {
-    if (!ownsDialog || !portal) return undefined;
+    if (!open || !portal) return undefined;
     const host = portal.host;
     const trigger = btn.current;
-    const inactive = [...document.body.children].filter(element =>
+    const inactive = new Set();
+    const background = element =>
       element instanceof HTMLElement && element !== host && !element.inert &&
-      !['SCRIPT','LINK','STYLE'].includes(element.tagName));
+      !['SCRIPT','LINK','STYLE'].includes(element.tagName);
     host.setAttribute('role','dialog');
     host.setAttribute('aria-modal','true');
     host.setAttribute('aria-label',title);
@@ -94,7 +93,20 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
     if (reserve) root.classList.add('cxd-reserve');
     const locked = root.classList.contains('cxd-lock');
     root.classList.add('cxd-lock');
-    inactive.forEach(element => { element.inert = true; });
+    // Editors can mount their body portals after the route has opened the
+    // inspector. A nested review makes the host inert and owns focus itself.
+    const isolate = nodes => {
+      for (const element of nodes) {
+        if (element.parentNode !== document.body || !background(element)) continue;
+        inactive.add(element);
+        element.inert = true;
+      }
+    };
+    isolate(document.body.children);
+    const observer = new MutationObserver(records => {
+      if (!host.inert) for (const record of records) isolate(record.addedNodes);
+    });
+    observer.observe(document.body, { childList: true });
     panel.current?.focus({preventScroll:true});
     function onKey(e) {
       // A separate trusted review may be active above this sheet.
@@ -120,13 +132,14 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
       window.removeEventListener('resize',apply);
       if (reserve) root.classList.remove('cxd-reserve');
       if (!locked) root.classList.remove('cxd-lock');
+      observer.disconnect();
       inactive.forEach(element => { element.inert = false; });
       for (const attr of ['role','aria-modal','aria-label']) host.removeAttribute(attr);
       if (trigger?.isConnected) trigger.focus({preventScroll:true});
     };
-  }, [ownsDialog, portal, set, title]);
+  }, [open, portal, set, title]);
 
-  const sheet = ownsDialog ? (
+  const sheet = open ? (
     <div className="cxd-layer" style={{ '--cxd-top': `${top}px` }}>
       <div className="cxd-scrim" aria-hidden="true" onClick={() => set(false)} />
       <section
@@ -143,7 +156,7 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
           </button>
         </header>
         <div className="cxd-body">
-          {children || <p className="cxd-empty">The event record is unavailable. Check the original link before continuing.</p>}
+          {typeof children === 'function' ? children(() => set(false)) : children || <p className="cxd-empty">The event record is unavailable. Check the original link before continuing.</p>}
         </div>
       </section>
     </div>
@@ -155,6 +168,7 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
         title={icon ? 'Details' : undefined}
         className={`cxd-btn${icon ? ' cxd-btn-icon' : ''}${open ? ' cxd-btn-on' : ''}`}
         data-covex-details-control="1"
+        data-site-terminal={terminal ? 'open' : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="covex-details-sheet"
@@ -165,7 +179,7 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
       </button>;
   return (
     <>
-      {icon && !fallback && placement?.slot ? createPortal(trigger, placement.slot) : trigger}
+      {icon && fallback && placement?.workspace ? createPortal(trigger, placement.slot) : trigger}
       {sheet && portal ? createPortal(sheet, portal) : null}
     </>
   );

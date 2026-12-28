@@ -8,7 +8,7 @@
   justify-content: space-between;
   gap: 10px;
   min-height: 52px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   box-sizing: border-box;
   width: 100%;
   pointer-events: none;
@@ -59,4 +59,10 @@
   .cs-backbar,
   .chg-play .cs-backbar,
   .rf-site .cs-backbar { position: relative; top: 0 !important; }
+}
+
+/* A shell without the product nav owns its own usable content edge. */
+.cs-backbar:has(> [data-covex-details-control]) {
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-right: calc(12px + env(safe-area-inset-right, 0px));
 }

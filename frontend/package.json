@@ -28,6 +28,7 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report e2e-report",
     "test:visual": "playwright test --project=visual --workers=1",
+    "test:visual:release": "node scripts/visual-review.mjs",
     "test:e2e:smoke": "playwright test --project=smoke",
     "test:e2e:overflow": "playwright test --project=overflow",
     "test:e2e:install": "playwright install --with-deps chromium",
@@ -90,6 +91,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^17.7.0",
+    "postcss": "8.5.25",
     "vite": "^8.1.2",
     "vitest": "^4.1.9"
   },

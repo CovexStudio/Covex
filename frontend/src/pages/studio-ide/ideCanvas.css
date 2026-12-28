@@ -440,3 +440,22 @@
   }
   .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar > .cvs-view span { display: none; }
 }
+
+/* When there isn't room for the whole toolset, wrap the view controls as a
+   group. Keep Details next to the editing tools and Properties over its panel. */
+@media (max-width: 90rem) {
+  .cvs-root:not(.is-phone)[data-focus=true] .cvs-bar > .cx-workspace-slot {
+    order: 0;
+  }
+  .cvs-root:not(.is-phone)[data-focus=true] .cvs-view-options {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+  }
+  .cvs-root:not(.is-phone)[data-focus=true] .cvs-view-options > :last-child {
+    margin-inline-start: auto;
+  }
+}

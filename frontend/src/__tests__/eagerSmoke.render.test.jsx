@@ -57,6 +57,24 @@ const wrapAll = (node, initialEntries = ['/']) =>
 //                 export no renderable component (reason documented per entry).
 const COVERAGE = [
   {
+    file: 'components/details/DetailsSheet.jsx', mode: 'ssr',
+    note: 'closed inspector has an explicit dialog owner and accessible name',
+    load: () => import('../components/details/DetailsSheet.jsx'),
+    element: m => e(m.default, {icon:true}),
+    check: html => {
+      expect(html).toContain('aria-label="Details"');
+      expect(html).toContain('aria-controls="covex-details-sheet"');
+      expect(html).toContain('aria-expanded="false"');
+    },
+  },
+  {
+    file: 'components/details/PageDetails.jsx', mode: 'ssr',
+    note: 'the public shell provides one Details slot before lazy pages resolve',
+    load: () => import('../components/details/PageDetails.jsx'),
+    element: m => wrapAll(e(m.DetailsProvider,null,e(m.PageDetails,{path:'/pricing'}))),
+    check: html => expect(html.match(/data-covex-details-control=/g)).toHaveLength(1),
+  },
+  {
     file: 'components/StudioProjects.jsx',
     mode: 'ssr',
     note: 'disconnected Studio eligibility with the site router and wallet',

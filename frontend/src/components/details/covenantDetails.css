@@ -15,7 +15,7 @@
 .cd-badge-ok { color: var(--cd-acc); }
 .cd-badge-warn { color: var(--cd-warn); }
 .cd-vers { display: flex; flex-wrap: wrap; gap: 6px; }
-.cd-ver { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 10px; border: 1px solid var(--cd-line2); background: transparent; color: var(--cd-dim); cursor: pointer; }
+.cd-ver { min-height: 44px; font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 10px; border: 1px solid var(--cd-line2); background: transparent; color: var(--cd-dim); cursor: pointer; }
 .cd-ver-on { color: var(--cd-text); border-color: var(--cd-acc); background: color-mix(in srgb, var(--cd-acc) 12%, transparent); }
 .cd-summary { padding-block-start: 4px; }
 .cd-summary ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
@@ -73,7 +73,7 @@
 .cd-verify { display: grid; gap: 8px; }
 .cd-ta { width: 100%; box-sizing: border-box; font-family: var(--cd-mono); font-size: 12px; color: var(--cd-text); background: #030306; border: 1px solid var(--cd-line2); border-radius: 10px; padding: 10px; resize: vertical; }
 .cd-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
-.cd-btn { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--cd-acc); color: #04110d; cursor: pointer; }
+.cd-btn { min-height: 44px; font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--cd-acc); color: #04110d; cursor: pointer; }
 .cd-btn:disabled { opacity: 0.5; cursor: default; }
 .cd-foot { font-size: 12px; text-align: center; }
 @media (max-width: 640px) {

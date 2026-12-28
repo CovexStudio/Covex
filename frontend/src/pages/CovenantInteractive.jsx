@@ -2122,12 +2122,13 @@ export default function CovenantInteractive() {
     const custom = covenantHasCustomSurface(covenant);
     setSiteDetails({
       inline: !custom,
+      record: { name: covenantDisplayTitle(covenant), tx: covenant.tx_id, hasBalance: lockedIsVerified },
       open: custom && terminalOpen,
       onShare: () => setShareOpen(true),
       onOpen: custom ? () => setTerminalOpen(value => !value) : focusInlineDetails,
     });
     return () => setSiteDetails(null);
-  }, [loading, covenant, terminalOpen, setSiteDetails]);
+  }, [loading, covenant, terminalOpen, setSiteDetails, lockedIsVerified]);
 
   const handleRaffleTicketBuy = useCallback(async () => {
     const kind = liveProfile?.kind;

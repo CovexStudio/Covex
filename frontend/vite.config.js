@@ -1,3 +1,4 @@
+import postcss from 'postcss'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -60,13 +61,21 @@ function siteOriginHtml() {
 // on 1080p and 4K screens the root grows, so text and controls stay comfortable instead of tiny.
 // Media and support conditions, url() and quoted strings are left alone.
 function pxToRem() {
-  const re = /(@(?:media|supports|container|import|layer|namespace)[^{;]*)|(url\((?:[^)(]|\([^)]*\))*\))|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(-?\d*\.?\d+)px(?![\w-])/g
-  const convert = (css) => css.replace(re, (m, at, url, str, num) => {
-    if (num === undefined) return m
-    const n = parseFloat(num)
-    if (!Number.isFinite(n) || n === 0) return m
-    return `${+(n / 16).toFixed(4)}rem`
-  })
+  // Only rewrite dimensions in declaration values. Tailwind selectors
+  // contain escaped literal px values that must match the original DOM.
+  const re = /url\((?:[^)(]|\([^)]*\))*\)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?<![\w.-])(-?\d*\.?\d+)px(?![\w-])/gi
+  const convert = (css) => {
+    const sheet = postcss.parse(css)
+    sheet.walkDecls(declaration => {
+      declaration.value = declaration.value.replace(re, (match, num) => {
+        if (num === undefined) return match
+        const n = Number(num)
+        if (!Number.isFinite(n) || n === 0) return match
+        return `${+(n / 16).toFixed(4)}rem`
+      })
+    })
+    return sheet.toString()
+  }
   return {
     name: 'covex-px-to-rem',
     enforce: 'post',

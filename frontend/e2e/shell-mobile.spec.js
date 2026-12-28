@@ -18,10 +18,21 @@ async function eventFixture(page, config = {}) {
   return page.locator('#covex-explore-return');
 }
 
+async function inspectTerminal(page,keyboard=false){
+  const sheet=page.getByRole('dialog',{name:'Details',exact:true});
+  await expect(sheet).toContainText('Covenant record');
+  await expect(sheet).toContainText(tx);
+  const action=sheet.getByRole('button',{name:'Spending rules and activity'});
+  await expect(action).toHaveAttribute('aria-controls',/^(covenant-terminal|site-terminal-sheet)$/);
+  if(keyboard)await action.press('Enter');
+  else await action.click();
+  await expect(page.locator('#covex-details-sheet')).not.toHaveAttribute('role','dialog');
+}
+
 test('Event navigation keeps both labels whole and the motion control reachable', async ({page}) => {
   const bar = await eventFixture(page);
 
-  await expect(bar.getByRole('button',{name:'Open details'})).toBeVisible();
+  await expect(bar.getByRole('button',{name:'Details',exact:true})).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320,360,375,390,639,640,768]) {
     await page.setViewportSize({width,height:844});
@@ -47,13 +58,14 @@ test('Event navigation keeps both labels whole and the motion control reachable'
   }
 
   await page.setViewportSize({width:320,height:844});
-  const open = bar.getByRole('button',{name:'Open details'});
+  const open = bar.getByRole('button',{name:'Details',exact:true});
   const region = page.getByRole('region',{name:'Details'});
   await open.click();
+  await inspectTerminal(page);
   await expect(region).toBeFocused();
   await expect(region).toBeInViewport();
-  await expect(open).toHaveAttribute('aria-controls','covenant-terminal');
-  await expect(open).not.toHaveAttribute('aria-expanded');
+  await expect(open).toHaveAttribute('aria-controls','covex-details-sheet');
+  await expect(open).toHaveAttribute('aria-expanded','false');
   await expect(bar.getByRole('link',{name:'Back to Explore'})).toHaveAttribute('href','/');
   await page.getByRole('button',{name:'Open details terminal'}).click();
   await expect(region).toBeFocused();
@@ -65,8 +77,9 @@ test('A creator page opens and closes a Details sheet from the same bar', async 
     surface:'puck',
     puck_data:{root:{props:{}},content:[{type:'Text',props:{id:'field-trip',text:'Field trip'}}]},
   });
-  const open = bar.getByRole('button',{name:'Open details'});
+  const open = bar.getByRole('button',{name:'Details',exact:true});
   await open.click();
+  await inspectTerminal(page);
   const dialog = page.getByRole('dialog',{name:'Details'});
   await expect(dialog).toBeVisible();
   const title = dialog.locator('h2').first();
@@ -83,6 +96,7 @@ test('A creator page opens and closes a Details sheet from the same bar', async 
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('region',{name:'Terms notice'})).toBeVisible();
   await open.click();
+  await inspectTerminal(page);
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
@@ -111,7 +125,7 @@ test('Docs jump puts an opaque header above the text and keeps mobile navigation
 for (const motion of ['reduce','no-preference']) test('A late scroll cannot leave Details invisible with motion '+motion, async ({page}) => {
   if (motion === 'no-preference') await page.emulateMedia({reducedMotion:motion});
   const bar = await eventFixture(page);
-  const open = bar.getByRole('button',{name:'Open details'});
+  const open = bar.getByRole('button',{name:'Details',exact:true});
   const region = page.getByRole('region',{name:'Details'});
   await expect(open).toBeVisible();
   await page.evaluate(() => {
@@ -126,6 +140,7 @@ for (const motion of ['reduce','no-preference']) test('A late scroll cannot leav
   });
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(motion === 'reduce');
   await open.press('Enter');
+  await inspectTerminal(page,true);
   await expect(page.locator('body')).toHaveAttribute('data-revealed','yes');
   await expect(region).toBeFocused();
   await expect(region).toBeInViewport();
@@ -148,12 +163,13 @@ for (const motion of ['reduce','no-preference']) test('Wheel input cancels a pen
   await page.emulateMedia({reducedMotion:motion});
   await page.clock.install({time:new Date('2026-12-27T06:00:00Z')});
   const bar = await eventFixture(page);
-  const open = bar.getByRole('button',{name:'Open details'});
+  const open = bar.getByRole('button',{name:'Details',exact:true});
   const region = page.getByRole('region',{name:'Details'});
   await expect(open).toBeVisible();
   // Hold the frame and timeout callbacks until the user's wheel input lands.
   await page.clock.pauseAt(new Date('2026-12-27T06:01:00Z'));
   await open.press('Enter');
+  await inspectTerminal(page,true);
   await expect(region).toBeFocused();
   await page.evaluate(() => {
     window.scrollTo({top:200, behavior:'instant'});

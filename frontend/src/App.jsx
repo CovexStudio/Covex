@@ -646,16 +646,16 @@ function AppChrome() {
             <MintTitles />
             {siteMode ? null : <LearnNav />}
             <RouteErrorBoundary>
-            <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor</div> :
+            <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} data-route-loading="" role="status">Loading covenant editor</div> :
               ['/build', '/sandbox'].includes(location.pathname) ? (
-                <div id="build-desk" className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-40" role="status">
+                <div id="build-desk" className="build-page max-w-[1440px] mx-auto px-4 sm:px-6 pt-6 pb-40" data-route-loading="" role="status">
                   <h1 className="desk-heading">Build a <span className="text-kaspa-green light:text-teal-700">covenant</span></h1>
                   <span className="sr-only">Loading the covenant editor</span>
                   <div className="skeleton h-12 mt-3 rounded-xl" />
                   <div className="skeleton h-80 mt-4 rounded-xl" />
                 </div>
               ) : (
-              <div className="max-w-3xl mx-auto px-4 py-16 space-y-4" role="status">
+              <div className="max-w-3xl mx-auto px-4 py-16 space-y-4" data-route-loading="" role="status">
                 <span className="sr-only">Loading {sectionOpeningLabel(location.pathname)}</span>
                 <div className="skeleton h-9 w-2/5 rounded-xl" />
                 <div className="skeleton h-4 w-3/4 rounded" />

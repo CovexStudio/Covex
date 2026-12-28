@@ -34,7 +34,7 @@ describe('the control is built into every event shell', () => {
   it('SiteBackBar always draws the Details control next to the back control', () => {
     const bar = strip(SRC('sites/SiteBackBar.jsx'));
     expect(bar).toMatch(/import DetailsSheet from '\.\.\/components\/details\/DetailsSheet\.jsx'/);
-    expect(bar).toMatch(/<DetailsSheet title=\{detailsTitle\}>\{details\}<\/DetailsSheet>/);
+    expect(bar).toMatch(/<DetailsSheet icon title=\{detailsTitle\}>\{details\}<\/DetailsSheet>/);
     expect(bar).not.toMatch(/details \?\s*<DetailsSheet/);
   });
   it('every event shell hands its Details content to the bar', () => {

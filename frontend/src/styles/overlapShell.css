@@ -97,11 +97,16 @@ html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
 
 /* Event pages use a separate bar. Keep the labels intact and reserve a full
    motion target, including when the regular site header is hidden. */
+/* The visible terms notice already starts below the fixed row. */
+html[data-welcome-notice-open="1"] .cx-return-spacer { height: 0; }
+html body:has(.cx-return-spacer) .welcome-notice {
+  margin-top: calc(4.25rem + env(safe-area-inset-top, 0px));
+}
 #covex-explore-return [data-dag-pause-variant="header"] {
   min-width: 44px !important;
   min-height: 44px !important;
 }
-#covex-explore-return :is(a, [data-site-terminal="open"]) {
+#covex-explore-return a {
   white-space: nowrap;
   overflow-wrap: normal;
   min-height: 48px;
@@ -111,7 +116,7 @@ html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
     padding-inline: 12px;
     gap: 8px;
   }
-  #covex-explore-return :is(a, [data-site-terminal="open"]) {
+  #covex-explore-return a {
     padding-inline: 12px;
     gap: 6px;
   }

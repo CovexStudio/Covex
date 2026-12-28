@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DetailsSheet from './DetailsSheet.jsx';
 import { DetailsPlacement } from './detailsState.js';
@@ -18,7 +18,7 @@ const pages = {
   '/studio/my-covenants': ['My Covex', 'These records depend on the selected account. Compare the output and spending rules with an independent reading before taking action.', '/recover', 'Recovery'],
   '/studio/games': ['Games', 'Check the participants, the current turn and the conditions for settlement before joining a match.', '/risk', 'Read the risks'],
   '/activity': ['Activity', 'Local reminders and pending requests are separate from chain confirmations. Look up an interrupted transaction before trying again.', '/recover', 'Review recovery options'],
-  '/address': ['Address activity', 'The subtotal covers the outputs shown. Review the page boundaries and the latest reading before relying on the balance.', '/explore', 'Explore events'],
+  '/address': ['Address activity', 'If the index cannot be read, the balance is unknown. A subtotal, when available, counts each script address once across the loaded records. Check the latest outputs before relying on it.', '/explore', 'Explore events'],
   '/recover': ['Recovery', 'Match the transaction and output index to your saved record. Verify the destination, amount and network fee independently. Never paste recovery words into an event.', '/readme', 'Recovery guidance'],
   '/cosign': ['Shared approval', 'Compare every input, destination and change output with the request you received. Collecting signatures is separate from network confirmation.', '/risk', 'Review transaction risks'],
   '/developers': ['Developer reference', 'The console shows example requests and responses. A challenge is a request for proof of ownership. It cannot change a profile by itself.', '/opcodes', 'Instruction reference'],
@@ -54,17 +54,28 @@ export function PageInfo({ path }) {
   </article>;
 }
 
+// Keep one dialog owner mounted during lazy route resolution. A workspace
+// may replace the sheet body without replacing the button that holds focus.
+const DetailsContent = createContext(null);
+
 export function DetailsProvider({children}) {
   const [slot, setSlot] = useState(null);
   const [workspace, setWorkspace] = useState(null);
-  const [local, setLocal] = useState(false);
-  return <DetailsPlacement.Provider value={{slot: workspace || slot, workspace, setSlot, setWorkspace, local, setLocal}}>{children}</DetailsPlacement.Provider>;
+  const [content, setContent] = useState(null);
+  const placement = useMemo(() => ({
+    slot: workspace || slot, workspace, setSlot, setWorkspace, setContent,
+  }), [workspace, slot]);
+  return <DetailsPlacement.Provider value={placement}>
+    <DetailsContent.Provider value={content}>{children}</DetailsContent.Provider>
+  </DetailsPlacement.Provider>;
 }
 
 export function PageDetails({path}) {
-  return <DetailsPlacement.Consumer>{({local,setSlot}) =>
-    <div ref={setSlot} className="cx-details-slot">
-      {!local && <DetailsSheet key={path} icon fallback><PageInfo path={path} /></DetailsSheet>}
-    </div>
-  }</DetailsPlacement.Consumer>;
+  const {setSlot} = useContext(DetailsPlacement);
+  const content = useContext(DetailsContent);
+  return <div ref={setSlot} className="cx-details-slot">
+    <DetailsSheet key={path} icon fallback title={content?.title}>
+      {content ? content.children : <PageInfo path={path} />}
+    </DetailsSheet>
+  </div>;
 }

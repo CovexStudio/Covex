@@ -287,10 +287,13 @@ function AddressView({ network, addr, own }) {
       </header>
       <section className="cv-identity" aria-label="Public address">
         <div className="cv-address">
+          <div className="cv-address-text">
+          {addressHint(addr) !== addr && <span className="cv-address-caption">Shortened address</span>}
           <details>
             <summary title={addr} dir="ltr" aria-label={`Full portfolio address ending in ${addr.slice(-8)}`}>{addressHint(addr)}</summary>
             <code>{addr}</code>
           </details>
+          </div>
           <CopyButton value={addr} label="Copy address" size={16} />
         </div>
           <a

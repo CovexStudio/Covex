@@ -206,8 +206,14 @@ test('VI delayed event keeps the requested dialog and its keyboard owner',async(
     await expect(host).toHaveAttribute('role','dialog');
     await expect(host).toHaveAttribute('aria-modal','true');
     await expect(page.locator('html.cxd-lock #root[inert]')).toHaveCount(1);
+    const lateAction=page.locator('#late-workspace');
+    await page.evaluate(()=>document.body.append(Object.assign(document.createElement('button'),{id:'late-workspace',textContent:'Editor'})));
+    await expect(lateAction).toHaveAttribute('inert','');
+    await lateAction.evaluate(el=>el.focus());
     expect(await host.evaluate(el=>document.activeElement===el && !!el.shadowRoot.activeElement)).toBe(true);
     await page.keyboard.press('Escape');
+    await expect(lateAction).not.toHaveAttribute('inert','');
+    await lateAction.evaluate(el=>el.remove());
     await expect(page.locator(selector)).toBeFocused();
   }
 });
@@ -303,6 +309,16 @@ for(const width of [320,390,1280])for(const app of ['Build','Studio']){
       });
       await info.attach('expanded-geometry',{body:JSON.stringify(geometry),contentType:'application/json'});
       expect(await controlIssues(page)).toEqual([]);
+      if(!build && width===1280){
+        const groups=await tools.locator('.cvs-view-options').evaluate(row=>[...row.children].map(node=>{
+          const {top,height}=node.getBoundingClientRect();
+          return top+height/2;
+        }));
+        expect(groups.length).toBeGreaterThan(3);
+        expect(Math.max(...groups)-Math.min(...groups),'Pan, zoom and properties share a row').toBeLessThan(2);
+        const area=await page.locator(selector).boundingBox();
+        expect(area.y,'Details stays on the first row').toBeLessThan(44);
+      }
       if(!build && width<600){
         const bounds=await tools.locator(':scope > .cvs-seg button, :scope > .cvs-tool, :scope > .cvs-view, :scope > .cx-workspace-slot button').evaluateAll(nodes=>
           nodes.map(node=>{const {x,right}=node.getBoundingClientRect();return [x,right];}));
@@ -324,4 +340,9 @@ for(const width of [320,390,1280])for(const app of ['Build','Studio']){
       await expect(sheet).toContainText(build?'Compile':'Saved in this browser');
     });
   });
+}
+
+if(process.env.COVEX_VISUAL_ROUTES==='1'){
+  const {registerVisualRoutes}=await import('./visualRoutes.js');
+  registerVisualRoutes({test,expect,site,fixture,controlIssues,selector});
 }

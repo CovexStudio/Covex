@@ -20,10 +20,11 @@ describe('DetailsRail stays off the SiteTerminal spend graph', () => {
 
   it('inspect button does not import the terminal or routeIcons barrel', () => {
     const btn = readFileSync(join(HERE, '..', 'SiteTerminalInspectButton.jsx'), 'utf8');
-    expect(btn).toContain("from '../lib/icons.js'");
+    expect(btn).toContain("from './details/DetailsSheet.jsx'");
     expect(btn).not.toMatch(/from ['"]\.\/SiteTerminal\.jsx['"]/);
     expect(btn).not.toContain('routeIcons');
     expect(btn).not.toContain('siteTerminal.js');
-    expect(btn).toContain("data-site-terminal={open ? 'close' : 'open'}");
+    expect(btn).toContain('<DetailsSheet icon terminal>');
+    expect(btn).toContain('data-site-terminal="close"');
   });
 });

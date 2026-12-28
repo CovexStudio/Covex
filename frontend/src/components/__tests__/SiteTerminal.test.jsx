@@ -35,7 +35,10 @@ describe('SiteTerminal host chrome', () => {
     const html = renderToStaticMarkup(<SiteTerminalInspectButton open={false} onClick={() => {}} />);
     expect(html).toContain('data-site-terminal="open"');
     expect(html).toContain('Details');
-    expect(html).toContain('aria-label="Open details"');
+    expect(html).toContain('aria-label="Details"');
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain('aria-controls="covex-details-sheet"');
+    expect(html).toContain('data-covex-details-control="1"');
     const closed = renderToStaticMarkup(<SiteTerminalInspectButton open onClick={() => {}} />);
     expect(closed).toContain('data-site-terminal="close"');
     expect(closed).toContain('aria-label="Close details"');

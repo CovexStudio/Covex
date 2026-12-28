@@ -5260,7 +5260,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.24); }
 
 /* ── Site Terminal: host-owned inspect console on every covenant website ── */
 .site-terminal {
-  --site-terminal-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  --site-terminal-top: calc(4.25rem + env(safe-area-inset-top, 0px));
   pointer-events: none;
 }
 .site-terminal > * {
@@ -5353,7 +5353,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.24); }
   color: #fff;
 }
 .site-terminal-sheet {
-  --site-terminal-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  --site-terminal-top: calc(4.25rem + env(safe-area-inset-top, 0px));
   position: fixed;
   z-index: 10003;
   top: var(--site-terminal-top);
@@ -5375,7 +5375,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.24); }
 .site-terminal-scrim {
   position: fixed;
   z-index: 10002;
-  top: var(--site-terminal-top, calc(3.5rem + env(safe-area-inset-top, 0px)));
+  top: var(--site-terminal-top, calc(4.25rem + env(safe-area-inset-top, 0px)));
   right: 0;
   bottom: 0;
   left: 0;
