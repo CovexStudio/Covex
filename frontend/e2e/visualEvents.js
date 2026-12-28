@@ -41,6 +41,107 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
     await page.keyboard.press('Escape');
     await expect(page.locator(selector)).toBeFocused();
   });
+  for(const width of [390,1440])test('VI chess Details marks a saved position until the index recovers '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    let down=false;
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,
+      templates:[{kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:6000}]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill(down
+      ? {status:503,json:{error:'Index offline'}}
+      : {json:{games:[{...row,status:'live'}]}}));
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    await page.locator('[data-clock="white"]').waitFor({timeout:5000});
+    const action=page.locator(selector);
+    await action.click();
+    const panel=page.getByRole('dialog',{name:'Details',exact:true});
+    const warning=panel.getByRole('status').filter({hasText:'Last known position'});
+    await expect(panel.locator('.cd-instance-line')).toBeVisible();
+    await expect(warning).toHaveCount(0);
+    down=true;
+    const network=state=>page.evaluate(event=>window.dispatchEvent(new Event(event)),state);
+    await network('offline');
+    await expect(warning).toBeInViewport();
+    await expect(panel).not.toContainText('reported unspent');
+    await network('online');
+    await page.locator('.chg-page .cg-fine').filter({hasText:'Index offline'}).waitFor({timeout:5000});
+    await page.screenshot({path:info.outputPath('chess-refresh-failed.png')});
+    await expect(warning).toBeInViewport({timeout:1500});
+    await expect(panel).toContainText('last recorded coin');
+    await expect(panel).not.toContainText('Unspent output');
+    await expect(panel).not.toContainText('value locked');
+    await expect(panel.locator('.cd-instance-line')).toBeVisible();
+    down=false;
+    await network('offline');
+    await network('online');
+    await expect(warning).toHaveCount(0);
+    await expect(panel).toContainText('current coin');
+    await expect(panel).toContainText('Unspent output');
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(action).toBeFocused();
+  });
+  test('VI chess reconnect waits for a new read after a tab switch',async({page})=>{
+    await fixture(page);
+    let hold=false;
+    const gate=Promise.withResolvers();
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
+    await page.route('**/api/chess/table/*/games?*',async r=>{
+      if(hold)await gate.promise;
+      return r.fulfill({json:{games:[{...row,status:'live'}]}});
+    });
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    await page.locator('[data-clock="white"]').waitFor({timeout:5000});
+    await page.locator(selector).click();
+    const panel=page.getByRole('dialog',{name:'Details',exact:true});
+    await expect(panel).toContainText('Unspent output');
+    hold=true;
+    try {
+      const refreshing=page.waitForRequest('**/api/chess/table/*/games?*');
+      await page.evaluate(()=>{
+        for(const hidden of [true,false]){
+          Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }
+        delete document.hidden;
+      });
+      await refreshing;
+      await expect(panel).toContainText('Last known position',{timeout:1500});
+      await expect(panel).not.toContainText('Unspent output');
+    } finally { gate.resolve(); }
+    await expect(panel).toContainText('Unspent output');
+  });
+  for(const phase of ['waiting','seated','opening_spent'])test('VI chess deposit evidence for '+phase,async({page},info)=>{
+    await fixture(page);
+    const seat=phase==='seated';
+    const opening={...row,status:phase,member:seat?'seat':'opening',state:null,forfeit_after_daa:12000,current_coin:{...row.current_coin,
+      unspent:phase!=='opening_spent',value_sompi:seat?1000000000:500000000}};
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[opening]}}));
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    const view=page.locator('[data-chess-game]');
+    await expect(view).toBeVisible();
+    if(phase==='opening_spent'){
+      await page.screenshot({path:info.outputPath('opening-spent.png'),fullPage:true});
+      await expect(view).toContainText('Opening deposit 5 KAS');
+      await expect(view).not.toContainText('Both deposits');
+      await expect(view).toContainText('joined or cancelled');
+      await expect(view.getByRole('button',{name:'Refresh board'})).toBeVisible();
+    }else{
+      await expect(view).toContainText(seat?'Both deposits are locked':'opening deposit is still locked');
+      await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+      await expect(view).not.toContainText('locked',{timeout:1500});
+      if(seat){
+        await expect(view).toContainText('12,000 DAA');
+        await expect(view.locator('[data-action="forfeit"]')).toBeDisabled();
+        await expect(view.locator('[data-action="reveal"]')).toBeDisabled();
+      }
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      await expect(view).toContainText(seat?'Both deposits are locked':'opening deposit is still locked');
+      if(seat)await expect(view.locator('[data-action="forfeit"]')).toBeEnabled();
+    }
+    await expect(page.locator(selector)).toHaveCount(1);
+  });
   test('VI chess index failure never becomes an empty result',async({page})=>{
     await fixture(page);
     await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,templates:[]}}));

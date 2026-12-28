@@ -494,7 +494,7 @@ export function RegistryBuildNotice({ version, compilerMatches = true }) {
 
 const UNAVAILABLE_SPEC = Object.freeze({ versions: [], linked: [] });
 
-export default function CovenantDetails({ kind: siteKind, row, title, game, chessTable }) {
+export default function CovenantDetails({ kind: siteKind, row, title, game, chessTable, indexUnavailable = false }) {
   const kinds = row ? [siteKind] : kindsOf(siteKind, game);
   const [selKind, setSelKind] = useState('');
   const kind = row ? siteKind : (selKind || (kinds.length > 1 ? kinds[kinds.length - 1] : siteKind));
@@ -539,8 +539,8 @@ export default function CovenantDetails({ kind: siteKind, row, title, game, ches
   }, [row]);
   const onLine = (c) => (line) => { setFocus({ c: c.source_sha256, line }); document.getElementById('cd-source')?.setAttribute('open', ''); };
   const valueSompi = asSompi(row?.current_coin?.value_sompi ?? coin.amount);
-  const unspent = row?.current_coin?.unspent === true;
-  const tvl = asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
+  const unspent = !indexUnavailable && row?.current_coin?.unspent === true;
+  const tvl = indexUnavailable ? null : asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
   const feeAccrued = row?.fee_accrued_sompi ?? row?.accrued_fee_sompi ?? null;
   const feeBps = chess ? chess.bps : row?.fee_bps ?? (registryChecked ? kindSpec?.fee?.default_bps : null);
 
@@ -564,6 +564,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game, ches
       <div className="cd-term">
         <div className="cd-head">
           <h3 className="cd-title">{title || kindSpec.title} <span className="cd-dim cd-mono">{contract?.contract || kindSpec.contract}</span></h3>
+          {indexUnavailable && <p role="status">Last known position. The index has yet to confirm the current result and spend status.</p>}
           {error && <div role="status">{error} <button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>}
           <div className="cd-badges">
             {row ? <Badge ok={instanceVerified}>{instanceVerified ? 'Source matches output' : coin.loading ? 'Checking the chain' : 'Source not matched yet'}</Badge> : <Badge ok={templateVerified}>{templateVerified ? 'Verified source' : 'Source not verified'}</Badge>}
@@ -613,7 +614,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game, ches
         <Section id="chain" title="Chain state">
           <KV rows={[
             ['covenant id', <span className="cd-mono cd-break" key="c">{row.covenant_id || 'not bound'}{row.covenant_id ? <Copy text={row.covenant_id} /> : null}</span>],
-            ['current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? '?'}</span>, row.current_coin?.unspent === false ? 'spent' : unspent ? 'reported unspent by the node' : 'spend status unavailable'],
+            [indexUnavailable ? 'last recorded coin' : 'current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? '?'}</span>, indexUnavailable ? 'spend status unavailable' : row.current_coin?.unspent === false ? 'spent' : unspent ? 'reported unspent by the node' : 'spend status unavailable'],
             row.current_coin?.address ? ['address', <ChainId key="a" value={row.current_coin.address} kind="address" />] : null,
             ['recorded amount', valueSompi === null ? 'Unavailable' : kasOfSompi(valueSompi)],
             tvl !== null ? ['value locked', kasOfSompi(tvl), row?.tvl_sompi != null ? 'reported by the event' : 'reported unspent'] : null,
@@ -711,7 +712,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game, ches
                 <li key={h.tx_id}>
                   <span className="cd-mono cd-dim">{history.hops.length - n}</span>
                   <ChainId value={h.tx_id} kind="txid" />
-                  <span>{h.isOrigin ? 'Created' : n === 0 ? 'Current output' : 'Previous output'} #{h.index}<br/>{h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'}<br/>{h.inputs} in, {h.outputs} out</span>
+                  <span>{h.isOrigin ? 'Created' : n !== 0 ? 'Previous output' : indexUnavailable ? 'Last recorded output' : 'Current output'} #{h.index}<br/>{h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'}<br/>{h.inputs} in, {h.outputs} out</span>
                   <span className="cd-dim">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
                 </li>
               ))}

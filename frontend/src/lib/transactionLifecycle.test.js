@@ -43,6 +43,21 @@ describe('Transaction preparation', () => {
 });
 
 describe('Chess index and local move hints', () => {
+  it('distinguishes an empty scan from a failed live check of a known game',async()=>{
+    const target={cursor:11,genesis_tx_id:'wanted'};
+    const scan={games:[target]};
+    expect(await chessGameRow('table','wanted',async()=>({games:[]}))).toBeNull();
+    for (const bad of [{},{games:[]},{games:[null]},{games:[{...target,genesis_tx_id:'other'}]},
+      {games:[{...target,cursor:12}]},{games:[target,target]},{success:false,games:[target]}]) {
+      const read=path=>path.includes('live_check=false')?scan:bad;
+      await expect(chessGameRow('table','wanted',read)).rejects.toThrow('game index');
+      await expect(chessGameRow('table','wanted',read,11)).rejects.toThrow('game index');
+    }
+    await expect(chessGameRow('table','wanted',async()=>({games:[]}),11)).rejects.toThrow('game index');
+    await expect(chessGameRow('table','wanted',async()=>({games:[{genesis_tx_id:'wanted'}]}))).rejects.toThrow('game index');
+    const moved=path=>path.includes('cursor=11')?{games:[]}:path.includes('live_check=false')?scan:{games:[target]};
+    expect(await chessGameRow('table','wanted',moved,10)).toEqual(target);
+  });
   it('finds older rows with a bounded cursor and requests live status only for the target game', async () => {
     const calls = [];
     const row = {cursor: 11, genesis_tx_id:'wanted'};

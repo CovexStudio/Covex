@@ -52,23 +52,37 @@ export async function getJson(path, signal) {
 // then ask for the exact current coin using the row's exclusive cursor.
 export async function chessGameRow(hash, gtx, get = getJson, knownCursor = null) {
   const base = `/chess/table/${hash}/games`;
-  const live = async cursor => {
-    const page = await get(`${base}?limit=1&cursor=${cursor + 1}`);
-    const first = page?.games?.[0];
-    return first?.genesis_tx_id === gtx ? first : null;
+  const validCursor = n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER;
+  const unavailable = () => new Error('The game index could not confirm the current game. Refresh the board to try again.');
+  const read = async (path, limit) => {
+    const page = await get(path);
+    if (page?.success === false || !Array.isArray(page?.games) || page.games.length > limit ||
+        page.games.some(g => !g?.genesis_tx_id || !validCursor(g.cursor))) throw unavailable();
+    return page;
   };
-  if (Number.isSafeInteger(knownCursor)) {
+  const live = async cursor => {
+    const page = await read(`${base}?limit=1&cursor=${cursor + 1}`, 1);
+    const first = page.games[0];
+    return first?.genesis_tx_id === gtx && first.cursor === cursor ? first : null;
+  };
+  if (validCursor(knownCursor)) {
     const existing = await live(knownCursor);
     if (existing) return existing;
   }
   let cursor = null;
   for (let page = 0; page < 50; page++) {
-    const result = await get(`${base}?limit=50&live_check=false${cursor ? '&cursor=' + cursor : ''}`);
-    if (!Array.isArray(result?.games)) throw new Error('The game index did not return a list of games.');
+    const result = await read(`${base}?limit=50&live_check=false${cursor ? '&cursor=' + cursor : ''}`, 50);
     const row = result.games.find(g => g.genesis_tx_id === gtx);
-    if (row && Number.isSafeInteger(row.cursor)) return live(row.cursor);
-    if (!result.next_cursor) return null;
-    if (!Number.isSafeInteger(result.next_cursor) || (cursor && result.next_cursor >= cursor)) break;
+    if (row) {
+      const current = await live(row.cursor);
+      if (!current) throw unavailable();
+      return current;
+    }
+    if (result.next_cursor == null) {
+      if (knownCursor != null) throw unavailable();
+      return null;
+    }
+    if (!validCursor(result.next_cursor) || !result.next_cursor || (cursor && result.next_cursor >= cursor)) break;
     cursor = result.next_cursor;
   }
   throw new Error('This game is outside the current index window. Refresh the table to check its state.');

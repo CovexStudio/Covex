@@ -140,14 +140,17 @@ function useChessGame(hash, gtx) {
     poll.current = run;
     setState(INITIAL_GAME);
     load();
-    const invalidate = () => {
+    const invalidate = (offline = false) => {
       run.controller?.abort();
       run.controller = null;
-      setState(s => ({ ...s, daa: null, clock: null }));
+      setState(s => ({ ...s, daa: null, clock: null, ...(offline || s.row ? {
+        loading: false, indexFailed: true,
+        error: offline ? 'Offline. Reconnect to refresh the game.' : 'Checking the latest position.',
+      } : {}) }));
     };
     let disconnected = false;
     const refresh = () => { if (!document.hidden && !disconnected) load(); };
-    const offline = () => { disconnected = true; invalidate(); };
+    const offline = () => { disconnected = true; invalidate(true); };
     const online = () => { disconnected = false; refresh(); };
     const visibility = () => document.hidden ? invalidate() : refresh();
     const t = setInterval(refresh, 5000);
@@ -372,6 +375,7 @@ export function ChessGameView({ hash, gtx, data }) {
   const { daa: estimate, nowMs } = useGameClock(data.clock);
   const now = data.clock === undefined ? data.daa : estimate;
   const daa = now == null ? null : data.daa;
+  const seatReady = !waitForBoard && Number.isSafeInteger(daa) && daa > 0;
   const lastMove = safeUint(fields?.last_move_daa);
   const clockStopped = status === 0 && !!fields?.board && (
     daa == null || lastMove == null || daa < lastMove ||
@@ -548,6 +552,7 @@ export function ChessGameView({ hash, gtx, data }) {
   });
 
   const seatStep = useCallback((entry, label) => runner.run(label, async (stages) => {
+    if (!seatReady) throw new Error('Refresh the game coin and network clock before continuing.');
     const startDaa = Number(daa);
     if (!Number.isFinite(startDaa) || startDaa <= 0) throw new Error('The network DAA score could not be read yet.');
     const body = {
@@ -569,7 +574,7 @@ export function ChessGameView({ hash, gtx, data }) {
       send: () => postJson('/covenant/broadcast', { ...check, check_only: undefined }),
       after: async (txid) => { if (txid && plan.outputs?.[0]?.redeem_hex) await observeCoin(hash, gtx, { tx_id: txid, index: 0, redeem_hex: plan.outputs[0].redeem_hex }); data.reload(); },
     };
-  }), [row, hash, gtx, daa, secretToUse, runner, data]);
+  }), [row, hash, gtx, daa, secretToUse, runner, data, seatReady]);
 
   const ownerClaimStep = useCallback(() => runner.run('Owner fee claim', async (stages) => {
     if (!me.address || !me.xonly) throw new Error('Connect the owner wallet first.');
@@ -676,6 +681,8 @@ export function ChessGameView({ hash, gtx, data }) {
   if (!row) return <p className="cg-fine" role="status">{data.loading ? 'Reading the game' : data.error}</p>;
 
   const waiting = row.status === 'waiting';
+  const openingSpent = row.status === 'opening_spent';
+  const revealWindow = safeUint(row.forfeit_after_daa ?? table?.clock_initial_daa);
   const ended = status >= 1;
   // An estimate reaching zero cannot establish a timeout. Wait for the
   // actual indexed observation to reach the mover's deadline.
@@ -690,8 +697,8 @@ export function ChessGameView({ hash, gtx, data }) {
     <div className={`chg-wrap${livePlay ? ' is-play' : ''}`} data-chess-game={gtx} data-member={member} data-status={status} data-play={livePlay ? '1' : undefined}>
       <header className="chg-head">
         <p className="cg-card-kicker cg-static">{table?.title || 'Chess'}</p>
-        <h1 className="chg-title" data-title-plain="1">{waiting ? 'Waiting for a player' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
-        <div className="chg-meta cg-fine"><span>{waiting ? `Opening deposit ${kasText(Number(row.deposit_sompi))}, no new joins` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : '. Game fee unavailable'}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
+        <h1 className="chg-title" data-title-plain="1">{openingSpent ? 'Opening coin spent' : waiting ? 'Opening closed to new joins' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
+        <div className="chg-meta cg-fine"><span>{waiting || openingSpent ? `Opening deposit ${kasText(Number(row.deposit_sompi))}` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : '. Game fee unavailable'}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
       {clockStopped && <p className="cg-fine" role="status">Clock unavailable. The board remains visible while we check the chain again.</p>}
@@ -725,8 +732,14 @@ export function ChessGameView({ hash, gtx, data }) {
           {seated || reveal.stage !== 'idle' ? (
             <DrawReveal stage={reveal.stage} result={draw} pending={seated} onDone={onDrawDone} />
           ) : waiting ? (
-            <p className="cg-fine">The opening deposit is still locked in this table.</p>
+            <p className="cg-fine">{waitForBoard ? 'The index cannot confirm the opening deposit.' : 'The opening deposit is still locked in this table.'}</p>
           ) : null}
+          {openingSpent && (
+            <div className="chg-panel">
+              <p className="cg-fine">The index has no later game coin. It cannot yet confirm whether this table was joined or cancelled.</p>
+              <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" onClick={data.reload}>Refresh board</button>
+            </div>
+          )}
           {waiting ? (
             <div className="chg-panel">
               <p className="chg-panel-title">New joins are closed</p>
@@ -738,18 +751,19 @@ export function ChessGameView({ hash, gtx, data }) {
           {seated ? (
             <div className="chg-panel">
               <p className="chg-panel-title">Reveal to draw colours</p>
-              <p className="cg-fine">Both deposits are locked. Reveal the opener secret to draw White and Black and start the clocks (keyless). With no reveal within {Number(row.forfeit_after_daa || table?.clock_initial_daa || 6000).toLocaleString('en-US')} DAA, the automatic payout sender forfeits the game to the joiner.</p>
+              <p className="cg-fine">{waitForBoard ? 'The index cannot confirm the deposits.' : 'Both deposits are locked.'} Reveal the opener secret to draw White and Black and start the clocks. {revealWindow ? `The reveal window is ${revealWindow.toLocaleString('en-US')} DAA.` : 'The reveal window is unavailable.'} If the opener misses the deadline, anyone can submit a forfeit for the joiner.</p>
+              {!seatReady && <p role="status" className="cg-fine">Waiting for the game coin and network clock.</p>}
               {savedSecret ? <CommitSecretBackup commitHex={fields?.commit} txId={gtx} /> : (
                 <label className="cg-field">
                   <span className="cg-field-label">Opener reveal secret (64 hex chars)</span>
                   <input className="cg-input cg-mono" autoComplete="off" spellCheck={false} placeholder="Paste secret hex if opened on another browser" value={manualSecret} onChange={(e) => setManualSecret(e.target.value)} />
                 </label>
               )}
-              <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || !secretToUse} onClick={() => seatStep('reveal', 'Reveal colours and start')} data-action="reveal">
+              <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || !seatReady || !secretToUse} onClick={() => seatStep('reveal', 'Reveal colours and start')} data-action="reveal">
                 Reveal colours and start
               </button>
-              <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => seatStep('forfeit', 'Forfeit (no reveal)')} data-action="forfeit">
-                Forfeit now (automatic after clock)
+              <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy || !seatReady} onClick={() => seatStep('forfeit', 'Forfeit (no reveal)')} data-action="forfeit">
+                Submit forfeit after deadline
               </button>
             </div>
           ) : null}
@@ -876,7 +890,10 @@ export default function ChessGamePage() {
   const data = useChessGame(hash, gtx);
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
-      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} indexFailed={data.indexFailed} />} />
+      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} indexUnavailable={data.indexFailed}
+          row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }}
+          title="Kaspa Chess game" />
+        : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} indexFailed={data.indexFailed} />} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );
