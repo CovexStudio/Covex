@@ -93,6 +93,10 @@ class AuditChecks(unittest.TestCase):
 
     def test_authoring_and_service_evidence_cannot_be_substituted(self):
         for group, key, case, edited in [
+            ('providers','wallet:kaspa_sendTransaction','negative',dict(outcome='accepted')),
+            ('providers','wallet:getReceiveAddress','positive',dict(outcome='synthetic connected account')),
+            ('adapters','adapter:Kasperia','positive',dict(calls=[])),
+            ('adapters','adapter:InApp','negative',dict(attempts=2)),
             ('events','route:/c/:kind','positive',dict(anchor=[12,0,44,44])),
             ('events','route:/studio/c/:kind','negative',dict(frames=1)),
             ('events','route:/c/chess/:hash/:gtx','positive',dict(clocks=0)),

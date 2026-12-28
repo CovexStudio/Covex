@@ -15,6 +15,8 @@ python3 -B "$s/reading.py" "$build" "$PRIVATE/reading"
 python3 -B "$s/console_checks.py" "$build" "$PRIVATE/console"
 python3 -B "$s/author.py" "$build" "$PRIVATE/author"
 python3 -B "$s/event_routes.py" "$build" "$PRIVATE/events"
+python3 -B "$s/adapters.py" "$build" "$PRIVATE/adapters"
+python3 -B "$s/providers.py" "$build" "$PRIVATE/providers"
 CARGO_BUILD_JOBS=1 python3 -B "$s/surfaces.py" "$build" "$PRIVATE/surfaces"
 ```
 
@@ -29,13 +31,19 @@ inputs=(
   --packet "$PRIVATE/console" "${CONSOLE_SHA256:?}"
   --packet "$PRIVATE/author" "${AUTHOR_SHA256:?}"
   --packet "$PRIVATE/events" "${EVENTS_SHA256:?}"
+  --packet "$PRIVATE/adapters" "${ADAPTERS_SHA256:?}"
+  --packet "$PRIVATE/providers" "${PROVIDERS_SHA256:?}"
   --packet "$PRIVATE/surfaces" "${SURFACES_SHA256:?}"
 )
 python3 -B "$s/audit.py" "$build" "$PRIVATE/audit" "${inputs[@]}"
 python3 -B "$s/audit_test.py" "$build" "${inputs[@]}"
 ```
 
-The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original eight packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original ten packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+
+## Wallet interfaces
+
+The extension probe calls the shipped page interface with an in-memory recorder. The six historical inventory keys stay stable while the reference shows only callable JavaScript names. Each method must deliver the expected arguments exactly once and propagate a refusal. The adapter probe checks the type and value of nonzero sompi amounts for five provider formats. It exercises withdrawal before dispatch, a conflicting amount in the reply and the largest safe integer. These are isolated compatibility checks. They use no connected wallet and provide no evidence of real wallet approval or settlement.
 
 ## Trusted event controls
 

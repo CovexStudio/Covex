@@ -3,9 +3,11 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
+import adapters
 import author
 import console_checks
 import event_routes
+import providers
 import public_routes
 import reading
 import routes
@@ -18,7 +20,8 @@ from studio import manifest, write
 def policies():
     return dict(studio=studio.contracts(), bookmarks=routes.contracts(), public=public_routes.contracts(),
                 reading=reading.contracts(), console=console_checks.contracts(),
-                author=author.contracts(), surfaces=surfaces.contracts(), events=event_routes.contracts())
+                author=author.contracts(), surfaces=surfaces.contracts(), events=event_routes.contracts(),
+                providers=providers.contracts(), adapters=adapters.contracts())
 
 
 def inspect_packet(folder, pin, artifact, declarations, approved):
