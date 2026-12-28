@@ -71,6 +71,32 @@ async function home(page, negative) {
   return {...result, back:path(page), focusAfter:await page.evaluate(()=>document.activeElement.getAttribute('href'))};
 }
 
+async function studioLink(page, negative) {
+  const id='7a'.repeat(32);
+  const address='/studio/'+(negative?id+'0':'0X'+id.toUpperCase());
+  const reads=[];
+  page.on('request',req=>{
+    if(new URL(req.url()).pathname.includes('/api/')&&req.url().toLowerCase().includes(id))reads.push(req.method());
+  });
+  await page.goto(site+address);
+  const title=page.getByRole('heading',{name:negative?'Invalid covenant link':'Covenant could not be loaded'});
+  await title.waitFor();
+  const target=page.locator('[data-covex-details-control]:visible');
+  await target.click();
+  const dialog=page.getByRole('dialog',{name:'Details',exact:true});
+  await expect(dialog).toBeVisible();
+  const invalid=await dialog.getByRole('heading',{name:'Studio link'}).count();
+  await page.keyboard.press('Escape');
+  await expect(target).toBeFocused();
+  const location=path(page);
+  const retry=await page.getByRole('button',{name:'Try again'}).count();
+  if(negative){
+    await page.getByRole('link',{name:'Open Studio',exact:true}).click();
+    await page.locator('#ide-picker-title').waitFor();
+  }
+  return {location,invalid,retry,lookedUp:reads.length>0,after:path(page),controls:await target.count()};
+}
+
 async function studio(page, negative) {
   await page.goto(site+'/studio');
   const add = page.getByRole('button',{name:'Add covenant'});
@@ -308,7 +334,7 @@ const browser = await chromium.launch();
 const result = {};
 try {
   for (const [url,run] of Object.entries({'/':home,'/studio':studio,'/explore':explore,'/roadmap':roadmap,
-    '/pricing':pricing,'/opcodes':opcodes})) {
+    '/pricing':pricing,'/opcodes':opcodes,'/studio/:id':studioLink})) {
     const cases = result['route:'+url] = {};
     for (const name of ['positive','negative']) {
       try { cases[name] = await probe(browser,run,name==='negative'); }

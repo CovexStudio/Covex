@@ -22,6 +22,8 @@ const jobs={
   '/studio/c/:kind/:covenantId':'/studio/c/'+event+'/'+instance,
   '/covenant/e/:id':'/covenant/e/'+event,
   '/covenant/e/:id/:covenantId':'/covenant/e/'+event+'/'+instance.toUpperCase(),
+  '/studio/p/:key':'/studio/p/'+event,
+  '/studio/s/:hash':'/studio/s/'+instance.toUpperCase(),
 };
 for(const prefix of ['/c','/studio/c','/studio/games']){
   jobs[prefix+'/chess/:hash/:gtx']=prefix+'/chess/'+hash+'/'+game;
@@ -144,6 +146,7 @@ async function probe(browser,url,missing,bridgeMode){
     ['/api/site-data/'+event+'/round']:source,
     ['/api/chess/table/'+hash+'/games']:{games:missing?[]:[{...row,status:'live'}]},
     ['/api/platform/projects/'+event+'/instances']:{instances:[],children:[],total:0},
+    ['/api/platform/by-claim/'+instance]:{project:event},
   };
   page.setDefaultTimeout(7500);
   page.on('pageerror',err=>failures.push(err.message));

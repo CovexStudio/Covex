@@ -86,6 +86,7 @@ def contracts():
         '/c/:kind': canonical, '/c/:kind/:covenantId': canonical+'/'+instance,
         '/studio/c/:kind': canonical, '/studio/c/:kind/:covenantId': canonical+'/'+instance,
         '/covenant/e/:id': canonical, '/covenant/e/:id/:covenantId': canonical+'/'+instance,
+        '/studio/p/:key': canonical, '/studio/s/:hash': canonical,
         '/studio/games/chess/:hash/:gtx': board, '/c/chess/:hash/:gtx': board,
         '/studio/c/chess/:hash/:gtx': board,
     }

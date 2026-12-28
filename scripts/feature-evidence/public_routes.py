@@ -40,6 +40,12 @@ def contracts():
             dict(links=['/sandbox', '/studio?new=1', '/studio?import=1', '#explorer-results', '/explore'],
                  focus='explorer-results', directory='/explore', back='/', focusAfter='/explore'),
             dict(alert='Choose a valid Studio project JSON file.', back='/', focusAfter='/studio?import=1')),
+        'route:/studio/:id': contract(
+            '/studio/:id', 'Open a complete Studio ID on a verified public record. In isolation, interrupt the index and try an overlong ID.',
+            dict(location='/covenant/'+'7a'*32+'/studio', invalid=0, retry=1, lookedUp=True,
+                 after='/covenant/'+'7a'*32+'/studio', controls=1),
+            dict(location='/studio/'+'7a'*32+'0', invalid=1, retry=0, lookedUp=False, after='/studio', controls=1),
+            dict(controls=1, invalid=0)),
         'route:/studio': contract(
             '/studio', 'Inspect the empty claim form without entering an ID. Return to the picker.',
             dict(address='/build#claim', empty='', editable=True, fundingDisabled=True,
