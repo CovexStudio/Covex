@@ -217,6 +217,18 @@ async function probe(browser,url,missing,bridgeMode){
     await page.evaluate(()=>document.fonts.ready);
     observed.destination=page.url().slice(site.length);
     const action=page.locator('[data-covex-details-control]:visible');
+    const controls=page.locator('[data-covex-details-control]');
+    await expect(controls).toHaveCount(missing ? 0 : 1);
+    observed.controls=await controls.count();
+    if(missing){
+      await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await expect(controls).toHaveCount(0);
+      observed.dialogs+=await page.locator('dialog[open],[role=dialog]:visible').count();
+      assert.equal(context.pages().length,1);
+      assert.deepEqual(failures,[]);
+      return observed;
+    }
     await expect(action).toHaveCount(1);
     await expect(action).toHaveAccessibleName('Details');
     const measure=()=>action.evaluate(el=>{
@@ -234,7 +246,6 @@ async function probe(browser,url,missing,bridgeMode){
       console.error('Chess inspection',page.url(),await sheet.ariaSnapshot(),failures);
       throw error;
     });
-    else if(missing)await sheet.getByRole('heading',{name:'Event record unavailable'}).waitFor();
     else await sheet.locator('[data-covex-details="event"]').waitFor();
     observed.inspection=await sheet.locator('[data-covenant-details="chess"]').count()?'chess':
       await sheet.locator('[data-covex-details="event"]').count()?'event':'unavailable';

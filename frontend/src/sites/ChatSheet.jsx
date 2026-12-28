@@ -56,7 +56,7 @@ export function ChatSheet({ ask, onAnswer }) {
   );
 }
 
-export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore }) {
+export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore, recoveryOnly = false }) {
   const store = useMemo(() => keyStore || chatIdbStore(), [keyStore]);
   const api = useMemo(() => chatApi(projectId), [projectId]);
   const [inventory,setInventory] = useState(null);
@@ -66,7 +66,7 @@ export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore }
   useEffect(()=>{
     let active=true;
     async function read(){
-      const usage=api.summary().catch(()=>null);
+      const usage=recoveryOnly ? null : api.summary().catch(()=>null);
       try {
         const rows=await chatKeySummaries(projectId,store,api,viewer);
         // A public count is optional. Local recovery must work even when
@@ -79,10 +79,12 @@ export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore }
     }
     read();
     return ()=>{active=false;};
-  },[projectId,store,api,revision,viewer]);
-  if(inventory?.projectId!==projectId || inventory.viewer!==viewer)return null;
+  },[projectId,store,api,revision,viewer,recoveryOnly]);
+  if(inventory?.projectId!==projectId || inventory.viewer!==viewer)return recoveryOnly
+    ? <p className="ps-fine" role="status">Checking this device for chat keys…</p> : null;
   const {rows,used,error}=inventory;
-  if(!rows.length && !used && !error)return null;
+  if(!rows.length && !used && !error)return recoveryOnly
+    ? <p className="ps-fine" role="status">No matching chat keys were found in this browser.</p> : null;
   const recover=async row=>{
     if(pending)return;
     setNote('');

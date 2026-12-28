@@ -681,7 +681,10 @@ export function ChessGameView({ hash, gtx, data }) {
     return () => { clearTimeout(mid); clearTimeout(end); };
   }, [reveal.stage, wantFlip, fields?.ply]);
 
-  if (!row) return <p className="cg-fine" role="status">{data.loading ? 'Reading the game' : data.error}</p>;
+  if (!row) return <div className="chg-panel">
+    <p className="cg-fine" role="status">{data.loading ? 'Reading the game' : data.error}</p>
+    {!data.loading && <ChessLinkNotice hash={hash} gtx={gtx} indexFailed={data.indexFailed} />}
+  </div>;
 
   const waiting = row.status === 'waiting';
   const openingSpent = row.status === 'opening_spent';
@@ -867,17 +870,14 @@ export function ChessGameView({ hash, gtx, data }) {
   );
 }
 
-function ChessLinkDetails({ hash, gtx, loading, indexFailed }) {
+function ChessLinkNotice({ hash, gtx, indexFailed }) {
   const valid = [hash,gtx].every(id => /^[a-f0-9]{64}$/i.test(id || ''));
   return (
     <>
-      <section aria-label="Game link" className="cd-wrap">
-        <h3 className="cd-title">Kaspa Chess game</h3>
-        <p>{!valid ? 'This link needs a valid table hash and game transaction ID.' : loading
-          ? 'Looking up this game in the table index.'
+      <section aria-label="Game link" className="cg-fine">
+        <p>{!valid ? 'This link needs a valid table hash and game transaction ID.'
           : indexFailed ? 'The game index is unavailable. Try again before relying on the result or settlement.'
-            : 'The index has no confirmed record for this link. The game result and settlement are unknown.'}</p>
-        <p className="cd-dim">Game fee unavailable. The published rules alone cannot confirm the terms of this game.</p>
+            : 'The result, fees and settlement are unconfirmed. Check the IDs in your link.'}</p>
         {valid && <>
           <p className="cd-label">Table hash from link</p>
           <p><ChainId value={hash} label="Table hash" /></p>
@@ -885,7 +885,6 @@ function ChessLinkDetails({ hash, gtx, loading, indexFailed }) {
           <p><ChainId value={gtx} kind="txid" label="Game transaction ID" /></p>
         </>}
       </section>
-      <CovenantDetails kind="chess" title="Published chess rules" />
     </>
   );
 }
@@ -900,7 +899,7 @@ export default function ChessGamePage() {
       <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} indexUnavailable={data.indexFailed}
           row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }}
           title="Kaspa Chess game" />
-        : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} indexFailed={data.indexFailed} />} />
+        : null} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );

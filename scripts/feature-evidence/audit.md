@@ -47,7 +47,7 @@ The extension probe calls the shipped page interface with an in-memory recorder.
 
 ## Trusted event controls
 
-The event packet opens direct and shared links on a 390px viewport. A creator document advertises its own rules action through the site kit. A second case removes the project record entirely. Both must leave one trusted Covex control in the same position, including after scrolling. The chess cases compare the populated two-clock board with an absent game on the same table. Each inspection opens the correct sheet and restores focus on Escape. New wallet requests, writes or extra dialogs fail the observation.
+The event packet opens direct and shared links on a 390px viewport. A creator document advertises its own rules action through the site kit. Every opened event must have one trusted Covex control in the same position, including after scrolling. The chess cases compare the populated two-clock board with an absent game on the same table. Each inspection opens the correct sheet and restores focus on Escape. Missing games and missing creator records must have zero triggers before and after scrolling. New wallet requests, writes or extra dialogs fail the observation.
 
 Use the complete site directory, including the verified contract archive staged for the replica. A raw frontend build without the published files cannot supply contract rules for a game missing from the index. The visual suite separately interrupts and restores that lookup.
 

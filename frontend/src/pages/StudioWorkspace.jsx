@@ -1,7 +1,6 @@
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import StudioCanvas from './StudioCanvas.jsx';
 import { CovenantUnavailable } from '../components/CovenantUnavailable.jsx';
-import DetailsSheet from '../components/details/DetailsSheet.jsx';
 
 function parseCovenantId(raw) {
   const s = String(raw || '').trim().toLowerCase().replace(/^0x/, '');
@@ -22,15 +21,6 @@ export default function StudioWorkspace() {
   const { id } = useParams();
   const bound = parseCovenantId(id);
   if (bound) return <Navigate to={`/covenant/${bound}/studio`} replace />;
-  if (id) return <>
-    <CovenantUnavailable studio reason="invalid" />
-    <DetailsSheet icon>
-      <article className="cxd-reference">
-        <h3>Studio link</h3>
-        <p>Copy the full covenant ID from the original record. Studio cannot identify a covenant from part of a link.</p>
-        <Link to="/studio">Open Studio</Link>
-      </article>
-    </DetailsSheet>
-  </>;
+  if (id) return <CovenantUnavailable studio reason="invalid" />;
   return <StudioCanvas lastLockId={lastCreatedId()} />;
 }

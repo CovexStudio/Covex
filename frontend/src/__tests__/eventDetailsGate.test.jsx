@@ -56,7 +56,7 @@ describe('every event page has a Details section', () => {
       }
     }
     const site = strip(SRC('sites/CovenantSite.jsx'));
-    expect(site).toMatch(/<SiteBackBar details=\{game \? <CovenantDetails /);
+    expect(site).toMatch(/<SiteBackBar details=\{game && \(!covenantId \|\| row\) \? <CovenantDetails /);
   });
 
   it('raffle, chess tables and chess games render CovenantDetails', () => {

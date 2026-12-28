@@ -804,20 +804,17 @@ export default function CovenantSite() {
 
   return (
     <main className="cs-site" data-site-kind={kind} data-theme={siteThemeOf(kind)} data-template="1" data-board-game={isBoardGame(kind) ? '1' : undefined} style={{ '--cs-accent': accent, '--cs-top': `${top}px`, '--cs-tabs-h': `${tabsH}px` }}>
-      <SiteBackBar details={game ? <CovenantDetails kind={row?.kind || kind} row={row} title={eventTitle(kind, row, game)} game={game} /> : (
-        <article className="cxd-reference" role="status">
-          <h3>{loading ? 'Reading the event listing' : error ? 'The listing could not be read' : 'Listing not found'}</h3>
-          <p>{loading ? 'Spending conditions and settlement information will appear here when the listing is available.'
-            : 'No balance or settlement can be confirmed here. Check the original transaction and your recovery record.'}</p>
-          {!loading && <button className="cd-btn" type="button" onClick={refresh}>Check again</button>}
-        </article>
-      )} />
+      <SiteBackBar details={game && (!covenantId || row) ? <CovenantDetails kind={row?.kind || kind} row={row} title={eventTitle(kind, row, game)} game={game} /> : null} />
       {moved ? <p className="cs-moved" role="note"><Link to={game.movedTo}>This game has a new page.</Link> Open the original match to check its status and any remaining actions.</p> : null}
       <CoinNote ids={[covenantId, row?.covenant_id, row?.genesis_tx_id]} />
       {!game ? (
         <div className="cs-loading" role="status">
           <span className="cs-skel" />
           <p>{loading ? 'Reading the listed events' : error || 'This covenant is not open here.'}</p>
+          {!loading && <>
+            <p>Check the original transaction and your recovery record before relying on a balance or settlement.</p>
+            <button className="cs-btn" type="button" onClick={refresh}>Check again</button>
+          </>}
         </div>
       ) : (
         <ReadingTime.Provider value={nowMs}>

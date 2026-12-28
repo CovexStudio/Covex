@@ -32,12 +32,10 @@
   nav a.primary:hover { background: #78f3da; }
   @media (min-width: 42rem) { nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
-<link rel="stylesheet" href="../details.css">
-<script defer src="../details.js"></script>
 </head>
 <body>
   <main>
-    <div data-inspect-tool><p class="kicker">Covex recovery</p></div>
+    <p class="kicker">Covex recovery</p>
     <h1>Spend a covenant offline</h1>
     <p>Prepare and sign a supported spend on a disconnected device. You need a network connection to check the current output and submit the transaction.</p>
     <section>
@@ -53,13 +51,9 @@
     </section>
     <section>
       <h2>What you need to spend</h2>
-      <p>Check the transaction ID, output index, amount and script. Keep the required signing keys and any secret that unlocks your branch.</p>
+      <p>Keep recovery words, private keys and any secret needed for your spending path offline. Check the transaction ID, output index, amount and script. Confirm the recipient and network fee before preparing a spend.</p>
       <p>A refund must satisfy the original lock. An oracle payout still needs the configured outcome signature. Recovery cannot replace missing evidence.</p>
     </section>
   </main>
-<dialog id="covex-details-sheet" aria-modal="true" aria-label="Details">
-  <form method="dialog"><strong>Details</strong><button type="submit" aria-label="Close details">×</button></form>
-  <div class="cxd-body">Use this page to check public recovery requirements. Keep recovery words and private keys offline. Match the signer archive and its checksum against an independent copy. Confirm the current output, spending path, recipient and network fee before preparing a spend. An archive cannot supply a missing signature.</div>
-</dialog>
 </body>
 </html>

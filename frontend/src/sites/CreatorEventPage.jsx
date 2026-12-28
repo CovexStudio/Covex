@@ -282,6 +282,18 @@ function showEventTop() {
   try { window.scrollTo(0, top); } catch { /* ignore */ }
 }
 
+// A missing event cannot supply an inspection sheet. Keep device recovery
+// reachable without reading the local key store until the visitor requests it.
+function MissingEventRecovery({ id, children }) {
+  const [requested, setRequested] = useState(false);
+  return <details onToggle={event => { if (event.currentTarget.open) setRequested(true); }}>
+    <summary className="ps-fine cursor-pointer min-h-11 py-3">Recover chat keys on this device</summary>
+    <p className="ps-fine">Check the event ID against your records before reviewing a return.</p>
+    <ChainId value={id} label="Event ID from link" />
+    {requested && children}
+  </details>;
+}
+
 export default function CreatorEventPage() {
   const { kind: key, covenantId = '' } = useParams();
   const wallet = useWallet();
@@ -807,22 +819,17 @@ export default function CreatorEventPage() {
   });
   const chatViewer=wallet.address && !wallet.networkMismatch && wallet.appNetwork==='mainnet'
     ? xonlyOfAddress(wallet.address) : '';
-  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} viewer={chatViewer} projectId={recoveryId} keyStore={chatStore}
+  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} recoveryOnly={!!error} viewer={chatViewer} projectId={recoveryId} keyStore={chatStore}
     onSweep={params=>returnStoredChat(chatContext(),params)}
     onCheckReturn={params=>checkStoredReturn(chatContext(),params)} /> : null;
   const chatReview=chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null;
 
   if (error) return <main className="ps-page">
-    <DetailsSheet icon>
-      <h2 className="ed-h4">Event record unavailable</h2>
-      <p className="ps-fine">Covex could not read this event’s public rules or status. Check the link or try again later.</p>
-      {recoveryId && <ChainId value={recoveryId} label="Event ID from link" />}
-      {keys}
-    </DetailsSheet>
     {chatReview}
     <div className="ps-wrap">
     <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
     <p className="ps-fine">{error === 'missing' ? 'Check the event link.' : 'The event record is unavailable. Try again shortly.'}</p>
+    {recoveryId && <MissingEventRecovery key={recoveryId+chatViewer} id={recoveryId}>{keys}</MissingEventRecovery>}
     <Link to="/" className="cs-btn">Back to Explore</Link>
   </div></main>;
   if (!project) return <main className="ps-page"><div className="ps-wrap"><p className="ps-fine">Loading the event.</p></div></main>;

@@ -214,9 +214,10 @@ async function studioLink(page, negative) {
 
 async function studio(page, negative) {
   await page.goto(site+'/studio');
-  const add = page.getByRole('button',{name:'Add covenant'});
+  const add = page.getByRole('button',{name:'Open by ID',exact:true});
+  await expect(page.locator('#ide-picker-title :is(svg,img,i)')).toHaveCount(0);
   await add.click();
-  const dialog = page.getByRole('dialog',{name:'Add covenant'});
+  const dialog = page.getByRole('dialog',{name:'Open a covenant',exact:true});
   if (negative) {
     const field = dialog.getByLabel('Covenant ID');
     await field.fill('a'.repeat(63));
@@ -248,6 +249,12 @@ async function roadmap(page, negative) {
   const article = page.getByTestId('covex-roadmap');
   const research = article.locator('[aria-labelledby="opcodes"]');
   const select = research.locator('select');
+  if (!negative) {
+    const sources = article.locator('summary#review');
+    await expect(sources).toHaveText('Sources and development history');
+    await expect(select).toBeHidden();
+    await sources.click();
+  }
   await select.waitFor();
   await noInspector(page);
   const result = {};
@@ -338,7 +345,11 @@ async function pricing(page, negative) {
   const paid = max.getByRole('button');
   if (negative) await page.getByRole('button',{name:'Refresh prices'}).waitFor();
   else await expect(paid).toBeEnabled();
-  await page.getByRole('navigation',{name:'Jump to a plan'}).getByText('MAX').click();
+  const target = page.getByRole('navigation',{name:'Jump to a plan'}).getByRole('button',{name:'MAX',exact:true});
+  await target.click();
+  await expect(max).toBeInViewport();
+  await expect(target).toHaveAttribute('aria-current','true');
+  await target.press('Enter');
   await expect(max).toBeFocused();
   await page.getByText('Calculate storage').click();
   const result = page.locator('.cxu-finder-result');
@@ -538,7 +549,7 @@ async function raffle(page,negative) {
   const deadline=await when.innerText();
   if(!negative) await expect(page.locator('.rf-cd')).toBeVisible();
   return {destination:path(page),tickets:(await page.locator('.rf-sub').innerText()).match(/^(\d+) tickets sold/)?.[1] ?? null,
-    deadline:deadline.match(/Earliest seal at DAA score ([\d,]+)/)?.[1] ?? null,utc:deadline.includes('UTC'),
+    deadline:deadline.match(/Earliest seal at DAA score (\d{1,3}(?:,\d{3})*)(?=, |\.|\s|$)/)?.[1] ?? null,utc:deadline.includes('UTC'),
     phase:await page.locator('.rf-phase').innerText(),countdown:await page.locator('.rf-cd').count(),
     clockUnavailable:await clockUnavailable(page,negative),restored:await inspectEvent(page,'raffle')};
 }
@@ -558,7 +569,12 @@ async function games(page,negative) {
 }
 
 async function probe(browser, run, negative) {
-  const context = await browser.newContext({serviceWorkers:'block', reducedMotion:'reduce', viewport:{width:390,height:844}});
+  const context = await browser.newContext({reducedMotion:'reduce', viewport:{width:390,height:844}});
+  // An opaque, script-free preview cannot even read navigator.serviceWorker.
+  // Deny registration in the host without touching that property inside previews.
+  await context.addInitScript(()=>{
+    if(self===top && 'serviceWorker' in navigator)navigator.serviceWorker.register=async()=>{throw new DOMException('Offline','SecurityError');};
+  });
   const page = await context.newPage();
   const errors = [];
   const reads = {
@@ -610,6 +626,7 @@ async function probe(browser, run, negative) {
     if (!safety.detailsControls) await noInspector(page);
     safety.dialogs += await page.locator('dialog[open], [role=dialog]:visible').count();
     assert.equal(context.pages().length,1);
+    assert.equal(context.serviceWorkers().length,0);
     assert.deepEqual(errors,[]);
     return {...data,...safety};
   } finally { await context.close(); }

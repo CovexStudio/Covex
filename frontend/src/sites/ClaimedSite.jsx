@@ -239,25 +239,24 @@ function EditPanel({ claim, model, address, signMessage, onSaved }) {
   );
 }
 
-// The page and the Details sheet read the same claim. Neither can infer
-// anything about the underlying covenant from a missing or failed API read.
-function ClaimNotice({ error, retry, sheet = false }) {
+// A missing claim does not establish anything about the underlying covenant.
+function ClaimNotice({ error, retry }) {
   const absent = error === 'not_claimed';
-  const action = sheet ? 'ed-btn' : 'cs-btn ' + (absent ? 'cs-btn-solid' : 'cs-btn-ghost cs-btn-sm');
+  const action = 'cs-btn ' + (absent ? 'cs-btn-solid' : 'cs-btn-ghost cs-btn-sm');
   return (
-    <section className={sheet ? 'ed ed-group' : 'cs-panel'} role={error && !absent ? 'alert' : 'status'}>
+    <section className="cs-panel" role={error && !absent ? 'alert' : 'status'}>
       {error ? <>
-        <p className={sheet ? 'ed-h4' : 'cs-label'}>{absent ? 'Not claimed' : 'Claim unavailable'}</p>
-        <p className={sheet ? 'ed-lede' : 'cs-panel-lede'}>{absent
+        <p className="cs-label">{absent ? 'Not claimed' : 'Claim unavailable'}</p>
+        <p className="cs-panel-lede">{absent
           ? 'No claim was found for this covenant on Covex. If it is yours, you can prove it and publish an interface.'
           : error}</p>
-        <div className={sheet ? 'ed-head-act' : 'cl-row'}>
+        <div className="cl-row">
           {absent
             ? <Link className={action} style={{ minHeight: 44 }} to="/claim">Claim a covenant</Link>
             : <button type="button" className={action} style={{ minHeight: 44 }} onClick={retry}>Try again</button>}
         </div>
-      </> : <p className={sheet ? 'ed-lede' : 'cl-pending'}>
-        {!sheet && <span className="cl-spin" aria-hidden="true" />}Reading the claim and its coin
+      </> : <p className="cl-pending">
+        <span className="cl-spin" aria-hidden="true" />Reading the claim and its coin
       </p>}
     </section>
   );
@@ -385,7 +384,7 @@ function ClaimView({ hash }) {
   const theme = claim?.site?.theme || '';
   const top = (
     <>
-      <SiteBackBar details={!error && data && claim ? <Details claim={claim} spec={spec} evidence={evidence} liveAddress={liveAddress} /> : <ClaimNotice error={error} retry={retry} sheet />} />
+      <SiteBackBar details={!error && data && claim ? <Details claim={claim} spec={spec} evidence={evidence} liveAddress={liveAddress} /> : null} />
       {/* The header already holds the one Connect wallet button. */}
     </>
   );

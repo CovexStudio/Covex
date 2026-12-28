@@ -92,18 +92,19 @@ def contracts():
     }
     result = {}
     for pattern, destination in destinations.items():
-        common = dict(destination=destination, anchor=[12,12,44,44], stable=True, focus=True,
-                      writes=0, walletRequests=0, dialogs=0)
+        common = dict(destination=destination, writes=0, walletRequests=0, dialogs=0)
+        present = dict(common, controls=1, anchor=[12,12,44,44], stable=True, focus=True)
+        missing = dict(common, controls=0, absent=True)
         if destination == board:
-            positive = dict(common, inspection='chess', clocks=2, absent=False)
-            negative = dict(common, inspection='chess', clocks=0, absent=True)
+            positive = dict(present, inspection='chess', clocks=2, absent=False)
+            negative = dict(missing, clocks=0)
         else:
-            positive = dict(common, inspection='event', frames=1, absent=False)
-            negative = dict(common, inspection='unavailable', frames=0, absent=True)
-        live = dict(anchor=[12,12,44,44], stable=True, focus=True, writes=0, walletRequests=0, dialogs=0,
+            positive = dict(present, inspection='event', frames=1, absent=False)
+            negative = dict(missing, frames=0)
+        live = dict(controls=1, anchor=[12,12,44,44], stable=True, focus=True, writes=0, walletRequests=0, dialogs=0,
                     inspection=positive['inspection'])
         result['route:'+pattern] = dict(
-            version='covex.event-details.v1', owner='Event inspection',
+            version='covex.event-details.v2', owner='Event inspection',
             implementation=binding(ROUTER), entry=f'<Route path="{pattern}"',
             expectedSource='Canonical event and game URLs, site kit ownership and fixed header geometry at 390 CSS pixels.',
             boundary=('Use isolated public fixtures for missing and populated records. On a deployed release, '

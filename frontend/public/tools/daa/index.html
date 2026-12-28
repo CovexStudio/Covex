@@ -87,12 +87,10 @@
   a { color: var(--brand-ink); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
-<link rel="stylesheet" href="../details.css">
-<script defer src="../details.js"></script>
 </head>
 <body>
 <div class="wrap">
-  <nav data-inspect-tool class="top" aria-label="Covex">
+  <nav class="top" aria-label="Covex">
     <a class="back" href="/" aria-label="Back to Explore" title="Back to Explore">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
     </a>
@@ -143,7 +141,7 @@
   <div class="card docs">
     <h2>The formula</h2>
     <pre>estimated_DAA = current_DAA + (seconds_from_now x 10)</pre>
-    <p class="hint">Kaspa's current target is 10 blocks per second, so the DAA score advances by about 10 per second.</p>
+    <p class="hint">This estimate assumes 10 blocks per second. Block production varies. Check the actual score with a synced node before relying on a spending deadline.</p>
 
     <h2>Why a DAA score, not a clock</h2>
     <p>
@@ -297,9 +295,5 @@ fetch('https://covex.studio/api/status')
 
 render();
 </script>
-<dialog id="covex-details-sheet" aria-modal="true" aria-label="Details">
-  <form method="dialog"><strong>Details</strong><button type="submit" aria-label="Close details">×</button></form>
-  <div class="cxd-body">The calculator uses the selected time and a reference DAA score to estimate when a target score might be reached. Block production varies. Confirm the actual score with a synced node before relying on a spending deadline. A time estimate cannot unlock a covenant.</div>
-</dialog>
 </body>
 </html>
