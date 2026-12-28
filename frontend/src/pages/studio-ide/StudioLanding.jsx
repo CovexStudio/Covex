@@ -1,3 +1,4 @@
+import { WorkspaceDetails } from '../../components/details/WorkspaceDetails.jsx';
 import { lazy, Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -53,6 +54,8 @@ export default function StudioLanding({build = false}) {
   const spend = build && params.get('mode')==='spend';
   return createPortal(
     <div className={build ? "ide-root ide-picker-root ide-build" : "ide-root ide-picker-root"} data-testid="studio-ide">
+      {spend ? <WorkspaceDetails title="Spend" fields={[]} >Review the selected output and identify the spending path. Check the recipient, change and network fee before requesting approval.</WorkspaceDetails> :
+        build && params.has('draft') ? <WorkspaceDetails title="Draft funding" fields={[]}>Review the selected draft and compiled spending rules. A preview alone cannot establish that the output is funded.</WorkspaceDetails> : null}
       {build && !spend && <div className="build-title-row"><h1 className="bd-heading">
         <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="m2 5 7 7-7 7m10 0h10"/>

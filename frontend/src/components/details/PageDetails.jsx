@@ -56,8 +56,9 @@ export function PageInfo({ path }) {
 
 export function DetailsProvider({children}) {
   const [slot, setSlot] = useState(null);
+  const [workspace, setWorkspace] = useState(null);
   const [local, setLocal] = useState(false);
-  return <DetailsPlacement.Provider value={{slot, setSlot, local, setLocal}}>{children}</DetailsPlacement.Provider>;
+  return <DetailsPlacement.Provider value={{slot: workspace || slot, workspace, setSlot, setWorkspace, local, setLocal}}>{children}</DetailsPlacement.Provider>;
 }
 
 export function PageDetails({path}) {

@@ -223,3 +223,46 @@ body > [data-covex-details-host][inert] { display: none; }
     min-width: 178px !important;
   }
 }
+
+.cxd-reference { overflow-wrap: anywhere; }
+.cxd-reference dl { margin: 20px 0; }
+.cxd-reference dl > div { padding: 10px 0; border-top: 1px solid #293540; }
+.cxd-reference dt { color: #a7b3c2; font-size: .9rem; }
+.cxd-reference dd { margin: 4px 0 0; }
+.cx-workspace-slot { flex: none; display: flex; width: var(--ide-hit, 44px); }
+#build-desk.source-ide .bd-bar .cx-workspace-slot .cxd-btn-icon,
+.cvs-root .cvs-bar .cx-workspace-slot .cxd-btn-icon {
+  padding: 0; width: 100%; height: var(--ide-hit, 44px); min-height: 44px; box-sizing: border-box;
+  color: #f3f5f8; border: 1px solid #51616d; border-radius: 50%;
+}
+#build-desk .bd-bar .cx-workspace-slot,
+.cvs-root .cvs-bar .cx-workspace-slot { margin-inline-start: auto; }
+@media (min-width: 768px) {
+  #build-desk .bd-bar .cx-workspace-slot { order: 2; margin-inline-start: 0; }
+  .cvs-root .cvs-bar .cx-workspace-slot { order: 4; }
+}
+@media (max-width: 420px) {
+  #build-desk.source-ide[data-expanded=true] .bd-bar { column-gap: 6px; }
+  #build-desk.source-ide[data-expanded=true] .bd-bar [role=group] button {
+    padding-inline: 3px; font-size: clamp(12px,3.4vw,14px);
+  }
+}
+.ide-root.studio-desk .cvs-root[data-focus=true] .cvs-bar[role="toolbar"] {
+  padding-block-start: calc(12px + env(safe-area-inset-top, 0px));
+  padding-inline-end: calc(12px + env(safe-area-inset-right, 0px));
+}
+.ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar[role="toolbar"] {
+  grid-template-columns: minmax(0,1fr) repeat(4,auto);
+  column-gap: 6px;
+}
+
+/* Switch ownership in the same commit as the editor slot. Waiting for
+   visibility transitions leaves two action rows active in WebKit. */
+html body nav.site-header[data-editor-focus=true] { display: none; }
+@media (min-width: 360px) and (max-width: 767px) {
+  html body nav.site-header:has(.cx-details-slot) > div:first-child .site-logo {
+    flex: 0 1 152px !important;
+    min-width: 44px !important;
+    margin-right: 0 !important;
+  }
+}

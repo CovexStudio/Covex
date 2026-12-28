@@ -422,3 +422,21 @@
   min-height: 44px;
 }
 .cvs-root.is-phone .cvs-layer-row > .cvs-mini-ic { grid-column: auto; grid-row: 1; }
+
+/* Keep the board selector and history controls on separate grid tracks
+   when a phone also needs the focused editor's inspection action. */
+@media (max-width: 359px) {
+  .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar[role="toolbar"] {
+    grid-template-columns: minmax(0, 1fr) repeat(2, 44px) 47px var(--ide-hit);
+    column-gap: 3px;
+  }
+  .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar > .cvs-seg button {
+    min-width: 44px;
+    padding-inline: 3px;
+  }
+  .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar > .cvs-view {
+    padding-inline: 2px;
+    margin-right: 3px;
+  }
+  .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar > .cvs-view span { display: none; }
+}

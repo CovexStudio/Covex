@@ -57,8 +57,17 @@ async function controlIssues(page) {
     if(b.top<12 || b.right>root.clientLeft+root.clientWidth-12 || b.left<root.clientLeft ||
        b.bottom>root.clientHeight)problems.push('edge');
     if(root.scrollWidth>root.clientWidth+1)problems.push('document overflow');
+    let fixed=false;
     for(let n=el.parentElement; n && n!==root; n=n.parentElement) {
       const css=getComputedStyle(n), r=n.getBoundingClientRect();
+      // A viewport-fixed editor escapes its old document scroller. Resume
+      // ancestor clipping at the first fixed-position containing block.
+      if(fixed) {
+        const contains=css.transform!=='none'||css.filter!=='none'||css.perspective!=='none'||
+          /layout|paint|strict|content/.test(css.contain)||/transform|filter|perspective/.test(css.willChange);
+        if(!contains)continue;
+      }
+      fixed=css.position==='fixed';
       const l=r.left+n.clientLeft, t=r.top+n.clientTop;
       if(css.overflowX!=='visible'&&(b.left-4<l||b.right+4>l+n.clientWidth)) problems.push('clip-x');
       if(css.overflowY!=='visible'&&(b.top-4<t||b.bottom+4>t+n.clientHeight)) problems.push('clip-y');
@@ -154,10 +163,17 @@ test('VI the visual checks reject four independent regressions',async({page})=>{
   const button=page.locator(selector);
   expect(await controlIssues(page)).toEqual([]);
   expect(await priceIssues(page)).toEqual([]);
+  // A real transform transition may still be at the original position on
+  // the first frame. Prove the mutation actually moved and then reset it.
+  const right=()=>button.evaluate(el=>el.getBoundingClientRect().right);
+  const original=await right();
   await button.evaluate(el=>{el.style.transform='translateX(40px)';});
+  await expect.poll(right).toBeCloseTo(original+40,1);
   expect(await controlIssues(page)).toContain('edge');
+  await button.evaluate(el=>el.style.removeProperty('transform'));
+  await expect.poll(right).toBeCloseTo(original,1);
+  expect(await controlIssues(page)).toEqual([]);
   await button.evaluate(el=>{
-    el.style.removeProperty('transform');
     const b=el.getBoundingClientRect(),block=document.createElement('div');
     block.id='fixture-edge';
     Object.assign(block.style,{position:'fixed',top:b.top+'px',left:(b.right-8)+'px',width:'8px',height:b.height+'px',zIndex:'9999'});
@@ -258,3 +274,54 @@ test('VI section navigation uses the available sheet and follows the keyboard',a
   await page.keyboard.press('Escape');
   await expect(page.locator(selector)).toBeFocused();
 });
+
+for(const width of [320,390,1280])for(const app of ['Build','Studio']){
+  test.describe(app+' focus view '+width,()=>{
+    test.use({hasTouch:width<600});
+    test('VI editing retains one reachable inspector',async({page},info)=>{
+      await fixture(page);
+      await page.setViewportSize({width,height:width<600?844:900});
+      const build=app==='Build';
+      await page.goto(site+(build?'/build':'/studio?new=1'));
+      if(!build)await page.getByRole('button',{name:'Create project',exact:true}).click();
+      const workspace=page.locator(build?'#build-desk':'[data-testid="ide-canvas"]');
+      await workspace.waitFor();
+      const tools=workspace.locator(build?'.bd-bar':'.cvs-bar');
+      if(!build && width<600)await tools.getByRole('button',{name:'View',exact:true}).click();
+      await tools.getByRole('button',{name:'Full screen',exact:true}).click();
+      const expanded=build?'data-expanded':'data-focus';
+      await expect(workspace).toHaveAttribute(expanded,'true');
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:info.outputPath('expanded.png')});
+      const geometry=await page.locator(selector).evaluate(el=>{
+        const boxes=[];
+        for (let n=el;n;n=n.parentElement) {
+          const {x,y,width,height}=n.getBoundingClientRect(),css=getComputedStyle(n);
+          boxes.push([n.className,x,y,width,height,n.clientWidth,n.clientHeight,css.position,css.overflow,css.padding]);
+        }
+        return [innerWidth,innerHeight,...boxes];
+      });
+      await info.attach('expanded-geometry',{body:JSON.stringify(geometry),contentType:'application/json'});
+      expect(await controlIssues(page)).toEqual([]);
+      if(!build && width<600){
+        const bounds=await tools.locator(':scope > .cvs-seg button, :scope > .cvs-tool, :scope > .cvs-view, :scope > .cx-workspace-slot button').evaluateAll(nodes=>
+          nodes.map(node=>{const {x,right}=node.getBoundingClientRect();return [x,right];}));
+        expect(bounds.length).toBe(6);
+        for(const [left,right] of bounds)expect(right-left).toBeGreaterThanOrEqual(44);
+        for(let i=1;i<bounds.length;i++)expect(bounds[i][0],JSON.stringify(bounds)).toBeGreaterThanOrEqual(bounds[i-1][1]);
+      }
+      await exercise(page,width<600);
+      await expect(workspace).toHaveAttribute(expanded,'true');
+      await page.locator(selector).click();
+      const sheet=page.getByRole('dialog',{name:'Details',exact:true});
+      await expect(sheet).toContainText(build?'Compile':'Design');
+      await page.screenshot({path:info.outputPath('inspect.png')});
+      await page.keyboard.press('Escape');
+      await tools.getByRole('button',{name:'Exit full screen'}).click();
+      await expect(workspace).toHaveAttribute(expanded,'false');
+      expect(await controlIssues(page)).toEqual([]);
+      await page.locator(selector).click();
+      await expect(sheet).toContainText(build?'Compile':'Saved in this browser');
+    });
+  });
+}

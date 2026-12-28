@@ -1,6 +1,7 @@
+import { DetailsPlacement } from './components/details/detailsState.js';
 import { DetailsProvider, PageDetails } from './components/details/PageDetails.jsx';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
-import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useContext, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
 import { barePath, sectionOpenPath, sectionOpeningLabel } from './lib/sectionOpen.js';
@@ -347,6 +348,7 @@ function revealDrawerFocus({ target }) {
 }
 
 function AppChrome() {
+  const { workspace } = useContext(DetailsPlacement);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuButton = useRef(null);
   // Register before BrowserRouter's layout effect. On Chromium a later
@@ -532,7 +534,7 @@ function AppChrome() {
           ) : null}
           <LegalGateHost />
           {siteMode ? null : (
-          <nav className="site-header fixed top-0 w-full z-40">
+          <nav className="site-header fixed top-0 w-full z-40" data-editor-focus={workspace ? "true" : undefined}>
             <div className="flex h-16 w-full items-center px-3 sm:px-6">
               <Link to="/" aria-label="Covex home" className="site-logo group flex min-h-11 shrink-0 items-center">
                 <span className="cx-home-mark"><CovexMark decorative size={34} /></span>
@@ -562,6 +564,12 @@ function AppChrome() {
                 <WalletButton />
                 <button
                   ref={menuButton}
+                  onKeyDown={event => {
+                    if (mobileMenuOpen && event.key === 'Tab' && !event.shiftKey) {
+                      const first = document.querySelector('#mobile-nav-drawer a[href]');
+                      if (first) { event.preventDefault(); first.focus(); }
+                    }
+                  }}
                   onClick={event => {
                     if (mobileMenuOpen) event.currentTarget.focus({ preventScroll: true });
                     setMobileMenuOpen(!mobileMenuOpen);
@@ -579,7 +587,12 @@ function AppChrome() {
 
             {/* Mobile Menu Drawer */}
             {mobileMenuOpen && (
-              <div id="mobile-nav-drawer" tabIndex={-1} onFocusCapture={revealDrawerFocus} className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
+              <div id="mobile-nav-drawer" tabIndex={-1} onKeyDown={event => {
+                if (event.key === 'Tab' && event.shiftKey && event.target === event.currentTarget.querySelector('a[href]')) {
+                  event.preventDefault();
+                  menuButton.current?.focus();
+                }
+              }} onFocusCapture={revealDrawerFocus} className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
                     <Link to="/" className={NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>

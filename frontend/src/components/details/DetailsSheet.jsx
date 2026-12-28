@@ -40,7 +40,14 @@ function headerBottom() {
   return Math.max(0, Math.round(h.getBoundingClientRect().bottom));
 }
 
-export default function DetailsSheet({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false }) {
+export default function DetailsSheet(props) {
+  // A nested Studio preview has its own React root. Its host already owns
+  // inspection. Never create a second trigger or dialog in that document.
+  if (typeof window !== 'undefined' && window.self !== window.top) return null;
+  return <Inspector {...props} />;
+}
+
+function Inspector({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false }) {
   const placement = useContext(DetailsPlacement);
   const setLocal = placement?.setLocal;
   useLayoutEffect(() => {

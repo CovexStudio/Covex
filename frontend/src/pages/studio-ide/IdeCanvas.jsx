@@ -1,3 +1,4 @@
+import { WorkspaceSlot } from '../../components/details/WorkspaceDetails.jsx';
 // IdeCanvas.jsx. Studio Canvas. Free placement design tools gathered from the editors creators
 // already know: frames, drag, resize and rotate, layers with order, visibility, lock and groups, align and
 // distribute, smart guides and rulers (Figma, Penpot), breakpoint sized boards (Framer, Webflow), a full
@@ -1427,6 +1428,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
         <span className="cvs-grow" />
         {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
           onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
+        {focusBoard && <WorkspaceSlot />}
         {!phone || viewOpen ? <div className="cvs-view-options">
         <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag or use arrows to pan. Hold Space to pan temporarily. Use + and − to zoom."
           onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }}>Pan</button>

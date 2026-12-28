@@ -1,3 +1,4 @@
+import { WorkspaceDetails, WorkspaceSlot } from '../components/details/WorkspaceDetails.jsx';
 import { rememberCompile, refreshAssociated } from '../lib/studioAssociation.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -957,6 +958,14 @@ export default function Sandbox({sourceProject=null}) {
       className="build-page max-w-[1440px] source-ide relative">
       <PendingPaymentNotice connectedAddress={address} connectedProvider={activeWalletId}
         network={networkMismatch ? 'unavailable' : appNetwork} />
+      <WorkspaceDetails title="Build" name={sourceName} fields={[
+        ['Project', saveError || storageFull ? 'Local edits may be unsaved' : 'Local source'],
+        ['Language', sourceLanguages[activeFile]],
+        ['View', workspaceViews[activeStage][0]],
+        ['Compile status', compiled.stale ? 'Source changed. Compile again.' :
+          ready ? (previewOnly ? 'Preview only' : 'Compiled for the current source') :
+          compiled.result?.success === false ? 'Compile failed' : 'No current result'],
+      ]}>Compiling and simulating leave the draft local. Before funding, check the script, destination and fee in the review.</WorkspaceDetails>
       <header className="bd-bar">
         <div role="group" aria-label="Source languages">
           {Object.entries(sourceLanguages).map(([id,title])=>
@@ -976,6 +985,7 @@ export default function Sandbox({sourceProject=null}) {
             <path d={wide?'M2 7h5V2m6 0v5h5m0 6h-5v5M7 18v-5H2':'M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5'}/>
           </svg>
         </button>
+        {wide && <WorkspaceSlot />}
         <div className="cxb-actions">
           <Link className="build-spend-link" to="/build?mode=spend">Spend</Link>
           <SourceFiles key={address} owner={address} network={appNetwork} language={activeFile} name={sourceName} rename={setSourceName}
