@@ -1745,19 +1745,13 @@ pub async fn list_games(db: &Db, chain: &dyn ChessChain, table: &Table, q: &Game
             };
             // Batch v5: keyless steps pay their fee from the coin, so the value is read from the chain.
             let slack = if table.seat && ltx.is_some() { 3 * SEAT_FEE_CAP } else { 0 };
-            let mut coin_amount = coin_amount;
-            let unspent = if live {
+            let observations = if live {
                 let addr = hex::decode(&coin_redeem).map(|b| p2sh_address(&b)).unwrap_or_default();
-                match chain.utxos(&addr).await {
-                    Ok(list) => match list.iter().find(|u| u.tx_id == coin_tx && u.index == coin_idx && u.amount <= coin_amount && u.amount + slack >= coin_amount) {
-                        Some(u) => { coin_amount = u.amount; Some(true) }
-                        None => Some(false),
-                    },
-                    Err(_) => None,
-                }
+                chain.utxos(&addr).await.ok()
             } else {
                 None
             };
+            let (unspent, coin_amount) = observed_game_coin(observations.as_deref(), &coin_tx, coin_idx, coin_amount, slack);
             let mut v = game_json(GameView {
                 seq, gtx, gidx, cid, opener_pk, color, deposit, registered_at, coin_tx, coin_idx, unspent,
                 lrole, lstatus, lturn, lply, wpk, bpk, wl, bl, lmd, lobs,
@@ -1829,6 +1823,24 @@ pub struct GameView {
     pub bl: Option<i64>,
     pub lmd: Option<i64>,
     pub lobs: Option<i64>,
+}
+
+fn observed_game_coin(
+    list: Option<&[Utxo]>,
+    tx: &str,
+    index: u32,
+    gross: u64,
+    slack: u64,
+) -> (Option<bool>, Option<u64>) {
+    // Gross deposits bound the coin. They cannot establish its actual
+    // balance after a step paid fees, or prove that it is still unspent.
+    let Some(items) = list else { return (None, None) };
+    let mut matches = items.iter().filter(|u| u.tx_id == tx && u.index == index);
+    let Some(coin) = matches.next() else { return (Some(false), None) };
+    if matches.next().is_some() || coin.amount > gross || gross - coin.amount > slack {
+        return (None, None);
+    }
+    (Some(true), Some(coin.amount))
 }
 
 /// One listed game. The status comes from the last verified coin: waiting while the
@@ -2436,6 +2448,24 @@ mod tests {
 mod game_view_tests {
     use super::{game_json, GameView};
     use serde_json::json;
+
+    #[test]
+    fn game_amount_requires_an_unambiguous_observation_of_the_exact_coin() {
+        let tx = "aa".repeat(32);
+        let gross = 1_000_000_000;
+        let slack = 3 * super::SEAT_FEE_CAP;
+        let coin = |amount| super::Utxo { tx_id: tx.clone(), index: 1, amount };
+        let read = |rows: &[super::Utxo]| super::observed_game_coin(Some(rows), &tx, 1, gross, slack);
+        assert_eq!(read(&[coin(999_000_000)]), (Some(true), Some(999_000_000)));
+        assert_eq!(super::observed_game_coin(None, &tx, 1, gross, slack), (None, None));
+        assert_eq!(read(&[]), (Some(false), None));
+        assert_eq!(read(&[super::Utxo { index: 0, ..coin(gross) }]), (Some(false), None));
+        assert_eq!(read(&[coin(gross), coin(gross)]), (None, None));
+        assert_eq!(read(&[coin(gross - slack)]), (Some(true), Some(gross - slack)));
+        for bad in [gross + 1, gross - slack - 1, u64::MAX] {
+            assert_eq!(read(&[coin(bad)]), (None, None));
+        }
+    }
 
     #[test]
     fn result_alone_does_not_determine_fee_destination_or_payout() {
