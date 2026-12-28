@@ -3,7 +3,7 @@
 // The fee and the other details live on the site itself.
 import { Link } from 'react-router-dom';
 import { ChainId } from '../components/ChainId.jsx';
-import { kasText } from '../lib/covenantGames.js';
+import { kasText } from '../lib/gameAmounts.js';
 import SiteHeroArt from './SiteHeroArt.jsx';
 import { EVENT_KIND_SET, SITE_COPY, eventTitle, joinOffer, siteEntry, templateSettlement, sitePath, ticBelowMinimum, isPlayGame } from './siteKinds.js';
 import { siteAccentOf, siteThemeOf } from './siteTheme.js';

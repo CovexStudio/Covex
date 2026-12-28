@@ -1,3 +1,5 @@
+import { DAY_DAA, feePercent, kasText, kasToSompi } from './gameAmounts.js';
+export { DAY_DAA, feePercent, kasText, kasToSompi };
 import { uint64 } from './exactUint.js';
 import { exactKasFromSompi, legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
 import { claimPoint } from './claim/claimOutput.js';
@@ -113,7 +115,6 @@ export const GAME_KINDS = Object.freeze([
   },
 ]);
 
-export const DAY_DAA = 864000;
 /** The opening coin of an event, in units of 0.01 KAS (0.2 KAS). */
 export const EVENT_SEED_UNITS = 20;
 /**
@@ -131,14 +132,6 @@ export const EVENT_OPEN_SOMPI = 100000000;
 /** Unix seconds when the network reaches a DAA score, at 10 DAA a second from now. */
 export function unixAtDaa(daa, nowDaa, nowUnix = Math.floor(Date.now() / 1000)) {
   return Math.floor(nowUnix + Math.max(0, Number(daa) - Number(nowDaa)) / 10);
-}
-
-/** "2%" for 200 bps, "0.5%" for 50, "" when unknown. */
-export function feePercent(bps) {
-  const n = Number(bps);
-  if (!Number.isFinite(n) || n < 0 || n > 5000 || !Number.isInteger(n)) return '';
-  const pct = n / 100;
-  return `${Number.isInteger(pct) ? pct : pct.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
 /** Fee sentence for the detail and the terminal. */
@@ -231,14 +224,6 @@ export function groupTemplates(body) {
       createOpen: create.some((c) => c.open),
     };
   });
-}
-
-export function kasText(sompi) {
-  const n = uint64(sompi);
-  if (n === null) return '';
-  const whole = (n / 100000000n).toLocaleString('en-US');
-  const frac = String(n % 100000000n).padStart(8, '0').replace(/0+$/, '');
-  return whole + (frac ? '.' + frac : '') + ' KAS';
 }
 
 export function shortId(id) {
@@ -361,15 +346,6 @@ export function percentToBps(text) {
   const [whole, fraction = ''] = t.split('.');
   const bps = Number(whole + fraction.padEnd(2, '0'));
   return bps >= 0 && bps <= 5000 ? bps : null;
-}
-
-/** KAS text to sompi (integer), or null. */
-export function kasToSompi(text) {
-  const t = String(text ?? '').trim();
-  if (!/^\d{1,9}(\.\d{1,8})?$/.test(t)) return null;
-  const [w, f = ''] = t.split('.');
-  const s = BigInt(w) * 100000000n + BigInt((f + '00000000').slice(0, 8));
-  return s > 0n && s <= 9007199254740991n ? Number(s) : null;
 }
 
 /** USD text ("0.03") to an e8 integer line, or null. */

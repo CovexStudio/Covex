@@ -6,7 +6,7 @@
 import { unitAmount } from '../lib/eventAmountDisplay.js';
 import { RECEIPT_VALUE_SOMPI } from '../lib/eventReceipt.js';
 import { safeUint, uint64 } from '../lib/exactUint.js';
-import { DAY_DAA, feePercent, kasText, kasToSompi } from '../lib/covenantGames.js';
+import { DAY_DAA, feePercent, kasText, kasToSompi } from '../lib/gameAmounts.js';
 import { formatDaaDeadline, spanText, tickDaa } from '../lib/daa.js';
 
 export const DAA_PER_SECOND = 10;

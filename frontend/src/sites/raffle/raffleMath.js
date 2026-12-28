@@ -6,7 +6,7 @@ import { claimPoint } from '../../lib/claim/claimOutput.js';
 import { blake3 } from '@noble/hashes/blake3';
 import { bytesToHex, hexToBytes } from '../../lib/platform/codec.js';
 import { participantTag } from '../../lib/activityLibrary.js';
-import { kasText } from '../../lib/covenantGames.js';
+import { kasText } from '../../lib/gameAmounts.js';
 import { getDaaRate, DEFAULT_MEASURED_DAA_PER_SECOND } from '../../lib/daa.js';
 
 /** Starting measured rate. Live countdowns use getDaaRate() so they match the UTC line. */
