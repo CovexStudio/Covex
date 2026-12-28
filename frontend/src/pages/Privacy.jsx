@@ -54,9 +54,9 @@ export default function Privacy() {
             Clearing your browser data removes them, so keep your recovery words safe.
           </p>
           <p>
-            Some things are public by design. Chat messages between players are sent on Kaspa, sealed so
-            only the people in the chat can read them, but the fact that a message was sent, and when,
-            is public. A spend that several people sign is passed around as a partly signed
+            Anyone can read open messages on Kaspa. The event interface sees the text of direct messages
+            before encryption. Anyone can still see when a message was sent.
+            A spend that several people sign is passed around as a partly signed
             transaction, as a link, a file or a Covex pending-spend slot. A slot holds only the unsigned
             transaction and signatures that verify against it, never a key, and it expires after 72 hours unless a longer time up to 7 days is set.
             When an

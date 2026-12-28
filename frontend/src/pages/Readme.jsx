@@ -174,7 +174,8 @@ export default function Readme() {
               A price, countdown or score can help explain an event. Only the evidence checked by the script affects a spend. For eligible events, choose Remix to inspect the code and create your own local draft.
             </p>
             <p className={P}>
-              Players can chat inside an event. Messages are sent on Kaspa and sealed so only the people in the chat can read them.
+              Some events offer chat on Kaspa. Each message costs a network fee. Anyone can read open messages.
+              Direct messages are encrypted, but the event interface sees the text you type.
             </p>
           </section>
 

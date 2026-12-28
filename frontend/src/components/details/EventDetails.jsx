@@ -581,6 +581,17 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     nav.classList.toggle('fade-l', nav.scrollLeft > 2);
     nav.classList.toggle('fade-r', more > 2 && nav.scrollLeft < more - 2);
   };
+  function revealFocusedSection(event) {
+    const nav = event.currentTarget;
+    const link = event.target;
+    if (!link.matches('.ed-toc-link:focus-visible') || nav.scrollWidth <= nav.clientWidth) return;
+    const row = nav.getBoundingClientRect();
+    const item = link.getBoundingClientRect();
+    if (item.left < row.left + 32 || item.right > row.right - 32) {
+      nav.scrollBy({left: item.left - row.left + (item.width - row.width) / 2, behavior: 'instant'});
+      fade();
+    }
+  }
   const setActive = (id) => {
     activeRef.current = id;
     const nav = tocEl.current;
@@ -711,7 +722,7 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
       </div>
       {open ? (
         <div id="event-details-body" className="ed-body">
-          <nav className="ed-toc" aria-label="Details sections" ref={tocEl}>
+          <nav className="ed-toc" aria-label="Details sections" ref={tocEl} onFocus={revealFocusedSection}>
             {shown.map(([id, title]) => (
               <button key={id} type="button" className="ed-toc-link" data-toc={id} onClick={() => jump(id)}>{title}</button>
             ))}
@@ -720,9 +731,8 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
           <Section id="overview" title="Overview">
             <PublishedSource key={project.id+':'+project.revision+':'+d.ui.version} project={project} d={d} view="overview" />
             <Rows rows={[
-              d.name ? ['Creator title', <bdi>{d.name}</bdi>] : null,
               ['Status', d.listed ? 'Listed on Explore' : 'Not listed on Explore'],
-              ['Contracts', d.contracts.map((c) => c.name).join(', ')],
+              d.contracts.some(c => c.name) ? ['Contract names', d.contracts.map(c => c.name).filter(Boolean).join(', ')] : null,
               ['Locked now', locked === null ? 'Awaiting complete data' : kasText(locked)],
               ['Output data received', holdings?.receivedAt ? utcText(holdings.receivedAt) : 'Awaiting complete data'],
               ['Refunds', terms.refund],

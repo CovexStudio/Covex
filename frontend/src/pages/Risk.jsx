@@ -45,7 +45,7 @@ export default function Risk() {
             remove it. Check who the signers are and what happens if they stay silent.
           </p>
 
-          <H2>Creators and other players</H2>
+          <H2>Creators and participants</H2>
           <p>
             Covex does not check who a creator is or whether an event description is honest. Only the
             covenant code counts. In shared spends and games, the other people involved may never sign,
@@ -71,7 +71,7 @@ export default function Risk() {
             Kaspa is a public network. Congestion, fee spikes, reorganizations and protocol changes can
             delay or affect transactions. Covenants on Kaspa are new. The compiler, the wallet and Covex
             itself are experimental and provided as is, without warranty. Laws on digital assets and
-            games of chance differ by country, and following yours is up to you.
+            games decided by chance vary by country. You are responsible for following the rules where you take part.
           </p>
           <p>
             See also the{' '}

@@ -17,3 +17,9 @@ npm run build
 ```
 
 `npm run build:webwallet` builds the hosted wallet. `npm run build:extension` builds the extension.
+
+## Visual inspection
+
+Run `npm run build:preview` and `npm run test:visual` from `frontend`. The latter runs one Playwright worker. To inspect an existing build, set `COVEX_TEST_SITE_DIST` to its absolute dist path. The default tests use Chromium and the regular isolated browser fixture. Requests for the event, plan terms and prices use synthetic local records. The test rejects unexpected writes.
+
+Check the natural viewport screenshots in the test output before opening full-page captures. Full-page capture can change the scrollbar layout. Compare the creator frame and Pricing at the same width, then inspect the focused control, the open sheet and the page after Escape. The suite also challenges the measurements with temporary clipping, a covered edge, a missing glyph and a duplicate heading. These changes exist only in a disposable browser document.

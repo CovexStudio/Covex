@@ -22,8 +22,8 @@ describe('integrated event shell (CC-51 SHELL.md gates)', () => {
     expect(CSS).toMatch(/body\[data-ev-theme\] \.cxd-sheet/);
     expect(CSS).not.toMatch(/body\[data-ev-theme\][^{]*\.ps-(?:sheet|row|totals)/);
   });
-  it('keeps the floating Details icon at 44 px', () => {
+  it('keeps the trusted Details icon at 44 px', () => {
     const sheet = readFileSync(join(process.cwd(), 'src/components/details/detailsSheet.css'), 'utf8');
-    expect(sheet).toMatch(/\.ps-details-float \.cxd-btn-icon \{[^}]*width: 44px;[^}]*height: 44px;/);
+    expect(sheet).toMatch(/\.cxd-btn-icon \{[^}]*width: 44px;[^}]*height: 44px;/);
   });
 });

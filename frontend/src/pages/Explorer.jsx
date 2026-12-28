@@ -598,7 +598,7 @@ const EXPLORE_RETIRED_DEMO_IDS = new Set([
   '092e63d24b0823859d9abadeb3ff7a03f064b0c3d848ae7df8e98caff6215fbf',
   '2b20f536627a7554be076f6bc81705fdfa8e61a4d0e5c708577be6a3e4b5ed22',
 ]);
-// A row renders only once its creator is known, so a house row without
+// Wait for the creator lookup so a Covex listing without
 // creator_addr cannot flash as a card before its detail answers.
 const isHouseRow = (row) => creatorPending(row) || isHouseCovenant(withResolvedCreator(row));
 const fetchCovenantDetail = (id, signal) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal }, { priority: 1, timeoutMs: 5000 })
@@ -1620,7 +1620,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       (paidCreatorRows || []).filter((row) => row?.has_custom_ui === true || row?.custom_ui_source === 'creator'),
       covenants,
     ).filter((row) => !NAMED_STUDIO_COVENANT_IDS.includes(bareTx(row?.tx_id)) && !EXPLORE_RETIRED_DEMO_IDS.has(bareTx(row?.tx_id)) && !isHouseRow(row)),
-    // creatorVersion re-runs the house filter once a pending creator resolves.
+    // Recheck listing eligibility when creatorVersion changes after a lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [covenants, paidCreatorRows, creatorVersion],
   );
@@ -2657,7 +2657,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
   const previewHtml = catalogPreviewHtml(catalog, exploreRowId(c));
   const posterBg = st && st.backgroundImage;
   // Every featured event uses the same card. Status sits in one corner on
-  // chess, draws, predictions, and studio locks. Indexed rows keep the record card.
+  // chess, draws, outcome events and Studio locks. Indexed rows keep the record card.
   if (featured || plain) {
     const creator = creatorAddressOf(c);
     const lockedLabel = volumeKas == null || !Number.isFinite(Number(volumeKas)) || (fundState === UNVERIFIED && !(Number(volumeKas) > 0))

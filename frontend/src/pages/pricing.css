@@ -14,9 +14,17 @@
   margin-bottom: 1.25rem; padding: .5rem 1rem; border-block: 1px solid var(--plan-line); font-size: .9rem; }
 .cx-plans .plan-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .cx-plans .pricing-tier-card { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; padding: clamp(1.125rem,1.7vw,1.5rem); }
-.cx-plans .plan-name { display: flex; align-items: center; gap: .75rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
-.cx-plans .plan-name svg { color: color-mix(in srgb, var(--cx-tier) 72%, white); flex-shrink: 0; }
-.cx-plans .plan-name svg * { stroke: currentColor; }
+.cx-plans .plan-name { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
+.cx-plans .plan-name svg {
+  color: color-mix(in srgb, var(--cx-tier) 75%, black);
+  flex: none;
+}
+/* Heading themes color every descendant. Preserve the tier stroke on the
+   actual path, circle and polyline as well as on the SVG element. */
+html body main.instrument-page .cx-plans .pricing-tier-card .plan-name svg > * {
+  color: inherit !important;
+  stroke: currentColor;
+}
 .cx-plans .plan-offline, .cx-plans [data-price-state] {
   margin-top: 1.375rem; min-height: 5rem; font-variant-numeric: tabular-nums;
 }
@@ -71,7 +79,7 @@ html.dark main.instrument-page .cx-plans .plan-grid .plan-action:disabled {
   font-size: min(1.25rem, 7.3cqi);
 }
 html.dark main.instrument-page .cx-plans :is(.plan-calculator-link,.plan-notice button) { color: #49eacb !important; }
-html.dark main.instrument-page .cx-plans .pricing-tier-card .plan-name svg { color: color-mix(in srgb, var(--cx-tier) 72%, white) !important; }
+html.dark main.instrument-page .cx-plans .pricing-tier-card .plan-name svg { color: color-mix(in srgb, var(--cx-tier) 78%, white) !important; }
 /* Keep the paid period on the same baseline above the comparison rows,
    even when an exact KAS amount takes an extra line. */
 @media (min-width: 640px) {

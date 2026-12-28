@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement as h } from 'react';
-import { wantsDetails, detailsHref } from '../DetailsSheet.jsx';
+import { wantsDetails, detailsHref } from '../detailsState.js';
 import CompiledCode from '../CompiledCode.jsx';
 import { siteTabLabels, SITE_KIND_KEYS } from '../../../sites/siteKinds.js';
 
@@ -43,7 +43,7 @@ describe('the control is built into every event shell', () => {
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<SiteBackBar details=\{game \? \(kind === 'chess' \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{!error && data && claim \? <Details claim=\{claim\} spec=\{spec\} evidence=\{evidence\} liveAddress=\{liveAddress\} \/> : <ClaimNotice error=\{error\} retry=\{retry\} sheet \/>\}/);
-    // CC-111: creator events have no strip; Details sits in the compact floating icon control.
+    // CC-111: creator events have no strip; Details uses the compact icon in the header.
     const ev = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(ev).not.toMatch(/<SiteBackBar/);
     expect(ev).toMatch(/<DetailsSheet icon>\{project \? <EventDetails project=\{project\} embedded /);

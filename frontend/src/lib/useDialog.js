@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 // Shared accessible-dialog focus management. Mirrors the contract already used by
 // RecoveryKitModal / WalletButton: while open, Tab cycles inside the dialog subtree, focus moves
@@ -18,12 +18,20 @@ export function useDialog({ open, onClose, focusContainer = false }) {
   const dialogRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useLayoutEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
     previouslyFocusedRef.current = typeof document !== 'undefined' ? document.activeElement : null;
     const root = dialogRef.current;
+    // A trusted event review is a body portal. Suspend the shadow dialog
+    // while reviewing it and remember the actual focused descendant.
+    const details = root?.matches('body > .ps-sheet-back') &&
+      document.querySelector('body > [data-covex-details-host][aria-modal="true"]:not([inert])');
+    if (details) {
+      previouslyFocusedRef.current = details.shadowRoot?.activeElement || details.shadowRoot?.querySelector('[data-covex-details-sheet]');
+      details.inert = true;
+    }
     const focusables = () => (root
       ? Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
           (el) => el.offsetParent !== null || el === document.activeElement,
@@ -66,6 +74,7 @@ export function useDialog({ open, onClose, focusContainer = false }) {
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
+      if (details) details.inert = false;
       const prev = previouslyFocusedRef.current;
       if (prev && typeof prev.focus === 'function') {
         try { prev.focus(); } catch { /* element gone */ }

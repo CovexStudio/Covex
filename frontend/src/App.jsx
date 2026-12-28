@@ -1,3 +1,4 @@
+import { DetailsProvider, PageDetails } from './components/details/PageDetails.jsx';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
@@ -60,7 +61,7 @@ import DagBackground from './components/DagBackground';
 import DagPowCue from './components/DagPowCue';
 import DagLiveToggle from './components/DagLiveToggle';
 import KaspaDagEater from './components/KaspaDagEater';
-import CovexLogo from './components/CovexLogo';
+import CovexLogo, { CovexMark } from './components/CovexLogo';
 import LegalGateHost from './components/LegalGateHost';
 import BuildStepsRail from './components/BuildStepsRail';
 import ExploreReturn, { isEventRoute } from './components/ExploreReturn';
@@ -534,6 +535,7 @@ function AppChrome() {
           <nav className="site-header fixed top-0 w-full z-40">
             <div className="flex h-16 w-full items-center px-3 sm:px-6">
               <Link to="/" aria-label="Covex home" className="site-logo group flex min-h-11 shrink-0 items-center">
+                <span className="cx-home-mark"><CovexMark decorative size={34} /></span>
                 <CovexLogo size={40} fit />
               </Link>
 
@@ -572,6 +574,7 @@ function AppChrome() {
                   {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
                 </button>
               </div>
+              <PageDetails path={location.pathname} />
             </div>
 
             {/* Mobile Menu Drawer */}
@@ -805,7 +808,7 @@ export default function App() {
           <HostedSiteChromeProvider>
             <RouteMeta />
             <ShellOrWelcome>
-              <StudioProjectsProvider><AppChrome /></StudioProjectsProvider>
+              <StudioProjectsProvider><DetailsProvider><AppChrome /></DetailsProvider></StudioProjectsProvider>
             </ShellOrWelcome>
           </HostedSiteChromeProvider>
         </BrowserRouter>

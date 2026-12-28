@@ -2,7 +2,8 @@
 // place: the top right of the back control's row, outside anything a creator wrote.
 // It opens a sheet (the whole screen on a phone, a side panel on a wider screen) that holds the
 // page's own Details content. ?details in the address opens it, so the view can be linked.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DetailsPlacement, detailsHref, wantsDetails } from './detailsState.js';
+import { useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './detailsSheet.css';
 import detailsStyleUrl from './detailsShadow.css?url';
@@ -16,6 +17,8 @@ function detailsShadowRoot() {
   if (!host) {
     host = document.createElement('div');
     host.setAttribute('data-covex-details-host', '1');
+    // The button and the accessible dialog owner must share a tree scope.
+    host.id = 'covex-details-sheet';
     host.setAttribute('aria-live', 'off');
     document.body.appendChild(host);
   }
@@ -28,24 +31,6 @@ function detailsShadowRoot() {
   return root;
 }
 
-/** True when the address asks for Details: ?details, #details or an older ?tab=details link. */
-export function wantsDetails(search = '', hash = '') {
-  const q = new URLSearchParams(String(search || ''));
-  const tab = q.get('tab');
-  return q.has('details') || tab === 'details' || tab === 'terminal' || String(hash || '') === '#details';
-}
-
-/** The address with Details open or closed. Other parameters stay as they are. */
-export function detailsHref(href, open) {
-  const u = new URL(href);
-  u.searchParams.delete('details');
-  if (u.searchParams.get('tab') === 'details' || u.searchParams.get('tab') === 'terminal') u.searchParams.delete('tab');
-  if (u.hash === '#details') u.hash = '';
-  const rest = u.searchParams.toString();
-  const q = open ? (rest ? `?${rest}&details` : '?details') : (rest ? `?${rest}` : '');
-  return `${u.pathname}${q}${u.hash}`;
-}
-
 function headerBottom() {
   if (typeof document === 'undefined') return 0;
   const h = document.querySelector('.site-header');
@@ -55,22 +40,18 @@ function headerBottom() {
   return Math.max(0, Math.round(h.getBoundingClientRect().bottom));
 }
 
-export default function DetailsSheet({ children, title = 'Details', icon = false, hideTrigger = false }) {
+export default function DetailsSheet({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false }) {
+  const placement = useContext(DetailsPlacement);
+  const setLocal = placement?.setLocal;
+  useLayoutEffect(() => {
+    if (!setLocal || fallback || hideTrigger) return undefined;
+    setLocal(true);
+    return () => setLocal(false);
+  }, [setLocal, fallback, hideTrigger]);
   const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? wantsDetails(window.location.search, window.location.hash) : false));
   const [top, setTop] = useState(0);
   const btn = useRef(null);
   const panel = useRef(null);
-
-  useLayoutEffect(() => {
-    if (!open) return undefined;
-    // Set initial focus before the dialog is interactive. A delayed focus
-    // can steal a keyboard jump to a source line or another control.
-    panel.current?.focus({ preventScroll: true });
-    const apply = () => setTop(headerBottom());
-    apply();
-    window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
-  }, [open]);
 
   const set = useCallback((next) => {
     setOpen(next);
@@ -84,46 +65,86 @@ export default function DetailsSheet({ children, title = 'Details', icon = false
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onPop); };
   }, []);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') { set(false); btn.current?.focus(); } };
+  // A deep link may open the route fallback while a creator record loads.
+  // Wait for that sheet to unmount before taking its focus and scroll lock.
+  const ownsDialog = open && (fallback || !placement || placement.local || hideTrigger);
+  const portal = detailsShadowRoot();
+  useLayoutEffect(() => {
+    if (!ownsDialog || !portal) return undefined;
+    const host = portal.host;
+    const trigger = btn.current;
+    const inactive = [...document.body.children].filter(element =>
+      element instanceof HTMLElement && element !== host && !element.inert &&
+      !['SCRIPT','LINK','STYLE'].includes(element.tagName));
+    host.setAttribute('role','dialog');
+    host.setAttribute('aria-modal','true');
+    host.setAttribute('aria-label',title);
+    const apply = () => setTop(headerBottom());
+    apply();
+    window.addEventListener('resize',apply);
+    const root = document.documentElement;
+    const reserve = root.scrollHeight > root.clientHeight && window.innerWidth > root.clientWidth;
+    if (reserve) root.classList.add('cxd-reserve');
+    const locked = root.classList.contains('cxd-lock');
+    root.classList.add('cxd-lock');
+    inactive.forEach(element => { element.inert = true; });
+    panel.current?.focus({preventScroll:true});
+    function onKey(e) {
+      // A separate trusted review may be active above this sheet.
+      if (host.inert || e.defaultPrevented || (document.activeElement !== host && document.activeElement !== document.body)) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        set(false);
+        return;
+      }
+      if (e.key !== 'Tab' || !panel.current) return;
+      const options = [...panel.current.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]')]
+        .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+          el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+      const first = options[0], last = options.at(-1), active = portal.activeElement;
+      if (!first || !options.includes(active) || (e.shiftKey ? active === first : active === last)) {
+        e.preventDefault();
+        ((e.shiftKey ? last : first) || panel.current).focus();
+      }
+    }
     document.addEventListener('keydown', onKey);
-    document.documentElement.classList.add('cxd-lock');
-    return () => { document.removeEventListener('keydown', onKey); document.documentElement.classList.remove('cxd-lock'); };
-  }, [open, set]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize',apply);
+      if (reserve) root.classList.remove('cxd-reserve');
+      if (!locked) root.classList.remove('cxd-lock');
+      inactive.forEach(element => { element.inert = false; });
+      for (const attr of ['role','aria-modal','aria-label']) host.removeAttribute(attr);
+      if (trigger?.isConnected) trigger.focus({preventScroll:true});
+    };
+  }, [ownsDialog, portal, set, title]);
 
-  const sheet = open ? (
+  const sheet = ownsDialog ? (
     <div className="cxd-layer" style={{ '--cxd-top': `${top}px` }}>
-      <button type="button" className="cxd-scrim" aria-label="Close details" tabIndex={-1} onClick={() => set(false)} />
+      <div className="cxd-scrim" aria-hidden="true" onClick={() => set(false)} />
       <section
         ref={panel}
-        id="covex-details-sheet"
         className="cxd-sheet"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="covex-details-title"
         tabIndex={-1}
         data-covex-details-sheet="1"
       >
         <header className="cxd-head">
           <h2 id="covex-details-title" className="cxd-title">{title}</h2>
-          <button type="button" className="cxd-close" aria-label="Close details" onClick={() => { set(false); btn.current?.focus(); }}>
+          <button type="button" className="cxd-close" aria-label="Close details" onClick={() => set(false)}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           </button>
         </header>
         <div className="cxd-body">
-          {children || <p className="cxd-empty">This page has no covenant on chain yet.</p>}
+          {children || <p className="cxd-empty">The event record is unavailable. Check the original link before continuing.</p>}
         </div>
       </section>
     </div>
   ) : null;
-  const portal = detailsShadowRoot();
-  return (
-    <>
-      {hideTrigger ? null : <button
+  const trigger = hideTrigger ? null : <button
         ref={btn}
         type="button"
-        aria-label={icon ? 'Details' : undefined}
+        aria-label="Details"
         title={icon ? 'Details' : undefined}
         className={`cxd-btn${icon ? ' cxd-btn-icon' : ''}${open ? ' cxd-btn-on' : ''}`}
         data-covex-details-control="1"
@@ -134,7 +155,10 @@ export default function DetailsSheet({ children, title = 'Details', icon = false
       >
         <svg viewBox="0 0 24 24" width={icon ? 20 : 16} height={icon ? 20 : 16} aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {icon ? null : <span>Details</span>}
-      </button>}
+      </button>;
+  return (
+    <>
+      {icon && !fallback && placement?.slot ? createPortal(trigger, placement.slot) : trigger}
       {sheet && portal ? createPortal(sheet, portal) : null}
     </>
   );

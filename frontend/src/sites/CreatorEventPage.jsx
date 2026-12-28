@@ -24,7 +24,6 @@ import { childSompi, withChildSompi } from '../lib/platform/childCoins.js';
 import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
-import { kasText } from '../lib/platform/kindView.js';
 import { attestOk, checkedItems } from '../lib/platform/attest.js';
 import { startBridge } from '../lib/platform/bridge.js';
 import { keepScrollOnNextNavigation } from '../lib/scrollToTop.js';
@@ -57,7 +56,8 @@ import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
 import EventReviewFacts from '../components/details/EventReviewFacts.jsx';
-import DetailsSheet, { detailsHref } from '../components/details/DetailsSheet.jsx';
+import DetailsSheet from '../components/details/DetailsSheet.jsx';
+import { detailsHref } from '../components/details/detailsState.js';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
 import SheetClose from './SheetClose.jsx';
 import { createDataHub, dataHandlers } from '../lib/platform/siteData.js';
@@ -809,9 +809,7 @@ export default function CreatorEventPage() {
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Keep the host control outside the creator frame, even when the frame offers a shortcut. */}
       <div className="ps-event-stage">
-      <div className="ps-details-float">
-        <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
-      </div>
+      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (

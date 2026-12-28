@@ -840,7 +840,7 @@ const Pricing = () => {
         <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
         <p className="relative z-10 lede text-gray-300 light:text-slate-600 max-w-2xl">
           Every plan includes Studio. Your events share one storage allowance per wallet.
-          Choose how much space you need and where your events appear in Explore.
+          Compare storage and placement in Explore. Network fees are separate from the plan price.
         </p>
         <a className="plan-calculator-link" href="#find-plan-title">Calculate storage</a>
       </header>
@@ -904,7 +904,7 @@ const Pricing = () => {
               <Card key={tier.id} className="pricing-tier-card" data-cx-tier={tier.id}
                 tabIndex={-1} role="group" aria-labelledby={'title-' + tier.id} style={{ '--cx-tier': tier.accent }}>
                 <h3 id={'title-' + tier.id} className="plan-name">
-                  <Icon aria-hidden="true" size={22} />{tier.name}
+                  {tier.name}<Icon aria-hidden="true" size={24} strokeWidth={1.9} />
                 </h3>
                 {missing && !tier.priceEur ? (
                   <div className="plan-offline">
