@@ -367,13 +367,21 @@ test.describe('Q1b · responsive Studio navigation', () => {
     await page.goto(site+'/studio?pick=1');
     const account=header(page).locator('.wallet-account-trigger:visible');
     await expect(account).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Design before funding',exact:true})).toBeVisible();
+    await page.evaluate(()=>document.fonts.ready);
     for(const [width,height] of [[320,568],[360,225],[390,844],[430,932],[720,450],[768,1024],[1024,768],[1280,720],[1440,900],[1920,1080]]){
       await page.setViewportSize({width,height});
       await expect(account).toBeVisible();
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       await page.screenshot({path:test.info().outputPath('account-'+width+'.png')});
       const bounds=await header(page).evaluate(node=>Array.from(node.querySelectorAll('a,button')).filter(el=>el.offsetWidth).map(el=>{const b=el.getBoundingClientRect();return [b.left,b.right,b.height,el.getAttribute('aria-label')||el.textContent.trim()]}).sort((a,b)=>a[0]-b[0]));
       for(const [i,[left,right,h,label]] of bounds.entries()){
-        expect(left).toBeGreaterThanOrEqual(i ? bounds[i-1][1]-0.5 : 0);
+        expect(left,JSON.stringify({width,bounds})).toBeGreaterThanOrEqual(i ? bounds[i-1][1]-0.5 : 0);
+        if(label==='Details'){
+          expect((await header(page).getByRole('button',{name:'Details',exact:true}).boundingBox()).y,'Top clearance at '+width).toBeGreaterThanOrEqual(12);
+          expect(left-bounds[i-1][1],'Focus clearance at '+width).toBeGreaterThanOrEqual(4);
+          expect(width-right,'Trailing clearance at '+width).toBeGreaterThanOrEqual(12);
+        }
         expect(right).toBeLessThanOrEqual(width);
         expect(h,label+' at '+width).toBeGreaterThanOrEqual(44);
       }

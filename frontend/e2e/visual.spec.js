@@ -1,4 +1,5 @@
 import {test, expect, site} from './isolated.js';
+import {registerEventInspection} from './visualEvents.js';
 
 // The sandboxed creator frame cannot expose the serviceWorker getter. The
 // block init script reads that getter before navigation. Refuse the actual
@@ -45,10 +46,10 @@ async function settle(page,path) {
   await page.evaluate(async()=>{ await document.fonts.ready; await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))); });
 }
 
-async function controlIssues(page) {
+async function controlIssues(page,{scrolled=false}={}) {
   const targets=page.locator(selector);
   if(await targets.count()!==1)return ['count'];
-  return targets.evaluate(el=>{
+  return targets.evaluate((el,scrolled)=>{
     const problems=[];
     const b=el.getBoundingClientRect();
     const root=document.documentElement;
@@ -73,14 +74,21 @@ async function controlIssues(page) {
       if(css.overflowY!=='visible'&&(b.top-4<t||b.bottom+4>t+n.clientHeight)) problems.push('clip-y');
     }
     const frame=document.querySelector('iframe.ps-frame')?.getBoundingClientRect();
-    if(frame && b.bottom>frame.top && b.top<frame.bottom && b.right>frame.left && b.left<frame.right)
-      problems.push('creator overlap');
+    if(frame && b.bottom>frame.top && b.top<frame.bottom && b.right>frame.left && b.left<frame.right) {
+      // Only a scrolled document can run underneath the opaque host row.
+      // Keep all edge hit tests below, including in this scroll state.
+      const nav=el.closest('nav.site-header');
+      const fill=nav && getComputedStyle(nav,'::before');
+      if(!scrolled || !window.scrollY || !nav || getComputedStyle(nav).position!=='fixed' ||
+         root.dataset.headerScrolled!=='1' || fill.backgroundColor!=='rgb(0, 0, 0)' ||
+         fill.opacity!=='1' || parseFloat(fill.height)<b.bottom)problems.push('creator overlap');
+    }
     for(const [x,y] of [[.5,.5],[.09,.5],[.91,.5],[.5,.09],[.5,.91]]) {
       const hit=document.elementFromPoint(b.left+b.width*x,b.top+b.height*y);
       if(!el.contains(hit))problems.push('obscured');
     }
     return problems;
-  });
+  },scrolled);
 }
 
 async function priceIssues(page) {
@@ -341,6 +349,8 @@ for(const width of [320,390,1280])for(const app of ['Build','Studio']){
     });
   });
 }
+
+registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues});
 
 if(process.env.COVEX_VISUAL_ROUTES==='1'){
   const {registerVisualRoutes}=await import('./visualRoutes.js');

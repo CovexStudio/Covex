@@ -704,10 +704,17 @@ export default function EventDetails({ project, openSignal = 0, runSteps = null,
     const nav = tocEl.current;
     nav?.addEventListener('scroll', fade, { passive: true });
     fade();
+    // Fitting the last section resizes the observed root. Wait until the
+    // current observation is delivered before writing the spacer height.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; fit(); fade(); });
+    };
     let ro = null;
-    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => { fit(); fade(); }); ro.observe(root); if (nav) ro.observe(nav); if (sc.nodeType === 1) ro.observe(sc); }
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(schedule); ro.observe(root); if (nav) ro.observe(nav); if (sc.nodeType === 1) ro.observe(sc); }
     window.addEventListener('resize', fit);
-    return () => { window.clearTimeout(later); nav?.removeEventListener('scroll', fade); sc.removeEventListener('scroll', spy); ro?.disconnect(); window.removeEventListener('resize', fit); };
+    return () => { if (frame) cancelAnimationFrame(frame); window.clearTimeout(later); nav?.removeEventListener('scroll', fade); sc.removeEventListener('scroll', spy); ro?.disconnect(); window.removeEventListener('resize', fit); };
   }, [open, shown.length, d.contracts.length]);
   const text = overviewText(d);
   const terms = participationTerms(d);

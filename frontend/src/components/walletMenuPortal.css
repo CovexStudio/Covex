@@ -36,7 +36,7 @@ html body button.wallet-account-trigger:is(:hover,[aria-expanded=true]) {
 }
 .wallet-account-data { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
 .wallet-account-id {
-  display:inline-flex;gap:7px;
+  display:inline-flex;gap:3px;
   font: 500 12px/1.2 'JetBrains Mono', ui-monospace, monospace;
   color: #b6c1cb;
   letter-spacing: 0;

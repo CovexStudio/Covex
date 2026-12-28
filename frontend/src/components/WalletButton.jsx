@@ -601,7 +601,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               : null}
           <span className="wallet-account-data">
             <span className="wallet-account-id" dir="ltr" aria-hidden="true">
-              {address.length>22?<><span>{address.slice(0,address.indexOf(':')+6)}</span>{' '}<span>{address.slice(-8)}</span></>:address}
+              {address.length>22?<><span>{address.slice(0,address.indexOf(':')+6)}</span>…<span>{address.slice(-8)}</span></>:address}
             </span>
             <span className="wallet-account-value">
               {longEstimate && <span className="wallet-account-short">Estimated</span>}

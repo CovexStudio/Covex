@@ -23,7 +23,9 @@
     container: mobile-actions / inline-size;
     max-width: 100% !important;
     justify-content: end;
-    grid-template-columns: 44PX minmax(0, 136PX) 44PX !important;
+    /* Landscape text scaling can grow the hit areas independently of the
+       tracks during rotation. Let each outside track follow its control. */
+    grid-template-columns: max-content minmax(0, 136PX) max-content !important;
     column-gap: min(6PX, 1.8vw) !important;
   }
   html body nav.site-header .site-header-tools:has(.header-wallet-anchor) {
@@ -38,6 +40,16 @@
     max-width: 44PX !important;
     height: 44PX !important;
     min-height: 44PX !important;
+  }
+  html body nav.site-header .site-header-tools > span:has([data-dag-pause-variant="header"]) {
+    width: max-content !important;
+    max-width: none !important;
+    height: auto !important;
+  }
+  html body nav.site-header .site-header-tools .header-wallet-anchor {
+    display: flex;
+    align-items: center;
+    height: auto !important;
   }
   @container mobile-actions (max-width: 199PX) {
     html body nav.site-header .site-header-tools > .header-wallet-btn > svg { display: none !important; }
