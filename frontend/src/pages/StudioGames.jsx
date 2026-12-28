@@ -7,7 +7,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import { Art, CreatePanel, TOKENS, TerminalPanel, listedGames, useTemplates } from '../components/ExploreCovenantGames.jsx';
 import CovenantDetails from '../components/details/CovenantDetails.jsx';
-import { feeSentence } from '../lib/covenantGames.js';
+import { gameFeeSentence } from '../lib/covenantGames.js';
 import '../components/ExploreCovenantGames.css';
 import SiteBackBar from '../sites/SiteBackBar.jsx';
 import '../components/ChessGamePage.css';
@@ -48,7 +48,7 @@ export default function StudioGames() {
                 </div>
               </div>
             )}
-            <p className="cg-fee-line">{feeSentence(game.fee)}</p>
+            <p className="cg-fee-line">{gameFeeSentence(game)}</p>
             <ul className="cg-rules">{game.rules.map((r) => <li key={r}>{r}</li>)}</ul>
           </section>
           <section className="sg-detail-form" aria-label="New games">

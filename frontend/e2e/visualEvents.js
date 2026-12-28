@@ -45,6 +45,27 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
     await nav.getByRole('button',{name:'Inspect',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Inspect',exact:true})).toBeInViewport();
   });
+  for(const width of [390,1440])test('VI chess hall discloses the right fee across tables '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    const vault={default_bps:200,fixed_bps:125,listing:{fee_bps:125}};
+    const table={kind:'chess',title:'Chess',listed:true,clock_initial_daa:6000,instances:{waiting:[],active:[],finished:[]}};
+    let templates=[];
+    await page.route(site+'/api/events/templates',route=>route.fulfill({json:{success:true,virtual_daa_score:tip,templates}}));
+    for(const [name,fees,description] of [
+      ['vault',[vault],'Fee 1.25%. It goes to the event fee vault.'],
+      ['mixed',[vault,{default_bps:200}],'Check the fee on each game.'],
+      ['zero',[{fixed_bps:0}],'Game fee 0%.'],
+      ['conflict',[{...vault,fixed_bps:150}],'Fee unavailable. Check the game details.'],
+    ]){
+      templates=fees.map((fee,index)=>({...table,template_hash:String(index+1).repeat(64),fee}));
+      await page.goto(site+'/studio/games/chess');
+      await expect(page.locator('.chg-hall .cg-fee-line')).toHaveText(description);
+      await page.evaluate(()=>document.fonts.ready);
+      expect(await controlIssues(page)).toEqual([]);
+      await page.screenshot({path:info.outputPath(name+'.png')});
+    }
+  });
   const sizes=full ? [[320,568],[390,844],[768,1024],[844,390],[1440,900]] : [[390,844]];
   for(const [width,height] of sizes) test('VI event anchor and chess inspection at '+width,async({page},info)=>{
     test.setTimeout(60000);
@@ -72,7 +93,24 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       await page.screenshot({path:info.outputPath(label+'-scrolled.png')});
       expect(await controlIssues(page,{scrolled:true}),label+' scrolled').toEqual([]);
       expect(await measure()).toEqual(geometry);
+      if(label.startsWith('board-') && width>=960){
+        const fit=await page.evaluate(()=>{
+          const box=selector=>document.querySelector(selector).getBoundingClientRect();
+          const clear=Math.max(box('nav.site-header').bottom,box('.cs-backbar').bottom);
+          return {
+            title:box('.chg-title').top-clear,
+            clocks:['black','white'].map(side=>{
+              const rect=box('[data-clock="'+side+'"]');
+              return Math.min(rect.top-clear,innerHeight-rect.bottom);
+            }),
+          };
+        });
+        expect.soft(fit.title,label+' turn heading clearance').toBeGreaterThanOrEqual(4);
+        expect.soft(Math.min(...fit.clocks),label+' both clocks in view').toBeGreaterThanOrEqual(8);
+      }
       if(label==='hall'){
+        await expect(page.locator('.chg-hall .cg-fee-line')).toContainText('No listed fee');
+        await expect.soft(page.locator('.chg-hall .cg-rules')).not.toContainText('the listed fee stays',{timeout:500});
         const studio=page.locator('.chg-hall [data-create-retired] a.cg-btn-solid');
         await expect(studio).toHaveText('Open Studio');
         expect.soft(await studio.evaluate(hallContrast),'chess hall link contrast').toBeGreaterThanOrEqual(4.5);

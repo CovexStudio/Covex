@@ -249,6 +249,11 @@ main.chg-page.chg-hall .chg-wrap.is-play section.chg-board-col {
 .chg-hall .chg-wrap.is-play .chg-clock { padding: 6px 12px; }
 .chg-hall .chg-wrap.is-play .chg-clock-time { font-size: clamp(26px, 4.4vh, 40px); }
 @media (min-width: 960px) {
+  /* The board already has space below its lower clock. Leaving the
+     generic 48px footer here scrolls the turn under the sticky Back row. */
+  main.chg-page.chg-hall:has(.chg-wrap.is-play) {
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
   .chg-wrap.is-play { max-width: 1280px; }
   .chg-wrap.is-play .chg-grid { grid-template-columns: minmax(0, 1fr) 300px; }
 }

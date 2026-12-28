@@ -15,7 +15,7 @@ import { ChainId } from './ChainId.jsx';
 import { useWallet } from './WalletContext';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
 import {
-  DAY_DAA, createBody, feePercent, feeSentence, groupTemplates, instanceText, kasText, shortId,
+  DAY_DAA, createBody, feePercent, gameFeeSentence, groupTemplates, instanceText, kasText, shortId,
 } from '../lib/covenantGames.js';
 import { newCommitPair, saveCommitSecret } from '../lib/commitReveal.js';
 import { CreateSign, TicPlayPanel, EventDepositPanel, FeeVaultClaim } from './GamePlay.jsx';
@@ -195,7 +195,7 @@ function LegacyCreatePanel({ game, daa }) {
             <p>{c.open ? 'Open a game from this table.' : (c.reason || 'This table is not open yet.')}</p>
           </div>
         ))}
-        <p className="cg-fine">{feeSentence(game.fee)} The fee is capped at 0.05 KAS per game.</p>
+        <p className="cg-fine">{gameFeeSentence(game)} The fee is capped at 0.05 KAS per game.</p>
       </div>
     );
   }
@@ -379,7 +379,7 @@ function GameSheet({ game, tab, setTab, onClose, daa, row }) {
               {row && NG_KINDS.has(game.key) ? <CovexGamePlay game={game} row={row} /> : null}
               {row && (game.key === 'price_event' || game.key === 'pool_event' || game.key === 'guess_cent') ? <EventDepositPanel entryClosed kind={game.key} title={game.title} row={row} daa={daa} /> : null}
               {NG_KINDS.has(game.key) ? <FeeVaultClaim /> : null}
-              <p className="cg-fee-line">{feeSentence(game.fee)}</p>
+              <p className="cg-fee-line">{gameFeeSentence(game)}</p>
               <GameRows title="Waiting for a player" rows={game.waiting} empty="No open games yet. Create one and it shows here once its coin is on chain." />
               <GameRows title="In play" rows={game.active} empty="Nothing in play right now." />
               {(game.finished || []).length ? <GameRows title="Finished, payout open" rows={game.finished} empty="" /> : null}

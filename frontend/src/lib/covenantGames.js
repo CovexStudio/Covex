@@ -21,7 +21,7 @@ export const GAME_KINDS = Object.freeze([
     rules: [
       'Colours are drawn at random on chain after a second player joins. Each player puts in the same game value.',
       'Clocks run on DAA. 10 minute and 30 minute tables.',
-      'A game is won by taking the king. A resign or a clock that runs out ends it too. A draw by offer and accept splits the game value, and the listed fee stays in the covenant.',
+      'Capture the king to win. A player can also resign or run out of time. If both players agree to a draw, they split the payout after applicable fees.',
     ],
   },
   {
@@ -147,6 +147,33 @@ export function feeSentence(fee) {
   const d = feePercent(fee.fixed_bps ?? fee.default_bps);
   if (!d) return 'No listed fee.';
   return `Fee ${d}. It stays in the covenant.`;
+}
+
+// A hall may group several generations of chess contracts. The default on
+// an older table is not the fixed rate on a listed game (chess_tables.rs).
+function chessFee(fee) {
+  if (fee == null) return 'No listed fee.';
+  const unavailable = 'Fee unavailable. Check the game details.';
+  const rate = value => {
+    if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) return '';
+    return feePercent(value);
+  };
+  const fixed = fee.fixed_bps != null;
+  const percent = rate(fixed ? fee.fixed_bps : fee.default_bps);
+  if (!percent) return unavailable;
+  if (fee.listing != null && (!fixed || rate(fee.listing.fee_bps) !== percent)) return unavailable;
+  if (!fixed) return `Default fee ${percent}. Check the rate on the game.`;
+  if (percent === '0%') return 'Game fee 0%.';
+  return fee.listing != null
+    ? `Fee ${percent}. It goes to the event fee vault.`
+    : `Game fee ${percent}.`;
+}
+
+export function gameFeeSentence(game) {
+  if (game.key !== 'chess') return feeSentence(game.fee);
+  if (!game.tables?.length) return chessFee(game.fee);
+  const fees = new Set(game.tables.map(table => chessFee(table.fee)));
+  return fees.size === 1 ? [...fees][0] : 'Check the fee on each game.';
 }
 
 function arr(v) {

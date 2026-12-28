@@ -136,3 +136,31 @@ describe('gameLiveTvlKas', () => {
     expect(gameLiveTvlKas({ tvl_kas: 3.5, waiting: [], active: [] })).toBe(3.5);
   });
 });
+
+describe('chess hall fee disclosures', () => {
+  const hall = async (...fees) => {
+    const { gameFeeSentence } = await import('../covenantGames.js');
+    const [game] = groupTemplates({ templates: fees.map(fee => ({ kind: 'chess', fee })) })
+      .filter(game => game.key === 'chess');
+    return gameFeeSentence(game);
+  };
+  const vault = { default_bps: 200, fixed_bps: 125, listing: { fee_bps: 125 } };
+  it('distinguishes a vault fee from a table default', async () => {
+    expect(await hall(vault)).toBe('Fee 1.25%. It goes to the event fee vault.');
+    expect(await hall({ default_bps: 200, listing: null })).toBe('Default fee 2%. Check the rate on the game.');
+  });
+  it('does not present a single fee for unlike tables or conflicting records', async () => {
+    expect(await hall(vault, null)).toBe('Check the fee on each game.');
+    expect(await hall(vault, { default_bps: 200 })).toBe('Check the fee on each game.');
+    expect(await hall(vault, vault)).toBe(await hall(vault));
+    expect(await hall({ ...vault, fixed_bps: 200 })).toBe('Fee unavailable. Check the game details.');
+    expect(await hall({ ...vault, fixed_bps: null })).toBe('Fee unavailable. Check the game details.');
+  });
+  it('distinguishes zero from missing or malformed rates', async () => {
+    expect(await hall(null)).toBe('No listed fee.');
+    expect(await hall({ fixed_bps: 0 })).toBe('Game fee 0%.');
+    for (const fixed_bps of [false, -1, 200.5, ' ', '1e2', 5001]) {
+      expect(await hall({ fixed_bps })).toBe('Fee unavailable. Check the game details.');
+    }
+  });
+});
