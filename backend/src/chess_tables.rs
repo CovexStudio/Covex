@@ -861,6 +861,28 @@ fn fail(status: StatusCode, msg: impl Into<String>) -> Reply {
     )
 }
 
+// Keep the published terms when present. The fallback describes how
+// build_payout handles the game rate for both terminal outcomes.
+fn fee_summary_rule(table: &Table) -> &str {
+    if let Some(rule) = table
+        .raw
+        .pointer("/fee/rule")
+        .and_then(Value::as_str)
+        .filter(|rule| !rule.trim().is_empty())
+    {
+        return rule;
+    }
+    if table
+        .raw
+        .pointer("/fee/listing")
+        .is_some_and(Value::is_object)
+    {
+        "On a win or a draw, any game fee goes to the event fee vault."
+    } else {
+        "On a win or a draw, any game fee stays in the covenant for the owner."
+    }
+}
+
 fn summary(t: &Table) -> Value {
     json!({
         "name": t.name,
@@ -877,7 +899,7 @@ fn summary(t: &Table) -> Value {
             "fixed_bps": t.raw.pointer("/fee/listing/fee_bps"),
             "listing": t.raw.pointer("/fee/listing").map(|l| json!({"vault_hash_hex": l.get("vault_hash_hex"), "owner_pk_hex": l.get("owner_pk_hex"), "fee_bps": l.get("fee_bps"), "listing_id_hex": l.get("listing_id_hex"), "house": l.get("house"),
                 "vault_address": l.get("vault_redeem_hex").and_then(Value::as_str).and_then(|h| hex::decode(h).ok()).map(|r| p2sh_address(&r))})),
-            "rule": t.raw.get("fee").and_then(|x| x.get("rule")).cloned().unwrap_or_else(|| json!("On a win the listed fee stays in the covenant and the owner may claim it, always leaving at least 1 percent in the coin. A draw takes no fee.")),
+            "rule": fee_summary_rule(t),
         })),
         "route_templates": t.routes.iter().map(|r| json!({"role": r.role, "template_hash": r.template_hash})).collect::<Vec<_>>(),
     })
@@ -1851,6 +1873,31 @@ pub fn game_json(v: GameView) -> Value {
 #[cfg(test)]
 mod plan_tests {
     use super::opening_plan_guidance;
+
+    #[test]
+    fn chess_summary_explains_draw_fees_without_overwriting_published_rules() {
+        let registry: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string("tests/fixtures/chess_table_registry_fee.json").unwrap(),
+        )
+        .unwrap();
+        let mut table = super::parse_registry(&registry).unwrap().tables.remove(0);
+        let original = table.raw["fee"]["rule"].clone();
+        assert_eq!(super::summary(&table)["fee"]["rule"], original);
+        table.raw["fee"].as_object_mut().unwrap().remove("rule");
+        let summary = super::summary(&table);
+        let line = summary["fee"]["rule"].as_str().unwrap();
+        assert!(line.contains("win or a draw"), "{line}");
+        assert!(line.contains("stays in the covenant"), "{line}");
+        table.raw["fee"]["listing"] = serde_json::json!({"fee_bps": 125});
+        table.raw["fee"]["rule"] = serde_json::Value::Null;
+        let summary = super::summary(&table);
+        let line = summary["fee"]["rule"].as_str().unwrap();
+        assert!(line.contains("win or a draw"), "{line}");
+        assert!(line.contains("event fee vault"), "{line}");
+        assert!(!line.contains("stays in the covenant"));
+        table.fee = None;
+        assert!(super::summary(&table)["fee"].is_null());
+    }
 
     #[test]
     fn opening_preview_never_instructs_a_legacy_wire_broadcast() {
