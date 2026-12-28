@@ -406,7 +406,7 @@ Follow the [paired release procedure](deployment.md). The [running release compa
 
 Historical single-source installs used `deploy/server/covex-selfcheck.sh` to compare a recent timer verdict and the installed revisions against a local checkout. Its [self-test](../deploy/server/covex-selfcheck.selftest.sh) still checks timer liveness and version drift for those installs. Keep the single-source timer inactive for paired installations.
 
-The [authoring workflow](../.github/workflows/authoring.yml) checks a focused set of contracts on pull requests and pushes to main. Check the corresponding Wallet navigation run on Covex-Wallet as well. Run the full local gate on the unchanged candidate. `ops/ci-full.ps1` adds formatting, Clippy, release tests against PostgreSQL and a registration check to the fast `scripts/ci-local.sh` subset. Follow the [testing guide](testing.md) for the isolated capacity runs and compare their execution reports. Repeat checks after tooling or advisory data changes.
+Run the [authoring workflow](../.github/workflows/authoring.yml) and Wallet navigation in Covex-Wallet manually from GitHub Actions for the release revisions. Choose the candidate branch in each repository and check the commit on each result. Routine pushes and pull request updates do not start these workflows. Run the full local gate on the unchanged candidate. `ops/ci-full.ps1` adds formatting, Clippy, release tests against PostgreSQL and a registration check to the fast `scripts/ci-local.sh` subset. Follow the [testing guide](testing.md) for the isolated capacity runs and compare their execution reports. Repeat checks after tooling or advisory data changes.
 
 ## Sources
 
