@@ -1673,7 +1673,7 @@ export default function CovenantStudio() {
         ? 'The Studio accepts the wallet recorded as this covenant\'s deployer. Switch to that wallet to edit its page.'
         : 'Connect the wallet that deployed this covenant to open its page builder.';
     return (
-      <div className="no-reading-column mx-auto flex min-h-0 max-w-3xl items-start px-4 py-3 sm:min-h-[72vh] sm:items-center sm:px-6 sm:py-16">
+      <div key="studio-access" className="no-reading-column mx-auto flex min-h-0 max-w-3xl items-start px-4 py-3 sm:min-h-[72vh] sm:items-center sm:px-6 sm:py-16">
         <section aria-label="Open the Studio" className="w-full rounded-[28px] border border-white/10 bg-[#12161e] p-3 shadow-[0_40px_90px_-48px_rgba(0,0,0,0.9)] light:border-slate-200 light:bg-white sm:p-10">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#f3f5f8] light:text-slate-700">Studio</p>
           <p className="mt-2 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:text-[14px]">Design and publish the public page for this covenant.</p>

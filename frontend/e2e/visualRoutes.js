@@ -60,9 +60,30 @@ export function registerVisualRoutes({test,expect,site,fixture,controlIssues,sel
     await expect(unavailable).toBeVisible();
     await expect(gate).toHaveCount(0);
     await expect(page.locator(selector)).toHaveCount(1);
+    // Let the spinner paint before the reply. A reused container can carry
+    // its 128px loading padding into the first frame of the access panel.
+    let resume;
+    const waiting=new Promise(resolve=>{resume=resolve;});
+    await page.route(endpoint,async route=>{await waiting;await route.fallback();},{times:1});
     reply=record;
     await page.getByRole('button',{name:'Try again'}).click();
+    const loading=page.locator('[aria-busy="true"][aria-label="Loading studio"]');
+    await loading.waitFor();
+    await loading.evaluate(el=>el.getBoundingClientRect());
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await page.evaluate(()=>{
+      const observer=new MutationObserver(()=>{
+        const panel=document.querySelector('[aria-label="Open the Studio"]');
+        if(!panel)return;
+        observer.disconnect();
+        const css=getComputedStyle(panel.parentElement);
+        window.firstStudioPadding=[css.paddingTop,css.paddingLeft];
+      });
+      observer.observe(document.body,{childList:true,subtree:true});
+    });
+    resume();
     await expect(gate).toContainText('1.12345678 KAS');
+    expect(await page.evaluate(()=>window.firstStudioPadding)).toEqual(width===390?['12px','12px']:['64px','24px']);
     await expect(gate).toContainText(':7');
     const refresh=async next=>{
       reply=next;
