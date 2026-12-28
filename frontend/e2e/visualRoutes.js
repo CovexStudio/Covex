@@ -124,6 +124,13 @@ export function registerVisualRoutes({test,expect,site,fixture,controlIssues,sel
       expect(await controlIssues(page),pattern+' → '+path).toEqual([]);
       await expect(target).toHaveAccessibleName('Details');
       const before=await target.boundingBox();
+      // Compare the usable edge, including legacy links after redirects.
+      if(/^\/(?:c|studio\/(?:games|c)|covenant|markets|pools|raffle(?:-king)?|gift|switch|agree|predict|vault|sealed|chess|tictactoe|kaspa-chess-event|checkers)(?:\/|$)/.test(url)){
+        const end=await target.evaluate(el=>document.documentElement.clientWidth-el.getBoundingClientRect().right);
+        expect(before.y,pattern+' top').toBeCloseTo(12,0);
+        expect(end,pattern+' trailing clearance').toBeCloseTo(width===390?12:16,0);
+        expect([before.width,before.height],pattern+' target').toEqual([44,44]);
+      }
       if(pattern==='/covenant/:id'){
         const notice=await page.locator('[data-welcome-notice]').boundingBox();
         const audit=await page.locator('[data-covenant-audit="banner"]').boundingBox();

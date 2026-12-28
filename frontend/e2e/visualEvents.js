@@ -4,6 +4,29 @@ import { hash, game, row, tip } from './chessFixture.js';
 // site kit. It may open the host sheet, but cannot take ownership of it.
 export function registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues}) {
   const full=process.env.COVEX_VISUAL_ROUTES==='1';
+  test('VI wide event Details keeps the Inspect action with its peers',async({page},info)=>{
+    await page.setViewportSize({width:1440,height:900});
+    await fixture(page);
+    const contract={name:'Table',source:'pragma silverscript ^0.1.0;\ncontract Table(int fee_bps, int close_daa) { entry check() { require(tx.time >= close_daa); } }',
+      ctor_args:[100,610000600].map(value=>({kind:'int',data:value,value}))};
+    await page.route(site+'/api/platform/projects/'+eventId,r=>r.fulfill({json:{project:{
+      id:eventId,record:{name:'Chess table',roots:[],contracts:[contract],steps:[]},
+      ui:{review:'passed',version:1,entry:'index.html'},
+    }}}));
+    await page.goto(site+eventUrl);
+    await page.frameLocator('.ps-frame').getByRole('button',{name:'Event rules'}).waitFor();
+    await page.locator(selector).click();
+    const nav=page.getByRole('navigation',{name:'Details sections'});
+    const actions=nav.getByRole('button');
+    await expect(actions).toHaveCount(8);
+    await page.evaluate(()=>document.fonts.ready);
+    await page.screenshot({path:info.outputPath('sections.png')});
+    const boxes=await actions.evaluateAll(items=>items.map(a=>a.getBoundingClientRect().toJSON()));
+    expect(new Set(boxes.map(box=>box.y)).size).toBe(1);
+    expect(boxes.every(box=>box.height>=44 && box.width>=44)).toBe(true);
+    await nav.getByRole('button',{name:'Inspect',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Inspect',exact:true})).toBeInViewport();
+  });
   const sizes=full ? [[320,568],[390,844],[768,1024],[844,390],[1440,900]] : [[390,844]];
   for(const [width,height] of sizes) test('VI event anchor and chess inspection at '+width,async({page},info)=>{
     test.setTimeout(60000);
