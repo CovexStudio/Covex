@@ -883,18 +883,24 @@ export default function CovenantStudio() {
   useEffect(() => {
     if (!id || loading) return undefined;
     let current = 0;
+    let active;
     const tick = () => {
       const reading = ++current;
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { cache: 'no-store', signal: AbortSignal.timeout(10000) })
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { cache: 'no-store', signal: controller.signal })
         .then(readCovenantDetail)
         .catch(() => null)
         .then((f) => {
           if (reading !== current) return;
           setCovenant((c) => refreshStudioFunding(c, f, id));
-        });
+        })
+        .finally(() => clearTimeout(timeout));
     };
     const iv = setInterval(tick, 20000);
-    return () => { ++current; clearInterval(iv); };
+    return () => { ++current; active?.abort(); clearInterval(iv); };
   }, [id, fetchNonce, loading]);
 
   // The EXTERNAL resolver key this covenant is actually bound to, surfaced to designed pages as
