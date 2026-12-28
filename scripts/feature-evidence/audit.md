@@ -53,6 +53,8 @@ Use the complete site directory, including the verified contract archive staged 
 
 The same packet checks nine page methods through the real sandbox. It compares bridge replies with the host address, the rendered layout, the number of reachable Details controls, the open sheet and a simulated clipboard. An invalid request cannot replace the trusted button, open a wallet section or change a route value. Card reads leave the clipboard alone. An explicit copy must distinguish success from denial.
 
+Seven more checks cover navigation data, QR markup, the host confirmation dialog and data subscriptions. A page list must exclude invalid entries and duplicates. Escape must decline the attributed prompt. A missing score must stay distinct from zero. The test clock advances through one refresh interval with an active subscription and another after cancellation. The first interval must fetch the fixture again and the second must make no further request. All traffic stays inside the isolated browser fixture.
+
 ## Editor and service checks
 
 The authoring packet verifies persisted project contents after reopening and checks that rejected edits leave the saved project intact. The service packet runs the compiled Rust routers in memory, with a closed database and no listening port. It checks which public documents load on shared paths and whether the public router excludes operator and unmounted endpoints. These results cover the local router only. They do not establish the behavior of a deployed reverse proxy.

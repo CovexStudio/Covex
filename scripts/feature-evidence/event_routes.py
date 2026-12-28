@@ -13,6 +13,7 @@ HOST = ROOT/'frontend/src/sites/CreatorEventPage.jsx'
 KIT = ROOT/'frontend/public/site-sdk/v1.js'
 VALIDATOR = ROOT/'frontend/src/lib/platform/bridge.js'
 LINKS = ROOT/'frontend/src/lib/platform/siteRoute.js'
+DATA = ROOT/'frontend/src/lib/platform/siteData.js'
 
 
 def page_contracts():
@@ -27,6 +28,10 @@ def page_contracts():
     refused = dict(rejected=True)
     current = dict(page='index.html', params=dict(round='2'))
     updated = dict(page='index.html', params=dict(round='3'))
+    note = 'Information for visitors only. It never settles the covenant.'
+    feeds = ['chain.locked', 'chain.output', 'chain.daa', 'chain.bps', 'chain.coins',
+             'chain.activity', 'chain.balance:<address>']
+    source = dict(name='round', ok=True, fields=dict(score=0), at=100, every=120, note=note)
     tests = {
         'chrome': (dict(reply=True, controls=1, reachable=True),
                    dict(reply=refused, controls=1, reachable=True), dict(controls=1, reachable=True)),
@@ -42,19 +47,32 @@ def page_contracts():
         'layout': (dict(reply='integrated', actual='integrated', controls=1),
                    dict(reply='plain', actual='plain', controls=1), dict(controls=1)),
         'info': (dict(identity, layout='integrated'), dict(identity, layout='plain'), dict(fields=fields)),
+        'pages.list': (dict(items=[dict(path='index.html', title='Home'), dict(path='round.html', title='Round')], route=updated),
+                       dict(items=[dict(path='index.html', title='North Ridge')], route=current), dict(publicPagesOnly=True)),
+        'ui.qr': (dict(element='svg', width='224', height='224', label='North Ridge & round <2>', paths=2, executable=0),
+                  refused, dict(element='svg', executable=0)),
+        'ui.modal': (dict(decision=dict(ok=True), attribution='Message from North Ridge', modal='true', controls=1, route=updated),
+                     dict(decision=dict(ok=False), attribution='Message from North Ridge', modal='true', controls=1, route=current),
+                     dict(modal='true', controls=1)),
+        'data.list': (dict(sources=[dict(name='round', every=120, fields=['score'])], chain=feeds, note=note),
+                      dict(sources=[], chain=feeds, note=note), dict(note=note)),
+        'data.get': (dict(value=0), dict(value=None), dict(publicOnly=True)),
+        'data.watch': (dict(value=dict(source, stale=False), reads=2), dict(value=dict(source, stale=True), reads=2), dict(publicOnly=True)),
+        'data.unwatch': (dict(stop=True, closed=True, extraReads=0), dict(stop=refused, closed=True, extraReads=0), dict(closed=True)),
     }
     results = {}
     for action, (positive, negative, live) in tests.items():
-        name = 'page.'+action
+        name = action if '.' in action else 'page.'+action
+        entry = "handlers['pages.list'] =" if name == 'pages.list' else "'"+name+"':"
         results['bridge:'+name] = dict(
             version='covex.event-page.v1', owner='Creator event host',
-            implementation=binding(HOST), entry="'"+name+"':", kit=binding(KIT),
+            implementation=binding(DATA if name.startswith('data.') else HOST), entry=entry, kit=binding(KIT),
             validator=binding(VALIDATOR), links=binding(LINKS),
             expectedSource='Site SDK page methods, public event identity, safe host actions and documented deep links.',
             boundary=('Exercise valid and refused calls inside an isolated creator frame. Only observe public '
                       'event controls and local navigation on a verified page in production. No clipboard write.'),
             liveMode='browser-local',
-            cases={key:dict(observer='render' if action in ('chrome','details','layout','theme') else 'read-back',
+            cases={key:dict(observer='render' if action in ('chrome','details','layout','theme','ui.modal','ui.qr') else 'read-back',
                             test=binding(PROBE), expected=dict(value,writes=0,walletRequests=0,dialogs=0))
                    for key,value in [('positive',positive), ('negative',negative), ('live',live)]})
     return results

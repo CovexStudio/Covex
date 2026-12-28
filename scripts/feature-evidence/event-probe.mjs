@@ -29,7 +29,7 @@ for(const prefix of ['/c','/studio/c','/studio/games']){
 
 // Exercise the real sandbox and inspect the host independently of the SDK
 // replies. Use the same public fixture for valid and refused requests.
-async function observeBridge(page,negative){
+async function observeBridge(page,negative,countReads){
   const output={};
   const child=page.frameLocator('.ps-frame').getByRole('button',{name:'Creator rules'});
   const control=page.locator('[data-covex-details-control]:visible');
@@ -37,13 +37,14 @@ async function observeBridge(page,negative){
   const layout=page.locator('.ps-page');
   await page.locator('.ps-page[data-layout="integrated"]').waitFor();
   await child.waitFor();
-  const call=(name,params)=>child.evaluate(async(_,args)=>{
-    try{return await window.Covex.call('page.'+args.name,args.params);}
+  const request=(name,params)=>child.evaluate(async(_,args)=>{
+    try{return await window.Covex.call(args.name,args.params);}
     catch(e){
-      if(String(e.message).includes('Bad params for page.'+args.name+':'))return {rejected:true};
+      if(String(e.message).includes('Bad params for '+args.name+':'))return {rejected:true};
       throw e;
     }
   },{name,params});
+  const call=(name,params)=>request('page.'+name,params);
   const chrome=await call('chrome',{details:negative?'yes':true});
   await expect(control).toHaveAccessibleName('Details');
   output.chrome={reply:chrome,controls:await control.count(),reachable:await control.evaluate(el=>{
@@ -79,6 +80,47 @@ async function observeBridge(page,negative){
   output.layout={reply:changed.layout,actual:await layout.getAttribute('data-layout'),controls:await control.count()};
   const info=await child.evaluate(()=>window.Covex.page.info());
   output.info={id:info.id,name:info.name,url:info.url,layout:info.layout,fields:Object.keys(info).sort()};
+  // The host accepts 20 calls per second, including kit startup messages.
+  // Pace the next group rather than changing the runtime rate limit.
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  output['pages.list']={items:await request('pages.list',{}),route:await call('route')};
+  const text='North Ridge & round <2>';
+  const code=await request('ui.qr',{text,size:negative?63:224});
+  output['ui.qr']=code.rejected?code:await page.evaluate(svg=>{
+    const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;
+    return {element:root.localName,width:root.getAttribute('width'),height:root.getAttribute('height'),
+      label:root.querySelector('title')?.textContent,
+      paths:[...root.querySelectorAll('path')].filter(el=>el.getAttribute('d')?.length>0).length,
+      executable:root.querySelectorAll('script,foreignObject,image,use,a').length};
+  },code.svg);
+  const prompt=page.getByRole('dialog',{name:'View round',exact:true});
+  const response=request('ui.modal',{title:'View round',text,ok:'View',cancel:'Stay'});
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText(text);
+  const attribution=await prompt.locator('.ps-context').textContent();
+  const modal=await prompt.getAttribute('aria-modal');
+  if(negative)await page.keyboard.press('Escape');
+  else await prompt.getByRole('button',{name:'View',exact:true}).click();
+  const decision=await response;
+  await expect(prompt).toHaveCount(0);
+  output['ui.modal']={decision,attribution,modal,controls:await control.count(),route:await call('route')};
+  const {sources,chain,note}=await request('data.list',{});
+  output['data.list']={sources,chain,note};
+  output['data.get']=await request('data.get',{name:negative?'round.missing':'round.score'});
+  const subscription={name:'round'};
+  const before=countReads();
+  output['data.watch']=await request('data.watch',subscription);
+  const refreshed=page.waitForResponse(site+'/api/site-data/'+event+'/round',{timeout:5000});
+  await page.clock.fastForward(121000);
+  await (await refreshed).finished();
+  await call('route');
+  output['data.watch'].reads=countReads()-before;
+  const stop=await request('data.unwatch',negative?{name:'bad key'}:subscription);
+  output['data.unwatch']={stop,closed:negative?await request('data.unwatch',subscription):stop};
+  const stopped=countReads();
+  await page.clock.fastForward(121000);
+  await call('route');
+  output['data.unwatch'].extraReads=countReads()-stopped;
   return output;
 }
 
@@ -88,6 +130,8 @@ async function probe(browser,url,missing,bridgeMode){
   const failures=[];
   const observed={writes:0,walletRequests:0,dialogs:0};
   const board=url.includes('/chess/');
+  const source={name:'round',ok:true,fields:{score:0},at:100,stale:bridgeMode==='negative',every:120};
+  let feedReads=0;
   const chess={success:true,virtual_daa_score:tip,templates:[
     {kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:6000,
       instances:{waiting:[],active:missing?[]:[row],finished:[]}},
@@ -96,6 +140,8 @@ async function probe(browser,url,missing,bridgeMode){
     '/api/paid-status':{status:'free',highest_tier:null},
     '/api/events/templates':chess,
     '/api/events/templates/chess':chess,
+    ['/api/site-data/'+event]:{sources:bridgeMode==='negative'?{}:{round:source}},
+    ['/api/site-data/'+event+'/round']:source,
     ['/api/chess/table/'+hash+'/games']:{games:missing?[]:[{...row,status:'live'}]},
     ['/api/platform/projects/'+event+'/instances']:{instances:[],children:[],total:0},
   };
@@ -117,6 +163,11 @@ async function probe(browser,url,missing,bridgeMode){
         route.fulfill({json:{project:{id:event,record:{name:'North Ridge',roots:[],contracts:[],steps:[]},
           ui:{review:'passed',version:1,entry:'index.html'}}}});
       if(pathname==='/api/site-bundle/'+event+'/1/index.html')return route.fulfill({contentType:'text/html',body:frame});
+      if(pathname==='/api/site-bundle/'+event+'/1/pages.json')return route.fulfill({json:{pages:
+        bridgeMode==='negative'?['../other.html','https://other.invalid/index.html']:[
+          {path:'index.html',title:'Home'}, {path:'round.html',title:'Round'}, 'round.html', '../other.html'
+        ]}});
+      if(pathname==='/api/site-data/'+event+'/round')feedReads++;
       if(Object.hasOwn(reads,pathname))return route.fulfill({json:reads[pathname]});
       if(/^\/(api|wallet|dag|ws)(\/|$)/.test(pathname))return route.fulfill({status:503,json:{}});
       let file=resolve(root,'.'+pathname);
@@ -136,9 +187,10 @@ async function probe(browser,url,missing,bridgeMode){
       }}});
       document.execCommand=()=>false;
     },bridgeMode==='negative');
+    if(bridgeMode)await page.clock.install();
     await page.goto(site+url);
     if(bridgeMode){
-      const outcomes=await observeBridge(page,bridgeMode==='negative');
+      const outcomes=await observeBridge(page,bridgeMode==='negative',()=>feedReads);
       assert.deepEqual(failures,[]);
       assert.equal(context.pages().length,1);
       assert.equal(await page.locator('dialog[open],[role=dialog]:visible').count(),0);
@@ -200,7 +252,7 @@ try{
     const path='/studio/c/'+event+'/'+instance+'?p.round=2'+(mode==='negative'?'&p.bad%20key=value':'');
     const observations=await probe(browser,path,false,mode);
     for(const [name,value] of Object.entries(observations)){
-      (result['bridge:page.'+name]??={})[mode]=value;
+      (result['bridge:'+(name.includes('.')?name:'page.'+name)]??={})[mode]=value;
     }
   }
   for(const [key,url] of Object.entries(jobs)){
