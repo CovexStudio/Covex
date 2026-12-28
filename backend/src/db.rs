@@ -935,6 +935,10 @@ pub struct EventRow {
     pub covenant_id: String,
     pub network: String,
     pub amount_kaspa: f64,
+    // Only tier payments carry this field. An explicit null means there is no
+    // matching confirmed amount, so clients must not fall back to the float.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount_sompi: Option<Option<String>>,
     pub detail: String,
     pub timestamp: i64,
 }
@@ -954,7 +958,12 @@ pub async fn event_page(
     let limit = limit.clamp(1, 200);
     let mut snapshot = db.begin_with(PAGE_SNAPSHOT).await?;
     let mut query = sqlx::QueryBuilder::<sqlx::Postgres>::new(
-        "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp FROM events e",
+        "SELECT e.id, e.event_type, e.covenant_id, e.network, e.amount_kaspa, e.detail, e.timestamp,
+          CASE WHEN e.event_type = 'tier_upgraded' THEN
+            (SELECT p.amount_sompi::text FROM payments p
+             WHERE p.tx_id = e.covenant_id AND p.status = 'confirmed'
+               AND p.network = e.network AND p.amount_sompi >= 0)
+          END FROM events e",
     );
     if let Some(addr) = address {
         query
@@ -994,9 +1003,11 @@ pub async fn event_page(
     snapshot.commit().await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in rows.iter().take(limit as usize) {
+        let event_type: String = r.try_get(1)?;
         out.push(EventRow {
             id: r.try_get(0)?,
-            event_type: r.try_get(1)?,
+            amount_sompi: (event_type == "tier_upgraded").then_some(r.try_get(7)?),
+            event_type,
             covenant_id: r.try_get(2)?,
             network: r.try_get(3)?,
             amount_kaspa: r.try_get(4)?,
@@ -1866,13 +1877,16 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
     };
 
     // ── Confirmed payments summary (network-filtered) ──
-    let (payment_count, payment_total): (i64, f64) = {
+    let (payment_count, payment_total): (i64, Option<String>) = {
         let sql = format!(
-            "SELECT COUNT(*), COALESCE(SUM(amount_kaspa), 0) FROM payments \
+            "SELECT COUNT(*),
+                    CASE WHEN COUNT(*) FILTER (WHERE amount_sompi < 0) = 0
+                         THEN COALESCE(SUM(amount_sompi), 0)::text END
+             FROM payments \
              WHERE status = 'confirmed'{}",
             net_clause
         );
-        let mut q = sqlx::query_as::<_, (i64, f64)>(&sql);
+        let mut q = sqlx::query_as::<_, (i64, Option<String>)>(&sql);
         if let Some(net) = network {
             q = q.bind(net);
         }
@@ -1956,7 +1970,10 @@ pub async fn platform_stats(db: &Db, network: Option<&str>) -> anyhow::Result<se
             // on the explorer card says deploy-time snapshot when this is the figure shown.
             "tvl_kas": round_kas(tvl),
             "confirmed_payments": payment_count,
-            "treasury_inflow_kas": (payment_total * 100.0).round() / 100.0,
+            "treasury_inflow_sompi": payment_total,
+            // Retain the old two-decimal display field for existing clients.
+            "treasury_inflow_kas": payment_total.as_deref().and_then(|v| v.parse::<f64>().ok())
+                .map(|v| (v / 1_000_000.0).round() / 100.0),
         },
         // What we have actually VERIFIED against the chain, as opposed to what we once indexed.
         // Serving these side by side is the point: coverage is visible, so a low check count reads
@@ -4712,6 +4729,67 @@ mod address_history_tests {
         .execute(db)
         .await
         .expect("seed event");
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn treasury_reads_preserve_sompi_and_only_link_confirmed_payments_on_the_same_network(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let db = fresh(pool_opts, conn_opts).await;
+        let stats = platform_stats(&db, Some("mainnet")).await.unwrap();
+        assert_eq!(stats["summary"]["treasury_inflow_sompi"], "0");
+        for (tx, net, status, amount) in [
+            ("large", "mainnet", "confirmed", 9_007_199_254_740_993_i64),
+            ("small", "mainnet", "confirmed", 10_000_000_001),
+            ("pending", "mainnet", "pending", 13),
+            ("other", "testnet-12", "confirmed", 29),
+        ] {
+            // Use an intentionally different floating-point amount to prove the source of truth.
+            sqlx::query(
+                "INSERT INTO payments (tx_id, from_address, to_address, amount_sompi, amount_kaspa, tier, status, network)
+                 VALUES ($1,'sender','receiver',$2,11.0,'PRO',$3,$4)",
+            )
+            .bind(tx)
+            .bind(amount)
+            .bind(status)
+            .bind(net)
+            .execute(&db)
+            .await
+            .unwrap();
+            seed(&db, tx, A, "mainnet", "tier_upgraded").await;
+        }
+        seed(&db, "missing", A, "mainnet", "tier_upgraded").await;
+        seed(&db, "large", A, "mainnet", "deployed").await;
+        let stats = platform_stats(&db, Some("mainnet")).await.unwrap();
+        assert_eq!(stats["summary"]["confirmed_payments"], 2);
+        assert_eq!(
+            stats["summary"]["treasury_inflow_sompi"],
+            "9007209254740994"
+        );
+        let (page, total, _) = event_page(&db, None, Some("mainnet"), 20, 0, None)
+            .await
+            .unwrap();
+        assert_eq!(total, Some(6));
+        let rows = serde_json::to_value(page).unwrap();
+        assert!(rows[0].get("amount_sompi").is_none());
+        for index in 1..=3 {
+            assert_eq!(
+                rows[index].get("amount_sompi"),
+                Some(&serde_json::Value::Null)
+            );
+        }
+        assert_eq!(rows[4]["amount_sompi"], "10000000001");
+        assert_eq!(rows[5]["amount_sompi"], "9007199254740993");
+        sqlx::query("UPDATE payments SET amount_sompi = -1 WHERE tx_id = 'small'")
+            .execute(&db)
+            .await
+            .unwrap();
+        let stats = platform_stats(&db, Some("mainnet")).await.unwrap();
+        assert_eq!(
+            stats["summary"]["treasury_inflow_sompi"],
+            serde_json::Value::Null
+        );
     }
 
     #[sqlx::test(migrations = false)]

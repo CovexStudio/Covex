@@ -25,7 +25,7 @@ import {
 } from '../lib/paidStatus.js';
 import { availableTierPrice, tierSaleDeadline, readTierQuote, formatKasPrice, formatEurAmount, pricePeriodLabel, tierPriceWords } from '../lib/tierQuote.js';
 import { TIER_PALETTE } from '../lib/tierPalette';
-import { storagePlans, storageBytes, storageMb, capacityPlan } from '../lib/planCapacity.js';
+import { storagePlans, storageBytes, storageMb, capacityPlan, formatDecimalBytes, walletCapacity } from '../lib/planCapacity.js';
 import './pricing.css';
 import {
   buildKaspaUri,
@@ -38,7 +38,6 @@ import {
 // a backend watching any other address refuses to boot. See deploy/TREASURY-ADDRESS-MISMATCH.md.
 import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
 import { getWalletStorage } from '../lib/platform/api.js';
-import { formatDecimalBytes } from '../components/WalletStorageMeter.jsx';
 
 // PRICES ARE NOT IN THIS FILE. They are operational data served by GET /api/tiers, which the
 // backend reads from a pricing file it re-reads whenever it changes (backend/src/pricing.rs).
@@ -59,15 +58,16 @@ export { formatKasPrice };
 
 const TIERS = storagePlans.map(plan => ({ ...plan, accent: TIER_PALETTE[plan.id].color }));
 
-function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelectTier, validitySpan }) {
+function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelectTier, onBuild, validitySpan, loading, checking }) {
   const fileInputRef = useRef(null);
+  const measureButton = useRef(null);
   const [newMb, setNewMb] = useState('4');
   const [editedMb, setEditedMb] = useState(null);
   const [measuredCount, setMeasuredCount] = useState(0);
   const [measuredBytes, setMeasuredBytes] = useState(null);
   const [dragActive, setDragActive] = useState(false);
-  const walletSynced = Number.isSafeInteger(walletStorage?.used_bytes) && walletStorage.used_bytes >= 0;
-  const existingMb = editedMb ?? (walletSynced ? storageMb(walletStorage.used_bytes) : walletConnected ? '' : '0');
+  const walletSynced = !!walletStorage;
+  const existingMb = editedMb ?? (walletSynced ? storageMb(walletStorage.committed) : walletConnected ? '' : '0');
 
   const measureFiles = useCallback((fileList) => {
     const arr = Array.from(fileList || []);
@@ -84,6 +84,38 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
   const recommendation = capacityPlan(totalBytes);
   const { plan, overMaxBytes } = recommendation || {};
   const matchedTier = plan ? tiersById[plan.id] : null;
+  const free = plan?.id === 'FREE';
+  const paidOffer = matchedTier?.price && validitySpan
+    ? `${formatKasPrice(matchedTier.price)} KAS for ${validitySpan}` : null;
+  const waitingForStorage = walletConnected && walletStorage === null && editedMb === null;
+  const unsafeSum = totalBytes !== null && !Number.isSafeInteger(totalBytes);
+  const badSize = parsedNew === null || unsafeSum;
+  const badStored = (parsedExisting === null && !waitingForStorage) || unsafeSum;
+  const invalid = badSize && badStored ? 'Both sizes are invalid.' : badSize
+    ? 'New event size is invalid.' : 'Already stored amount is invalid.';
+  const guidance = unsafeSum
+    ? 'The combined size is too large to calculate exactly. Enter smaller sizes.'
+    : waitingForStorage && !badSize
+      ? 'Waiting for wallet storage. You can enter a size manually.'
+      : `${invalid} Enter both sizes as numbers without units. Use 0 or a positive value with up to six decimal places.`;
+  const excess = overMaxBytes ? `Exceeds the 500 MB MAX wallet limit by ${formatDecimalBytes(overMaxBytes)}` : '';
+  const remaining = plan ? formatDecimalBytes(plan.bytes - totalBytes) : '';
+  // Invalid entries already explain the problem through aria-describedby.
+  const summary = !recommendation ? '' : plan
+    ? `${storageMb(totalBytes)} MB estimated. We recommend ${plan.name}. ${remaining} left.`
+    : excess;
+  // Announce a complete estimate once the visitor pauses typing. A live
+  // wrapper around the whole result reads out partial labels and buttons.
+  const [announcement, setAnnouncement] = useState('');
+  const lastSummary = useRef(summary);
+  useEffect(() => {
+    if (lastSummary.current === summary) return;
+    const timer = setTimeout(() => {
+      lastSummary.current = summary;
+      setAnnouncement(summary);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [summary]);
 
   return (
     <section className="cxu-finder" aria-labelledby="find-plan-title">
@@ -126,6 +158,7 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
+              ref={measureButton}
               className="cxu-finder-btn"
               onClick={() => fileInputRef.current?.click()}
             >
@@ -135,7 +168,12 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
               <button
                 type="button"
                 className="cxu-finder-btn cxu-finder-btn-ghost"
-                onClick={() => { setMeasuredCount(0); setMeasuredBytes(null); setNewMb('4'); }}
+                onClick={() => {
+                  measureButton.current?.focus();
+                  setMeasuredCount(0);
+                  setMeasuredBytes(null);
+                  setNewMb('4');
+                }}
               >
                 Reset
               </button>
@@ -151,7 +189,8 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
               inputMode="decimal"
               value={newMb}
               onChange={(e) => { setMeasuredBytes(null); setMeasuredCount(0); setNewMb(e.target.value); }}
-              aria-invalid={parsedNew === null}
+              aria-invalid={badSize}
+              aria-describedby={badSize ? 'storage-guidance' : undefined}
               aria-label="New event size in MB"
             />
           </label>
@@ -162,25 +201,26 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
               inputMode="decimal"
               value={existingMb}
               onChange={(e) => setEditedMb(e.target.value)}
-              aria-invalid={parsedExisting === null}
-              aria-describedby="wallet-storage-note"
+              aria-invalid={badStored}
+              aria-describedby={badStored ? 'storage-guidance' : 'wallet-storage-note'}
               aria-label="Already stored in wallet in MB"
             />
           </label>
 
           <span id="wallet-storage-note" className="cxu-finder-sync" data-sync={walletSynced ? 'wallet' : walletConnected ? 'pending' : 'off'}>
             {editedMb !== null && walletConnected ? 'Manual estimate' : walletSynced
-              ? 'Synced from connected wallet'
+              ? walletStorage.reserved_bytes
+                ? `Includes ${formatDecimalBytes(walletStorage.reserved_bytes)} reserved for uploads`
+                : 'Synced from connected wallet'
               : walletConnected
                 ? walletStorage === null ? 'Reading wallet storage' : 'Storage unavailable. Enter an estimate.'
                 : 'Connect wallet to auto-fill'}
           </span>
 
-          <div className="cxu-finder-result" aria-live="polite">
+          <span className="sr-only" role="status" aria-atomic="true">{summary === announcement ? announcement : ''}</span>
+          <div className="cxu-finder-result">
             {!recommendation ? (
-              <p>{walletConnected && walletStorage === null && editedMb === null
-                ? 'Waiting for wallet storage. You can enter a size manually.'
-                : 'Enter both sizes in MB, with up to six decimal places and no units.'}</p>
+              <p id="storage-guidance">{guidance}</p>
             ) : plan ? (
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -190,28 +230,30 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <strong className="text-[18px] font-bold text-white light:text-slate-900">{plan.name}</strong>{' '}
-                    <span className="ml-2 text-[13px] text-gray-300 light:text-slate-600">
-                      {plan.label} reusable storage ({formatDecimalBytes(plan.bytes - totalBytes)} left)
-                    </span>
+                  <div className="plan-estimate">
+                    <strong className="text-[18px] font-bold text-white light:text-slate-900">{plan.name}</strong>
+                    <p>{plan.label} reusable storage ({remaining} left)</p>
+                    {!free && <p id="plan-estimate-price">{paidOffer || (loading
+                      ? 'Checking prices…' : `Pricing unavailable for ${plan.name}. Check prices above.`)}</p>}
                   </div>
-                  {matchedTier && matchedTier.price !== null && (matchedTier.price === 0 || validitySpan) ? (
+                  {free || paidOffer ? (
                     <button
                       type="button"
                       className="cxu-finder-btn"
-                      onClick={() => onSelectTier(matchedTier)}
+                      aria-disabled={!free && checking}
+                      aria-describedby={free ? undefined : 'plan-estimate-price'}
+                      onClick={() => free ? onBuild() : !checking && onSelectTier(matchedTier)}
                     >
-                      {matchedTier.price === 0 ? 'Start free' : `Choose ${plan.name}`}
+                      {free ? 'Start free' : checking ? 'Checking plan' : `Choose ${plan.name}`}
                     </button>
                   ) : null}
                 </div>
               </>
             ) : (
               <div>
-                <strong className="text-[15px] font-bold text-amber-300 light:text-amber-700">Exceeds the 500 MB MAX wallet limit</strong>
+                <strong className="text-[15px] font-bold text-amber-300 light:text-amber-700">{excess}</strong>
                 <p className="mt-1 text-[13px] text-gray-300 light:text-slate-600">
-                  If all files are new, trim {formatDecimalBytes(overMaxBytes)} ({overMaxBytes.toLocaleString()} bytes) by compressing media or removing unused assets before publishing.
+                  If all files are new, compress media or remove unused assets before publishing.
                 </p>
               </div>
             )}
@@ -416,6 +458,7 @@ const Pricing = () => {
   // the mainnet one), so it is the only network worth asking about.
   // The token changes even on A -> disconnected -> A, or two providers using one key.
   const [refresh, setRefresh] = useState(0);
+  const [manualRefresh, setManualRefresh] = useState(false);
   const mainnet = isMainnet(appNetwork) && !networkMismatch;
   const scope = useMemo(() => ({address,activeWalletId,appNetwork,networkMismatch,refresh}),
     [address,activeWalletId,appNetwork,networkMismatch,refresh]);
@@ -450,8 +493,7 @@ const Pricing = () => {
     let cancelled = false;
     getWalletStorage(address, 'mainnet')
       .then(d => {
-        const match = d?.ok && (!d.address || d.address === address) && (!d.network || d.network === 'mainnet');
-        if (!cancelled) setStorageRead({scope, value: match ? d : false});
+        if (!cancelled) setStorageRead({scope, value: walletCapacity(d, address) || false});
       })
       .catch(() => { if (!cancelled) setStorageRead({scope, value:false}); });
     return () => { cancelled = true; };
@@ -543,6 +585,12 @@ const Pricing = () => {
 
   const tierView = readTierStatus(tierStatus);
   const validitySpan = formatValiditySpan(tierView.validitySecs);
+  const pricingPending = tierQuote === null || (mainnet && tierStatus === null);
+  const pricingProblem = !mainnet ? 'Switch to mainnet and check your wallet network before choosing a paid plan.'
+    : !pricesKnown ? 'Live prices are unavailable. You can still design and test in Build.'
+    : !validitySpan ? 'We could not verify the plan status and duration. Payment is paused.'
+    : tiers.some(t => t.price === null) ? 'Some prices are unavailable. Check again before choosing a paid plan.'
+    : null;
   // THE QUOTE THE RENEWAL PROMPT DISCLOSES. The served tier object for the tier the backend
   // named as due, straight off the same /api/tiers read the cards use, so the prompt and the
   // card can never state two different prices. Null while the read has not landed, has failed,
@@ -562,10 +610,11 @@ const Pricing = () => {
   // Changing the wallet, status or quote invalidates pending acceptance, even
   // if the same address reconnects before the modal closes.
   const review = useRef(null);
+  const returnToPlan = useRef(null);
   const [checking,setChecking] = useState(false);
   useLayoutEffect(()=>()=>{review.current?.abort();}, [scope,tierStatus,tierQuote]);
 
-  const handlePay = useCallback(async (tier) => {
+  const handlePay = useCallback(async (tier, fromCalculator = false) => {
     if (tier.price === 0) return navigate('/build');
     if (!tier.price || !validitySpan || review.current) return;
     const controller = new AbortController();
@@ -602,7 +651,7 @@ const Pricing = () => {
       };
       setPaymentStatus(null);
       setPayingTier(tierData);
-      setAwaitingConfirmation({ ...tierData, needWallet: !address });
+      setAwaitingConfirmation({ ...tierData, needWallet: !address, fromCalculator });
     } catch {
       retry();
     } finally {
@@ -716,6 +765,7 @@ const Pricing = () => {
   const connectCovex = useCallback(() => connect('CovexWeb'), [connect]);
 
   const cancelPayment = () => {
+    returnToPlan.current = awaitingConfirmation;
     setAwaitingConfirmation(null);
     setPayingTier(null);
     setPaymentStatus(null);
@@ -723,6 +773,31 @@ const Pricing = () => {
     setRefresh(n=>n+1);
   };
 
+  useLayoutEffect(() => {
+    if (awaitingConfirmation) {
+      document.querySelector('.tps-back')?.focus();
+      return;
+    }
+    const origin = returnToPlan.current;
+    if (!origin) return;
+    const fallback = document.querySelector(origin.fromCalculator ? '#find-plan-title' : `[data-cx-tier="${origin.id}"]`);
+    // Let visitors keep navigating during the fresh status read.
+    if (document.activeElement !== document.body && document.activeElement !== fallback) {
+      returnToPlan.current = null;
+      return;
+    }
+    if (pricingPending) {
+      fallback?.focus();
+      return;
+    }
+    returnToPlan.current = null;
+    const control = origin.fromCalculator
+      ? document.querySelector('.cxu-finder-result button')
+      : fallback?.querySelector('button:enabled');
+    (control || fallback)?.focus();
+  }, [awaitingConfirmation, pricingPending]);
+
+  let payment = null;
   if (awaitingConfirmation) {
     const p = awaitingConfirmation;
     // Only the hosted wallet HAS a window this page can raise. An extension approves in a popup
@@ -736,7 +811,7 @@ const Pricing = () => {
     // offered everywhere; mobileNoProvider only means no extension is injected here.
     const mobileNoProvider = isMobile() && !hasInjectedKaspaProvider();
     const covexConnected = Boolean(address) && activeWalletId === 'CovexWeb';
-    return (
+    payment = (
       <PaymentConfirmationView
         tier={p}
         connectedAddress={address || null}
@@ -752,8 +827,14 @@ const Pricing = () => {
     );
   }
 
-  return (
-    <div className="cx-plans relative z-10 max-w-6xl mx-auto px-4 pt-8 pb-16 sm:px-6 sm:pt-12">
+  // Keep the address-keyed calculator mounted during review. It remembers
+  // sizes and a file count, never the selected files or their names.
+  return (<>
+    <span role="status" aria-atomic="true" className="sr-only">
+      {awaitingConfirmation && `Review ${awaitingConfirmation.name}. One payment of ${formatKasPrice(awaitingConfirmation.price)} KAS for ${formatValiditySpan(awaitingConfirmation.validitySecs)}.`}
+    </span>
+    {payment}
+    <div hidden={!!payment} className="cx-plans relative z-10 max-w-6xl mx-auto px-4 pt-8 pb-16 sm:px-6 sm:pt-12">
       <header className="relative isolate z-10 mb-8">
         <p className="text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>
         <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
@@ -789,13 +870,15 @@ const Pricing = () => {
       {/* Price cards and the policy ledger form one comparison surface. */}
       <section className="pricing-board relative z-10 mb-14" aria-labelledby="tier-options-title">
         <h2 id="tier-options-title" className="sr-only">Choose a tier</h2>
-        {tierQuote !== null && (!validitySpan || tiers.some(t => t.price === null)) && (
-          <div className="plan-notice" role="status">
-            <p>{!mainnet ? 'Switch to mainnet and check your wallet network before choosing a paid plan.'
-              : !pricesKnown ? 'Live prices are unavailable. You can still design and test in Build.'
-              : !validitySpan ? 'We could not verify the plan status and duration. Payment is paused.'
-              : 'Some prices are unavailable. Check again before choosing a paid plan.'}</p>
-            <button type="button" onClick={() => { setTierQuote(null); setRefresh(n => n + 1); }}>Refresh prices</button>
+        {(manualRefresh || (!pricingPending && pricingProblem)) && (
+          <div className="plan-notice">
+            <p role="status" aria-atomic="true">{pricingPending ? 'Checking prices and plan duration…' : pricingProblem || 'Prices refreshed.'}</p>
+            <button type="button" aria-disabled={pricingPending} onClick={() => {
+              if (pricingPending) return;
+              setManualRefresh(true);
+              setTierQuote(null);
+              setRefresh(n => n + 1);
+            }}>Refresh prices</button>
           </div>
         )}
         <div className="plan-compare">
@@ -848,17 +931,20 @@ const Pricing = () => {
         </div>
         <FindMyPlan
           key={address || 'offline'}
-          validitySpan={checking ? null : validitySpan}
+          validitySpan={validitySpan}
+          checking={checking}
+          loading={pricingPending}
           walletStorage={walletStorage}
           walletConnected={Boolean(address)}
           tiersById={Object.fromEntries(tiers.map((t) => [t.id, t]))}
-          onSelectTier={handlePay}
+          onSelectTier={tier => handlePay(tier, true)}
+          onBuild={() => navigate('/build')}
         />
 
         <TierTransparency className="mt-5" validitySecs={tierView.validitySecs} tierQuote={pricesKnown ? tierQuote : null} />
       </section>
     </div>
-  );
+  </>);
 };
 
 export default Pricing;

@@ -5,12 +5,24 @@
 // and keeps the last good answer, so the figure does not flip. A server without the field gives 0n
 // and no rows, which is today's figure.
 
-/** Sompi in the event's unspent child coins, from a full instances answer. */
+import { uint64 } from '../exactUint.js';
+import { readEventHoldings } from './eventCoins.js';
+import { creatorBalanceFields } from './creatorEvents.js';
+
+// The dashboard must not report a partial total when an output or the
+// child scan is stale. Independent exit checks still run on their own.
+export function observedBalance(response, project, now = Date.now()) {
+  const holdings = readEventHoldings(response, now, project);
+  if (!holdings.complete || holdings.coins.some(coin =>
+    coin.project_id != null && coin.project_id !== project.id)) return null;
+  return uint64(holdings.value);
+}
+
+/** Read the child subtotal after the full snapshot has passed readEventHoldings. */
 export function childSompi(resp) {
-  try {
-    const s = resp && resp.children && resp.children.sompi;
-    return s ? BigInt(s) : 0n;
-  } catch { return 0n; }
+  if (!resp || typeof resp !== 'object') return null;
+  if (!('children' in resp)) return 0n;
+  return resp.children?.complete === true ? uint64(resp.children.sompi) : null;
 }
 
 /** The child coins as coin rows (no contract, never a followed coin), for unfiltered coin reads. */
@@ -21,7 +33,9 @@ export function childRows(resp) {
 
 /** A card row (creatorEventRow) with the child coins added to its locked figure. */
 export function withChildSompi(row, extra) {
-  if (!row || !extra) return row;
-  const sompi = BigInt(row.sompi || 0) + extra;
-  return { ...row, sompi: Number(sompi), tvl_kas: Number(sompi) / 1e8 };
+  if (!row) return row;
+  const base = row.coinsUnread ? null : uint64(row.sompi);
+  const child = uint64(extra);
+  const total = base === null || child === null ? null : base + child;
+  return { ...row, ...creatorBalanceFields(total) };
 }

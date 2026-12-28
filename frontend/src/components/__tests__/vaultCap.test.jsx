@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { massSafeLeave, kip9StorageMass, vaultTakeBody, VAULT_NET_FEE_SOMPI } from "../GamePlay.jsx";
+import { massSafeLeave, kip9StorageMass, vaultTakeBody, VAULT_NET_FEE_SOMPI } from "../../lib/gameVault.js";
 // the 99.9% withdraw is capped so the node never refuses it at check.
 describe("creator vault withdraw cap", () => {
   it("matches the backend on the live dead switch vault (0.10188 KAS -> leave 2743643)", () => {

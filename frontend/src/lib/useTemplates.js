@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { COIN_SENT_EVENT } from './coinActions.js';
 import { apiUrl } from './apiBase';
 import { isNodeBusy, nodeCatchingUpMessage, pacedFetch } from './edgeReadPace.js';
@@ -12,6 +12,7 @@ export const COVENANT_SITE_KINDS = new Set(['price_event', 'pool_event', 'guess_
 
 export function useTemplates() {
   const [state, setState] = useState({ loading: true, body: null, error: '', clock: null });
+  const refresh = useRef(null);
   useEffect(() => {
     let lastClock, generation = 0, disconnected = false;
     const load = async (signal) => {
@@ -51,6 +52,7 @@ export function useTemplates() {
         : { ...s, clock: null });
     };
     const resume = () => load(ctrl.signal);
+    refresh.current = resume;
     const offline = () => { disconnected = true; invalidate(); };
     const online = () => { disconnected = false; resume(); };
     const visibility = () => document.hidden ? invalidate() : resume();
@@ -64,6 +66,7 @@ export function useTemplates() {
     const onSent = () => { for (const ms of [2500, 6000, 12000, 20000]) soon.push(setTimeout(() => load(ctrl.signal), ms)); };
     if (typeof window !== 'undefined') window.addEventListener(COIN_SENT_EVENT, onSent);
     return () => {
+      refresh.current = null;
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', online);
@@ -71,5 +74,5 @@ export function useTemplates() {
       if (typeof window !== 'undefined') window.removeEventListener(COIN_SENT_EVENT, onSent);
     };
   }, []);
-  return state;
+  return { ...state, refresh: () => refresh.current?.() };
 }

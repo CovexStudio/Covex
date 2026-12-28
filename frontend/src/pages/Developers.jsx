@@ -1,5 +1,5 @@
 import './docsReading.css';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LearnHero } from '../components/LearnShell.jsx';
 import CodeViewport from '../components/CodeViewport.jsx';
@@ -13,6 +13,7 @@ import {
   COMPILE_SAMPLE,
   EXPERIMENTAL_PATHS,
   LIVE_API_ORIGIN,
+  formatApiResponse,
   PUBLIC_API_PATHS,
   WALLET_PROVIDER_METHODS,
   buildEndpointRequest,
@@ -25,21 +26,14 @@ import { ExternalLink, Loader2, Play, Search } from '../lib/routeIcons.js';
 import { AGENT_API_BASE, AGENT_RULES, AGENT_STEPS, ARGENT_NOTE, SILVERLATEST_NOTE, SITE_DESIGN_NOTE } from '../lib/agentBrief.js';
 import './developersCraft.css';
 
+const consolePaths = PUBLIC_API_PATHS.map(endpointById).filter(item => item.group !== 'reports');
+
 const LAYER_ROWS = [
   ['Transport', AUTH_LAYERS.transport],
   ['Authentication', AUTH_LAYERS.authentication],
   ['Organization', AUTH_LAYERS.organization],
   ['Covenant', AUTH_LAYERS.covenant],
 ];
-
-function prettyBody(text) {
-  const raw = String(text || '');
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
-}
 
 function MethodBadge({ method }) {
   const get = method === 'GET';
@@ -91,7 +85,7 @@ export default function Developers() {
     const q = filter.trim().toLowerCase();
     return API_GROUPS.map((group) => ({
       ...group,
-      items: API_ENDPOINTS.filter((item) => {
+      items: consolePaths.filter((item) => {
         if (item.group !== group.id) return false;
         if (!q) return true;
         return `${item.id} ${item.summary}`.toLowerCase().includes(q);
@@ -99,10 +93,17 @@ export default function Developers() {
     })).filter((group) => group.id !== 'reports' && group.items.length > 0);
   }, [filter]);
 
+  function clearRequest() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
+    setResult(null);
+  }
+
   async function run(endpoint, nextValues, nextSource, { follow } = {}) {
     const reason = runDisabledReason(endpoint, nextValues, { source: nextSource });
     if (reason) {
-      setResult({ ok: false, status: 0, ms: 0, body: reason });
+      setResult({ blocked: true, ok: false, status: 0, ms: 0, body: reason });
       return;
     }
     if (abortRef.current) abortRef.current.abort();
@@ -111,6 +112,13 @@ export default function Developers() {
     const built = buildEndpointRequest(endpoint, nextValues);
     const url = apiUrl(built.path);
     const started = performance.now();
+    const timeout = setTimeout(() => {
+      if (controller.signal.aborted || abortRef.current !== controller) return;
+      clearRequest();
+      setResult({ ok: false, status: 0, ms: Math.round(performance.now() - started),
+        body: 'No response within 30 seconds. Check the request and try again.' });
+    }, 30000);
+    if (endpoint.id === 'GET /status') setHealth(null);
     setBusy(true);
     setResult(null);
     try {
@@ -122,7 +130,7 @@ export default function Developers() {
       const response = await fetch(url, init);
       const text = await response.text();
       const ms = Math.round(performance.now() - started);
-      const pretty = prettyBody(text);
+      const pretty = formatApiResponse(text);
       const body = pretty.length > 80000 ? `${pretty.slice(0, 80000)}\ntruncated` : pretty;
       if (!controller.signal.aborted) {
         setResult({ ok: response.ok, status: response.status, ms, body });
@@ -139,7 +147,7 @@ export default function Developers() {
         if (follow) {
           requestAnimationFrame(() => {
             const node = document.querySelector('[data-api-response="1"]');
-            if (node) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            if (node && !controller.signal.aborted) node.scrollIntoView({ block: 'nearest', behavior: 'auto' });
           });
         }
       }
@@ -148,6 +156,7 @@ export default function Developers() {
       const ms = Math.round(performance.now() - started);
       setResult({ ok: false, status: 0, ms, body: error.message || 'The request did not complete.' });
     } finally {
+      clearTimeout(timeout);
       if (abortRef.current === controller) {
         abortRef.current = null;
         setBusy(false);
@@ -176,23 +185,25 @@ export default function Developers() {
   function choose(id, button) {
     chosenPath.current = button;
     if (id === selectedId) focusConsoleItem(titleRef.current);
-    abortRef.current?.abort();
+    clearRequest();
     const next = endpointById(id) || API_ENDPOINTS[0];
     setSelectedId(id);
-    setResult(null);
+    // Opening a documentation entry must never mint a one-use challenge.
+    if (next.group === 'write') return;
     const reason = runDisabledReason(next, values, { source });
     if (!reason && next.method === 'GET') run(next, values, source);
   }
 
+  const onKey = useEffectEvent(event => {
+    if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!busy && !abortRef.current) run(selected, values, source, { follow: true });
+  });
   useEffect(() => {
-    const onKey = (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
-      event.preventDefault();
-      if (!busy) run(selected, values, source, { follow: true });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, selected, source, values]);
+    const listener = event => onKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   return (
     <div data-covex-document="developers" className="pb-24 dev-page">
@@ -220,7 +231,7 @@ export default function Developers() {
               {health.network && health.network !== 'mainnet' ? `${health.network}, ` : ''}{health.commit}
             </span>
           ) : null}
-          <span className="inline-flex min-h-11 items-center text-[13px] text-[#8b919a]">{PUBLIC_API_PATHS.length} public paths</span>
+          <span className="inline-flex min-h-11 items-center text-[13px] text-[#8b919a]">{consolePaths.length} console paths</span>
         </div>
       </LearnHero>
 
@@ -335,7 +346,11 @@ export default function Developers() {
                       </span>
                       <input
                         value={values[param.name] ?? param.default ?? ''}
-                        onChange={(event) => setValues((prev) => ({ ...prev, [param.name]: event.target.value }))}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          clearRequest();
+                          setValues(prev => ({ ...prev, [param.name]: value }));
+                        }}
                         placeholder={param.in === 'path' ? param.name : param.default || ''}
                         className="api-field"
                       />
@@ -351,7 +366,7 @@ export default function Developers() {
                   </span>
                   <textarea
                     value={source}
-                    onChange={(event) => setSource(event.target.value)}
+                    onChange={event => { clearRequest(); setSource(event.target.value); }}
                     rows={7}
                     spellCheck={false}
                     className="api-field"
@@ -380,7 +395,7 @@ export default function Developers() {
                     Open <ExternalLink size={13} />
                   </a>
                 ) : null}
-                {blocked ? <p className="text-[13px] text-[#f7f8fa]">{blocked}</p> : (
+                {blocked && !result?.blocked ? <p className="text-[13px] text-[#f7f8fa]">{blocked}</p> : (
                   <p className="min-w-0 flex-1 break-all font-mono text-[12px] text-[#f7f8fa]">{request.path}</p>
                 )}
                 <span className="hidden text-[12px] text-[#f7f8fa] sm:inline">Ctrl+Enter</span>
@@ -410,7 +425,7 @@ export default function Developers() {
                   <p className="text-[13px] text-[#8b919a]">Response</p>
                   {result ? (
                     <p className={`font-mono text-[12px] ${result.ok ? 'text-[#49eacb]' : 'text-rose-300'}`}>
-                      {result.status || 'failed'}, {result.ms} ms
+                      {result.blocked ? 'No request sent' : `${result.status || 'failed'}, ${result.ms} ms`}
                     </p>
                   ) : (
                     <p className="font-mono text-[12px] text-[#f7f8fa]">{busy ? 'waiting' : 'idle'}</p>
@@ -420,9 +435,9 @@ export default function Developers() {
                   data-api-response="1"
                   className="api-code max-h-[22rem] overflow-auto whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-[#f7f8fa]"
                 >
-                  {result ? result.body : 'Run a GET to see the live body.'}
+                  {result ? result.body : blocked ? 'No request sent.' : (busy ? 'Waiting for a response…' : 'Select Run to see the response.')}
                 </CodeViewport>
-                {result?.body ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
+                {result?.body && !result.blocked ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
               </div>
             </div>
         </section>

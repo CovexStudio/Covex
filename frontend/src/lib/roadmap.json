@@ -56,7 +56,7 @@
     },
     {
       "id": "architecture",
-      "title": "vProg architecture",
+      "title": "Shared state",
       "status": "Research",
       "summary": "A program could rebuild a shared budget from an ordered record of requests.",
       "owner": "Runtime",
@@ -74,9 +74,9 @@
     },
     {
       "id": "studio",
-      "title": "vProg Studio",
-      "status": "In development",
-      "summary": "Model actions and compare the resulting state before designing a participant screen.",
+      "title": "Testing a design",
+      "status": "Offline research",
+      "summary": "A creator could compare how the same design responds to an accepted request and a refusal.",
       "owner": "Studio",
       "next": "Compare accepted and rejected runs against the pinned runtime.",
       "source": "runner",
@@ -110,7 +110,7 @@
     },
     {
       "id": "adoption",
-      "title": "Mainnet vProgs",
+      "title": "Mainnet requirements",
       "status": "Depends on Kaspa",
       "summary": "A future wallet flow would show the cost, recipient and exit conditions before any deposit.",
       "owner": "Release & recovery",

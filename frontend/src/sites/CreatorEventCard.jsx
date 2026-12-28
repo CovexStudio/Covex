@@ -202,7 +202,7 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
  * The card. `preview` (Studio) gives a draft card, a cover image source and custom code text
  * without anything stored yet.
  */
-export default function CreatorEventCard({ row, preview = null, bookmark, eager = false }) {
+export default function CreatorEventCard({ row, phase, preview = null, bookmark, eager = false }) {
   // A replaced listing (a newer version took its place) or one whose title says Superseded shows a compact badge.
   const p = row.project;
   const replaced = !preview && (!!row.replaced || /\((superseded|replaced)\)\s*$/i.test(String(p.record?.name || '')));
@@ -220,7 +220,7 @@ export default function CreatorEventCard({ row, preview = null, bookmark, eager 
   const amount = platformKas(row.sompi);
   const kas = data.stale || row.coinsUnread || amount === 'Balance unavailable' ? 'Balance unavailable'
     : !preview && row.snapshot ? 'Est. ' + amount : amount;
-  const label = cardLabel(card, p.record?.kind?.action);
+  const label = phase?.ended || phase?.label === 'Status unavailable' ? 'Review event' : cardLabel(card, p.record?.kind?.action);
   const to = preview ? '#' : f.to;
   const detailsTo = preview ? '#' : `${f.to}${String(f.to).includes('?') ? '&' : '?'}details`;
   const vars = cardVars(card, img && !svgCover ? img : '');

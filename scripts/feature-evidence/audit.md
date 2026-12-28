@@ -1,0 +1,74 @@
+# Reconcile scoped browser evidence
+
+Use a fresh, trusted checkout paired with the exact packaged frontend. Run each collector serially in a loopback-only network namespace with Chromium and the frontend dependencies available. Keep all measurements outside source and build directories. Use a new private directory for each run. None of these commands should point at a server.
+
+```bash
+set -euo pipefail
+s=scripts/feature-evidence
+build=frontend/dist
+: "${PRIVATE:?choose a new private evidence directory}"
+mkdir -m 700 "$PRIVATE"
+python3 -B "$s/studio.py" "$build" "$PRIVATE/studio"
+python3 -B "$s/routes.py" "$build" "$PRIVATE/bookmarks"
+python3 -B "$s/public_routes.py" "$build" "$PRIVATE/public"
+python3 -B "$s/reading.py" "$build" "$PRIVATE/reading"
+python3 -B "$s/console_checks.py" "$build" "$PRIVATE/console"
+```
+
+Record each printed scope SHA-256 separately in the trusted execution log. Supply those original digests in the following commands. Recomputing a pin from a packet under review loses the protection against replacement.
+
+```bash
+inputs=(
+  --packet "$PRIVATE/studio" "${STUDIO_SHA256:?}"
+  --packet "$PRIVATE/bookmarks" "${BOOKMARKS_SHA256:?}"
+  --packet "$PRIVATE/public" "${PUBLIC_SHA256:?}"
+  --packet "$PRIVATE/reading" "${READING_SHA256:?}"
+  --packet "$PRIVATE/console" "${CONSOLE_SHA256:?}"
+)
+python3 -B "$s/audit.py" "$build" "$PRIVATE/audit" "${inputs[@]}"
+python3 -B "$s/audit_test.py" "$build" "${inputs[@]}"
+```
+
+The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original five packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+
+## Public interactions
+
+The browser opens each case in a fresh wallet-free mobile profile. Only local fixture reads and packaged files are available. The probe checks for unexpected writes, wallet requests and dialogs. Contract expectations are reviewed separately in `public_routes.py`.
+
+| Route | Positive measurement | Negative measurement |
+| --- | --- | --- |
+| Home | Keyboard shortcut focus, Explore navigation and return | Malformed import error, dismissal and focus recovery |
+| Studio | Empty claim lookup with funding unavailable, return to picker | Incomplete ID rejected before lookup |
+| Explore | Saved listing after reload, unknown holdings, exact refund in KAS and sompi, spent listing removed | Simulated quota failure leaves both browser storage and reopened state unsaved |
+| Pricing | Exact quote, renewal and validity window, one-byte storage boundaries | Conflicting plan status suppresses payment actions, invalid size offers no action |
+| Opcode directory | Search and expand a released byte, distinguish research from usable instructions | Build example filter excludes the proposed instruction and clear restores the results |
+| Roadmap | Instruction selection, released byte, backlink, reload and section preservation | Conflicting parameters and stale preferences cannot activate a feature |
+
+## Reading and recovery
+
+The reading packet exercises a fresh desktop profile per case. Document checks follow the internal link on the page, use browser Back and inspect the restored page. The second visit deliberately interrupts that page's JavaScript module with HTTP 503. It requires the public recovery panel, a working reload after service returns and restoration of the original path, section and heading. Reading any of these pages must leave legal acceptance untouched.
+
+| Reading path | Required outcome |
+| --- | --- |
+| About, How Covex works and Whitepaper | The wallet, independent recovery and limits sections receive focus. Each leads to its intended internal destination. |
+| Kaspa | The diagram is labelled as a model. Its guide link suppresses referrer information. The Docs menu opens Whitepaper. |
+| Terms, Privacy and Risk | Follow links to Pricing, Risk and Terms respectively, without accepting or signing anything. |
+| Developer API | A fresh GET replaces the first reply. Selecting broadcast refuses the keyboard shortcut. A subsequent GET remains usable. |
+| Activity and My covenants | Reveal only synthetic records. Preserve exact amounts and browser data. Corrupt storage must remain recoverable and visibly distinct from an empty collection. |
+| Recovery | A readable incomplete kit explains its missing address with signing unavailable. Invalid JSON stays editable. |
+| Studio management and legacy navigation | Check the disconnected disclosure, untrusted URL parameters, claim validation, inactive funding and safe redirects from the retired game picker and publish entry. |
+| Address portfolio | Keep the subtotal unchanged by filtering. A failed refresh must label the retained balance as stale. Retry must display the new exact reading. |
+| Treasury | Check the mainnet address balance, confirmed inflow, receipt amount, UTC time and explorer destination. Unavailable history must never appear empty. |
+| Embedded covenant | Inspect the actual frame. Unknown funding remains unverified, the destination opens separately, and a failed lookup is distinct from a missing covenant. |
+
+The console collector measures the documentation UI separately from service handlers. It checks request paths and parameters, the compiler input, exact numeric response text and a second failed response. Signed writes and broadcast must refuse keyboard submission. Report endpoints stay outside the interactive list. Challenge generation is exercised only against isolated synthetic replies. Live inspection stops at the documentation index.
+
+Run the separate Treasury challenge against the same artifact.
+
+```bash
+python3 -B "$s/treasury_test.py" "$build"
+```
+
+This checks large numeric tokens, address and network identity, fractional sompi, failed statistics responses and exact payment history when the legacy amount is rounded. It emits no route receipt. A failure keeps Treasury open even if the scoped packet audit succeeds. Keep the challenge output with the audit and the build manifest.
+
+See [Studio outcomes](README.md) and [bookmark outcomes](routes.md) for the other two packets. Captures apply to the observed artifact and scenarios only. The inventory is a lower bound. The audit emits only `OFFLINE` evidence. It cannot certify provenance by itself, perform live checks, make a release decision or grant credit for untested behavior. Keep the full release gate and separate independent review in place.

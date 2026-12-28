@@ -321,8 +321,8 @@ export function fetchSnippetForEndpoint(endpoint, values = {}, extras = {}) {
   const req = buildEndpointRequest(endpoint, values);
   const url = `${origin}${req.path}`;
   if (endpoint.try === 'compile') {
-    const body = JSON.stringify({ source: extras.source || COMPILE_SAMPLE });
-    return `await fetch(${JSON.stringify(url)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${body} })`;
+    const body = JSON.stringify({ source: extras.source ?? COMPILE_SAMPLE });
+    return `await fetch(${JSON.stringify(url)}, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(body)} })`;
   }
   if (endpoint.method === 'GET') return `await fetch(${JSON.stringify(url)})`;
   return `await fetch(${JSON.stringify(url)}, { method: ${JSON.stringify(endpoint.method)} })`;
@@ -331,13 +331,30 @@ export function fetchSnippetForEndpoint(endpoint, values = {}, extras = {}) {
 export function curlForEndpoint(endpoint, values = {}, extras = {}) {
   const origin = extras.origin || LIVE_API_ORIGIN;
   const req = buildEndpointRequest(endpoint, values);
-  const url = `${origin}${req.path}`;
+  const url = shellSingleQuote(`${origin}${req.path}`);
   if (endpoint.try === 'compile') {
-    const body = JSON.stringify({ source: extras.source || COMPILE_SAMPLE });
+    const body = JSON.stringify({ source: extras.source ?? COMPILE_SAMPLE });
     return `curl -sS -H 'Content-Type: application/json' -d ${shellSingleQuote(body)} ${url}`;
   }
   if (endpoint.method === 'GET') return `curl -sS ${url}`;
   return `curl -sS -X ${endpoint.method} ${url}`;
+}
+
+// Display a response without reinterpreting financial integers as doubles.
+// Older browsers without access to the original token get the wire text.
+export function formatApiResponse(raw) {
+  try {
+    let preserve = true;
+    const value = JSON.parse(raw, (key, item, context) => {
+      if (typeof item !== 'number') return item;
+      if (context?.source && typeof JSON.rawJSON === 'function') return JSON.rawJSON(context.source);
+      preserve = false;
+      return item;
+    });
+    return preserve ? JSON.stringify(value, null, 2) : raw;
+  } catch {
+    return raw;
+  }
 }
 
 export function runDisabledReason(endpoint, values = {}, extras = {}) {

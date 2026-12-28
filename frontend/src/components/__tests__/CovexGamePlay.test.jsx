@@ -13,7 +13,8 @@ vi.mock('../../lib/multiparty/kaspaAddress.js', () => ({ schnorrXonlyHexFromAddr
 import CovexGamePlay, { CovexCoverArt } from '../CovexGamePlay.jsx';
 import { checkersChallenge } from '../../lib/covexGames.js';
 
-const html = (game, row) => renderToStaticMarkup(<CovexGamePlay game={{ key: game }} row={row} />);
+const html = (game, row) => renderToStaticMarkup(<CovexGamePlay game={{ key: game }}
+  row={{ ...row, current_coin: { unspent: true, ...row.current_coin } }} />);
 const count = (s, re) => (s.match(re) || []).length;
 
 function startHex() {
@@ -76,4 +77,53 @@ describe('CovexGamePlay', () => {
   it('draws the three moving covers', () => {
     for (const art of ['discs', 'checkers', 'pulse']) expect(renderToStaticMarkup(<CovexCoverArt art={art} />)).toContain('<svg');
   });
+});
+
+describe.each(['connect4', 'checkers'])('existing %s boards', kind => {
+  const match = (phase, legacy = true) => ({
+    ...fx.active_row, kind, legacy, placement: phase === 0 ? 'waiting' : 'active',
+    state: { ...fx.active_row.state, p1_pk: G, phase, turn: 1, winner: phase === 2 ? 1 : 0 },
+  });
+
+  it('refuses pre-v5 joins without losing the opener cancel or the final claim', () => {
+    me = 'cd'.repeat(32);
+    const old = html(kind, match(0));
+    expect(old).toContain('Pre-v5');
+    expect(old).not.toMatch(/Join with|Waiting for a second player|new games use|after a second player joins/);
+    expect(html(kind, match(0, false))).toContain('Join with the same deposit');
+    me = G;
+    expect(html(kind, match(0))).toContain('Cancel and take it back');
+    expect(html(kind, match(2))).toContain('Send the payout');
+  });
+
+  it('keeps an old live board inspectable without promising unsupported moves or forfeits', () => {
+    const active = html(kind, match(1));
+    expect(active).toContain('Pre-v5');
+    expect(active).not.toMatch(/Resign|Offer a draw|Claim on timeout|to move\./);
+    expect(count(active, /<button [^>]+disabled=""/g)).toBe(kind === 'checkers' ? 64 : 7);
+    expect(html(kind, match(3))).not.toMatch(/Forfeit now|Reveal first mover/);
+  });
+
+  it('explains that forfeit and payout are distinct transactions', () => {
+    const seated = html(kind, match(3, false));
+    expect(seated).toContain('Reveal first mover');
+    expect(seated).toContain('Forfeit after the move window');
+    expect(seated).toContain('separate payout');
+    expect(seated).not.toMatch(/automatic/i);
+  });
+});
+
+it('keeps unavailable, spent or wrong-network boards out of the action panel', () => {
+  for (const change of [{unspent:undefined},{unspent:null},{unspent:false},{network:'testnet-12'}]) {
+    const s = html('connect4', { ...fx.active_row, current_coin: { ...fx.active_row.current_coin, ...change } });
+    expect(s).toContain('Check the current mainnet coin');
+    expect(s).not.toContain('<button');
+  }
+});
+
+it('offers a wallet route without attempting an empty-key join', () => {
+  me = '';
+  const row = { ...fx.active_row, state:fx.create.state };
+  expect(html('connect4', row)).toContain('Open wallet to join');
+  expect(html('connect4', row)).not.toContain('Join with the same deposit');
 });

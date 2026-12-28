@@ -103,7 +103,7 @@ const lookup=async()=>{
   assert(reads>before,'Recovery must issue a read for the original transaction.');
   await manifest();
 };
-const currentWorker=()=>page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js?site=10'));
+const currentWorker=()=>page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js?site=11'));
 try {
   await lookup();
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);

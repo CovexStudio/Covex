@@ -2,7 +2,7 @@
 
 Procedure v2, reference inputs reviewed 26 December 2026.
 
-Studio can replay a model with fictional credits. A collaborator can reopen the project and compare the program, ordered input history, states and effects. A matching comparison only establishes agreement between those model runs. The proof inspector has no approved mainnet verifier for this project type. Funding, publication for value, proof acceptance for value, settlement and withdrawal all remain unavailable for vProgs.
+The [standalone offline build](../frontend/research/README.md) can replay a model with fictional credits. The public Studio build excludes the workspace, examples and execution adapters. A collaborator can reopen the project and compare the program, ordered input history, states and effects. A matching comparison only establishes agreement between those model runs. The proof inspector has no approved mainnet verifier for this project type. Funding, publication for value, proof acceptance for value, settlement and withdrawal all remain unavailable for vProgs.
 
 ## Compare an upstream change
 

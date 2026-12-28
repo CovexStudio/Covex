@@ -265,9 +265,9 @@ function WelcomeNotice({ onDismiss }) {
       <div className="welcome-notice-card">
         <p className="welcome-notice-text">
           Spending rules locked on Kaspa. Connecting a wallet, signing, or deploying means you accept the{' '}
-          <a href={WELCOME_DOCUMENTS.terms.href}>Terms</a>
+          <Link to={WELCOME_DOCUMENTS.terms.href}>Terms</Link>
           {' '}and{' '}
-          <a href={WELCOME_DOCUMENTS.risk.href}>Risk Disclosure</a>.
+          <Link to={WELCOME_DOCUMENTS.risk.href}>Risk Disclosure</Link>.
           {privateWindow ? ' A private window remembers this for this visit only.' : ''}
         </p>
         <button
@@ -337,9 +337,25 @@ function instrumentPage(pathname) {
   return /^\/covenant\/[^/]+\/studio/.test(pathname);
 }
 
+// Firefox can leave a partly visible link in place on Tab. Apply the
+// drawer's scroll padding to keep the whole keyboard outline visible.
+function revealDrawerFocus({ target }) {
+  if (target.matches(':focus-visible')) {
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+}
+
 function AppChrome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuButton = useRef(null);
+  // Register before BrowserRouter's layout effect. On Chromium a later
+  // popstate listener can be unmounted before it sees the Back gesture.
+  const historyGuard = useRef(null);
+  useLayoutEffect(() => {
+    const check = event => historyGuard.current?.(event);
+    window.addEventListener('popstate', check, true);
+    return () => window.removeEventListener('popstate', check, true);
+  }, []);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
   function homeTop(event) {
@@ -385,6 +401,32 @@ function AppChrome() {
       window.removeEventListener('keydown', onKey);
     };
   }, []);
+
+  // A phone can rotate past the desktop breakpoint with focus in the drawer.
+  // Remember the link before display:none moves browser focus to the body.
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof window.matchMedia !== 'function') return;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const trigger = menuButton.current;
+    const header = trigger?.closest('.site-header');
+    let focused = document.activeElement;
+    const remember = event => { focused = event.target; };
+    const closeOnDesktop = () => {
+      if (!desktop.matches) return;
+      setMobileMenuOpen(false);
+      if (focused !== trigger && !focused?.closest?.('#mobile-nav-drawer')) return;
+      const link = Array.from(header?.querySelectorAll('a.cx-nav-link') || [])
+        .find(item => item.pathname === focused.pathname);
+      const target = link || header?.querySelector('.cx-nav-link[aria-current="page"]') || header?.querySelector('.site-logo');
+      target?.focus({ preventScroll: true });
+    };
+    document.addEventListener('focusin', remember);
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      document.removeEventListener('focusin', remember);
+      desktop.removeEventListener('change', closeOnDesktop);
+    };
+  }, [mobileMenuOpen]);
 
   // Scrolled header (owner 2026-12-10): once the page is scrolled, the shared header gets a solid
   // backdrop so no page content shows through it. At the top it stays as it is, so the live DAG
@@ -433,8 +475,8 @@ function AppChrome() {
       const next = sectionOpenPath(event, pathRef.current, window.location.pathname, window.location.origin);
       if (!next) return;
       warmRoute(next);
-      const node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-      if (node && node.closest('#mobile-nav-drawer')) setMobileMenuOpen(false);
+      // The drawer links close themselves. Unmounting one during capture can
+      // bypass its router handler and turn a tap into a document reload.
       if (next === '/' || next === '/explore') return;
       window.requestAnimationFrame(() => {
         if (barePath(window.location.pathname) !== next) return;
@@ -498,10 +540,10 @@ function AppChrome() {
               {/* Desktop links sit on the right, with the same gaps, and the wallet stays at the edge. */}
               <div className="ml-auto hidden md:flex items-center">
                 <div className="flex items-center gap-1">
-                  <NavLink to="/" end className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
-                  <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design a local project or open a funded workspace">Studio</NavLink>
-                  <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
+                  <Link to="/" className={NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
+                  <Link to="/build" className={NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
+                  <Link to="/studio" className={NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design a local project or open a funded workspace">Studio</Link>
+                  <Link to="/pricing" className={NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</Link>
                   <LearnMenu />
                 </div>
                 <div className="ml-8 lg:ml-10 flex shrink-0 items-center gap-4">
@@ -518,7 +560,10 @@ function AppChrome() {
                 <WalletButton />
                 <button
                   ref={menuButton}
-                  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                  onClick={event => {
+                    if (mobileMenuOpen) event.currentTarget.focus({ preventScroll: true });
+                    setMobileMenuOpen(!mobileMenuOpen);
+                  }}
                   className="site-header-menu covex-look-5 inline-flex items-center justify-center rounded-2xl border border-white/10 text-gray-300 hover:text-white light:text-slate-700 light:hover:text-slate-900 light:border-slate-300"
                   aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
                   aria-expanded={mobileMenuOpen}
@@ -531,13 +576,13 @@ function AppChrome() {
 
             {/* Mobile Menu Drawer */}
             {mobileMenuOpen && (
-              <div id="mobile-nav-drawer" className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
+              <div id="mobile-nav-drawer" tabIndex={-1} onFocusCapture={revealDrawerFocus} className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
-                    <NavLink to="/" end className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
-                    <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design a local project or open a funded workspace">Studio</NavLink>
-                    <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
+                    <Link to="/" className={NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
+                    <Link to="/build" className={NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
+                    <Link to="/studio" className={NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design a local project or open a funded workspace">Studio</Link>
+                    <Link to="/pricing" className={NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</Link>
                   </div>
                   <button
                     type="button"
@@ -674,7 +719,7 @@ function AppChrome() {
               <Route path="/gift" element={<Navigate to="/" replace />} />
               <Route path="/agree" element={<Navigate to="/" replace />} />
               <Route path="/predict" element={<Navigate to="/" replace />} />
-              <Route path="/design" element={<LogicStudio />} />
+              <Route path="/design" element={<LogicStudio historyGuard={historyGuard} />} />
               <Route path="/activity" element={<ActivityCenter />} />
               <Route path="/sandbox" element={<BuildAlias />} />
               {/* The nav says Build, so /build opens it with the same query (step, rule, s). */}
@@ -683,14 +728,9 @@ function AppChrome() {
                   lands somewhere real. */}
               <Route path="/zk-studio" element={<Navigate to="/sandbox" replace />} />
               <Route path="/zk" element={<Navigate to="/sandbox" replace />} />
-              {/* /zk-market and /zk-market/job/:id were public and sitemapped. They
-                  stay on their own address and say the market is closed. */}
+              {/* Preserve old links without loading the retired tools. */}
               <Route path="/zk-market" element={<Navigate to="/" replace />} />
               <Route path="/zk-market/job/:id" element={<Navigate to="/" replace />} />
-              {/* Experimental covenant composer, kill-switched OFF by default
-                  (VITE_COVEX_COMPOSER). The flag-off path stays on this address
-                  and says the composer is switched off. No nav or footer link
-                  points here. */}
               <Route path="/composer" element={<Navigate to="/studio" replace />} />
               <Route path="/readme" element={<Readme />} />
               <Route path="/about" element={<About />} />

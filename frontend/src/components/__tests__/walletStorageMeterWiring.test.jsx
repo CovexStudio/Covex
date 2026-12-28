@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Linter } from 'eslint';
 import globals from 'globals';
-import WalletStorageMeter, { draftStorageBytes, entryByteLength } from '../WalletStorageMeter.jsx';
+import WalletStorageMeter from '../WalletStorageMeter.jsx';
+import { draftStorageBytes, entryByteLength } from '../../lib/planCapacity.js';
 
 const SRC = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const read = (p) => readFileSync(path.join(SRC, p), 'utf8');

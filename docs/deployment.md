@@ -12,6 +12,24 @@ The legacy timer refuses to build or promote a checkout that requires the paired
 4. Stage new immutable directories under the intended unprivileged build account. Export the recorded full `COVEX_COMMIT_SHA`, `COVEX_WALLET_COMMIT_SHA` and `SOURCE_DATE_EPOCH`. In `frontend/`, run `npm ci`, `node scripts/check-wallet-parity.mjs --candidate --build`, `npm run build:webwallet`, then `npm run build`. Confirm release flags, exact site and wallet pins, worker digest and protocol. Use the reviewed paired wallet mirror if the host serves one. Build the locked backend with its reviewed `GIT_COMMIT` and compare the executable with the reviewed build.
 5. Compare the release inventory below with independently reviewed bytes. Preserve older immutable assets for cached clients. Check both versions across the switch, including the updated wallet with the previous site. The previous shell must either obtain compatible data or stop approval safely.
 
+## Check the canonical source after integration
+
+For each CovexStudio repository, use an isolated complete clone with the target and reviewed changes available. Record the full main revision immediately before integration and the exact reviewed head. Inspect the proposed workflow changes, including every push, pull request and deployment trigger. Hold the release if the target changes during review.
+
+```sh
+python3 -B deploy/test_source_integration.py
+python3 -B deploy/check_source_integration.py "$REPO" "$CLONE" "$BASE" inventory "$REVIEWED_HEAD" > "$REVIEW_FILE"
+sha256sum "$REVIEW_FILE"
+```
+
+Keep the record private. Have the reviewer verify the changed paths and modes against the intended work, the complete tree and the workflow files. Save the approved digest separately. After a protected merge, obtain the new main revision directly from GitHub, fetch its objects into the clone and repeat the comparison against the same recorded base.
+
+```sh
+python3 -B deploy/check_source_integration.py "$REPO" "$CLONE" "$BASE" compare "$CANONICAL" "$REVIEW_FILE" "$APPROVED_DIGEST"
+```
+
+The check compares the entire tree, including deletions, executable bits and workflow changes. A squash can preserve the reviewed tree without preserving the feature commit in its ancestry. The output always leaves release eligibility false. Bind the independent GitHub review, CI results, reproducible builds and the release inventory below to the actual canonical revision. A different effective source or artifact needs fresh review and both verification passes. This local comparison cannot authenticate the origin, the remote branch or any approval.
+
 ## Build and review the meter
 
 Build the non-signing meter in its separate engine workspace from the same reviewed Covex checkout. Keep its own lockfile and the locked compiler toolchain.

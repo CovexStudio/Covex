@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { watchWorkerReplacement } from './siteWorkerUpdate.js';
 
 function setup() {
-  const active = { scriptURL: 'https://local.invalid/sw.js?site=10' };
+  const active = { scriptURL: 'https://local.invalid/sw.js?site=11' };
   const host = { controller:active };
   const registration = Object.assign(new EventTarget(), {active});
   const installing = Object.assign(new EventTarget(), {scriptURL:active.scriptURL,state:'installing'});

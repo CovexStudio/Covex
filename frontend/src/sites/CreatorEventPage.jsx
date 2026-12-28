@@ -359,7 +359,7 @@ export default function CreatorEventPage() {
   const valid = snapshot?.holdings.complete;
   const locked = valid ? snapshot.holdings.value : null;
   const count = valid ? snapshot.data.instances.length : null;
-  const coverRow = valid && locked <= BigInt(Number.MAX_SAFE_INTEGER)
+  const coverRow = valid
     ? withChildSompi(creatorEventRow(project, snapshot.data.instances), childSompi(snapshot.data)) : null;
   // integrated shell: a site that asks for it gets one Covex row in its own colours and type.
   const [layout, setLayout] = useState('plain');

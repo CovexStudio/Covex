@@ -23,6 +23,12 @@ jobs:
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: cd .. && python3 -B -m unittest -v scripts.test_protocol_review scripts.capacity.test_compare_reads
       - run: node --test e2e/fixtures/moneyGuard.test.mjs
+      - run: npm test -- scripts/check-public-boundary.test.mjs
+      - run: npm run build:research
+      - run: npm run build:preview
+      - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - name: Check public entry points and isolated research
+        run: ./node_modules/.bin/playwright test --project=research-boundary --project=offline-research --workers=1
       - run: cd .. && bash scripts/check-doc-links.selftest.sh && bash scripts/check-doc-links.sh
       - run: node scripts/author-matrix.mjs | cmp - ../docs/opcode-authoring.json
       - name: Verify decompiler, Atlas and action descriptors together

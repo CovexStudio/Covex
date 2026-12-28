@@ -5,18 +5,23 @@ import { participantTag } from '../lib/activityLibrary.js';
 // signs it, the server engine replays the signed transaction (check only), and only then a
 // Send button appears. The script decides every outcome; this page only shows it.
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWallet } from './WalletContext';
+import { useGameRunner } from '../lib/useGameRunner.js';
+import { ctorMapOf, registerInstance } from '../lib/gameRegistration.js';
+import { listingKey, massSafeLeave, stillOpen, vaultTakeBody } from '../lib/gameVault.js';
 import { schnorrXonlyHexFromAddress } from '../lib/multiparty/kaspaAddress.js';
 import {
   GAME_FUNDING_INPUTS, GAME_CREATE_SIGNING, CREATE_WAIT_REASON, NETWORK_FEE_SOMPI, FEE_COIN_MIN_SOMPI, SPLIT_MIN_CHANGE_SOMPI, estimateSpendFee, createFeeSompi, fetchWalletCoins, pickCoin, fundingFor, genesisRequest, genesisBroadcastBody,
-  spendRequest, spendBroadcastBody, plainBroadcastBody, planNeedsSignature, postJson, verdictOf,
+  spendRequest, spendBroadcastBody, plainBroadcastBody, planNeedsSignature, postJson,
   ticBoard, ticSpendRequest, ticToMove, needsOwnCoin, planJoinCoins, splitRequest, splitBroadcastBody,
   eventDepositBody, depositCoin, usdToCents, usdToPips, kasToUnits, RECEIPT_VALUE_SOMPI,
 } from '../lib/gamePlay.js';
 import { afterRaffleGenesis, loadCommitSecret, randomHex32, tagCommitSecretTx } from '../lib/commitReveal.js';
 import DrawReveal, { useDrawReveal } from './startBoards/DrawReveal.jsx';
 import { drawResult } from '../lib/startBoard.js';
+import { safeUint } from '../lib/exactUint.js';
+import { unitAmount } from '../lib/eventAmountDisplay.js';
 import { kasText, shortId } from '../lib/covenantGames.js';
 import { ChainId } from './ChainId.jsx';
 import { SpendFeedback } from './SpendApproval.jsx';
@@ -34,150 +39,6 @@ import { mergeCoinsOrThrow } from '../lib/coinMerge.js';
 const openWalletDrawer = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
 
 const WAIT_REASON = 'Joining and moving add your own coin for the network fee. This turns on once the server engine has replayed a signed join; until then the button waits.';
-
-function txIdOf(body) {
-  const b = body || {};
-  return String(b.transaction_id || b.transactionId || b.tx_id || b.txid || b.submitted_tx_id || '');
-}
-
-/** One action at a time: build, sign, engine check, then Send on the player's tap. */
-export function useGameRunner({ autoSend = false } = {}) {
-  const wallet = useWallet();
-  const identity = [wallet.activeWalletId, wallet.address, wallet.network, wallet.appNetwork, !!wallet.networkMismatch].join('|');
-  const currentIdentity = useRef(identity);
-  useLayoutEffect(() => { currentIdentity.current = identity; }, [identity]);
-  const [stage, setStage] = useState('idle');
-  const [message, setMessage] = useState('');
-  const [pending, setPending] = useState(null);
-  const [retry, setRetry] = useState(null);
-  const [uncertainTx, setUncertainTx] = useState(null);
-  const current = useRef(null);
-  const showError = useCallback((error, owner) => {
-    setStage('error');
-    if (error?.outcomeUnknown && /^[a-f0-9]{64}$/i.test(error.txid)) {
-      setRetry(null);
-      setUncertainTx({ txid: error.txid, owner });
-      setMessage('This transaction may already have been sent. Check confirmation before taking another action.');
-      return;
-    }
-    setMessage(String(error?.message || error));
-  }, []);
-
-  const stop = useCallback((reason) => {
-    const active = current.current;
-    if (!active || active.sent) return;
-    current.current = null;
-    clearTimeout(active.timer);
-    active.controller.abort(new Error(reason));
-    setPending(null);
-    setRetry(null);
-    setStage('error');
-    setMessage(reason);
-  }, []);
-  useEffect(() => {
-    if (current.current?.identity !== identity) stop('Wallet changed. Review the action again.');
-    setRetry(null);
-  }, [identity, stop]);
-  useEffect(() => () => {
-    const active = current.current;
-    current.current = null;
-    if (active) {
-      clearTimeout(active.timer);
-      if (!active.sent) active.controller.abort();
-    }
-  }, []);
-  const cancel = useCallback(() => stop('Cancelled. No game transaction was sent.'), [stop]);
-
-  const sendNow = useCallback(async (p) => {
-    if (!p || current.current !== p || p.sent) return;
-    if (p.identity !== currentIdentity.current || Date.now() >= p.deadline) {
-      stop('Review expired or wallet changed. Build the transaction again.');
-      return;
-    }
-    p.sent = true;
-    p.sending = true;
-    clearTimeout(p.timer);
-    setPending(null);
-    setStage('sending');
-    setMessage(`${p.label}. Submitting to Kaspa`);
-    try {
-      const reply = await p.send(() => {
-        if (current.current !== p || p.identity !== currentIdentity.current || Date.now() >= p.deadline) {
-          throw new Error('Review expired or wallet changed. Build the transaction again.');
-        }
-      });
-      const id = txIdOf(reply.body);
-      if (!reply.ok || reply.body?.submitted !== true || reply.body?.accepted !== true || !/^[0-9a-f]{64}$/i.test(id)) {
-        throw new Error(reply.body?.reason || reply.body?.error || 'No reliable submission result. Check your wallet before retrying.');
-      }
-      // Indexing is separate from network acceptance. A slow observer must
-      // never convert a successful send into either a retry or a frozen page.
-      p.sending = false;
-      if (current.current === p) {
-        setStage('sent');
-        setMessage(`${p.label}. Accepted by the node, transaction ${shortId(id)}. Waiting for confirmation.`);
-      }
-      try {
-        await p.after?.(id);
-        if (current.current === p) await p.next?.(id);
-      } catch {
-        if (current.current === p) setMessage(`Transaction ${shortId(id)} was accepted. The index has not caught up. Refresh to check it before taking another action.`);
-      }
-    } catch (e) {
-      if (current.current !== p) return;
-      showError(e, p.identity);
-    } finally { if (current.current === p) current.current = null; }
-  }, [stop, showError]);
-  const run = useCallback(async (label, build) => {
-    if ((current.current && !current.current.sent) || current.current?.sending) return;
-    setUncertainTx(null);
-    if (wallet.networkMismatch || (wallet.appNetwork && wallet.appNetwork !== 'mainnet')) {
-      setStage('error');
-      setMessage('Switch your wallet and Covex to Kaspa mainnet first.');
-      return;
-    }
-    const p = { identity, controller: new AbortController(), deadline: Date.now() + 180000 };
-    current.current = p;
-    const active = () => {
-      if (current.current !== p || identity !== currentIdentity.current || Date.now() >= p.deadline) {
-        throw new Error('Review expired or wallet changed. Build the transaction again.');
-      }
-    };
-    p.timer = setTimeout(() => stop('This request expired. Review the action again.'), 180000);
-    setPending(null);
-    setRetry(null);
-    setMessage(`${label}. Preparing the transaction`);
-    setStage('building');
-    try {
-      const signing = () => { active(); p.signing = true; setStage('signing'); setMessage(`${label}. Review and sign in your wallet`); };
-      signing.signal = p.controller.signal;
-      const out = await build({
-        signing,
-        checking: () => { active(); p.signing = false; setStage('checking'); setMessage(`${label}. Checking the signed transaction`); },
-      });
-      active();
-      const v = verdictOf(out.reply);
-      if (!v.accepted) throw new Error(v.reason);
-      Object.assign(p, { label: out.label || label, send: out.send, after: out.after, next: out.next });
-      if (autoSend) { await sendNow(p); return; }
-      setPending(p);
-      setStage('ready');
-      setMessage(`${p.label}. Engine check passed. Tap Send to submit.`);
-    } catch (e) {
-      if (current.current !== p) return;
-      current.current = null;
-      clearTimeout(p.timer);
-      showError(e, p.identity);
-      if (p.signing && !e?.outcomeUnknown && identity === currentIdentity.current) setRetry({ label, build });
-    }
-  }, [autoSend, sendNow, identity, stop, showError, wallet.appNetwork, wallet.networkMismatch]);
-  const send = useCallback(() => sendNow(pending), [pending, sendNow]);
-  const say = useCallback((st, msg) => { setStage(st); setMessage(msg); }, []);
-  const cancellable = ['building', 'signing', 'checking', 'ready'].includes(stage);
-  return { stage, message, uncertainId: uncertainTx?.owner === identity ? uncertainTx.txid : '',
-    busy: cancellable || stage === 'sending' || stage === 'waiting', ready: stage === 'ready', run, send, say,
-    cancel: cancellable ? cancel : null, retry: retry ? () => run(retry.label, retry.build) : null };
-}
 
 // The status check is read-only. It never grants permission to sign, resend,
 // register a game or advance the board. Those still need their own evidence.
@@ -208,49 +69,41 @@ function useMe() {
   return { ...w, xonly };
 }
 
-/** The ctor the /instances route takes: the request's named map. prep.ctor is the compiled argument array for price events (a 422). */
-export function ctorMapOf(body, prep) {
-  const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  if (isMap(body?.ctor)) return { ctor: body.ctor };
-  if (isMap(prep?.ctor)) return { ctor: prep.ctor };
-  return {};
-}
-
-/** Register a new instance; the node may not show the coin unspent for a few seconds (409), so retry. */
-export async function registerInstance(kind, payload, { tries = 12, waitMs = 2500, post = postJson, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  let last = null;
-  for (let i = 0; i < tries; i += 1) {
-    last = await post(`/events/templates/${kind}/instances`, payload);
-    if (last.ok || last.status !== 409) return last;
-    await sleep(waitMs);
-  }
-  return last;
-}
-
-/** Sign + check + send for a create; the server builds the covenant, the wallet funds it. */
 export function CommitSecretBackup({ commitHex = '', txId = '' }) {
   const [shown, setShown] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState('idle');
   const secret = useMemo(() => loadCommitSecret({ commitHex, txId }), [commitHex, txId]);
+  useEffect(() => {
+    if (copyState !== 'copied') return undefined;
+    const timer = setTimeout(() => setCopyState('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [copyState]);
   if (!secret) return null;
   const copy = async () => {
-    try { await navigator.clipboard?.writeText(secret); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
+    try {
+      await navigator.clipboard.writeText(secret);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
   };
   return (
     <div className="cg-note" role="region" aria-label="Reveal secret backup" style={{ borderColor: 'rgba(73, 234, 203, 0.35)' }}>
       <p className="cg-note-title">Save your reveal secret</p>
       <p className="cg-fine">
-        Stored in this browser only. You need it to reveal and draw who moves first once someone joins: losing it forfeits the match to the joiner automatically after the reveal window.
+        Keep a private copy of this browser’s secret. Without it you cannot reveal who moves first. After the reveal window, anyone can submit a forfeit in favour of the second player.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-        <button type="button" className="cg-btn cg-btn-ghost" onClick={copy}>{copied ? 'Copied' : 'Copy secret'}</button>
+        <button type="button" className="cg-btn cg-btn-ghost" onClick={copy}>{copyState === 'copied' ? 'Copied' : 'Copy secret'}</button>
         <button type="button" className="cg-btn cg-btn-ghost" onClick={() => setShown((v) => !v)}>{shown ? 'Hide secret' : 'Show secret'}</button>
       </div>
+      {copyState === 'failed' && <p className="cg-fine" role="status" style={{ marginTop: 14 }}>Copy unavailable. Use Show secret to save it privately.</p>}
       {shown ? <p className="cg-mono" style={{ marginTop: 8, wordBreak: 'break-all', fontSize: 11 }}>{secret}</p> : null}
     </div>
   );
 }
 
+/** Sign + check + send for a create; the server builds the covenant, the wallet funds it. */
 export function CreateSign({ kind, path, gameTitle, body, stakeSompi, commitHex = '', listingId = '' }) {
   const me = useMe();
   const runner = useGameRunner();
@@ -390,13 +243,13 @@ function useTicAction(row, me, runner, entryClosed) {
   }), [row, me, runner, entryClosed]);
 }
 
-const EVENT_PHASE = { 0: 'Open for deposits', 1: 'Deposits closed, waiting for the price round', 2: 'A price round is proposed', 3: 'Final. Anyone can send each payout the script fixes.', 4: 'No round came in time. Each deposit goes back.' };
-const GUESS_PHASE = { 0: 'Open for guesses', 1: 'Guesses closed, waiting for the price round', 2: 'The price is in. The closest guess is being found.', 3: 'Paid. Receipts go back to their owners.' };
-const PIPS_PHASE = { 0: 'Open for guesses', 1: 'Guesses closed, waiting for the price round', 2: 'A price round is proposed', 3: 'The price is final. Next the closest guess is marked, by anyone.', 4: 'Paid. Receipts go back to their owners.', 5: 'Refunds open. Each guess goes back.' };
+const EVENT_PHASE = { 0: 'Open for deposits', 1: 'Deposits closed, waiting for the price round', 2: 'A price round is proposed', 3: 'The price is final. Check each receipt for its payout.', 4: 'Refunds require a matching receipt.' };
+const GUESS_PHASE = { 0: 'Open for guesses', 1: 'Guesses closed, waiting for the price round', 2: 'The price is in. The closest guess is being found.', 3: 'Prize paid. Check for any remaining receipt returns.' };
+const PIPS_PHASE = { 0: 'Open for guesses', 1: 'Guesses closed, waiting for the price round', 2: 'A price round is proposed', 3: 'The price is final. Next the closest guess is marked, by anyone.', 4: 'Prize paid. Check for any remaining receipt returns.', 5: 'Refunds require a matching receipt.' };
 
 const usdOf = (e8) => (Number(e8) / 1e8).toLocaleString('en-US', { maximumFractionDigits: 4 });
 /** pool_event: the four range names from the listing's three prices. */
-export function poolNames(cv) {
+function poolNames(cv) {
   const [a, b, c] = [cv?.t1_e8, cv?.t2_e8, cv?.t3_e8].map(usdOf);
   return [`below $${a}`, `$${a} to below $${b}`, `$${b} to below $${c}`, `$${c} or higher`];
 }
@@ -417,7 +270,7 @@ export function EventDepositPanel({ kind, title, row, daa, entryClosed = !!row?.
   const [amount, setAmount] = useState('1');
   const phase = Number(st.phase);
   const fixedUnits = isPips && cv.stake != null ? Number(cv.stake) : null;
-  const unit = (u) => kasText(Number(u || 0) * 1000000);
+  const unit = (u) => kasText(unitAmount(u)) || 'unavailable';
   const deposit = () => runner.run(isPrice ? 'Deposit' : 'Guess', async ({ signing, checking }) => {
     if (entryClosed) throw new Error('New deposits are closed for this event.');
     if (!GAME_FUNDING_INPUTS) throw new Error(WAIT_REASON);
@@ -459,34 +312,46 @@ export function EventDepositPanel({ kind, title, row, daa, entryClosed = !!row?.
     };
   });
   const [receiptsSeen, setReceiptsSeen] = useState(0);
-  // Receipts this browser saved but the server does not list (lost to the early POST) are sent again.
-  useEffect(() => {
-    if (!row?.covenant_id) return;
-    syncSavedReceipts(effectiveKind, row).catch(() => {});
-  }, [effectiveKind, row?.covenant_id, (row?.receipts || []).length, receiptsSeen]);
-  const receipts = useMemo(() => {
+  // Reconcile on a new local revision, event, or changed listing count.
+  // Read the latest row without re-registering on every template poll.
+  const syncReceipts = useEffectEvent(() => {
+    if (row?.covenant_id) syncSavedReceipts(effectiveKind, row).catch(() => {});
+  });
+  const covenantId = row?.covenant_id;
+  const indexedReceipts = row?.receipts;
+  const { receipts, revision } = useMemo(() => {
     const merged = new Map();
     const add = (r, local) => {
       if (!r?.tx_id || !r.redeem_hex) return;
       const submitted = local && /^[a-f0-9]{64}$/i.test(r.submitted_tx_id) ? r.submitted_tx_id : '';
-      merged.set(`${r.tx_id}:${Number(r.index ?? 1)}`, { ...r, submitted_tx_id: submitted });
+      const point = `${String(r.tx_id).toLowerCase()}:${safeUint(r.index)}`;
+      // A local history entry may contribute its send reference, never
+      // replace the script or amount that the current index actually saw.
+      const current = merged.get(point);
+      if (local && current && !current.localOnly) {
+        merged.set(point, { ...current, submitted_tx_id:submitted });
+        return;
+      }
+      merged.set(point, { ...r, submitted_tx_id:submitted, localOnly:local });
     };
-    for (const r of row?.receipts || []) add(r, false);
-    if (row?.covenant_id) for (const r of loadReceipts(row.covenant_id)) add(r, true);
-    return [...merged.values()];
-  }, [row?.covenant_id, row?.receipts, receiptsSeen]);
+    for (const r of indexedReceipts || []) add(r, false);
+    if (covenantId) for (const r of loadReceipts(covenantId)) add(r, true);
+    return { receipts:[...merged.values()], revision:receiptsSeen };
+  }, [covenantId, indexedReceipts, receiptsSeen]);
+  const listedCount = indexedReceipts?.length ?? 0;
+  useEffect(() => { syncReceipts(); }, [effectiveKind, covenantId, listedCount, revision]);
   return (
     <section className="cg-play" aria-label="This event">
       <div className="cg-play-head">
         <p className="cg-note-title">{phase === 0 && entryClosed ? 'New deposits are closed' : (isPips ? PIPS_PHASE : isPrice ? EVENT_PHASE : GUESS_PHASE)[phase] || 'Finished'}</p>
         <p className="cg-fine">
           {isPool
-            ? names.map((nm, i) => `${nm}: ${unit(st[`p${i}`])}`).join(', ') + `, ${Number(st.n || 0)} deposits`
+            ? names.map((nm, i) => `${nm}: ${unit(st[`p${i}`])}`).join(', ') + `, ${safeUint(st.n) ?? 'unknown'} deposits`
             : isPrice
-            ? `Higher side ${unit(st.total_h)} from ${Number(st.n_h || 0)}, lower side ${unit(st.total_b)} from ${Number(st.n_b || 0)}`
+            ? `Higher side ${unit(st.total_h)} from ${safeUint(st.n_h) ?? 'unknown'}, lower side ${unit(st.total_b)} from ${safeUint(st.n_b) ?? 'unknown'}`
             : isPips && fixedUnits != null
             ? `Pool ${unit(st.pool)}, ${unit(fixedUnits)} per guess`
-            : `Pool ${unit(st.pool)}`}, Event value {kasText(Number(row.current_coin?.value_sompi || 0))} kept in the covenant.
+            : `Pool ${unit(st.pool)}`}. Event value {kasText(row.current_coin?.value_sompi) || 'unavailable'}.
         </p>
         <p className="cg-fine cg-id-line"><ChainId value={row.covenant_id} kind="id" /></p>
       </div>
@@ -675,16 +540,24 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
   const steps = availableSteps(kind, row, daa);
   const phase = Number(st.phase);
   const isOwner = !!me.xonly && keyHex(cv.init_owner) === keyHex(me.xonly);
-  const label = (e) => STEP_LABEL[kind][e] || e;
+  const refund = (isPrice && phase === 4) || (kind === 'guess_pips' && phase === 5);
+  const label = (e) => refund && (e === 'pay' || e === 'release') ? 'Review refund' : STEP_LABEL[kind][e] || e;
   const describe = (r, entry) => {
+    const index = safeUint(r.index);
+    if (typeof r.tx_id !== 'string' || !/^[a-f0-9]{64}$/i.test(r.tx_id) ||
+        index === null || index > 0xffffffff || r.unspent === false ||
+        (r.network !== undefined && r.network !== 'mainnet')) return '';
     try {
       const rc = readReceipt(r.redeem_hex);
       const action = eventStepBody(kind, row, entry, {receipt:r});
       const net = action.outputs[0].value_sompi;
       const choice = isPool ? poolNames(cv)[rc.choice] || 'range'
-        : isPrice ? (rc.choice === 0 ? 'higher side' : 'lower side')
+        : isPrice ? (rc.choice === 0 ? 'higher' : 'lower')
         : kind === 'guess_pips' ? `guess $${(rc.choice / 10000).toFixed(4)} USD` : `guess $${(rc.choice / 100).toFixed(2)} USD`;
-      return `${choice}, ${kasText(rc.amount * 1000000)}. Net payout ${kasText(net)} including the ${kasText(action.receipt.value_sompi)} receipt, after the ${kasText(NETWORK_FEE_SOMPI)} network fee.`;
+      return {
+        choice:`${choice}, ${kasText(unitAmount(rc.amount))}`,
+        net:kasText(net), receipt:kasText(action.receipt.value_sompi),
+      };
     } catch { return ''; }
   };
   const closer = (r) => {
@@ -695,15 +568,15 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
   };
   const single = steps.filter((e) => !stepNeedsReceipt(kind, e));
   const roundEntry = single.find(e => e === 'propose' || e === 'attest');
-  const perReceipt = steps.filter((e) => stepNeedsReceipt(kind, e));
   const ownerOpen = isPool ? ((phase === 3 || phase === 4) && Number(st.claimed) >= Number(st.n))
     : isPrice ? ((phase === 3 || phase === 4) && Number(st.claimed) >= Number(st.n_h || 0) + Number(st.n_b || 0))
     : kind === 'guess_pips' ? phase === 4
     : phase === 3;
+  const perReceipt = isPrice && ownerOpen ? [] : steps.filter((e) => stepNeedsReceipt(kind, e));
   if (!single.length && !perReceipt.length && !(isOwner && ownerOpen)) return null;
   return (
     <div className="cg-play-actions" aria-label="Next steps">
-      <p className="cg-fine">Anyone may send these steps. The script fixes every amount; a wrong one is refused by the engine before Send appears.</p>
+      {!refund && <p className="cg-fine">Review the amounts and recipient before sending. The covenant checks each step.</p>}
       {single.map((e) => (
         <button key={e} type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e))}>{label(e)}</button>
       ))}
@@ -718,9 +591,12 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
         const key = `${e}-${r.tx_id}-${r.index}`;
         if (!description) return <p className="cg-fine" key={key}>Cannot verify receipt {shortId(r.tx_id)} against this event. Check the latest balance and receipt.</p>;
         return <button key={key} type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e), { receipt: r })}>
-          {r.submitted_tx_id ? 'Review again · ' : ''}{label(e)}: {description}
+          <span className="block py-2 text-balance">
+            {r.submitted_tx_id ? 'Review again · ' : r.localOnly ? 'Saved locally · ' : ''}{label(e)}: {description.choice}
+            <span className="mt-1 block text-sm font-medium">Net payout {description.net} including the {description.receipt} receipt, after the {kasText(NETWORK_FEE_SOMPI)} network fee.</span>
+          </span>
         </button>;
-      })) : <p className="cg-fine">Payouts go one receipt at a time. Receipts made in this browser show here. Anyone holding a receipt outpoint can send its payout.</p>) : null}
+      })) : <p className="cg-fine">No matching receipt was found in the index or this browser. Check the original receipt transaction and refresh the event.</p>) : null}
       {isOwner && ownerOpen && cv.init_fee_vault == null ? (
         <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={ownerClaim}>Withdraw the creator fee (the coin keeps a small part, event stays open)</button>
       ) : null}
@@ -786,8 +662,16 @@ export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
   const mine = me.xonly && (me.xonly === st.x_pk || me.xonly === st.o_pk);
   const myTurn = !!me.xonly && ticToMove(st) === me.xonly;
   const now = Number(daa || 0);
-  const pastJoin = now && now >= Number(st.join_deadline);
-  const pastPlay = now && now >= Number(st.play_deadline);
+  const joinAt = safeUint(st.join_deadline);
+  const playAt = safeUint(st.play_deadline);
+  const pastPlay = !!playAt && now >= playAt;
+  // Quote the exact output from the same pure builder used at review.
+  let returnAmount = null;
+  if (phase === 0 && joinAt && safeUint(daa) >= joinAt && ticCoin.unspent === true) {
+    try {
+      returnAmount = safeUint(ticSpendRequest(row, 'refund').body.outputs[0].value_sompi);
+    } catch { /* An incomplete output cannot be quoted. */ }
+  }
   const status = phase === 0 ? (entryClosed ? 'New joins are closed' : 'Waiting for a second player')
     : phase === 4 ? 'Seated. Reveal the opener secret to draw who moves first.'
       : phase === 1 ? (myTurn ? 'Your move' : `${MARK[Number(st.turn)]} to move`)
@@ -802,7 +686,7 @@ export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
     <section className="cg-play" aria-label="This match">
       <div className="cg-play-head">
         <p className="cg-note-title">{status}</p>
-        <p className="cg-fine">Game value {kasText(Number(st.amount) * 1000000 * (phase === 0 ? 1 : 2))} kept in the covenant, <ChainId value={row.covenant_id} kind="id" /></p>
+        <p className="cg-fine">Game value {kasText(ticCoin.value_sompi) || 'unavailable'}, <ChainId value={row.covenant_id} kind="id" /></p>
       </div>
       <div className="cg-board" role="grid" aria-label="Board">
         {cells.map((v, i) => {
@@ -823,10 +707,13 @@ export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
         {phase === 0 && !entryClosed && me.xonly && me.xonly !== st.x_pk ? <button type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy || !GAME_FUNDING_INPUTS} onClick={join}>Join with {kasText(Number(st.amount) * 1000000)}</button> : null}
         {phase === 0 && isSeat && savedSecret ? <CommitSecretBackup commitHex={st.commit} txId={row?.genesis_tx_id} /> : null}
         {phase === 0 && me.xonly === st.x_pk ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('cancel', 'Cancel')}>Cancel and take my amount back</button> : null}
-        {phase === 0 && pastJoin ? <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('refund', 'Return to creator')}>Return the amount to the creator</button> : null}
+        {returnAmount ? <>
+          <p className="cg-fine" data-settlement="return">The join deadline passed. The creator can receive {kasText(returnAmount)} after the {kasText(NETWORK_FEE_SOMPI)} network fee.</p>
+          <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('refund', 'Return to creator')}>Return the amount to the creator</button>
+        </> : null}
         {phase === 4 ? (
           <>
-            <p className="cg-fine">Both players are seated. The opener reveals the saved secret to draw who moves first (X or O). With no reveal within 6,000 DAA (~10 min), the automatic payout sender forfeits the match to O (keyless).</p>
+            <p className="cg-fine">The opener reveals the saved secret to draw who moves first. After 6,000 DAA without a reveal, anyone can submit a forfeit in favour of O. Check the result before claiming.</p>
             {savedSecret ? <CommitSecretBackup commitHex={st.commit} txId={row?.genesis_tx_id} /> : (
               <label className="cg-field">
                 <span className="cg-label">Opener reveal secret (64 hex chars)</span>
@@ -837,7 +724,7 @@ export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
               Reveal first mover
             </button>
             <button type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => act('forfeit', 'Forfeit (no reveal)')}>
-              Forfeit now (automatic after ~10 min)
+              Forfeit after the reveal window
             </button>
           </>
         ) : null}
@@ -859,69 +746,10 @@ export function TicPlayPanel({ row, daa, entryClosed = !!row?.kind }) {
 // up to 99.9% and the event stays open; Close event takes 100% and is offered only when the event
 // has no live game and no locked amount (player money never sits in the vault).
 const KAS = 100000000;
-export function feeOwnerOf(kind, row) {
-  const st = row?.state || {};
-  const f = st.fields || {};
-  return keyHex(st.owner_pk || f.owner_pk || row?.ctor_values?.init_owner);
-}
-/** A game of the event that still holds a live game, a locked amount or a fee not yet sent to the vault. */
-export function stillOpen(row) {
-  return !!row && row.current_coin?.unspent !== false && row.legacy !== true;
-}
-export function listingFor(listings, kind, tableHash) {
-  const key = kind === 'chess' ? `chess:${String(tableHash || '').toLowerCase()}` : kind;
-  return (listings || []).find((l) => l.kind === key) || null;
-}
-// KIP-9 storage mass (Beta rule, C = 10^12): the node refuses a spend over 500000, so a withdraw
-// keeps the part that stays (and the part taken) large enough. Mirrors mass_safe_leave in the backend.
-export const VAULT_NET_FEE_SOMPI = 2000000;
-const SAFE_STORAGE_MASS = 450000;
-export function kip9StorageMass(ins, outs) {
-  const C = 1e12;
-  if (!ins.length || outs.some((o) => !(o > 0))) return Infinity;
-  const harm = outs.reduce((a, o) => a + Math.floor(C / o), 0);
-  const relief = outs.length === 1 || ins.length === 1 || (outs.length === 2 && ins.length === 2)
-    ? ins.reduce((a, i) => a + Math.floor(C / Math.max(1, i)), 0)
-    : ins.length * Math.floor(C / Math.max(1, Math.floor(ins.reduce((a, i) => a + i, 0) / ins.length)));
-  return Math.max(0, harm - relief);
-}
-/** The leave closest to `want` (at least ceil(total / 1000)) that the network accepts, or null. */
-export function massSafeLeave(ins, want, fee = VAULT_NET_FEE_SOMPI) {
-  const total = ins.reduce((a, i) => a + i, 0);
-  const floor = Math.ceil(total / 1000);
-  if (total <= fee + floor + 1) return null;
-  const hiMax = total - fee - 1;
-  const ok = (l) => l >= 1 && l <= hiMax && kip9StorageMass(ins, [l, total - fee - l]) <= SAFE_STORAGE_MASS;
-  const w = Math.min(hiMax, Math.max(floor, Math.round(want)));
-  if (ok(w)) return w;
-  const mid = Math.min(hiMax, Math.max(floor, Math.floor((total - fee) / 2)));
-  if (!ok(mid)) return null;
-  let a = Math.min(w, mid); let b = Math.max(w, mid);
-  if (w < mid) { while (a + 1 < b) { const m = a + Math.floor((b - a) / 2); if (ok(m)) b = m; else a = m; } return b; }
-  while (a + 1 < b) { const m = a + Math.floor((b - a) / 2); if (ok(m)) a = m; else b = m; }
-  return a;
-}
-export function vaultTakeBody(listing, utxos, { close = false, takeSompi = 0 } = {}) {
-  const coins = (utxos || []).slice(0, 8).map((u) => ({ tx_id: u.tx_id, index: Number(u.index || 0), value_sompi: Number(u.value_sompi) }));
-  const total = coins.reduce((a, c) => a + c.value_sompi, 0);
-  const floor = Math.ceil(total / 1000);
-  const body = { vault_hash_hex: listing.vault_hash_hex, coins, close };
-  if (!close && takeSompi > 0) {
-    const want = Math.max(floor, total - takeSompi);
-    body.leave_sompi = massSafeLeave(coins.map((c) => c.value_sompi), want) ?? want;
-  }
-  return body;
-}
 function utxoOf(u) {
   const o = u?.outpoint || {};
   return { tx_id: String(o.transactionId || u?.tx_id || '').toLowerCase(), index: Number(o.index ?? u?.index ?? 0), value_sompi: Number(u?.utxoEntry?.amount ?? u?.value_sompi ?? u?.amount ?? 0) };
 }
-/** The listing key of a kind (chess tables are chess:<template hash>). */
-export function listingKey(kind, tableHash) {
-  if (kind === 'guess_cent') return 'guess_pips';
-  return kind === 'chess' ? `chess:${String(tableHash || '').toLowerCase()}` : kind;
-}
-
 function eventUnit(kind, plural = false) {
   if (kind === 'dead_switch') return plural ? 'switches' : 'switch';
   if (kind === 'raffle') return plural ? 'raffles' : 'raffle';
@@ -935,10 +763,11 @@ export function CreatorFeePanel({ kind, rows, tableHash }) {
   const [tick, setTick] = useState(0);
   const key = listingKey(kind, tableHash || rows?.[0]?.template_hash);
   useEffect(() => {
+    if (!me.xonly) return undefined;
     let off = false;
     getJson(`/events/listings?kind=${encodeURIComponent(key)}`).then((d) => { if (!off) setListings(Array.isArray(d?.listings) ? d.listings : []); }).catch(() => {});
     return () => { off = true; };
-  }, [key, tick]);
+  }, [key, tick, me.xonly]);
   if (!me.xonly) return null;
   const mine = listings.filter((l) => String(l.owner_pk_hex).toLowerCase() === me.xonly);
   if (!mine.length) return null;

@@ -2,6 +2,7 @@
 backend/target/
 backend/toccata-engine/target/
 frontend/dist/
+frontend/offline-dist/
 frontend/node_modules/
 
 # Cold-recovery tool: the wasm-inlined artifact (~15-20 MB) is generated at build time

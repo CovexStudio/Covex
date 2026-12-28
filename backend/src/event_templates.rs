@@ -31,6 +31,7 @@ use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use kaspa_consensus_core::constants::MAX_SOMPI;
 use kaspa_rpc_core::api::rpc::RpcApi;
 use kaspa_wrpc_client::KaspaRpcClient;
 use serde::Deserialize;
@@ -1580,7 +1581,7 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<Creation, String
                         "The pool stake is 100 to 10,000,000 units (1 to 100,000 KAS).".into(),
                     );
                 }
-                if g("attest_daa") != g("close_daa") + 864_000
+                if g("close_daa").checked_add(864_000) != Some(g("attest_daa"))
                     || g("refund_daa") <= g("attest_daa")
                     || g("finalize_daa") <= g("attest_daa")
                     || g("pay_daa") <= g("finalize_daa")
@@ -1629,13 +1630,16 @@ pub fn build_create(kind: &Kind, req: &CreateRequest) -> Result<Creation, String
                 if pool < 1 {
                     return Err("A guess to the cent starts with a seeded pool: init_pool of at least 1 unit (0.01 KAS). The genesis holds exactly init_pool x 0.01 KAS.".into());
                 }
+                let gas = if kind.kind == "guess_pips" {
+                    GUESS_PIPS_GAS
+                } else {
+                    0
+                };
+                let want = deposit_value(gas, pool, EVENT_UNIT as i64)?;
+                if want > MAX_SOMPI {
+                    return Err("The genesis deposit value exceeds the monetary range.".into());
+                }
                 if let Some(f) = &req.funding {
-                    let gas = if kind.kind == "guess_pips" {
-                        GUESS_PIPS_GAS
-                    } else {
-                        0
-                    };
-                    let want = (pool as u64).saturating_mul(1_000_000) + gas;
                     if f.stake_sompi != want {
                         return Err(if gas > 0 {
                             format!("The genesis must hold init_pool x 0.01 KAS plus the 0.2 KAS step reserve = {want} sompi (keyless steps pay their network fee from the reserve; what is left goes to the winner, or back with the seed).")
@@ -2461,6 +2465,9 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
             if !is_hex32(&rid) {
                 return Err("The receipt tx_id is 32 bytes of hex.".into());
             }
+            if r.index == req.coin_index && rid.eq_ignore_ascii_case(req.coin_tx_id.trim()) {
+                return Err("The receipt and event must spend distinct outpoints.".into());
+            }
             let rb =
                 hex::decode(r.redeem_hex.trim()).map_err(|_| "The receipt redeem must be hex.")?;
             let (tag, state_end) = first_dispatch_tag(&rb)
@@ -2538,12 +2545,20 @@ pub fn build_spend(kind: &Kind, req: &SpendRequest, join: bool) -> Result<Value,
             "covenant": if o.covenant_bound { json!({"authorizing_input": 0, "covenant_id": req.covenant_id.trim().to_ascii_lowercase()}) } else { Value::Null },
         }));
     }
-    let out_total: u64 = outputs
+    // Include the successor and every additional output. Never compare a wrapped
+    // total or silently omit an invalid amount when deciding on wallet funding.
+    let out_total = outputs
         .iter()
-        .filter_map(|o| o["value_sompi"].as_u64())
-        .sum();
+        .try_fold(0u64, |sum, o| sum.checked_add(o["value_sompi"].as_u64()?))
+        .filter(|&value| value <= MAX_SOMPI)
+        .ok_or("The output total is outside the monetary range.")?;
+    let in_total = req
+        .coin_value_sompi
+        .checked_add(receipt_value)
+        .filter(|&value| value <= MAX_SOMPI)
+        .ok_or("The input total is outside the monetary range.")?;
     let fee_input = fee_input_entry(&kind.kind, &entry);
-    let needs_funding = out_total > req.coin_value_sompi + receipt_value || fee_input;
+    let needs_funding = out_total > in_total || fee_input;
     let mut sig_script = witness.clone();
     ct::push(&mut sig_script, &redeem);
     let mut inputs = vec![json!({
@@ -2614,6 +2629,28 @@ pub struct DepositRequest {
 pub const RECEIPT_VALUE_SOMPI: u64 = 50_000_000;
 const EVENT_UNIT: u64 = 1_000_000;
 
+/// These amounts also pass through signed covenant integer expressions.
+/// Reject the plan before constructing any successor or receipt on failure.
+fn deposit_value(previous: u64, count: i64, unit: i64) -> Result<u64, String> {
+    if unit <= 0 || count < 0 {
+        return Err("Invalid deposit value.".into());
+    }
+    let amount = count
+        .checked_mul(unit)
+        .and_then(|value| i64::try_from(previous).ok()?.checked_add(value))
+        .ok_or("The deposit value is outside the covenant amount range.")?;
+    Ok(amount as u64)
+}
+
+fn deposit_counter(state: &Map<String, Value>, key: &str, delta: i64) -> Result<i64, String> {
+    state
+        .get(key)
+        .and_then(int_of)
+        .filter(|value| *value >= 0 && delta >= 0)
+        .and_then(|value| value.checked_add(delta))
+        .ok_or_else(|| format!("Invalid deposit state for {key}."))
+}
+
 /// The deposit spend: the next state, the receipt coin under this event's receipt template and
 /// the deposit witness, from the instance's recorded constructor values (`ctor`).
 pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<Value, String> {
@@ -2646,7 +2683,7 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     let mut next = Map::new();
     // RAFFLE the receipt holds; the coin grows by count x ticket.
     let mut dep_choice = req.choice;
-    let mut dep_value = req.coin_value_sompi + req.amount as u64 * EVENT_UNIT;
+    let mut unit = EVENT_UNIT as i64;
     let mut raffle_salt: Option<[u8; 32]> = None;
     match kind.kind.as_str() {
         "raffle" => {
@@ -2659,8 +2696,12 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
                 .get("ticket")
                 .and_then(int_of)
                 .ok_or("The recorded raffle has no ticket price.")?;
-            let tickets = current.get("tickets").and_then(int_of).unwrap_or(0);
-            if (tickets as u64).saturating_mul(ticket as u64) > req.coin_value_sompi {
+            let tickets = deposit_counter(&current, "tickets", 0)?;
+            let after = deposit_counter(&current, "tickets", req.amount)?;
+            if after > 100_000_000 || !(100_000_000..=10_000_000_000_000).contains(&ticket) {
+                return Err("The number or price of tickets exceeds the covenant limits.".into());
+            }
+            if deposit_value(0, tickets, ticket)? > req.coin_value_sompi {
                 return Err("This coin holds less than its ticket money.".into());
             }
             let salt: [u8; 32] = req.salt_hex.as_deref().and_then(|h| hex::decode(h.trim()).ok()).and_then(|b| b.try_into().ok())
@@ -2673,14 +2714,14 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
             m.extend_from_slice(&salt);
             m.extend_from_slice(&owner);
             let mixed = blake2b_simd::Params::new().hash_length(32).hash(&m);
-            next.insert("tickets".into(), json!(tickets + req.amount));
+            next.insert("tickets".into(), json!(after));
             next.insert(
                 "receipts".into(),
-                json!(current.get("receipts").and_then(int_of).unwrap_or(0) + 1),
+                json!(deposit_counter(&current, "receipts", 1)?),
             );
             next.insert("entropy".into(), json!(hex::encode(mixed.as_bytes())));
             dep_choice = tickets;
-            dep_value = req.coin_value_sompi + (req.amount as u64) * (ticket as u64);
+            unit = ticket;
             raffle_salt = Some(salt);
         }
         "price_event" => {
@@ -2689,14 +2730,8 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
                 1 => ("total_b", "n_b"),
                 _ => return Err("Pick a side: 0 at or above the line, 1 below it.".into()),
             };
-            next.insert(
-                t.into(),
-                json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount),
-            );
-            next.insert(
-                n.into(),
-                json!(current.get(n).and_then(int_of).unwrap_or(0) + 1),
-            );
+            next.insert(t.into(), json!(deposit_counter(&current, t, req.amount)?));
+            next.insert(n.into(), json!(deposit_counter(&current, n, 1)?));
             next.insert("claimed".into(), json!(0));
             next.insert("prop_side".into(), json!(-1));
             next.insert("prop_ts".into(), json!(0));
@@ -2709,14 +2744,8 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
                 3 => "p3",
                 _ => return Err("Pick a pool: 0 to 3, lowest price range first.".into()),
             };
-            next.insert(
-                t.into(),
-                json!(current.get(t).and_then(int_of).unwrap_or(0) + req.amount),
-            );
-            next.insert(
-                "n".into(),
-                json!(current.get("n").and_then(int_of).unwrap_or(0) + 1),
-            );
+            next.insert(t.into(), json!(deposit_counter(&current, t, req.amount)?));
+            next.insert("n".into(), json!(deposit_counter(&current, "n", 1)?));
             next.insert("claimed".into(), json!(0));
             next.insert("prop_side".into(), json!(-1));
             next.insert("prop_ts".into(), json!(0));
@@ -2728,14 +2757,17 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
             if req.amount > 10_000_000 {
                 return Err("The largest deposit is 100,000 KAS.".into());
             }
-            let pool = current.get("pool").and_then(int_of).unwrap_or(0);
-            if (pool as u64) * EVENT_UNIT != req.coin_value_sompi {
+            let pool = deposit_counter(&current, "pool", 0)?;
+            if deposit_value(0, pool, unit)? != req.coin_value_sompi {
                 return Err(
                     "This coin does not hold exactly its pool, so the script refuses deposits."
                         .into(),
                 );
             }
-            next.insert("pool".into(), json!(pool + req.amount));
+            next.insert(
+                "pool".into(),
+                json!(deposit_counter(&current, "pool", req.amount)?),
+            );
         }
         "guess_pips" => {
             // a guess in pips (0.0001 USD); every guess in a pool is the pool's fixed stake.
@@ -2751,14 +2783,18 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
                     "Every guess in this pool stakes exactly {stake} units (0.01 KAS each)."
                 ));
             }
-            let pool = current.get("pool").and_then(int_of).unwrap_or(0);
-            if (pool as u64) * EVENT_UNIT > req.coin_value_sompi {
+            let pool = deposit_counter(&current, "pool", 0)?;
+            if deposit_value(0, pool, unit)? > req.coin_value_sompi {
                 return Err("This coin holds less than its pool.".into());
             }
-            next.insert("pool".into(), json!(pool + req.amount));
+            next.insert(
+                "pool".into(),
+                json!(deposit_counter(&current, "pool", req.amount)?),
+            );
         }
         k => return Err(format!("{k} takes no deposits.")),
     }
+    let dep_value = deposit_value(req.coin_value_sompi, req.amount, unit)?;
     // The receipt template: the receipt contract compiled with this event's template hash.
     let mut rctor = receipt.pin_ctor.clone();
     let data: Vec<Value> = hex::decode(&event_th)
@@ -2850,7 +2886,7 @@ pub fn build_deposit(kind: &Kind, ctor: &Value, req: &DepositRequest) -> Result<
     let mut plan = build_spend(kind, &sr, true)?;
     plan["outputs"][1]["redeem_hex"] = json!(hex::encode(&rredeem));
     plan["outputs"][1]["address"] = json!(ct::p2sh_address(&rredeem));
-    plan["receipt"] = json!({ "redeem_hex": hex::encode(&rredeem), "value_sompi": RECEIPT_VALUE_SOMPI, choice_name: req.choice, "amount": req.amount, "owner_pk": hex::encode(owner) });
+    plan["receipt"] = json!({ "redeem_hex": hex::encode(&rredeem), "value_sompi": RECEIPT_VALUE_SOMPI, choice_name: dep_choice, "amount": req.amount, "owner_pk": hex::encode(owner) });
     Ok(plan)
 }
 
@@ -4232,6 +4268,108 @@ mod tests {
     }
 
     #[test]
+    fn deposit_plan_rejects_unrepresentable_input_and_output_totals() {
+        let reg = registry();
+        let kind = reg.kind("tic_match").unwrap();
+        let (redeem, _) = tic_coin(kind, 0);
+        let mut req = SpendRequest {
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ab".repeat(32),
+            coin_value_sompi: 100_000_000,
+            redeem_hex: hex::encode(redeem),
+            args: Map::from_iter([("joiner".into(), json!(hex::encode(key(6))))]),
+            next_state: Some(Map::from_iter([("phase".into(), json!(1))])),
+            successor_value_sompi: Some(99_000_000),
+            outputs: vec![OutputIn {
+                script_public_key_hex: format!("20{}ac", hex::encode(key(4))),
+                value_sompi: 1_000_000,
+                covenant_bound: false,
+            }],
+            ..Default::default()
+        };
+        let build = |r: &SpendRequest| build_spend(kind, r, true);
+        assert_eq!(build(&req).unwrap()["funding_input_needed"], false);
+        req.outputs[0].value_sompi += 1;
+        assert_eq!(build(&req).unwrap()["funding_input_needed"], true);
+        req.outputs[0].value_sompi = 1;
+        for value in [u64::MAX, MAX_SOMPI] {
+            req.successor_value_sompi = Some(value);
+            assert!(build(&req).unwrap_err().contains("output total"));
+        }
+        req.successor_value_sompi = Some(MAX_SOMPI - 1);
+        req.coin_value_sompi = MAX_SOMPI;
+        assert_eq!(build(&req).unwrap()["funding_input_needed"], false);
+        req.coin_value_sompi += 1;
+        assert!(build(&req).unwrap_err().contains("input total"));
+    }
+
+    #[test]
+    fn deposit_amounts_and_counters_remain_exact_at_integer_limits() {
+        assert_eq!(
+            deposit_value(50_000_000, 3, 100_000_001).unwrap(),
+            350_000_003
+        );
+        assert_eq!(deposit_value(0, i64::MAX, 1).unwrap(), i64::MAX as u64);
+        for values in [
+            (1, i64::MAX, 1),
+            (20_000_000, i64::MAX, 1_000_000),
+            (0, -1, 1),
+            (0, 1, -1),
+            (0, 1, 0),
+        ] {
+            assert!(deposit_value(values.0, values.1, values.2).is_err());
+        }
+        let mut state = Map::new();
+        assert!(deposit_counter(&state, "n", 1).is_err());
+        for v in [json!(-1), json!(false), json!(i64::MAX)] {
+            state.insert("n".into(), v);
+            assert!(deposit_counter(&state, "n", 1).is_err());
+        }
+        state.insert("n".into(), json!("9007199254740993"));
+        assert_eq!(
+            deposit_counter(&state, "n", 1).unwrap(),
+            9_007_199_254_740_994
+        );
+    }
+
+    #[test]
+    fn deposit_rejects_an_unrepresentable_successor_value() {
+        assert!(
+            have_silverc(),
+            "the deposit regression needs the pinned compiler"
+        );
+        let reg = registry();
+        let kind = reg.kind("price_event").unwrap();
+        let mut base = Map::new();
+        base.insert("init_owner".into(), json!(hex::encode(key(4))));
+        let (redeem, _, _, ctor) = build_create(
+            kind,
+            &CreateRequest {
+                ctor: base,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ctor = ctor.unwrap();
+        for (coin, units) in [(u64::MAX - 99_999_999, 100), (20_000_000, i64::MAX)] {
+            let req = DepositRequest {
+                covenant_id: "cd".repeat(32),
+                coin_tx_id: "ef".repeat(32),
+                coin_index: 0,
+                coin_value_sompi: coin,
+                redeem_hex: hex::encode(&redeem),
+                choice: 1,
+                amount: units,
+                owner_pk_hex: hex::encode(key(5)),
+                salt_hex: None,
+            };
+            assert!(build_deposit(kind, &ctor, &req)
+                .unwrap_err()
+                .contains("deposit value"));
+        }
+    }
+
+    #[test]
     fn deposits_build_the_next_state_and_a_receipt_under_the_event_template() {
         if !have_silverc() {
             eprintln!("skipped: SILVERC_PATH is not the pinned silverc");
@@ -4839,6 +4977,150 @@ mod legacy_v5_tests {
         parse_registry(&serde_json::from_str(&raw).unwrap(), &dir())
             .expect("legacy registry parses")
     }
+    #[test]
+    fn deposit_pool_genesis_refuses_wrapped_reserves_and_deadlines() {
+        let reg = registry();
+        let k = reg.kind("guess_pips").unwrap();
+        let mut req: CreateRequest = serde_json::from_value(json!({
+            "ctor": {"init_pool": i64::MAX, "stake": 100, "close_daa": 1,
+                     "init_owner": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+                     "attest_daa": 864_001, "refund_daa": 864_002,
+                     "finalize_daa":864_003, "pay_daa":864_004, "resolve_window":30},
+            "funding": {"outpoint_hex":"ab".repeat(32), "input_amount": 200_100_000,
+                        "stake_sompi": 200_000_000, "spender_script_hex":"51"}
+        })).unwrap();
+        assert!(build_create(k, &req).unwrap_err().contains("deposit value"));
+        req.ctor
+            .insert("init_pool".into(), json!(MAX_SOMPI / EVENT_UNIT));
+        assert!(build_create(k, &req)
+            .unwrap_err()
+            .contains("monetary range"));
+        req.ctor.insert("init_pool".into(), json!(180));
+        let (redeem, _, _, ctor) = build_create(k, &req).unwrap();
+        let deposit = DepositRequest {
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ef".repeat(32),
+            coin_value_sompi: 200_000_000,
+            redeem_hex: hex::encode(redeem),
+            amount: 100,
+            choice: 1234,
+            owner_pk_hex: "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5".into(),
+            ..Default::default()
+        };
+        let plan = build_deposit(k, &ctor.unwrap(), &deposit).unwrap();
+        assert_eq!(plan["outputs"][0]["value_sompi"], 300_000_000);
+        assert_eq!(plan["outputs"][1]["value_sompi"], 50_000_000);
+        assert_eq!(plan["successor"]["state"]["pool"], 280);
+        req.funding.as_mut().unwrap().stake_sompi -= 1;
+        assert!(build_create(k, &req).unwrap_err().contains("step reserve"));
+        req.ctor.insert("close_daa".into(), json!(i64::MAX));
+        assert!(build_create(k, &req).unwrap_err().contains("Times:"));
+    }
+
+    #[test]
+    fn deposit_raffle_accounts_for_each_ticket_and_both_coins() {
+        assert_eq!(
+            crate::compiler::silverc_binary_sha256().as_deref(),
+            Some(PIN)
+        );
+        let reg = registry();
+        let k = reg.kind("raffle").unwrap();
+        let create: CreateRequest = serde_json::from_value(json!({"ctor": {
+            "init_owner": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "commit": hex::encode(blake2b_simd::Params::new().hash_length(32).hash(&[0x5a;32]).as_bytes()),
+            "fee_bps":k.listing_fee_bps.unwrap_or(200), "ticket":100_000_001,
+            "close_daa":1000, "attest_daa":1100, "finalize_daa":2000,
+            "reveal_daa":3000, "refund_daa":9000, "resolve_ts":1700000000, "resolve_window":86400
+        }})).unwrap();
+        let (redeem, _, _, ctor) = build_create(k, &create).unwrap();
+        let ctor = ctor.unwrap();
+        let mut req = DepositRequest {
+            covenant_id: "cd".repeat(32),
+            coin_tx_id: "ef".repeat(32),
+            coin_value_sompi: RAFFLE_GAS,
+            redeem_hex: hex::encode(redeem),
+            owner_pk_hex: "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5".into(),
+            ..Default::default()
+        };
+        for (start, count, receipts, value, salt) in [
+            (0, 3, 1, 350_000_003u64, "ab"),
+            (3, 2, 2, 550_000_005u64, "bc"),
+        ] {
+            req.amount = count;
+            req.salt_hex = Some(salt.repeat(32));
+            let mut plan = build_deposit(k, &ctor, &req).unwrap();
+            crate::chain_discovery::add_successor_payload(k, &mut plan);
+            assert!(plan["payload_hex"].as_str().is_some_and(|s| !s.is_empty()));
+            assert_eq!(plan["entry"], "buy");
+            for flag in ["signed", "submit", "broadcast", "engine_checked"] {
+                assert_eq!(plan[flag], false);
+            }
+            assert_eq!(plan["inputs"].as_array().unwrap().len(), 1);
+            assert_eq!(plan["inputs"][0]["value_sompi"], req.coin_value_sompi);
+            assert_eq!(plan["inputs"][0]["sig_slots"], json!([]));
+            assert_eq!(plan["outputs"].as_array().unwrap().len(), 2);
+            assert_eq!(plan["outputs"][0]["value_sompi"], value);
+            assert_eq!(plan["outputs"][1]["value_sompi"], 50_000_000);
+            assert_eq!(
+                plan["receipt"]["redeem_hex"],
+                plan["outputs"][1]["redeem_hex"]
+            );
+            assert_eq!(plan["receipt"]["side"], start);
+            assert_eq!(plan["receipt"]["amount"], count);
+            assert_eq!(plan["successor"]["state"]["tickets"], start + count);
+            assert_eq!(plan["successor"]["state"]["receipts"], receipts);
+            assert_eq!(plan["funding_input_needed"], true);
+            for output in plan["outputs"].as_array().unwrap() {
+                assert_eq!(output["covenant"]["covenant_id"], req.covenant_id);
+                assert_eq!(output["covenant"]["authorizing_input"], 0);
+                let bytes = hex::decode(output["redeem_hex"].as_str().unwrap()).unwrap();
+                assert_eq!(output["script_public_key_hex"], p2sh_spk_hex(&bytes));
+            }
+            // Exercise the unsigned amount ledger only, without claiming VM acceptance.
+            let mut release = SpendRequest {
+                entry: Some("release".into()),
+                covenant_id: req.covenant_id.clone(),
+                coin_tx_id: "aa".repeat(32),
+                redeem_hex: plan["successor"]["redeem_hex"].as_str().unwrap().into(),
+                coin_value_sompi: value,
+                receipt: Some(ReceiptIn {
+                    tx_id: "aa".repeat(32),
+                    index: 1,
+                    value_sompi: RECEIPT_VALUE_SOMPI,
+                    redeem_hex: plan["receipt"]["redeem_hex"].as_str().unwrap().into(),
+                }),
+                outputs: vec![OutputIn {
+                    script_public_key_hex: format!("20{}ac", req.owner_pk_hex),
+                    value_sompi: value + RECEIPT_VALUE_SOMPI,
+                    covenant_bound: false,
+                }],
+                ..Default::default()
+            };
+            assert_eq!(
+                build_spend(k, &release, false).unwrap()["funding_input_needed"],
+                false
+            );
+            release.outputs[0].value_sompi += 1;
+            assert_eq!(
+                build_spend(k, &release, false).unwrap()["funding_input_needed"],
+                true
+            );
+            release.coin_value_sompi = u64::MAX - RECEIPT_VALUE_SOMPI + 1;
+            assert!(build_spend(k, &release, false)
+                .unwrap_err()
+                .contains("input total"));
+            release.coin_value_sompi = value;
+            release.receipt.as_mut().unwrap().index = 0;
+            release.coin_tx_id = "AA".repeat(32);
+            assert!(build_spend(k, &release, false)
+                .unwrap_err()
+                .contains("distinct outpoints"));
+            req.coin_tx_id = "de".repeat(32);
+            req.coin_value_sompi = value;
+            req.redeem_hex = plan["successor"]["redeem_hex"].as_str().unwrap().to_owned();
+        }
+    }
+
     #[test]
     fn public_diagnostic_explains_the_raffle_commit_and_reveal_order() {
         let reg = registry();

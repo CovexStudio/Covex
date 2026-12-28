@@ -38,7 +38,7 @@ it.each([
 function worker() {
   const handlers = {};
   const data = new Map();
-  const names = ['covex-v9','wallet-offline','covex-wallet-v9','guide'];
+  const names = ['covex-v9','covex-v10','covex-v11','wallet-offline','covex-wallet-v9','guide'];
   const caches = {
     keys:async()=>names,
     delete:vi.fn(async()=>true),
@@ -60,12 +60,27 @@ function worker() {
   return {handlers,data,caches,host,event};
 }
 
+it('registers the same new generation as the public cache and retires the research client',()=>{
+  const shell=readFileSync(new URL('../main.jsx',import.meta.url),'utf8');
+  const sw=readFileSync(new URL('../../public/sw.js',import.meta.url),'utf8');
+  const version=shell.match(/\/sw\.js\?site=(\d+)/)?.[1];
+  expect(Number(version)).toBeGreaterThan(10);
+  expect(sw).toContain(`const CACHE = 'covex-v${version}'`);
+});
+
+it('suppresses legacy query strings before loading any site assets',()=>{
+  const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+  const policy=html.indexOf('<meta name="referrer" content="no-referrer"');
+  expect(policy).toBeGreaterThan(0);
+  expect(policy).toBeLessThan(html.search(/<(?:script|link)\b/i));
+});
+
 it('only purges the superseded site caches',async()=>{
   const {handlers,caches}=worker();
   let activation;
   handlers.activate({waitUntil:p=>{activation=p;}});
   await activation;
-  expect(caches.delete.mock.calls).toEqual([['covex-v9']]);
+  expect(caches.delete.mock.calls).toEqual([['covex-v9'],['covex-v10']]);
 });
 
 it('does not cache an HTML fallback as a lazy chunk or replace the shell with recovery pages',async()=>{
@@ -146,9 +161,9 @@ it.each(['open','addAll','keys','delete'])('keeps the worker update usable when 
   await lifecycle(handlers,'install');
   expect(host.self.skipWaiting).toHaveBeenCalledOnce();
   await lifecycle(handlers,'activate');
-  expect(refuse).toHaveBeenCalledOnce();
+  expect(refuse).toHaveBeenCalledTimes(operation==='delete'?2:1);
   expect(host.self.clients.claim).toHaveBeenCalledOnce();
-  if (operation==='delete') expect(refuse).toHaveBeenCalledWith('covex-v9');
+  if (operation==='delete') expect(refuse.mock.calls).toEqual([['covex-v9'],['covex-v10']]);
 });
 
 it('reports a worker lifecycle failure separately from unavailable storage',async()=>{

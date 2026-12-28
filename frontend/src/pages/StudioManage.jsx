@@ -20,7 +20,7 @@ import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
 import { listProjects, getProject, getInstancesFull, getCoin, hideCheck, setOnExplore, coverUrl } from '../lib/platform/api.js';
-import { childSompi } from '../lib/platform/childCoins.js';
+import { childSompi, observedBalance } from '../lib/platform/childCoins.js';
 import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
 
@@ -325,12 +325,13 @@ function EventBlock({ id, first, me, wallet }) {
     // Read the same snapshot for locked value and spendable coins.
     const got = await queue(() => getInstancesFull(p.id));
     if (!current()) return;
-    let n = 0n;
-    for (const i of got.instances) {
-      if (i && i.unspent !== false) n += BigInt(i.value);
-    }
     const available = await liveCoins(p, got.instances, current);
-    return { ...available, project: p, locked: n + childSompi(got) };
+    const locked = observedBalance(got, p);
+    return {
+      ...available, project: p, locked,
+      child: locked === null ? null : childSompi(got),
+      incomplete: available.incomplete || locked === null,
+    };
   }, [id]);
   const [snapshot, load] = useCoinRead(read);
   const project = snapshot?.project || first;
@@ -350,7 +351,9 @@ function EventBlock({ id, first, me, wallet }) {
         </div>
         <div className="me-event-locked" data-testid="manage-event-locked">
           <span className="me-k">Value locked</span>
-          <span className="me-v">{locked === null ? 'Reading' : locked === false ? 'Not read' : kas(locked)}</span>
+          <span className="me-v" title={snapshot?.child > 0n ? `Includes ${kas(snapshot.child)} in child outputs` : undefined}>
+            {locked === null ? 'Reading' : locked === false ? 'Balance unavailable' : kas(locked)}
+          </span>
         </div>
       </div>
       <details className="me-record">

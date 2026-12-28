@@ -103,7 +103,7 @@ html body .cs-lob-art { overflow: visible; }
     min-width: auto;
     overflow: visible;
   }
-  html body nav.site-header .site-logo img {
+  html body nav.site-header .site-logo :is(img, svg) {
     height: auto !important;
     width: auto !important;
     max-width: none !important;
@@ -137,8 +137,8 @@ html body .cs-lob-art { overflow: visible; }
     width: 100% !important;
     min-width: 0 !important;
     max-width: 180PX !important;
-    height: min(44px, 11.3vw) !important;
-    min-height: min(44px, 11.3vw) !important;
+    height: 44PX !important;
+    min-height: 44PX !important;
     box-sizing: border-box;
   }
   html body nav.site-header .header-wallet-btn {
@@ -191,7 +191,7 @@ html body .cs-lob-art { overflow: visible; }
   html body nav.site-header .header-wallet-btn .hidden { display: none !important; }
 }
 @media (max-width: 359px) {
-  html body nav.site-header .site-logo img {
+  html body nav.site-header .site-logo :is(img, svg) {
     max-height: min(30px, 9.4vw) !important;
   }
 }

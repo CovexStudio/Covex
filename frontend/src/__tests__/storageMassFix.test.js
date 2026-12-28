@@ -82,7 +82,7 @@ describe('chess minimum from storage mass', () => {
     expect(s).not.toMatch(/<span>Game value \{kasText/);
   });
   it('the runner can send right after the engine check; the default still waits', () => {
-    const g = SRC('components/GamePlay.jsx');
+    const g = SRC('lib/useGameRunner.js');
     expect(g).toMatch(/export function useGameRunner\(\{ autoSend = false \} = \{\}\)/);
     expect(g).toMatch(/if \(autoSend\) \{ await sendNow\(p\); return; \}/);
   });

@@ -14,8 +14,8 @@ function restore(key, p) {
   return initialPages(p);
 }
 
-export default function ProjectViews({ inert, pendingCode, saveRequest, project, network, workspace, mode, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
-  const [query, setQuery] = useSearchParams();
+export default function ProjectViews({ inert, pendingCode, saveRequest, bindProject, project, network, workspace, mode, testing, onLoad, onCode, onLogic, onTest, onTryPath }) {
+  const [query] = useSearchParams();
   const [id] = useState(() => query.get('project') || newLocalId());
   const key = applicationKey(network, id);
   const [pages, setPages] = useState(() => restore(key, project));
@@ -37,13 +37,13 @@ export default function ProjectViews({ inert, pendingCode, saveRequest, project,
             if (latest.current.project === project) setMessage('Code edits could not move to this project. Reopen the original draft in this tab.');
           });
         next.set('project', id);
-        setQuery(next, {replace:true,preventScrollReset:true});
+        bindProject(next);
       }
       queueMicrotask(() => { if (latest.current.project === project && latest.current.pages === pages) setFailedSave(false); });
     } catch {
       queueMicrotask(() => { if (latest.current.project === project && latest.current.pages === pages) setFailedSave(true); });
     }
-  }, [saveRequest, pages, project, network, id, workspace, query, setQuery]);
+  }, [saveRequest, pages, project, network, id, workspace, query, bindProject]);
 
   function select(name, i) {
     setMessage('');

@@ -66,6 +66,31 @@ const wallet = { address, activeWalletId:'Covex', appNetwork:'mainnet',
 window.fixtureCoins = [...planRows(plan), nodeRow(walletCoin.txid, 0, p2pkLock(xonly), walletCoin.amount)];
 window.readCount = 0;
 const readProject = { id:'1'.repeat(64), owner_xonly:'99'.repeat(32), listed_now:true, record:{ name:'Local coin check' } };
+// The tracked parent is spent. The two remaining child outputs count towards
+// the locked value but neither is a withdrawable parent in Studio Manage.
+const parentCoin = { ...coin, project_id:readProject.id, covenant_id:'a'.repeat(64),
+  address:window.fixtureCoins[0].address };
+const childCoins = [
+  { txid:'44'.repeat(32), index:1, address:parentCoin.address, value:40000001 },
+  { txid:'55'.repeat(32), index:2, address:parentCoin.address, value:59999999 },
+];
+function readInstances(fault) {
+  const children = { complete:true, checked_at:Math.floor(Date.now()/1000),
+    count:2, sompi:'100000000', coins:childCoins };
+  const snapshot = { ok:true, project:readProject.id, instances:[{ ...parentCoin, unspent:false }], children };
+  if (fault === 'unavailable') return Response.json({ ok:false }, { status:502 });
+  if (fault === 'subtotal-only') return Response.json({ instances:[], children:{ sompi:'100000000' } });
+  if (fault === 'wrong-project') snapshot.project = '2'.repeat(64);
+  if (fault === 'stale') children.checked_at -= 60;
+  if (fault === 'incomplete') children.complete = false;
+  if (fault === 'wrong-count') children.count = 1;
+  if (fault === 'duplicate') {
+    children.coins = [childCoins[0], childCoins[0]];
+    children.sompi = '80000002';
+  }
+  if (fault === 'wrong-total') children.sompi = '100000001';
+  return Response.json(snapshot);
+}
 window.fetch = async (url, opts = {}) => {
   if (location.pathname === '/studio/wallet-reads') {
     if (url.endsWith('/events/templates')) return Response.json({ templates:[] });
@@ -74,10 +99,16 @@ window.fetch = async (url, opts = {}) => {
       return Response.json({ projects:[readProject] });
     }
     if (url.endsWith('/platform/projects/'+readProject.id)) return Response.json({ project:readProject });
-    if (url.endsWith('/instances')) {
+    if (url.endsWith('/platform/coins/'+parentCoin.covenant_id)) {
+      return Response.json({ ok:true, coin:parentCoin, unspent:false });
+    }
+    if (url.endsWith('/address/'+encodeURIComponent(parentCoin.address)+'/utxos')) {
+      const script = window.fixtureCoins[0].utxoEntry.scriptPublicKey.scriptPublicKey;
+      return Response.json(childCoins.map(c => nodeRow(c.txid,c.index,script,c.value,parentCoin.covenant_id)));
+    }
+    if (url.endsWith('/platform/projects/'+readProject.id+'/instances')) {
       window.readCount++;
-      if (window.readCount === 1) return Response.json({ ok:false }, { status:502 });
-      return Response.json({ instances:[], children:{ sompi:'100000000' } });
+      return readInstances(window.readCount === 1 ? new URLSearchParams(location.search).get('fault') || 'unavailable' : null);
     }
     throw new Error('Unexpected dashboard request');
   }
@@ -190,13 +221,29 @@ for (const name of (process.argv.length > 2 ? process.argv.slice(2) : ['chromium
       const original = 'https://review.test'+path+'?view=coin';
       await page.goto(original);
       if (path === '/studio/wallet-reads') {
-        await page.getByText(/Some coins could not be checked/).waitFor();
-        assert.equal(await page.getByText(/No coin of this event holds KAS/).count(),0);
-        await click('Retry coin check');
-        await page.getByText(/This event holds KAS, but no coin is available/).waitFor();
-        assert.match(await page.getByTestId('manage-event-locked').innerText(),/1(?:\.0+)? KAS/);
-        assert.equal(await page.getByText(/no coin holds KAS/).count(),0);
-        assert.equal(await page.evaluate(() => window.readCount),2);
+        const locked = page.getByTestId('manage-event-locked');
+        for (const fault of ['unavailable','subtotal-only','wrong-project','stale','incomplete','wrong-count','duplicate','wrong-total']) {
+          if (fault !== 'unavailable') await page.goto(original+'&fault='+fault);
+          await page.getByText(/Some coins could not be checked/).waitFor();
+          assert.match(await locked.innerText(),/Balance unavailable/,fault);
+          assert.equal(await page.getByText(/No coin of this event holds KAS/).count(),0);
+          assert.equal(await page.getByText(/This event holds KAS/).count(),0);
+          assert.equal(await page.getByRole('button',{name:'Close and withdraw'}).count(),0);
+          assert.equal(await page.evaluate(() => window.readCount),1);
+          if (fault === 'subtotal-only') await shot('unavailable');
+          await click('Retry coin check');
+          await page.getByText(/This event holds KAS, but no coin is available/).waitFor();
+          assert.match(await locked.innerText(),/1(?:\.0+)? KAS/);
+          assert.equal(await locked.getByText('1 KAS',{exact:true}).getAttribute('title'),'Includes 1 KAS in child outputs');
+          assert.equal(await page.getByText(/no coin holds KAS/).count(),0);
+          assert.equal(await page.getByText(/Some coins could not be checked/).count(),0);
+          assert.equal(await page.getByRole('button',{name:'Close and withdraw'}).count(),0);
+          assert.equal(await page.evaluate(() => window.readCount),2);
+          assert.equal(await page.evaluate(() => window.signatures),0);
+          assert.deepEqual(await page.evaluate(() => window.posted),[]);
+          if (fault === 'subtotal-only') await shot('recovered');
+          console.log(name,path,fault,'retry passed');
+        }
         await page.evaluate(() => window.renderSession({ address:'' }));
         const account = page.getByTestId('connected-account');
         await account.getByRole('button',{name:'Connect Covex Wallet',exact:true}).waitFor();

@@ -1,13 +1,13 @@
 import ProjectActions, { ExitRehearsal } from './ProjectActions.jsx';
 import { Agreement } from './Agreement.jsx';
 import { fundingAgreement } from '../lib/agreementExchange.js';
-import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { blocks, samples, rule, example, explanation, compileProject, simulationKeys,
   importProject, exportProject, kasAmount, outputRange, witnessPlan } from '../lib/logicProject.js';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight, ChevronRight } from '../lib/routeIcons.js';
+import { ArrowDown, ArrowUp, ArrowUpRight, Braces, Copy, Clipboard, Download, FileUp, FilePlus2, KeyRound, Users, Timer, Clock, LockKeyhole, Send, Coins, GitBranch, Plus, Redo2, Save, Scan, Search, Settings2, Trash2, Undo2, X, History, ListChecks, LayoutPanelLeft, Play, RotateCcw, PanelRight } from '../lib/routeIcons.js';
 import ScenarioLab from './ScenarioLab.jsx';
 import {openExercise} from '../lib/studioExercises.js';
 import {ExerciseGuide} from './StudioExercises.jsx';
@@ -19,6 +19,7 @@ import { PathXray } from './LogicXray.jsx';
 import { selectedInstruction, typedRanges } from '../lib/logicXray.js';
 import { instructionLocations } from '../lib/nativeInspection.js';
 import { logicStore, openLogicSession } from '../lib/logicSession.js';
+import { localApplication } from '../lib/studioBundle.js';
 import { openPathRecovery } from '../lib/pathRecovery.js';
 import { compareRules, guardedProject, moveConditions, quorumProblem, ruleIndex } from '../lib/logicRevision.js';
 import { quickChecks } from '../lib/logicChecks.js';
@@ -140,20 +141,35 @@ function useGrab(){
 }
 const blankFile='covex-project.json';
 const maxEdits=60;
-export default function LogicStudio({explorer} = {}){
-  const {appNetwork}=useWallet();
-  const [query]=useSearchParams();
-  return <Session explorer={explorer} key={JSON.stringify([appNetwork,query.getAll('workspace'),query.getAll('start')])} network={appNetwork} query={query}/>;
+function sessionSelector(network,query){
+  return JSON.stringify([network,query.getAll('workspace'),query.getAll('start'),query.getAll('project')]);
 }
-function Session({query,network,explorer}){
+export default function LogicStudio({explorer,historyGuard} = {}){
+  const {appNetwork}=useWallet();
+  const [query,setQuery]=useSearchParams();
+  const selector=sessionSelector(appNetwork,query);
+  const [session,setSession]=useState({selector,key:0});
+  // Only a successful first save binds a new ID to the existing editor.
+  // Other selector changes open a fresh session with its own undo history.
+  const bindProject=useCallback(next=>{
+    setSession(current=>({...current,selector:sessionSelector(appNetwork,next)}));
+    setQuery(next,{replace:true,preventScrollReset:true});
+  },[appNetwork,setQuery]);
+  if(selector!==session.selector){
+    setSession({selector,key:session.key+1});
+    return null;
+  }
+  return <Session explorer={explorer} historyGuard={historyGuard} bindProject={bindProject} key={session.key} network={appNetwork} query={query}/>;
+}
+function Session({query,network,explorer,historyGuard,bindProject}){
   const [source]=useState(()=>openExercise(query,network)||openLogicSession(query,network));
   if(source.error)return <div className="logic-studio" data-testid="logic-studio">
     <h1>Script unavailable</h1><p role="alert">{source.error}</p>
     <div className="ls-tools"><Link to="/sandbox">Return to Build</Link><Link to="/design">New script project</Link></div>
   </div>;
-  return <Project explorer={explorer} network={network} source={source}/>;
+  return <Project explorer={explorer} historyGuard={historyGuard} bindProject={bindProject} network={network} source={source}/>;
 }
-function Project({network,source,explorer}){
+function Project({network,source,explorer,historyGuard,bindProject}){
   const workspace=source.workspace;
   const store=logicStore(network,workspace);
   const [fixture]=useState(simulationKeys);
@@ -288,6 +304,54 @@ function Project({network,source,explorer}){
     element?.focus({preventScroll:true});
     element?.scrollIntoView({block:'nearest',inline:'nearest'});
   },[p,index,visual]);
+  useEffect(()=>{
+    if(!dirty&&p===initialProject.current)return;
+    const here=new URL(window.location.href);
+    const index=window.history.state?.idx;
+    function unsaved(){
+      if(dirty)return true;
+      try {
+        // A named local application saves independently of the last manual draft.
+        const saved=query.has('project')?exportProject(localApplication(network,query.get('project')).project)
+          :sessionStorage.getItem(store);
+        return saved!==exportProject(shareable);
+      } catch { return true; }
+    }
+    const leave=()=>!unsaved()||window.confirm('Leave without saving your changes? Stay here to save a draft first.');
+    const sameProject=url=>url.pathname===here.pathname&&
+      sessionSelector(network,url.searchParams)===sessionSelector(network,query);
+    function follow(event){
+      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      const link=event.target.closest?.('a[href]');
+      if(!link||link.hasAttribute('download')||(link.target&&link.target!=='_self')||link.origin!==here.origin)return;
+      if(sameProject(new URL(link.href))||leave())return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    function unload(event){
+      if(!unsaved())return;
+      event.preventDefault();
+      event.returnValue=true;
+    }
+    function traverse(event){
+      // BrowserRouter numbers same-document entries. On cancel keep React
+      // mounted and retrace the traversal without pushing a new history entry.
+      const to=event.state?.idx;
+      if(!Number.isInteger(index)||!Number.isInteger(to)||to===index)return;
+      if(sameProject(new URL(window.location.href))||leave())return;
+      event.stopImmediatePropagation();
+      window.history.go(index-to);
+    }
+    // Ask before the document's section opener closes the phone menu.
+    window.addEventListener('click',follow,true);
+    window.addEventListener('beforeunload',unload);
+    if(historyGuard)historyGuard.current=traverse;
+    return ()=>{
+      window.removeEventListener('click',follow,true);
+      window.removeEventListener('beforeunload',unload);
+      if(historyGuard)historyGuard.current=null;
+    };
+  },[dirty,p,query,network,shareable,store,historyGuard]);
   function snapshot(){
     const source=exportProject(shareable);
     const next=[{source,name:p.name,at:Date.now()},...snapshots.filter(x=>x.source!==source)].slice(0,8);
@@ -439,7 +503,7 @@ function Project({network,source,explorer}){
     <header inert={dirty} className="ls-heading">
       <div className="ls-title">{showExplorer
           ? <Tool short icon={LayoutPanelLeft} label="Projects" aria-pressed={showFiles} onClick={()=>{toggleFiles(!showFiles);setLibrary(false);setMobileRules(false);}}/>
-          : <><Link to="/studio?pick=1" aria-label="Studio projects"><LayoutPanelLeft size={17}/>Studio</Link><ChevronRight size={16}/></>}
+          : <Link className="ls-projects" to="/studio?pick=1">Projects</Link>}
         <h1>Logic Studio</h1>
         <input aria-label="Project name" value={p.name} onChange={e=>update({name:e.target.value})} maxLength={80} placeholder="Untitled project"/>
       </div>
@@ -461,7 +525,7 @@ function Project({network,source,explorer}){
         <Tool short icon={wide?X:Scan} label={wide?'Exit focus mode':'Focus mode'} onClick={()=>setWide(!wide)}/>
       </div>
     </header>
-    <ProjectViews inert={dirty} pendingCode={!pathsTab&&!!recovery?.paths} saveRequest={hasSaved} project={shareable} workspace={workspace} network={network} view={view} onLoad={load}
+    <ProjectViews inert={dirty} pendingCode={!pathsTab&&!!recovery?.paths} saveRequest={hasSaved} bindProject={bindProject} project={shareable} workspace={workspace} network={network} view={view} onLoad={load}
       testing={testing} mode={graph?'Visual':mode} onCode={showCode} onLogic={showLogic} onTest={showTest}
       onTryPath={i=>{if(Number.isInteger(i)&&i>=0&&i<p.paths.length){jumpTo(i);requestPath(t=>t+1);}showTest();}}/>
     {!dirty&&exercise&&<ExerciseGuide exercise={exercise} network={network}/>}

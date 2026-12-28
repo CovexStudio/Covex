@@ -5,7 +5,7 @@
 // price round. Nothing here signs, sends, or decides. The covenant on Kaspa decides.
 import { unitAmount } from '../lib/eventAmountDisplay.js';
 import { RECEIPT_VALUE_SOMPI } from '../lib/eventReceipt.js';
-import { uint64 } from '../lib/exactUint.js';
+import { safeUint, uint64 } from '../lib/exactUint.js';
 import { DAY_DAA, feePercent, kasText, kasToSompi } from '../lib/covenantGames.js';
 import { formatDaaDeadline, spanText, tickDaa } from '../lib/daa.js';
 
@@ -28,11 +28,71 @@ function creatorRaw(kind, row) {
   return st.owner_pk || st.holder_pk || st.owner || cv.init_owner || '';
 }
 
-/** What a lobby row shows: stake or value, status, the next deadline, the opener and the action. */
+// The finished bucket describes a script phase. A balance or an outstanding
+// receipt needs its own evidence, including a recent read of this exact output.
+const hexId = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
+export function templateSettlement(kind, row, fresh = true) {
+  if (!row || (kind !== 'tic_match' && !EVENT_KIND_SET.has(kind) && !GAME_KIND_SET.has(kind))) return null;
+  const coin = row.current_coin;
+  const index = safeUint(coin?.index);
+  const unknown = { state:'unavailable' };
+  const k = row.kind || kind;
+  if (!fresh || (k !== kind && !(kind === 'guess_cent' && k === 'guess_pips')) ||
+      !hexId(row.covenant_id) || !hexId(coin?.tx_id) || index === null || index > 0xffffffff ||
+      [row.network, coin.network].some(n => n !== undefined && n !== 'mainnet')) return unknown;
+  if (coin.unspent === false) return { state:'spent' };
+  const st = row.state || {};
+  if (coin.unspent !== true || !safeUint(coin.value_sompi)) return unknown;
+  if (kind === 'dead_switch') return safeUint(st.interval) && hexId(st.holder_pk) ? { state:'available' } : unknown;
+  const phase = safeUint(st.phase);
+  if (phase === null ||
+      (row.phase !== undefined && safeUint(row.phase) !== phase)) return unknown;
+  if (k === 'connect4' || k === 'checkers') {
+    if (phase > 3 || (phase === 0 && !row.legacy && !joinOffer(kind, row))) return unknown;
+    return { state:'available' };
+  }
+  if (k === 'price_event' || k === 'pool_event') {
+    if (phase > 4) return unknown;
+    if (phase >= 3) {
+      const counts = k === 'pool_event' ? [safeUint(st.n)] : [safeUint(st.n_h), safeUint(st.n_b)];
+      const total = counts.reduce((a,b) => a+b, 0);
+      const claimed = safeUint(st.claimed);
+      if (counts.includes(null) || !Number.isSafeInteger(total) || claimed === null || claimed > total) return unknown;
+      const outstanding = total - claimed;
+      return { state:outstanding === 0 ? 'remaining' : phase === 4 ? 'refund' : 'payout', outstanding };
+    }
+  }
+  if (k === 'tic_match' && phase === 3) return { state:'matchFee' };
+  if (k === 'guess_pips' && phase === 5) return { state:'refund' };
+  if ((k === 'guess_pips' && phase > 5) || (k === 'guess_cent' && phase > 3) ||
+      (k === 'tic_match' && (phase > 4 || !safeUint(st.amount)))) return unknown;
+  return { state:'available' };
+}
+
+export function templateBalance(kind, row, fresh = true) {
+  const settlement = templateSettlement(kind, row, fresh);
+  if (settlement?.state === 'unavailable') return 'Unavailable';
+  if (settlement?.state === 'spent') return 'Output spent';
+  return kasText(row?.current_coin?.value_sompi) || 'Unavailable';
+}
+
 // Preserve the script phase for inspection. A historical phase can still
 // describe an open pool after the built-in page stopped accepting entries.
-export function siteEntry(kind, row) {
-  if (!row || row.placement === 'finished') return null;
+export function siteEntry(kind, row, fresh = true) {
+  if (!row) return null;
+  const settlement = templateSettlement(kind, row, fresh);
+  if (settlement?.state === 'spent') return { status:'Output spent', action:'View details', stake:'Output spent' };
+  if (settlement?.state === 'matchFee') return { status:'Match fee', action:'Review balance' };
+  if (settlement?.state === 'refund') return { status:'Refund phase', action:'Review refunds' };
+  if (settlement?.state === 'payout') return { status:'Payout phase', action:'Review payouts' };
+  if (settlement?.state === 'remaining') return { status:'No outstanding receipts', action:'Review balance' };
+  if (GAME_KIND_SET.has(kind) && row.covenant_id && settlement?.state === 'unavailable')
+    return { status:'Balance unavailable', action:'View details' };
+  if (legacyBoard(kind, row) && row.placement !== 'finished')
+    return { status:row.placement === 'waiting' ? 'Creator cancellation only' : 'Pre-v5 board', action:'View match' };
+  if (settlement?.state === 'unavailable' && row.covenant_id && safeUint(row.state?.phase) !== 0)
+    return { status:'Balance unavailable', action:'View details', stake:'Unavailable' };
+  if (row.placement === 'finished') return null;
   if (kind === 'tic_match' && row.placement === 'waiting') {
     return ticBelowMinimum(kind, row)
       ? { status:'Cannot be joined', action:'Details' }
@@ -45,8 +105,8 @@ export function siteEntry(kind, row) {
   return null;
 }
 
-export function sitePhaseLabel(kind, row) {
-  return siteEntry(kind, row)?.status ?? phaseLabel(kind, row);
+export function sitePhaseLabel(kind, row, fresh = true) {
+  return siteEntry(kind, row, fresh)?.status ?? phaseLabel(kind, row);
 }
 
 export function lobbyRow(kind, row, nowDaa) {
@@ -196,16 +256,30 @@ export const EVENT_KIND_SET = new Set(['price_event', 'pool_event', 'guess_cent'
 export const GUESS_STAKE_MIN_SOMPI = 100000000; // 1 KAS
 export const GUESS_STAKE_MAX_SOMPI = 10000000 * 1000000; // 100,000 KAS
 
+export function legacyBoard(kind, row) {
+  return (kind === 'connect4' || kind === 'checkers') && row?.legacy === true;
+}
+
+export function boardGuide(kind) {
+  return kind === 'tic_match' ? {
+    steps: ['Find an existing match.', 'Check the board and deadlines.', 'Review any payout or return.'],
+    joinHint: 'New joins are closed. An unmatched deposit may still be recoverable.',
+  } : {
+    steps: ['Open a table in the lobby.', 'Check the deposit and move window.', 'Review the total before joining an eligible table.'],
+    joinHint: 'Older tables may allow only cancellation or payout.',
+  };
+}
+
 /** Copy for each site: the hero line, how it works and how it pays. */
 export const SITE_COPY = Object.freeze({
   price_event: {
     hero: 'The script checks a signed price round to decide which side of the line won.',
     accent: '#00E38C',
     how: [
-      ['Pick a line', 'The creator sets a KAS price line in USD and when deposits close.'],
-      ['Take a side', `Choose “at the line or higher” or “below the line”. Each deposit creates a separate ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin. Keep it for payout or refund.`],
-      ['A signed price settles', 'After the close, anyone brings in the first signed KAS-USD round in the window. The script checks the signature on chain.'],
-      ['Payouts', 'The winning side shares the losing side pro rata. The losing side keeps 25% of each deposit. If no round comes in time, every deposit goes back.'],
+      ['Price line', 'The event records a KAS price in USD and a closing time.'],
+      ['Your receipt', `New deposits are closed. Your ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin records the side you chose. Keep it until settlement.`],
+      ['Signed price', 'The script checks a signed KAS-USD round against the price line. A price on the line counts as higher.'],
+      ['Payouts', 'Winning deposits share the other side in proportion to their size, after the retained amount and fee. Check the receipt and network fee before a payout or refund.'],
     ],
     payout: 'After a final result, check the receipt on Kaspa. If it is still unpaid, review Send payout. The event fee goes to the event fee vault once every depositor is paid.',
   },
@@ -214,9 +288,9 @@ export const SITE_COPY = Object.freeze({
     accent: '#FFB020',
     how: [
       ['Three prices, four pools', 'The creator sets three USD prices. They make four ranges: below the first, two in between, and the third or higher.'],
-      ['Deposit in a range', `Choose one pool per deposit. Keep the ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin for payout or refund.`],
-      ['A signed price settles', 'The first signed KAS-USD round after the close picks the pool. The script checks the price signature itself.'],
-      ['Payouts', 'The hit pool shares the other three pro rata, and the others keep 25% of each deposit. If the hit pool is empty or no round comes, every deposit goes back in full.'],
+      ['Your range', `New deposits are closed. Check the range recorded on your ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin. Keep it for payout or refund.`],
+      ['Signed price', 'The script checks a signed KAS-USD round to select the winning range.'],
+      ['Payouts', 'The winning pool shares the other pools after the retained amounts and fee. An empty winning pool or a refund phase lets participants review the return for each receipt.'],
     ],
     payout: 'Check the final result and each receipt before reviewing Send payout. The event fee goes to the event fee vault once every receipt is paid.',
   },
@@ -224,56 +298,56 @@ export const SITE_COPY = Object.freeze({
     hero: 'The closest eligible guess to the KAS price in US dollars wins when a signed round settles the pool.',
     accent: '#E8C36A',
     how: [
-      ['Open a pool', `The creator chooses the opening amount and closing time. Fixed deposits can range from ${kasText(GUESS_STAKE_MIN_SOMPI)} to ${kasText(GUESS_STAKE_MAX_SOMPI)} per guess.`],
-      ['Guess', `Check the required precision and deposit for this pool. Keep your separate ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin for the return path.`],
-      ['The price comes in', 'One day after the close, anyone brings in the first signed price round. Guesses are compared on chain; earlier ties stay ahead.'],
+      ['Pool terms', 'New guesses are closed. Check the original deposit, price precision and closing time for this pool.'],
+      ['Your guess', `Use the separate ${kasText(RECEIPT_VALUE_SOMPI)} receipt coin to check your guess and any return.`],
+      ['Signed price', 'A signed price round establishes the price to compare with the guesses. Check when the contract allows settlement.'],
       ['The closest is paid', 'The closest guess takes the pool less the contract fee. Keep the receipt until its return is confirmed.'],
     ],
-    payout: 'Check the winning guess and transaction before treating a payout as complete. Receipt returns are separate. If no signed price round arrives in time or nobody guessed, refunds return every guess in full.',
+    payout: 'Check the winning guess and transaction before treating a payout as complete. Receipt returns are separate. Check the contract and pool phase for refund eligibility and the network fee.',
   },
   tic_match: {
     hero: 'One coin is one match. First mover is drawn on chain, and every mark is checked by the covenant.',
     accent: '#2F5BEA',
     how: [
-      ['Open a match', 'The opener funds 1 to 100,000 KAS with a fresh secret commit. Nobody picks who moves first.'],
-      ['Join and reveal', 'A second player joins with the same amount and adds a salt. When the opener reveals the secret, the script draws who plays first. No reveal in ~10 minutes forfeits to O automatically.'],
+      ['Existing matches', 'New matches and joins are closed. Check the match board and its recorded deadlines.'],
+      ['First move', 'On a seated match, the opener reveals the secret to draw who plays first. After 6,000 DAA without a reveal, anyone can submit a forfeit in favour of O.'],
       ['Play', 'Each mark is checked by the script: right turn, empty cell, before the play deadline.'],
       ['Finish', 'Three in a row wins. If the player to move stops, the other player takes the match after the deadline.'],
     ],
-    payout: 'The winner is paid the game value minus the listed fee. Check the payout before using Claim. A draw returns both amounts, each paying half the fee. With no second player, the opener takes a refund after the join window.',
+    payout: 'The winner is paid the game value minus the listed fee. Check the payout before using Claim. A draw returns both amounts, each paying half the fee. After the join window, an unmatched deposit can return to the opener, less the network fee.',
   },
   connect4: {
     hero: 'Drop a disc, connect four. First mover is drawn on chain, and every move is enforced on Kaspa.',
     accent: '#FFD23F',
     how: [
-      ['Open', 'Set a deposit of 10 to 1,000,000 KAS a player and a move window. Your wallet adds 0.1 KAS for move fees and commits a fresh reveal secret.'],
-      ['Join and reveal', 'A second player joins with the same deposit and adds a salt. The opener reveals the secret on chain to draw who drops first; no reveal forfeits to Player 2.'],
+      ['Deposit', 'An eligible table requires the same deposit as the opener, plus 0.1 KAS for moves and the network fee.'],
+      ['First move', 'The opener reveals the secret to draw who drops first. Once the window expires without a reveal, anyone can record a win for the second player.'],
       ['Drop discs', 'Each move is a transaction. The script checks the column, gravity and the turn.'],
       ['Four in a row', 'Four in a row wins. If the player to move misses the move window, anyone can end the game for the other player.'],
     ],
-    payout: 'The winner gets the game value minus the event fee, which goes to this event fee vault. A full board is a draw: each player gets half, minus half the fee each. Check the transaction to confirm payment.',
+    payout: 'The winner receives the remaining game value after the event and network fees. A full board without a winning line splits that amount between both sides. Check the payout transaction.',
   },
   checkers: {
     hero: 'Eight by eight checkers with on-chain first-mover draw, forced captures, multi jumps and kings.',
     accent: '#D9A55B',
     how: [
-      ['Open', 'Set a deposit of 10 to 1,000,000 KAS a player and a move window with a fresh reveal commit. Nobody picks who starts.'],
-      ['Join and reveal', 'A second player joins with the same deposit and salt. Revealing the secret draws who moves first on chain; no reveal forfeits to Player 2.'],
+      ['Deposit', 'An eligible table requires the same deposit as the opener, plus 0.1 KAS for moves and the network fee.'],
+      ['First move', 'The opener reveals the secret to draw who moves first. Once the window expires without a reveal, anyone can record a win for the second player.'],
       ['Move', 'Steps and jumps are transactions. A capture must be taken. If a player skips one, anyone can prove it on chain and the other player wins.'],
-      ['Finish', 'Taking every piece, a resign or a missed move window ends the game. A draw by offer, or after 300 plies, splits the game value.'],
+      ['Finish', 'Taking the last piece, resignation or a timeout can end the game. Either side can offer a draw for the other to accept. The script also checks the move limit.'],
     ],
-    payout: 'The winner gets the game value minus the event fee, which goes to this event fee vault. A draw pays each player half, minus half the fee each. Check the transaction to confirm payment.',
+    payout: 'The winner receives the remaining game value after the event and network fees. A draw splits that amount between both sides. Check the payout transaction.',
   },
   dead_switch: {
-    hero: 'Lock KAS for someone you name. Check in to reset the clock. If you go quiet, anyone can pay your heir.',
+    hero: 'Check the holder, heir and deadline on an existing switch. A confirmed check-in resets the clock.',
     accent: '#FF3B30',
     how: [
-      ['Lock', 'Lock at least 20.1 KAS. 20 KAS stays in the switch and 0.1 KAS pays the check-in fees. Name an heir and a check-in interval in DAA.'],
+      ['Switch terms', 'The switch names a holder, an heir and a check-in interval. Its balance covers the check-in fees.'],
       ['Check in', 'Each check-in you sign resets the clock. You can also change the interval or the heir.'],
       ['Silence', 'Once the coin is older than the interval, the node accepts a keyless trigger from anyone.'],
-      ['Cancel', 'Until then, you can cancel and take the coin back, less the event fee (2% here). The contract keeps that fee in the event fee vault on a cancel too.'],
+      ['Cancel', 'The holder can request the balance back, less the event fee and network fee, while the coin remains unspent.'],
     ],
-    payout: 'A trigger pays the heir the coin minus the event fee, which goes to this event fee vault. Check whether the trigger has been confirmed after the interval passes. A cancel returns the coin to the holder minus the same fee.',
+    payout: 'After the interval, anyone can submit the payment to the heir. The remaining balance covers the event and network fees. Check the transaction to confirm who received the funds.',
   },
 });
 
@@ -386,32 +460,35 @@ export function findRow(game, covenantId) {
   return old ? { ...old, placement: old.legacy_from || 'finished' } : null;
 }
 
-const units = (u) => Number(u || 0) * 1000000;
+const unitText = value => kasText(unitAmount(value)) || 'Unavailable';
 
 /** The headline numbers of one instance, straight from its chain state. */
-export function rowStats(kind, row) {
+export function rowStats(kind, row, fresh = true) {
   const st = row?.state || {};
-  const value = Number(row?.current_coin?.value_sompi || 0);
-  const out = [[EVENT_KIND_SET.has(kind) ? 'Event value' : kind === 'dead_switch' ? 'Locked' : 'Game value', kasText(value) || 'Unavailable']];
+  // A standalone state summary can also describe a local snapshot with no chain identity.
+  const value = !row?.covenant_id && GAME_KIND_SET.has(kind)
+    ? kasText(row?.current_coin?.value_sompi) || 'Unavailable' : templateBalance(kind, row, fresh);
+  const out = [[EVENT_KIND_SET.has(kind) ? 'Event value' : kind === 'dead_switch' ? 'Locked' : 'Game value', value]];
   if (kind === 'price_event') {
-    out.push(['Higher side', `${kasText(units(st.total_h)) || '0 KAS'}, ${Number(st.n_h || 0)}`]);
-    out.push(['Lower side', `${kasText(units(st.total_b)) || '0 KAS'}, ${Number(st.n_b || 0)}`]);
+    out.push(['Higher side', `${unitText(st.total_h)}, ${safeUint(st.n_h) ?? 'unknown count'}`]);
+    out.push(['Lower side', `${unitText(st.total_b)}, ${safeUint(st.n_b) ?? 'unknown count'}`]);
   } else if (kind === 'pool_event') {
-    const tot = [0, 1, 2, 3].reduce((a, i) => a + units(st[`p${i}`]), 0);
-    out.push(['In the pools', kasText(tot) || '0 KAS']);
-    out.push(['Deposits', String(Number(st.n || 0))]);
+    const pools = [0, 1, 2, 3].map(i => unitAmount(st[`p${i}`]));
+    const total = pools.includes(null) ? null : pools.reduce((a,b) => a+b, 0n);
+    out.push(['In the pools', kasText(total) || 'Unavailable']);
+    out.push(['Deposits', String(safeUint(st.n) ?? 'Unavailable')]);
   } else if (kind === 'guess_pips' || row?.kind === 'guess_pips') {
-    if (row?.ctor_values?.stake != null) out.push(['Per guess', kasText(units(row.ctor_values.stake)) || '1 KAS']);
-    out.push(['Pool', kasText(units(st.pool)) || '0 KAS']);
+    if (row?.ctor_values?.stake != null) out.push(['Per guess', unitText(row.ctor_values.stake)]);
+    out.push(['Pool', unitText(st.pool)]);
     if (Number(st.best_set) === 1) out.push(['Closest so far', `$${(Number(st.best_pips) / 10000).toFixed(4)}`]);
   } else if (kind === 'guess_cent') {
-    out.push(['Pool', kasText(units(st.pool)) || '0 KAS']);
+    out.push(['Pool', unitText(st.pool)]);
     if (Number(st.best_set) === 1) out.push(['Closest so far', `$${(Number(st.best_cents) / 100).toFixed(2)}`]);
   } else if (kind === 'tic_match') {
-    out.push(['Per player', kasText(units(st.amount)) || '']);
-    out.push(['Marks', String(Number(st.moves || 0))]);
+    out.push(['Per player', unitText(st.amount)]);
+    out.push(['Marks', String(safeUint(st.moves) ?? 'Unavailable')]);
   } else if (kind === 'connect4' || kind === 'checkers') {
-    out.push(['Deposit each', kasText(Number(st.stake || 0)) || '']);
+    out.push(['Deposit each', kasText(st.stake) || 'Unavailable']);
     out.push([kind === 'checkers' ? 'Plies' : 'Discs', String(Number(kind === 'checkers' ? st.plies : st.moves) || 0)]);
     if (kind === 'checkers') out.push(['Pieces', `${Number(st.left1 ?? 12)} vs ${Number(st.left2 ?? 12)}`]);
   } else if (kind === 'dead_switch') {
@@ -598,15 +675,18 @@ export function heroCounts(kind, rows) {
 /** What a second player puts in to join a waiting game, read from the coin. */
 export function joinOffer(kind, row) {
   const st = row?.state || {};
-  const coinV = Number(row?.current_coin?.value_sompi || 0);
+  if (legacyBoard(kind, row) || row?.current_coin?.unspent === false) return null;
   if (kind === 'tic_match') {
     const one = Number(st.amount || 0) * 1000000;
     return { stake: one, extra: 0, total: one, text: `${kasText(one)} as one exact coin, the same as the opener`, fee: 'plus the network fee from a second coin' };
   }
   if (kind === 'connect4' || kind === 'checkers') {
-    const stake = Number(st.stake || 0);
-    const gas = Math.max(0, coinV - stake);
-    return { stake, extra: gas, total: stake + gas, text: `${kasText(stake)} deposit, the same as the opener`, fee: gas ? `plus ${kasText(gas)} for move fees, like the opener, and the network fee` : 'plus the network fee' };
+    const stake = safeUint(st.stake);
+    // covex_games::build_action charges a fixed GAS reserve, even if the
+    // listed coin value differs. The wallet quotes the network fee separately.
+    const gas = 10_000_000;
+    if (!stake || !Number.isSafeInteger(stake + gas)) return null;
+    return { stake, extra: gas, total: stake + gas, text: `${kasText(stake)} deposit, the same as the opener`, fee: `plus ${kasText(gas)} for moves. The network fee is separate` };
   }
   return null;
 }

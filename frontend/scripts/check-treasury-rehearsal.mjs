@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import {resolve,sep} from 'node:path';
 import { chromium,firefox,webkit } from 'playwright';
 import { RECORD } from '../src/lib/treasurySettlement.js';
-const root = fs.realpathSync(process.env.COVEX_SITE_DIST || 'dist');
+const root = fs.realpathSync(process.env.COVEX_RESEARCH_DIST || 'offline-dist');
 const output = process.env.COVEX_REVIEW_DIR;
 if (output) fs.mkdirSync(output,{recursive:true});
 const origin='https://covex.studio';

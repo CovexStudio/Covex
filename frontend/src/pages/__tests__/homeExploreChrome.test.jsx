@@ -17,7 +17,7 @@ const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(srcRoot, rel), 'utf8');
 const EXPLORER = read('pages/Explorer.jsx');
 const INTENT = read('components/IntentPaths.jsx');
-const hero = EXPLORER.slice(EXPLORER.indexOf('<h1'), EXPLORER.indexOf('See what the'));
+const hero = EXPLORER.slice(EXPLORER.indexOf('<section ref={firstScreenRef}'), EXPLORER.indexOf('</ProjectShortcuts>'));
 const controls = EXPLORER.slice(EXPLORER.indexOf('id="explorer-search"'), EXPLORER.indexOf('{/* SEARCH TAB */}'));
 
 beforeAll(() => { installBrowserEnvStub(); });
@@ -107,11 +107,14 @@ describe('home hero doors and CTAs', () => {
     expect(arrow).toContain('rgba(73, 234, 203, 0.45)');
     expect(hero).toContain('Build your own Covenant');
     expect(hero).not.toContain('Start Building');
-    expect(hero).toContain('Rules written in');
-    expect(hero).toContain('enforced by Kaspa.');
-    expect(hero).toContain('Build the event interface around them in Studio');
+    expect(hero).toMatch(/Kaspa enforces your <span [^>]+>SilverScript<\/span> rules\./);
+    expect(hero).toMatch(/In Studio, <Link to="\/studio\?new=1" [^>]+>start blank<\/Link> or <Link to="\/studio\?import=1" [^>]+>import a project<\/Link>/);
+    expect(hero.indexOf('Build your own Covenant')).toBeLessThan(hero.indexOf('In Studio,'));
+    expect(hero.indexOf('In Studio,')).toBeLessThan(hero.indexOf('See what the'));
+    expect(hero.indexOf('See what the')).toBeLessThan(hero.indexOf('Explore events'));
+    expect(hero).toContain('className="community-directory" to="/explore"');
     expect(hero).not.toContain('publish it all with one signature');
-    expect(hero).toContain('Funding and publishing each need approval.');
+    expect(hero).toContain('Design without a wallet. Approve funding and publishing separately.');
     for (const route of ['/studio?new=1', '/studio?import=1', '/explore']) {
       expect(hero).toContain(`to="${route}"`);
     }

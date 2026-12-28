@@ -58,3 +58,27 @@ describe('developer API inventory', () => {
     expect(COMPILE_SAMPLE).toContain('contract Signed()');
   });
 });
+
+describe('request examples and console output', () => {
+  it('passes the compiler a JSON string containing the exact edited source', () => {
+    const endpoint = API_ENDPOINTS.find(x => x.id === 'POST /compile');
+    const source = 'contract Example() {\n  // "text"\n}';
+    const example = fetchSnippetForEndpoint(endpoint, {}, { source });
+    expect(example).toContain('body: '+JSON.stringify(JSON.stringify({source})));
+    expect(fetchSnippetForEndpoint(endpoint, {}, {source:''})).toContain('body: '+JSON.stringify('{"source":""}'));
+  });
+
+  it('preserves multiple query parameters as one shell argument', () => {
+    const endpoint = API_ENDPOINTS.find(x => x.id === 'GET /covenants');
+    expect(curlForEndpoint(endpoint, { limit:3, offset:1, q:'A B' }, {origin:'https://example.invalid'}))
+      .toBe("curl -sS 'https://example.invalid/covenants?limit=3&offset=1&q=A+B'");
+  });
+
+  it('formats the API response without changing number tokens', async () => {
+    const { formatApiResponse } = await import('../developerApi.js');
+    const wire = '{"balance":9007199254740993,"min":1e-8,"amount":3.0000000000000001,"zero":-0}';
+    const result = formatApiResponse(wire);
+    expect(result.replace(/\s/g,'')).toBe(wire);
+    expect(formatApiResponse('Reply unavailable')).toBe('Reply unavailable');
+  });
+});

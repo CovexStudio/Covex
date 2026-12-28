@@ -148,6 +148,7 @@ export function DiscoveryCard({directory,item,children}) {
   return <div className="ev-dir-card" onClickCapture={event=>directory.leaving?.(id,event)}>
     {(phase?.label || sponsored)&&<p className="ev-event-phase" data-ended={phase?.ended}>
       {sponsored && 'Sponsored'}{sponsored && phase?.label && ' · '}{phase?.label}
+      {phase?.label==='Refund phase' && !stale && amount > 0n && '. Check your receipt for eligibility.'}
       {phase?.label==='Awaiting closure' && '. A close transaction is still required.'}
     </p>}
     {children(saved&&<button type="button" className="ev-bookmark" aria-pressed={active} aria-label={'Save '+name}

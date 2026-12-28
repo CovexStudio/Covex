@@ -46,20 +46,21 @@ pub fn quota_bytes_for_tier(tier: Option<&str>) -> u64 {
     }
 }
 
-/// Format exact bytes into a concise human string (decimal MB/KB/B).
+/// Decimal units, preserving the last byte even at a plan boundary.
 pub fn format_bytes_human(bytes: u64) -> String {
-    if bytes >= 1_000_000 {
-        let mb = bytes as f64 / 1_000_000.0;
-        if bytes.is_multiple_of(1_000_000) {
-            format!("{} MB", bytes / 1_000_000)
-        } else {
-            format!("{:.2} MB", mb)
-        }
-    } else if bytes >= 1_000 {
-        format!("{:.1} KB", bytes as f64 / 1_000.0)
-    } else {
-        format!("{} B", bytes)
+    let (unit, digits, label) = match bytes {
+        1 => return "1 byte".into(),
+        0..=999 => return format!("{bytes} bytes"),
+        1_000..=999_999 => (1_000, 3, "KB"),
+        _ => (1_000_000, 6, "MB"),
+    };
+    let whole = bytes / unit;
+    let remainder = bytes % unit;
+    if remainder == 0 {
+        return format!("{whole} {label}");
     }
+    let fraction = format!("{remainder:0digits$}");
+    format!("{whole}.{} {label}", fraction.trim_end_matches('0'))
 }
 
 /// One billable asset reference: content-addressed key (sha256 or fallback key) and exact byte size.
@@ -100,6 +101,7 @@ pub struct WalletStorageSummary {
 pub struct QuotaExceeded {
     pub tier: &'static str,
     pub used_bytes: u64,
+    pub reserved_bytes: u64,
     pub projected_bytes: u64,
     pub quota_bytes: u64,
     pub available_bytes: u64,
@@ -116,6 +118,7 @@ impl QuotaExceeded {
             "message": self.message,
             "tier": self.tier,
             "used_bytes": self.used_bytes,
+            "reserved_bytes": self.reserved_bytes,
             "projected_bytes": self.projected_bytes,
             "quota_bytes": self.quota_bytes,
             "available_bytes": self.available_bytes,
@@ -438,7 +441,8 @@ pub fn check_quota_for_update(
     }
 
     let bytes_over = projected_used_bytes.saturating_sub(quota_bytes);
-    let available_bytes = quota_bytes.saturating_sub(current_used_bytes);
+    let available_bytes =
+        quota_bytes.saturating_sub(current_used_bytes.saturating_add(other_reservations));
     let tier_label = match canon_tier {
         "FREE" => "Free",
         "BUILDER" => "Builder",
@@ -446,18 +450,23 @@ pub fn check_quota_for_update(
         "MAX" => "MAX",
         _ => "Free",
     };
+    let action = if other_reservations > 0 {
+        "Other uploads have reserved space. Wait for them to finish or reduce the update."
+    } else if canon_tier == "MAX" {
+        "Reduce the update or free space before trying again."
+    } else {
+        "Reduce the update, free space or upgrade your plan."
+    };
     let message = format!(
-        "This update exceeds your {} storage limit ({}) by {} ({} bytes). Free up at least {} bytes or upgrade your plan. Your draft is preserved.",
-        tier_label,
+        "This update exceeds your {tier_label} storage limit ({}) by {}. {action} Your draft is preserved.",
         format_bytes_human(quota_bytes),
         format_bytes_human(bytes_over),
-        bytes_over,
-        bytes_over,
     );
 
     Err(QuotaExceeded {
         tier: canon_tier,
         used_bytes: current_used_bytes,
+        reserved_bytes: other_reservations,
         projected_bytes: projected_used_bytes,
         quota_bytes,
         available_bytes,
@@ -548,6 +557,58 @@ mod tests {
     }
 
     #[test]
+    fn exact_decimal_size_never_rounds_a_constrained_upload() {
+        for (size, label) in [
+            (0, "0 bytes"),
+            (1, "1 byte"),
+            (999, "999 bytes"),
+            (1_000, "1 KB"),
+            (1_001, "1.001 KB"),
+            (999_999, "999.999 KB"),
+            (1_000_000, "1 MB"),
+            (5_000_001, "5.000001 MB"),
+            (124_999_999, "124.999999 MB"),
+            (u64::MAX, "18446744073709.551615 MB"),
+        ] {
+            assert_eq!(format_bytes_human(size), label);
+        }
+    }
+
+    #[test]
+    fn quota_rejection_reports_remaining_room_after_other_uploads() {
+        let projects = BTreeMap::new();
+        let spent = HashSet::new();
+        let check = |tier, reserved, size| {
+            check_quota_for_update(
+                &projects,
+                "/nonexistent",
+                "owner",
+                None,
+                Some(tier),
+                &spent,
+                "new",
+                vec![AssetRef {
+                    key: "ab".repeat(32),
+                    size,
+                }],
+                reserved,
+            )
+        };
+        assert!(check("FREE", 250_001, 4_749_999).is_ok());
+        let err = check("FREE", 250_001, 4_750_000).unwrap_err();
+        assert_eq!(err.available_bytes, 4_749_999);
+        assert_eq!(err.to_json()["available_bytes"], 4_749_999);
+        assert_eq!(err.to_json()["reserved_bytes"], 250_001);
+        assert_eq!(err.bytes_to_free, 1);
+        assert!(err.message.contains("by 1 byte."));
+        assert!(!err.message.contains("1 bytes"));
+        let max = check("MAX", 500_000_001, 5_000_000).unwrap_err();
+        assert_eq!(max.available_bytes, 0);
+        assert!(max.message.contains("5.000001 MB"));
+        assert!(!max.message.contains("upgrade"));
+    }
+
+    #[test]
     fn tier_quotas_are_exact_decimal_bytes_and_paid_replaces_free() {
         assert_eq!(quota_bytes_for_tier(None), 5_000_000);
         assert_eq!(quota_bytes_for_tier(Some("FREE")), 5_000_000);
@@ -623,7 +684,8 @@ mod tests {
             assert_eq!(err.bytes_over, 1);
             assert_eq!(err.bytes_to_free, 1);
             assert_eq!(err.quota_bytes, cap);
-            assert!(err.message.contains("1 bytes"));
+            assert!(err.message.contains("by 1 byte."));
+            assert!(!err.message.contains("1 bytes"));
             assert!(err.message.contains("Your draft is preserved."));
         }
     }

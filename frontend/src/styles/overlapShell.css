@@ -16,7 +16,7 @@
     flex: 0 1 auto !important;
     min-width: 0 !important;
   }
-  html body nav.site-header > div:first-child .site-logo img { max-width: 100% !important; }
+  html body nav.site-header > div:first-child .site-logo :is(img, svg) { max-width: 100% !important; }
   html body nav.site-header .site-header-tools {
     flex: 1 0 178PX !important;
     min-width: 178PX !important;

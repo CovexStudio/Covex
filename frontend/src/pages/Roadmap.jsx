@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { keepScrollOnNextNavigation } from '../lib/scrollToTop.js';
-import { evaluateGrant, reviewers } from '../lib/treasuryExample.js';
+import PreviousResearchFiles from './PreviousResearchFiles.jsx';
 import roadmap from '../lib/roadmap.json';
 
 import './roadmap.css';
@@ -14,17 +14,13 @@ function Heading({ id, children }) {
   return <h2 id={id} tabIndex={-1} data-focus-fragment="" className="scroll-mt-28 max-w-3xl h-page text-white light:text-slate-900">{children}</h2>;
 }
 
-// Edit the current lesson without creating a Back entry for every checkbox.
-// Only the public area and instruction are shareable. The four fictional choices belong
-// to this history entry and never become URL, storage or Studio input.
+// Keep the comparison shareable without filling history on each change.
 function useLessonEntry() {
-  const { pathname, search, hash, state } = useLocation();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
-  return (params, choices) => {
+  return params => {
     keepScrollOnNextNavigation();
-    navigate({ pathname, search: params?.toString() ?? search, hash }, {
-      replace: true, state: choices ? { ...state, ...choices } : state,
-    });
+    navigate({pathname, search:params.toString(), hash}, {replace:true});
   };
 }
 
@@ -45,55 +41,6 @@ function lessonParams(area, opcode) {
   if (area) params.set('area', area);
   if (opcode) params.set('opcode', opcode);
   return params;
-}
-
-function useGrantMask() {
-  const saved = useLocation().state?.roadmapGrant;
-  return Number.isInteger(saved) && saved >= 0 && saved < 16 ? saved : 3;
-}
-
-function Treasury() {
-  const mask = useGrantMask();
-  const remember = useLessonEntry();
-  function toggle(bit) {
-    const next = mask ^ (1 << bit);
-    remember(null, { roadmapGrant: next });
-  }
-  const votes = reviewers.filter((_, bit) => mask & (1 << bit));
-  const processed = Boolean(mask & 8);
-  const grant = evaluateGrant(votes, processed);
-  return (
-    <section aria-labelledby="treasury">
-      <Heading id="treasury">What a vProg could remember</Heading>
-      <p className={copy}>
-        A verifiable program, or vProg, could keep track of a community’s budget across many grants.
-        Once it reserves money for a grant, it could recognize the same request and refuse to pay twice.
-      </p>
-      <p className={copy}>
-        Try it with 1,000 fictional credits. Two of the three reviewers need to approve a grant of 250.
-        This example runs in your browser and never moves KAS.
-      </p>
-      <fieldset className="mt-5 min-w-0">
-        <legend className="font-semibold text-white">Who approves grant 042?</legend>
-        <div className="flex flex-wrap gap-x-7">
-          {reviewers.map((person, bit) => <label key={person} className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-            <input type="checkbox" className="size-4 accent-kaspa-green" checked={votes.includes(person)}
-              onChange={() => toggle(bit)} />
-            {person}
-          </label>)}
-        </div>
-        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-          <input type="checkbox" className="size-4 shrink-0 accent-kaspa-green" checked={processed} onChange={() => toggle(3)} />
-          This grant was already approved
-        </label>
-      </fieldset>
-      <p className={copy} role="status" aria-live="polite" aria-atomic="true">
-        <strong className="text-kaspa-green">{grant.outcome}.</strong>{' '}
-        {processed ? 'The grant ID already has a reservation.' : grant.accepted ? 'The group has enough votes.' : grant.note}{' '}
-        The treasury has <span className="font-mono">{grant.available}</span> credits available and <span className="font-mono">{grant.reserved}</span> reserved.
-      </p>
-    </section>
-  );
 }
 
 function OpcodeResearch() {
@@ -139,7 +86,6 @@ function Review() {
 }
 
 function ResearchDetails({ area, opcode, expanded }) {
-  const mask = useGrantMask();
   const [key, choose] = useState(area?.id ?? roadmap.tracks[0].id);
   const track = roadmap.tracks.find(item => item.id === key);
   return (
@@ -169,7 +115,7 @@ function ResearchDetails({ area, opcode, expanded }) {
           </p>
           <div className="mt-2 flex flex-wrap gap-x-6 text-sm">
             <a className={link + ' inline-flex min-h-11 items-center'} href={roadmap.sources[track.source]} rel="noreferrer">Source reviewed {track.reviewed} UTC</a>
-            <Link className={link + ' inline-flex min-h-11 items-center'} to={'/roadmap?' + lessonParams(key, opcode) + '#review'} state={{ roadmapGrant: mask }}>Link to this area</Link>
+            <Link className={link + ' inline-flex min-h-11 items-center'} to={'/roadmap?' + lessonParams(key, opcode) + '#review'}>Link to this area</Link>
           </div>
         </div>
         <section aria-labelledby="proofs">
@@ -219,10 +165,9 @@ export default function Roadmap() {
             What’s next for <span className="text-kaspa-green light:text-teal-700">Covex</span>
           </h1>
           <p className="lede mt-5 max-w-2xl text-pretty">
-            You can now design before funding. We’re making payments easier to track
-            and exploring what vProgs could bring to Kaspa.
+            Design before you fund. Follow our work on interrupted payments, independent recovery and the rules Kaspa could support next.
           </p>
-          <div className="mt-6"><a className="cx-btn cx-btn-mint" href="#treasury">Try the vProg example</a></div>
+
         </header>
         <div className="mt-10 max-w-[40rem]">
           <section aria-labelledby="tracks">
@@ -260,20 +205,22 @@ export default function Roadmap() {
             </p>
           </section>
           <OpcodeResearch />
-          <Treasury />
-          <section aria-labelledby="mainnet">
-            <Heading id="mainnet">What would it take to go live?</Heading>
-            <p className={copy}>
-              <a href={roadmap.sources.prototype} rel="noreferrer" className={link}>Kaspa’s vProg prototype</a> is still research.{' '}
-              <Link to="/studio?vprog=treasury" className={link}>Open the grant example in Studio</Link>.
-              The example generates no proof. Covex can’t accept vProg deposits, settle a result or process withdrawals.
+          <section aria-labelledby="bigger-picture">
+            <Heading id="bigger-picture">Bigger picture</Heading>
+            <p id="treasury" tabIndex={-1} data-focus-fragment="" className={copy + ' scroll-mt-28'}>
+              Today a covenant checks how its own output is spent. Imagine several grants drawing on one budget.
+              A verifiable program, or vProg, could remember earlier reservations so two grants couldn’t claim the same funds.
+              Participants could check how much remains and why.
             </p>
-            <p className={copy}>
-              A prover would need to show how the program reached its result. An independent verifier would check it against the accepted transaction history.
-              We’d also need compatible mainnet rules, the full cost in your wallet and a way to recover funds independently.
+            <p id="mainnet" tabIndex={-1} data-focus-fragment="" className={copy + ' scroll-mt-28'}>
+              The <a href={roadmap.sources.prototype} rel="noreferrer" className={link}>Kaspa prototype</a> we reviewed
+              on <time dateTime="2026-12-28">28 December 2026</time> is research.
+              Verifying the result, settling on mainnet and recovering funds independently remain open questions.
+              Each needs protocol support and a separate review before Covex enables it.
             </p>
+            <PreviousResearchFiles />
+            <div className="mt-8"><Review /></div>
           </section>
-          <Review />
         </div>
       </div>
     </div>

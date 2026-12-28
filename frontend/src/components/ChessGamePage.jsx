@@ -37,7 +37,8 @@ import {
   gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody,
   nextMoveLog, moveRows, boardCodes, pieceKey, squareName, PROMO_CODE, loadChess,
 } from '../lib/chessTable.js';
-import { CommitSecretBackup, GameRunMessage, useGameRunner } from './GamePlay.jsx';
+import { CommitSecretBackup, GameRunMessage } from './GamePlay.jsx';
+import { useGameRunner } from '../lib/useGameRunner.js';
 import DrawReveal, { useDrawReveal } from './startBoards/DrawReveal.jsx';
 import StartBoard, { StartFlow } from './startBoards/StartBoard.jsx';
 import { START_BOARD_HEX, drawResult } from '../lib/startBoard.js';

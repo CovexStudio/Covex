@@ -6,7 +6,8 @@ import { readMine, saveMine, listMine } from '../../lib/platform/myCovenants.js'
 import { getClaim } from '../../lib/claim/claimApi.js';
 import { hydrateClaimedWorkspace } from '../../lib/claim/claimedWorkspace.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
-import WalletStorageMeter, { draftStorageBytes } from '../../components/WalletStorageMeter.jsx';
+import WalletStorageMeter from '../../components/WalletStorageMeter.jsx';
+import { draftStorageBytes } from '../../lib/planCapacity.js';
 import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { isLocalProject } from '../../lib/platform/studioDraftProject.js';
 import LocalWorkspace, { LegacyDesign } from './LocalWorkspace.jsx';

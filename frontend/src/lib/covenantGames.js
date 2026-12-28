@@ -1,4 +1,6 @@
 import { uint64 } from './exactUint.js';
+import { exactKasFromSompi, legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
+import { claimPoint } from './claim/claimOutput.js';
 // covenantGames.js - Explore "Covenant games" (/t20u, 2026-11-25).
 //
 // Pure helpers for the Explore section that lists the covenant templates Covex can open
@@ -217,23 +219,77 @@ export function shortId(id) {
   return s.length > 16 ? `${s.slice(0, 8)}...${s.slice(-6)}` : s;
 }
 
-/** Sompi locked in one unspent instance coin. Finished or spent coins do not count. */
+/** A confirmed spent coin contributes zero. Unknown reads invalidate the subtotal. */
 export function instanceLockedSompi(row) {
   const coin = row?.current_coin;
-  if (!coin || coin.unspent === false) return 0;
-  const n = Number(coin.value_sompi);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  if (!coin || typeof coin !== 'object' || coin.unspent_from) return null;
+  if (coin.unspent === false) return 0n;
+  // Legacy template rows omitted the flag. An explicit null means a failed read.
+  if ('unspent' in coin && coin.unspent !== true) return null;
+  return uint64(coin.value_sompi);
 }
 
-/** On-chain TVL of one Explore event card: live waiting and in-play coins, or the server tvl_kas. */
-export function gameLiveTvlKas(game) {
-  const tables = Array.isArray(game?.tables) ? game.tables : [];
-  if (tables.length && tables.every((t) => t && t.tvl_kas != null && Number.isFinite(Number(t.tvl_kas)))) {
-    return tables.reduce((s, t) => s + (Number(t.tvl_kas) || 0), 0);
+function summarySompi(table) {
+  if (Object.hasOwn(table, 'tvl_sompi')) return uint64(table.tvl_sompi);
+  const kas = table.tvl_kas;
+  return lockedSompiFromKas(typeof kas === 'number' ? legacyKasDecimal(kas) : kas);
+}
+
+function liveTableSompi(table, rows, seen) {
+  if (!table || typeof table !== 'object') return null;
+  if (rows === undefined) return summarySompi(table);
+  if (!rows || typeof rows !== 'object') return null;
+  if (!('waiting' in rows) && !('active' in rows)) return summarySompi(table);
+  const { waiting, active } = rows;
+  if (!Array.isArray(waiting) || !Array.isArray(active)) return null;
+  if (!waiting.length && !active.length && ('tvl_sompi' in table || 'tvl_kas' in table)) {
+    return summarySompi(table);
   }
-  if (game?.tvl_kas != null && Number.isFinite(Number(game.tvl_kas))) return Number(game.tvl_kas);
-  const rows = [...(game?.waiting || []), ...(game?.active || [])];
-  return rows.reduce((s, r) => s + instanceLockedSompi(r), 0) / 1e8;
+  let sum = 0n;
+  for (const group of [waiting, active]) for (const row of group) {
+    const value = instanceLockedSompi(row);
+    if (value === null) return null;
+    const coin = row.current_coin;
+    // Older rows can lack a reference. Never infer index zero from a partial one.
+    if ('tx_id' in coin || 'txid' in coin || 'index' in coin || 'outpoint_index' in coin) {
+      const point = claimPoint(coin);
+      if (!point) return null;
+      const key = point.tx_id + ':' + point.index;
+      if (seen.has(key)) {
+        if (seen.get(key) !== value) return null;
+        continue;
+      }
+      seen.set(key, value);
+    }
+    sum += value;
+  }
+  return uint64(sum);
+}
+
+/** Prefer actual waiting and in-play outputs to approximate KAS summaries.
+ * Rows from the closed guess_cent template belong to the separate Legacy list. */
+export function gameLiveTvlSompi(game) {
+  if (!game || typeof game !== 'object' ||
+      ('tables' in game && !Array.isArray(game.tables))) return null;
+  const seen = new Map();
+  if (!game.tables?.length) return liveTableSompi(game, game, seen);
+  let total = 0n;
+  for (const table of game.tables) {
+    if (table?.kind === 'guess_cent') continue;
+    const value = liveTableSompi(table, table?.instances, seen);
+    if (value === null) return null;
+    total += value;
+  }
+  return uint64(total);
+}
+
+/** Preserve the legacy number only when it round-trips to the same sompi. */
+export function gameLiveTvlKas(game) {
+  const total = gameLiveTvlSompi(game);
+  if (total === null) return null;
+  const text = exactKasFromSompi(total);
+  const legacy = Number(text);
+  return lockedSompiFromKas(legacyKasDecimal(legacy)) === total ? legacy : text;
 }
 
 /** Newest instance timestamp on a grouped event, used only as a sort tie-break. */
@@ -250,11 +306,15 @@ export function gameNewestTimestamp(game) {
 /** One listed instance as plain text. Values come only from the server row. */
 export function instanceText(row) {
   if (!row) return '';
-  const value = row.current_coin?.value_sompi ?? row.deposit_sompi;
+  const current = Object.hasOwn(row, 'current_coin');
+  const value = current ? instanceLockedSompi(row) : row.deposit_sompi;
   const parts = [];
   if (row.table && row.kind === 'chess') parts.push(row.table);
   const v = kasText(value);
-  if (v) parts.push(`game value ${v}`);
+  if (current && row.current_coin?.unspent === false) parts.push('coin spent');
+  else if (current) parts.push(v ? `game value ${v}` : 'game value unavailable');
+  else if (v) parts.push(`deposit ${v}`);
+  else parts.push('game value unavailable');
   const f = feePercent(row.fee_bps);
   if (f) parts.push(`fee ${f}`);
   return parts.join(', ');

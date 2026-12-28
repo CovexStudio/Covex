@@ -44,6 +44,13 @@ html.dark main.instrument-page .cx-plans .plan-grid .plan-action:disabled {
 .cx-plans [data-price-state] > div:first-child { row-gap: .15rem; }
 .cx-plans .pricing-tier-card [data-price-state] { padding-bottom: .75rem; }
 .cx-plans .cxu-finder-result { overflow-wrap: anywhere; }
+.cx-plans .cxu-finder-result, .cx-plans .cxu-dropzone { font-variant-numeric: tabular-nums; }
+.cx-plans .cxu-finder-field > span, .cx-plans .cxu-dropzone > p:first-of-type { text-wrap: balance; }
+.cx-plans .plan-estimate { min-width: 0; font-size: .875rem; line-height: 1.5; color: var(--plan-muted); }
+.cx-plans .plan-estimate p { margin-top: .15rem; }
+.cx-plans .cxu-finder-field input[aria-invalid="true"] { border-color: #f8ac86; }
+.cx-plans .cxu-finder-field input, .cx-plans .cxu-finder button, .cx-plans .plan-notice button { scroll-margin-block: 4.5rem .5rem; }
+.cx-plans button[aria-disabled="true"] { cursor: wait; }
 .cx-plans :is(button,input,a,[tabindex]):focus-visible { outline: 2px solid #49eacb; outline-offset: 4px; }
 @media (max-width: 1055px) { .cx-plans .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) {

@@ -11,7 +11,7 @@
 //   - the last complete answer is kept in this browser, and an answer that is empty, marked
 //     incomplete, or shorter than that last complete answer is merged with it instead of replacing it.
 // Only removals are kept. An event that still holds KAS is never in these lists, so it is never hidden.
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { apiUrl } from './apiBase.js';
 import { REMOVED_FLOOR } from './removedPagesFloor.js';
 import { explorePageKey } from './explorePageKey.js';
@@ -102,7 +102,7 @@ export function mergeRemovedPages(fresh, known, floor = REMOVED_FLOOR) {
 }
 
 export function isRemovedPage(state, ids) {
-  if (!state) return false;
+  if (!state?.removed) return false;
   return (Array.isArray(ids) ? ids : [ids]).some((id) => state.removed.has(explorePageKey(id)?.key));
 }
 
@@ -142,12 +142,46 @@ export function acceptRemovedPagesBody(body) {
   return state;
 }
 
-export function fetchRemovedPages() {
-  if (cached && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cached);
+// The broad removal filter includes historical and partial data. Proof
+// for a specific template output is deliberately narrower and transient.
+// Never promote a Studio ID, a genesis alias or a browser cache to proof.
+export function verifiedTemplateIds(body, parsed = parseRemovedPages(body)) {
+  const ids = new Set();
+  if (!parsed?.authoritative || body?.success !== true || body.error || body.degraded || body.node_read === false ||
+      body.failed_reads !== 0 || body.kept_from_last_complete !== 0 ||
+      (body.studio_complete !== undefined && body.studio_complete !== true)) return ids;
+  for (const row of body.removed) {
+    if (row?.source === 'event_template' && typeof row.id === 'string' &&
+        /^[a-f0-9]{64}$/.test(row.id) && Array.isArray(row.ids) &&
+        row.ids.length === 2 && row.ids[0] === row.id) ids.add(row.id);
+  }
+  return ids;
+}
+
+export const TemplateRead = createContext(null);
+
+export function fetchRemovedPages(verify = false) {
+  if (!verify && cached && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cached);
   if (!known) known = readStored();
   if (!pending) {
-    pending = fetch(apiUrl('/explore/removed-pages'), { cache: 'no-store', headers: { accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : null))
+    const started = Date.now();
+    // Include the body read. A stalled stream must not block later checks
+    // or supply a late answer after the request has timed out.
+    const controller = new AbortController();
+    let timeout;
+    const deadline = new Promise(resolve => {
+      timeout = setTimeout(() => {
+        resolve(null);
+        controller.abort();
+      }, 12000);
+    });
+    const read = async () => {
+      const response = await fetch(apiUrl('/explore/removed-pages'), {
+        cache: 'no-store', headers: { accept: 'application/json' }, signal: controller.signal,
+      });
+      return response.ok ? response.json() : null;
+    };
+    pending = Promise.race([read(), deadline])
       .catch(() => null)
       .then((b) => {
         const fresh = parseRemovedPages(b);
@@ -156,21 +190,38 @@ export function fetchRemovedPages() {
         cached = state;
         // A partial answer is asked again sooner, so the list catches up once the node is back.
         cachedAt = good ? Date.now() : Date.now() - FRESH_MS + 5000;
-        return state;
+        // Do not store these IDs in cached, known or browser storage.
+        return { ...state, checkedAt:started, spentTemplates:verifiedTemplateIds(b, fresh) };
       })
-      .finally(() => { pending = null; });
+      .finally(() => { clearTimeout(timeout); pending = null; });
   }
   return pending;
 }
 
-export function useRemovedPages() {
+export function useRemovedPages(templateId = '') {
   const [state, setState] = useState(cached);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let alive = true;
-    const read = () => fetchRemovedPages().then((s) => { if (alive) setState(s); });
+    let expiry;
+    const read = () => fetchRemovedPages(!!templateId).then(s => {
+      if (!alive) return;
+      if (!templateId) { setState(s); return; }
+      clearTimeout(expiry);
+      const age = Date.now() - s.checkedAt;
+      const spent = age >= 0 && age < 120000 && s.spentTemplates?.has(templateId);
+      setState({ ...s, templateId, attempt, spent });
+      if (spent) expiry = setTimeout(() => setState(prev => ({ ...prev, spent:false })), 120000 - age);
+    });
     read();
     const t = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) read(); }, 60000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
-  return state;
+    return () => { alive = false; clearInterval(t); clearTimeout(expiry); };
+  }, [templateId, attempt]);
+  if (!templateId) return state;
+  return {
+    ...state,
+    checking:state?.templateId !== templateId,
+    spent:state?.templateId === templateId && state.attempt === attempt && state.spent === true,
+    refresh:() => retry(n => n + 1),
+  };
 }

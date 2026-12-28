@@ -12,7 +12,6 @@ import { readDraft } from './ideApi.js';
 import { pruneOldStudioDrafts, clearOldLocalDrafts } from '../../lib/storageQuota.js';
 import { readArchive, changeArchive, selectProjects } from './projectGallery.js';
 import LocalGallery from './LocalGallery.jsx';
-import VprogPicker from './VprogPicker.jsx';
 import ProjectPreview from './ProjectPreview.jsx';
 
 
@@ -211,15 +210,7 @@ function Collection({owner,network,rows,status,retry}) {
   const index=Math.min(page,last);
   const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
   return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-    <div className="library-title"><h1 ref={title} id="ide-picker-title" tabIndex={-1}>
-      <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="3"/>
-        <path d="M3 9h18M10 9v12m4-8h3m-3 4h3"/>
-      </svg>
-      Studio</h1><ProjectAccess/></div>
-    <VprogPicker>
-      <Link className="inline-flex min-h-11 items-center text-kaspa-green" to="/roadmap#treasury">See the local vProg example</Link>
-    </VprogPicker>
+    <div className="library-title"><h1 ref={title} id="ide-picker-title" tabIndex={-1}>Studio</h1><ProjectAccess/></div>
     {hasArchive && <div className="library-tools">
       <button ref={archives} type="button" className="ide-btn" onClick={()=>{search('');go(0);filter(activeKind==='Archived'?'':'Archived');}}>
         {activeKind==='Archived'?'Show current projects':'Show archived projects'}
@@ -248,6 +239,7 @@ function Collection({owner,network,rows,status,retry}) {
     </ul>}
     {last>0 && <nav aria-label="Project pages"><button disabled={index===0} onClick={()=>turn(index-1)}>Previous</button>
       <span>{index+1} of {last+1}</span><button disabled={index===last} onClick={()=>turn(index+1)}>Next</button></nav>}
+    <Link className="studio-roadmap" to="/roadmap#studio">Studio on the roadmap</Link>
   </section>;
 }
 

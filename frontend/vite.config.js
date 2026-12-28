@@ -8,6 +8,7 @@ import { dropExternalCssImports } from './vite-plugin-drop-external-css-imports.
 import { dagRelay } from './vite-plugin-dag-relay.js';
 import { HOSTED_VERSION } from './src/wallet/hosted/protocol.js';
 
+import { publicModules } from './scripts/check-public-boundary.mjs';
 import { buildStamp } from './scripts/generate-release.mjs';
 
 // Backup copies (name.bak-*,.orig, ~,.old,.backup) that sit next to files in public/ must never
@@ -78,7 +79,7 @@ function pxToRem() {
 }
 
 export default defineConfig({
-  plugins: [kaspaWasmBrowserInit(), react(), tailwindcss(), siteOriginHtml(), buildStamp(HOSTED_VERSION), dropExternalCssImports(), dagRelay(), pxToRem(), dropBackupFiles()],
+  plugins: [publicModules(), kaspaWasmBrowserInit(), react(), tailwindcss(), siteOriginHtml(), buildStamp(HOSTED_VERSION), dropExternalCssImports(), dagRelay(), pxToRem(), dropBackupFiles()],
   build: {
     chunkSizeWarningLimit: 1500,
     rollupOptions: {

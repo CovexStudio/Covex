@@ -391,8 +391,7 @@ html.dark body .ev-dir-card .ev-bookmark[aria-pressed="true"] {
 /* ==========================================================================
    4. HOME HERO CTA POLISH
    ========================================================================== */
-html.dark body .covex-first-screen a[href="/build"],
-html.dark body .covex-first-screen a[href="/sandbox"] {
+html.dark body .covex-first-screen .covex-build-cta {
   background: linear-gradient(180deg, var(--cxu-kaspa-hi) 0%, var(--cxu-kaspa) 100%);
   color: var(--cxu-kaspa-ink);
   box-shadow:
@@ -401,8 +400,7 @@ html.dark body .covex-first-screen a[href="/sandbox"] {
   transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
 }
 
-html.dark body .covex-first-screen a[href="/build"]:hover,
-html.dark body .covex-first-screen a[href="/sandbox"]:hover {
+html.dark body .covex-first-screen .covex-build-cta:hover {
   transform: translateY(-1px);
   filter: brightness(1.06);
   box-shadow:

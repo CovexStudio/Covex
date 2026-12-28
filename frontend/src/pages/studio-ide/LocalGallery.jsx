@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { archiveLimit, blankDesign, importDesign, localDesigns, createLocalDesign, projectLink } from '../../lib/platform/studioDraftProject.js';
 import { useWallet } from '../../components/WalletContext.jsx';
 import { draftList, draftViewer, useDraftVisibility } from '../../lib/draftVisibility.js';
@@ -9,6 +9,7 @@ import './localStudio.css';
 
 export default function LocalGallery({ empty, children }) {
   const navigate = useNavigate();
+  const {state} = useLocation();
   const [params] = useSearchParams();
   const [removing,select]=useState(null);
   const start=useRef(null);
@@ -67,7 +68,8 @@ export default function LocalGallery({ empty, children }) {
   function cancel() {
     setMode('');
     setError('');
-    if (fromLink) navigate('/studio?pick=1', {replace:true});
+    if (fromLink && state?.fromHome === true) navigate(-1);
+    else if (fromLink) navigate('/studio?pick=1', {replace:true});
   }
   const first = empty && !rows.length;
   return <>

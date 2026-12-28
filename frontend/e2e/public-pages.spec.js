@@ -15,7 +15,7 @@ const api = (page, days = 30) => Promise.all([
 ]);
 
 for (const width of [320, 1440]) {
-  test('OP3a public article, disclosure, hashes and local grants at ' + width, async ({page}) => {
+  test('OP3a public article, disclosure, hashes and the reading-only grant explanation at ' + width, async ({page}) => {
     await page.setViewportSize({width,height:844});
     await page.goto(site+'/roadmap');
     const article = page.getByTestId('covex-roadmap');
@@ -25,19 +25,13 @@ for (const width of [320, 1440]) {
     await expect(page.locator('footer a[href="/roadmap"]')).toHaveCount(1);
     await expect(article.locator('ul,li,ol')).toHaveCount(0);
     await expect(article).not.toContainText(/[•●·]/u);
-    await article.locator('a[href="#treasury"]').click();
+    await expect(article.locator('h2#bigger-picture')).toHaveText('Bigger picture');
+    await expect(article.locator('input, button, form, a[href*="vprog="]')).toHaveCount(0);
+    await page.goto(site+'/roadmap#treasury');
     await expect(page.locator('#treasury')).toBeInViewport();
     await page.reload();
     await expect(page.locator('#treasury')).toBeFocused();
-    const votes = article.locator('input[type="checkbox"]');
-    await expect(votes).toHaveCount(4);
-    for(let i=0;i<16;i++){
-      for(let j=0;j<4;j++) await votes.nth(j).setChecked(!!(i&(1<<j)));
-      const text = i>=8?'Replay blocked':[3,5,6,7].includes(i)?'Approved locally':'Approval pending';
-      const status = article.getByRole('status');
-      await expect(status).toContainText(text);
-      await expect(status).toContainText(text==='Approval pending'?'1000 credits available and 0 reserved':'750 credits available and 250 reserved');
-    }
+    await expect(article).toContainText('a separate review before Covex enables it');
     const research = article.locator('[aria-labelledby="opcodes"]');
     for(let i=0;i<9;i++){
       await research.locator('select').selectOption({index:i});
@@ -102,7 +96,8 @@ for(const width of [390,1360]){
     await page.locator('nav a[href="/roadmap"]:visible').first().click();
     const article=page.getByTestId('covex-roadmap');
     await expect(article.locator('h1')).toHaveText('What’s next for Covex');
-    await expect(article.locator('header a')).toHaveText('Try the vProg example');
+    await expect(article.locator('header')).not.toContainText(/vProg|research/i);
+    await expect(article.locator('header a,header button')).toHaveCount(0);
     const details=article.locator('details');
     await expect(details).toHaveJSProperty('open',false);
     await details.locator('summary').press('Enter');
@@ -124,8 +119,16 @@ for(const width of [390,1360]){
     await expect(details.locator('summary')).toBeFocused();
     await details.locator('summary').press('Space');
     await expect(details).toHaveJSProperty('open',false);
-    for(const [path,link,target] of [['developers','/roadmap','h1'],['opcodes','/roadmap#opcodes','#opcodes'],['studio','/roadmap#treasury','#treasury']]){
+    for(const [path,link,target] of [['developers','/roadmap','h1'],['opcodes','/roadmap#opcodes','#opcodes'],['studio','/roadmap','h1']]){
       await page.goto(site+'/'+path);
+      if (path==='studio') {
+        const picker=page.getByTestId('ide-picker');
+        await expect(picker).toBeVisible();
+        await expect(picker.locator('a[href="/roadmap"]')).toHaveCount(0);
+        if(width<768)await page.getByLabel('Open menu',{exact:true}).click();
+        await page.getByRole('button',{name:'Docs',exact:true}).click();
+        await expect(page.locator('nav a[href="/roadmap"]:visible')).toHaveCount(1);
+      }
       await page.locator('a[href="'+link+'"]:visible').first().click();
       await expect(article.locator(target)).toBeInViewport();
       await page.goBack();
@@ -134,7 +137,7 @@ for(const width of [390,1360]){
     await page.goto(site+'/readme');
     await page.locator('footer a[href="/roadmap"]').click();
     await expect(article).toBeVisible();
-    for(const id of ['history','independence','proofs']){
+    for(const id of ['history','independence','proofs','treasury','mainnet','bigger-picture']){
       await page.goto(site+'/roadmap#'+id);
       await expect(article.locator('#'+id)).toBeInViewport();
       await expect(article.locator('#'+id)).toBeFocused();
@@ -150,12 +153,13 @@ test('OP3b forged availability and stale settings have no local authority',async
   });
   await page.goto(site+'/roadmap?area=enabled&settlement=true#treasury');
   const article=page.getByTestId('covex-roadmap');
-  await expect(article.getByRole('status')).toContainText('Approved locally');
+  await expect(article.getByRole('checkbox')).toHaveCount(0);
   await expect(article).toContainText('unavailable for spending');
-  await expect(article).toContainText('generates no proof');
+  await expect(article).toContainText('Verifying the result, settling on mainnet and recovering funds independently remain open questions.');
   await expect(article.locator('button, form, [contenteditable=true]')).toHaveCount(0);
-  await article.getByText('Open the grant example in Studio').click();
-  await expect(page).toHaveURL(site+'/studio?vprog=treasury');
+  await expect(article.locator('a[href*="vprog="]')).toHaveCount(0);
+  await page.goto(site+'/studio?vprog=treasury');
+  await expect(page).toHaveURL(site+'/roadmap#bigger-picture');
   await expect(page.getByRole('button',{name:/^(Deposit|Sign|Broadcast|Settle|Withdraw)$/})).toHaveCount(0);
 });
 
@@ -199,7 +203,7 @@ test('legacy claim links open the working lookup before the editor', async ({pag
 });
 
 for (const width of [390,1360]) {
-  test('OP3a return to the same instruction and fictional choices at '+width, async ({page}) => {
+  test('OP3a return to the same instruction without exposing offline choices at '+width, async ({page}) => {
     await page.setViewportSize({width, height:width===390?844:860});
     await page.goto(site+'/roadmap?area=execution&opcode=OpFieldSub#opcodes');
     const article=page.getByTestId('covex-roadmap');
@@ -207,7 +211,6 @@ for (const width of [390,1360]) {
     const instruction=research.locator('select');
     const review=article.locator('details');
     const votes=article.getByRole('checkbox');
-    const outcome=article.getByRole('status');
     await expect(instruction).toHaveValue('OpFieldSub');
     await expect(article.locator('#opcodes')).toBeFocused();
     await expect(review.locator('select')).toHaveValue('execution');
@@ -216,10 +219,7 @@ for (const width of [390,1360]) {
     await expect(instruction).toBeInViewport();
     await expect(page).toHaveURL(site+'/roadmap?area=execution&opcode=OpFieldDefine#opcodes');
     await expect(review.locator('select')).toHaveValue('architecture');
-    await votes.nth(1).uncheck();
-    await votes.nth(3).check();
-    await expect(outcome).toContainText('Replay blocked');
-    await expect(page).toHaveURL(site+'/roadmap?area=execution&opcode=OpFieldDefine#opcodes');
+    await expect(votes).toHaveCount(0);
     await research.getByText('Inspect the released byte').click();
     const row=page.locator('#op-OpUnknown229');
     const backlink=row.getByRole('link',{name:'Read the roadmap'});
@@ -227,26 +227,19 @@ for (const width of [390,1360]) {
     await expect(backlink).toHaveAttribute('href','/roadmap?opcode=OpFieldDefine#opcodes');
     await page.goBack();
     await expect(instruction).toHaveValue('OpFieldDefine');
-    await expect(votes.nth(1)).not.toBeChecked();
-    await expect(votes.nth(3)).toBeChecked();
-    await expect(outcome).toContainText('Replay blocked');
-    await article.getByRole('link',{name:'Open the grant example in Studio'}).click();
-    await expect(page.getByTestId('vprog-workspace')).toBeVisible();
-    await page.goBack();
-    await expect(outcome).toContainText('Replay blocked');
-    await votes.nth(3).uncheck();
-    await expect(outcome).toContainText('Approval pending');
+    await expect(votes).toHaveCount(0);
+    await expect(article.locator('a[href*="vprog="]')).toHaveCount(0);
     await research.getByText('Inspect the released byte').click();
     await backlink.click();
     await expect(instruction).toHaveValue('OpFieldDefine');
-    await expect(outcome).toContainText('Approved locally');
+    await expect(article).not.toContainText(/Approved locally|Replay blocked/);
     await expect(article.locator('#opcodes')).toBeFocused();
     await page.reload();
     await expect(instruction).toHaveValue('OpFieldDefine');
     await page.goto(site+'/roadmap?opcode=OpFieldDefine&opcode=OpSphincs&enabled=1&roadmapGrant=15#opcodes');
     await expect(instruction).toHaveValue('OpSphincs');
     await expect(research).toContainText('unavailable for spending');
-    await expect(outcome).toContainText('Approved locally');
+    await expect(article).not.toContainText(/Approved locally|Replay blocked/);
     await expect(article.locator('button, form')).toHaveCount(0);
   });
 }
@@ -345,38 +338,33 @@ test('Pricing retires a stale exchange rate during delayed acceptance without ch
   await expect(page.locator('.tps-summary-wrap')).toContainText(until+' UTC');
 });
 
-test('OP3a same-page Back and Forward restore each comparison and its private grant', async ({page}) => {
+test('OP3a same-page Back and Forward restore each comparison without a grant interface', async ({page}) => {
   await page.setViewportSize({width:320, height:800});
   await page.goto(site+'/roadmap?area=execution&opcode=OpFieldSub#opcodes');
   const article = page.getByTestId('covex-roadmap');
   const instruction = article.getByLabel('Explore a proposed instruction');
   const area = article.getByLabel('Area of work');
-  const prior = article.getByLabel('This grant was already approved');
-  const status = article.getByRole('status');
   const link = article.getByRole('link', {name:'Link to this area'});
-  await prior.check();
-  await expect(status).toContainText('Replay blocked');
+  await expect(article.locator('input,button,form')).toHaveCount(0);
   await area.selectOption('architecture');
   const shared = await link.getAttribute('href');
   await link.click();
   await expect(area).toHaveValue('architecture');
   await instruction.selectOption('OpFieldDefine');
-  await prior.uncheck();
-  await expect(status).toContainText('Approved locally');
+  await expect(article.locator('input,button,form')).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(site+'/roadmap?area=execution&opcode=OpFieldSub#opcodes');
   await expect(instruction).toHaveValue('OpFieldSub');
-  await expect(prior).toBeChecked();
-  await expect(status).toContainText('Replay blocked');
+  await expect(article.locator('input,button,form')).toHaveCount(0);
   await page.goForward();
   await expect(instruction).toHaveValue('OpFieldDefine');
   await expect(area).toHaveValue('architecture');
-  await expect(status).toContainText('Approved locally');
+  await expect(article.locator('input,button,form')).toHaveCount(0);
   expect(shared).toBe('/roadmap?area=architecture&opcode=OpFieldSub#review');
   await page.goto(site + shared);
   await expect(area).toHaveValue('architecture');
   await expect(instruction).toHaveValue('OpFieldSub');
-  await expect(status).toContainText('Approved locally');
+  await expect(article.locator('input,button,form')).toHaveCount(0);
 });
 
 test('Atlas restores repeated chip targets, keeps compact rows reachable and labels the rendered count', async ({page}) => {
@@ -617,4 +605,136 @@ test('Developers opens an explicitly chosen path and returns to its button from 
   await page.keyboard.press('Escape');
   await expect(balance).toBeFocused();
   await expect(filter).toHaveValue('balance');
+});
+
+test('Pricing calculator keeps exact sizes through plan boundaries, measurement and reset', async ({page})=>{
+  await api(page,17);
+  await page.setViewportSize({width:320,height:568});
+  await page.goto(site+'/pricing');
+  await page.getByText('Calculate storage').press('Enter');
+  await expect(page.locator('#find-plan-title')).toBeFocused();
+  const field=page.getByLabel('New event size in MB');
+  const stored=page.getByLabel('Already stored in wallet in MB');
+  const finder=page.locator('.cxu-finder');
+  const result=finder.locator('.cxu-finder-result');
+  const files=finder.locator('input[type=file]');
+  await files.setInputFiles({name:'event.bin',mimeType:'application/octet-stream',buffer:Buffer.alloc(5000001)});
+  await expect(finder.getByText('Measured 1 file (5.000001 MB)',{exact:true})).toBeVisible();
+  await expect(result).toContainText('19.999999 MB left');
+  await expect(result).toContainText('100.00000001 KAS for 17 days');
+  await expect(result.getByRole('button',{name:'Choose Builder'})).toBeEnabled();
+  await expect(result.getByRole('button',{name:'Choose Builder'})).toHaveAccessibleDescription('100.00000001 KAS for 17 days');
+  await finder.getByRole('button',{name:'Reset'}).press('Enter');
+  await expect(finder.getByRole('button',{name:'Measure event files'})).toBeFocused();
+  await expect(field).toHaveValue('4');
+  for(const [size,plan] of [['5','Free'],['25','Builder'],['125','PRO'],['500','MAX']]){
+    await field.fill(size);
+    await stored.fill('0');
+    await expect(result.locator('strong')).toHaveText(plan);
+    await expect(result).toContainText('0 bytes left');
+    await stored.fill('0,000001');
+    if(plan==='MAX'){
+      await expect(result).toContainText('Exceeds the 500 MB MAX wallet limit by 1 byte');
+      await expect(result).not.toContainText('1 bytes');
+      await expect(result.getByRole('button')).toHaveCount(0);
+    }else{
+      await expect(result.locator('strong')).toHaveText(({Free:'Builder',Builder:'PRO',PRO:'MAX'})[plan]);
+      await expect(result).toContainText(size+'.000001 MB estimated');
+    }
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('Pricing calculator describes invalid fields and recovers without moving focus', async ({page})=>{
+  await api(page,17);
+  await page.setViewportSize({width:320,height:208});
+  await page.goto(site+'/pricing');
+  const field=page.getByLabel('New event size in MB');
+  const stored=page.getByLabel('Already stored in wallet in MB');
+  const result=page.locator('.cxu-finder-result');
+  for(const [input,bad] of [[field,'5MB'],[stored,'-2'],[stored,'0.0000001'],[field,'']]){
+    await input.fill(bad);
+    await expect(input).toHaveAttribute('aria-invalid','true');
+    await expect(input).toHaveAccessibleDescription(/six decimal places/);
+    await expect(input).toBeFocused();
+    await expect(result.getByRole('button')).toHaveCount(0);
+    await expect(result).toContainText(input===field?'New event size':'Already stored');
+    await input.fill('4');
+    await expect(input).toHaveAttribute('aria-invalid','false');
+    await expect(input).toBeFocused();
+    await expect(result.getByRole('button')).toBeEnabled();
+  }
+  await field.fill('9007199254.740991');
+  await stored.fill('0.000001');
+  await expect(result).toContainText('too large');
+  await expect(result.getByRole('button')).toHaveCount(0);
+  await field.fill('5');
+  await expect(result.locator('strong')).toHaveText('Builder');
+  await expect(result.getByRole('button')).toBeEnabled();
+});
+
+test('Pricing retry retains focus, limits requests and preserves calculator inputs', async ({page})=>{
+  await api(page,17);
+  let recover=false,release,attempts=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('**/api/tiers',async route=>{
+    attempts++;
+    if(recover){await gate;return route.fallback();}
+    return route.fulfill({status:503,json:{error:'No price'}});
+  });
+  const retry=page.getByRole('button',{name:'Refresh prices',exact:true});
+  const result=page.locator('.cxu-finder-result');
+  const newSize=page.getByLabel('New event size in MB');
+  try{
+    await page.goto(site+'/pricing');
+    await expect(retry).toBeVisible();
+    await expect(result.getByRole('button',{name:'Start free'})).toBeEnabled();
+    await newSize.fill('90');
+    await expect(result.getByRole('button')).toHaveCount(0);
+    await expect(result).toContainText('Pricing unavailable for PRO.');
+    await retry.press('Enter');
+    await expect(page.locator('.plan-notice')).toContainText('Live prices are unavailable');
+    await expect(retry).toBeFocused();
+    recover=true;
+    const before=attempts;
+    await retry.press('Enter');
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeDisabled();
+    await expect(page.locator('.plan-notice')).toContainText('Checking prices');
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>attempts).toBe(before+1);
+    release();
+    await expect(page.locator('.plan-notice')).toContainText('Prices refreshed');
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await expect(newSize).toHaveValue('90');
+    await expect(result.getByRole('button',{name:'Choose PRO'})).toBeEnabled();
+    await expect(result).toContainText('200.00000001 KAS for 17 days');
+    expect(attempts).toBe(before+1);
+  }finally{release();}
+});
+
+test('Pricing calculator keeps its exact estimate and focus when a visitor cancels a plan review', async ({page})=>{
+  await api(page,17);
+  await page.setViewportSize({width:390,height:720});
+  await page.goto(site+'/pricing');
+  const stored=page.getByLabel('Already stored in wallet in MB');
+  const field=page.getByLabel('New event size in MB');
+  const choose=page.getByRole('button',{name:'Choose Builder'});
+  await stored.fill('5');
+  await page.locator('.cxu-finder input[type=file]').setInputFiles({name:'one.bin',mimeType:'application/octet-stream',buffer:Buffer.from([1])});
+  await choose.press('Enter');
+  await page.getByRole('button',{name:'Continue to Covex'}).press('Enter');
+  await expect(page.locator('.tps-summary-wrap')).toContainText('100.00000001 KAS');
+  const cancel=page.locator('.tps-back');
+  await expect(page.getByRole('status').filter({hasText:'Review Builder.'})).toHaveText('Review Builder. One payment of 100.00000001 KAS for 17 days.');
+  await expect(cancel).toBeFocused();
+  await expect(page.locator('.cx-plans')).toBeHidden();
+  await cancel.press('Enter');
+  await expect(stored).toHaveValue('5');
+  await expect(field).toHaveValue('0.000001');
+  await expect(page.locator('.cxu-dropzone')).toContainText('Measured 1 file (1 byte)');
+  await expect(choose).toBeFocused();
+  await expect(choose).toBeInViewport();
+  await expect(page.locator('.tps-title')).toHaveCount(0);
 });

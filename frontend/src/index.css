@@ -2648,7 +2648,7 @@ html[data-welcome-notice-open="1"] .pt-site-header { padding-top: 0; }
     min-width: 0;
     overflow: hidden;
   }
-  .site-logo img {
+  .site-logo :is(img, svg) {
     height: auto !important;
     width: auto !important;
     max-width: 100% !important;
@@ -2750,7 +2750,7 @@ html[data-welcome-notice-open="1"] .pt-site-header { padding-top: 0; }
     white-space: nowrap !important;
     border: 0 !important;
   }
-  nav.site-header .site-logo img {
+  nav.site-header .site-logo :is(img, svg) {
     max-height: 30px !important;
   }
 }

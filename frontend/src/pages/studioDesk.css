@@ -2,10 +2,13 @@
 .logic-studio[data-mode]:not(.ls-wide){max-width:1840px;padding-top:0;padding-inline:clamp(10px,1.4vw,25px)}
 .logic-studio[data-mode] .ls-heading{min-height:56px;gap:0}
 .logic-studio[data-mode] .ls-title input{font-size:18px;letter-spacing:-.025em}
+.logic-studio[data-mode] .ls-title input:not(:focus){text-overflow:ellipsis}
 .logic-studio[data-mode] .cv-views{margin:0;padding:0;gap:4px}
 .logic-studio[data-mode] :is(.ls-tools button,.ls-links a,.ls-library button,.ls-path-row button,.sb-bench button,.ts-lab button){min-width:44px;min-height:44px}
 .logic-studio[data-code][data-mode] .path-toolbar button{min-width:44px;min-height:44px}
 .logic-studio[data-mode] .ls-title :is(input,a){min-height:44px}
+.logic-studio[data-mode] .ls-title .ls-projects{font-size:14px;font-weight:500;gap:12px}
+.logic-studio[data-mode] .ls-title .ls-projects::after{content:"";height:16px;border-inline-end:1px solid var(--line)}
 .logic-studio[data-mode] .ls-modetools{margin:0;min-height:52px;padding-block:6px}
 .logic-studio[data-mode] .ls-modes,.logic-studio[data-mode] .ls-rail-tabs{display:flex;align-items:center;gap:3px;border:0;padding:0;background:transparent}
 .logic-studio[data-mode] :is(.ls-rail-tabs,.ls-modes) button{font-size:13px;min-height:44px;padding:6px 11px;background:transparent;border:none;color:var(--muted)}
@@ -120,8 +123,8 @@
 }
 @media(max-width:385px){
  .logic-studio[data-mode] .ls-heading .ls-title{gap:4px}
- .logic-studio[data-mode] .ls-heading .ls-title a svg{display:none}
- .logic-studio[data-mode] .ls-heading .ls-title>svg{width:10px}
+ .logic-studio[data-mode] .ls-heading .ls-title input{font-size:16px}
+ .logic-studio[data-mode] .ls-heading .ls-projects{gap:8px}
  .logic-studio[data-mode] .ls-more{padding-inline:6px}
  .logic-studio[data-mode] .ls-file-tools[data-expanded=true]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-items:center}
 }

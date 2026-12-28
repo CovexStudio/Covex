@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { evaluateGrant } from '../../lib/treasuryExample.js';
 import roadmap from '../../lib/roadmap.json';
+import GrantExample from '../../../research/GrantExample.jsx';
 import Roadmap from '../Roadmap.jsx';
 
 describe('public roadmap', () => {
@@ -11,10 +12,12 @@ describe('public roadmap', () => {
     const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/roadmap']}><Roadmap /></MemoryRouter>);
     const copy = html.replace(/<[^>]+>/g, '');
     expect(copy).toContain('Return to My activity to review transactions');
-    expect(copy).toContain('is still research. Open the grant example in Studio.');
+    expect(copy).toContain('Bigger picture');
+    expect(copy).toContain('A verifiable program, or vProg');
+    expect(html).not.toMatch(/vprog=|[Tt]ry the|grant example in Studio|type="checkbox"/);
     expect(copy).toContain('local preview shows the layout with scripts off');
     expect(copy).toContain('Rehearse participant actions with simulated responses');
-    expect(html).toContain('fictional credits');
+    expect(html).not.toContain('fictional credits');
     expect(html).toContain(roadmap.reviewed);
     expect(roadmap.tracks).toHaveLength(6);
     for (const track of roadmap.tracks) {
@@ -106,7 +109,7 @@ describe('public lesson links', () => {
       expect(html).toContain('data-research-only="0xDB"');
       expect(html).toContain('href="/opcodes#op-OpUnknown219"');
       expect(html).toContain('unavailable for spending');
-      expect(html).toContain('Approved locally');
+      expect(html).not.toContain('Approved locally');
       expect(html).not.toMatch(/<(button|form)\b/);
     },
   );
@@ -116,19 +119,23 @@ describe('public lesson links', () => {
     expect(shared).toContain('href="/roadmap?area=execution&amp;opcode=OpFieldSub#review"');
     expect(shared).not.toContain('enabled=true');
     expect(shared).not.toContain('roadmapGrant');
-    expect(shared).toContain('Replay blocked');
+    expect(shared).not.toContain('Replay blocked');
     const ambiguous = render('?area=execution&area=adoption&opcode=OpFieldSub&opcode=OpSphincs');
     expect(ambiguous).toContain('data-work-area="foundation"');
     expect(ambiguous).toContain('href="/roadmap?area=foundation#review"');
   });
 
   it('only reads four fictional choices from the current history entry', () => {
+    const offline = mask => renderToStaticMarkup(
+      <MemoryRouter initialEntries={[{pathname:'/grant',state:{roadmapGrant:mask}}]}><GrantExample/></MemoryRouter>,
+    );
     for (let mask = 0; mask < 16; mask++) {
-      const html = render('', {roadmapGrant:mask});
+      expect(render('', {roadmapGrant:mask})).not.toMatch(/Approved locally|Replay blocked|Approval pending/);
+      const html = offline(mask);
       expect(html).toContain(mask >= 8 ? 'Replay blocked' : [3,5,6,7].includes(mask) ? 'Approved locally' : 'Approval pending');
     }
     for (const mask of [-1, 16, '9', 2.5, null, {}, [8]]) {
-      expect(render('', {roadmapGrant:mask})).toContain('Approved locally');
+      expect(offline(mask)).toContain('Approved locally');
     }
   });
 
@@ -136,7 +143,8 @@ describe('public lesson links', () => {
     const html = render('');
     expect(html).toMatch(/SilverScript[^<]*<a [^>]+>Build<\/a>/);
     expect(html).toContain('>Logic Studio</a>');
-    expect(html).toContain('>Open the grant example in Studio</a>');
+    expect(html).toContain('id="bigger-picture"');
+    expect(html).not.toMatch(/grant example in Studio|[?]vprog=/);
   });
 });
 

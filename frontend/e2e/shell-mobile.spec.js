@@ -129,9 +129,46 @@ for (const motion of ['reduce','no-preference']) test('A late scroll cannot leav
   await expect(page.locator('body')).toHaveAttribute('data-revealed','yes');
   await expect(region).toBeFocused();
   await expect(region).toBeInViewport();
-  await page.mouse.wheel(0,-100000);
+  // Firefox caps one wheel gesture to less than a viewport. Scroll a fixed
+  // distance in half-screen steps and require actual progress on each one.
+  const {start, step} = await page.evaluate(() => ({start:scrollY, step:Math.floor(innerHeight / 2)}));
+  expect(start).toBeGreaterThan(0);
+  await page.mouse.move(160, 400);
+  for (let distance = 0; distance < start; distance += step) {
+    const before = await page.evaluate(() => window.scrollY);
+    await page.mouse.wheel(0, -step);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(before);
+  }
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(region).not.toBeInViewport();
+  await expect(region).toBeFocused();
+});
+
+for (const motion of ['reduce','no-preference']) test('Wheel input cancels a pending Details jump with motion '+motion, async ({page}) => {
+  await page.emulateMedia({reducedMotion:motion});
+  await page.clock.install({time:new Date('2026-12-27T06:00:00Z')});
+  const bar = await eventFixture(page);
+  const open = bar.getByRole('button',{name:'Open details'});
+  const region = page.getByRole('region',{name:'Details'});
+  await expect(open).toBeVisible();
+  // Hold the frame and timeout callbacks until the user's wheel input lands.
+  await page.clock.pauseAt(new Date('2026-12-27T06:01:00Z'));
+  await open.press('Enter');
+  await expect(region).toBeFocused();
+  await page.evaluate(() => {
+    window.scrollTo({top:200, behavior:'instant'});
+    window.addEventListener('wheel', e => {
+      if (e.isTrusted && e.deltaY < 0) document.body.dataset.wheel = 'yes';
+    }, {once:true, passive:true});
+  });
+  await page.mouse.move(160, 400);
+  await page.mouse.wheel(0, -400);
+  await expect(page.locator('body')).toHaveAttribute('data-wheel','yes');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.clock.runFor(1000);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(region).not.toBeInViewport();
+  await expect(region).toBeFocused();
 });
 
 test('Claim Details distinguishes loading, failed reads, a missing claim and an older claim', async ({page}) => {

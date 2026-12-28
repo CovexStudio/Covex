@@ -46,11 +46,9 @@ A covenant limits how a particular output can be spent. In Build, change one con
 
 **Paid placement has a fixed validity period.** When its benefits lapse, the covenant and its funds remain unchanged. Review [pricing](https://covex.studio/pricing) separately from network fees.
 
-## Can the same grant be approved twice?
+## What comes next
 
-Try the [community treasury in Studio](https://covex.studio/studio?vprog=treasury). Open **Simulator**, select Mira and Leo and choose **Run request**. Grant 042 reserves 250 of the 1,000 fictional credits. Run the same request again. **Replay blocked** leaves 750 available and 250 reserved.
-
-Compare the [local interpreter](frontend/src/lib/vprogModel.js) with its [test cases](frontend/src/lib/vprogModel.test.js), or try the [shorter roadmap example](https://covex.studio/roadmap#treasury). Both run locally. Neither creates a proof or moves KAS. The [protocol review](docs/protocol-readiness.md) explains what a real settlement would require.
+The [Roadmap](https://covex.studio/roadmap) follows interrupted wallet requests, design before funding and independent recovery. The [Opcode Atlas](https://covex.studio/opcodes) lets you compare released instructions with proposals. A proposed instruction cannot authorize a new lock.
 
 ## From funding to publication
 

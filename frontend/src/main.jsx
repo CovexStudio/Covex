@@ -71,7 +71,7 @@ createRoot(document.getElementById('root')).render(
 // the registration is `.catch(() => {})`, so it gives no signal either. Nothing here
 // needs offline caching while a dev server is running.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const workerUrl = new URL('/sw.js?site=10', window.location.origin)
+  const workerUrl = new URL('/sw.js?site=11', window.location.origin)
   const hadController = !!navigator.serviceWorker.controller
   if (hadController && navigator.serviceWorker.controller.scriptURL !== workerUrl.href) flagSiteUpdate()
   let first = true

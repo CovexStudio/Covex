@@ -4,7 +4,7 @@ test('P1a · a visitor can start a local design or import a project without conn
   await page.setViewportSize({width:320,height:844});
   await page.goto(site);
   const links = page.getByRole('navigation', {name:'Project shortcuts'});
-  for (const [label, url] of [['Start blank','/studio?new=1'],['Import project','/studio?import=1'],['Explore events','/explore']]) {
+  for (const [label, url] of [['Start blank','/studio?new=1'],['import a project','/studio?import=1'],['Explore events','/explore']]) {
     const action = links.getByRole('link',{name:label});
     await expect(action).toHaveAttribute('href',url);
     await expect(action).toBeInViewport();
@@ -212,7 +212,7 @@ test('P1a · a late browser scroll on Back keeps the home project shortcuts in r
   await page.goto(site);
   const links=page.getByRole('navigation',{name:'Project shortcuts'});
   const start=links.getByRole('link',{name:'Start blank'});
-  const next=links.getByRole('link',{name:'Import project'});
+  const next=links.getByRole('link',{name:'import a project'});
   await expect(start).toBeInViewport();
   await page.evaluate(()=>window.scrollTo({top:96,behavior:'instant'}));
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(96);

@@ -13,7 +13,7 @@
 // /manifest.json lives at the root and is handled by the shell path, not here.
 // v8: the shell icons changed from the old cover art to the square mark, so the
 // previous generation is dropped rather than left to serve those files.
-const CACHE = 'covex-v10';
+const CACHE = 'covex-v11';
 const ASSET_RE = /^\/assets\/.+\.(?:js|css|woff2?|ttf|png|jpe?g|svg|webp|gif|ico|wasm|bin|json)$/i;
 
 // Static app-shell pieces that make an installed PWA usable offline. These are

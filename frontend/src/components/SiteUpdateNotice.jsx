@@ -9,7 +9,7 @@ export default function SiteUpdateNotice() {
     <button type="button" className="min-h-11 font-bold text-[#49eacb]" aria-expanded={expanded}
       onClick={()=>setExpanded(value=>!value)}>{expanded ? 'Covex update · Minimize' : 'Update required · Show steps'}</button>
     {expanded && <div>
-      <p role="status">New wallet requests are paused. Save your work and check any pending transfer in your wallet before reloading. Keep the transaction ID. If this notice returns, save any other open Covex projects, then close all Covex tabs and reopen the site.</p>
+      <p role="status">New wallet requests are paused. Save your work and check any pending transfer in your wallet before reloading. Keep the transaction ID. If this notice returns, save any other open Covex projects, then close all Covex tabs and reopen Covex.</p>
       <button type="button" className="mt-2 mb-1 min-h-11 rounded-xl bg-[#49eacb] px-4 font-bold text-[#071612]" onClick={()=>window.location.reload()}>Reload Covex</button>
     </div>}
   </aside>;

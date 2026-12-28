@@ -913,14 +913,16 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 // Back has already mounted Home. Remember just the last shortcut in this tab.
 // Ordinary history, fragments and the visitor's next input stay in charge.
 let shortcutReturn;
-function ProjectShortcuts({children}) {
+function ProjectShortcuts({children, className}) {
   const {key,hash} = useLocation();
   const navigationType = useNavigationType();
   const nav = useRef(null);
   const remember = event => {
     if (event.defaultPrevented || event.button !== 0 || event.altKey || event.metaKey ||
         event.shiftKey || event.ctrlKey || !event.target.closest('a')) return;
-    shortcutReturn = {key,top:window.scrollY};
+    const href = event.target.closest('a').getAttribute('href');
+    if (!href || href.startsWith('#')) return;
+    shortcutReturn = {key, href, top:window.scrollY};
   };
   useLayoutEffect(() => {
     const saved = shortcutReturn;
@@ -929,8 +931,13 @@ function ProjectShortcuts({children}) {
     let frame;
     const repair = () => {
       if (!nav.current || shortcutReturn !== saved) return;
-      const {top,bottom} = nav.current.getBoundingClientRect();
-      if (bottom > 64 && top < window.innerHeight) return;
+      const link = [...nav.current.querySelectorAll('a')].find(a => a.getAttribute('href') === saved.href);
+      if (!link) return;
+      if (document.activeElement === document.body || document.activeElement?.matches('main, [role=main]')) {
+        link.focus({ preventScroll:true });
+      }
+      const {top,bottom} = link.getBoundingClientRect();
+      if (top >= 64 && bottom <= window.innerHeight) return;
       window.scrollTo({top:saved.top,behavior:'instant'});
       syncHeaderScroll(document);
     };
@@ -952,7 +959,7 @@ function ProjectShortcuts({children}) {
     });
     return cleanup;
   },[key,hash,navigationType]);
-  return <nav ref={nav} className="project-shortcuts" aria-label="Project shortcuts" onClickCapture={remember}>
+  return <nav ref={nav} className={`project-shortcuts ${className}`} aria-label="Project shortcuts" onClickCapture={remember}>
     {children}
   </nav>;
 }
@@ -967,6 +974,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const [error, setError] = useState(null);
   // Bumped by the error-panel "Try again" button to re-run the covenant-list fetch effect.
   const [reloadKey, setReloadKey] = useState(0);
+  const [retryState, setRetryState] = useState('idle');
+  const retryButton = useRef(null);
+  const retrying = retryState === 'pending';
 
   const firstScreenRef = useRef(null);
   useLayoutEffect(() => {
@@ -976,10 +986,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
     const fit = () => {
       const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
       const top = section.getBoundingClientRect().top + window.scrollY;
-      const next = Math.max(240, Math.ceil(viewport - top));
+      // On a tall phone let the directory follow the content instead of
+      // stretching the distance between creation and discovery.
+      const ceiling = window.innerWidth < 768 ? 644 : window.innerWidth < 1024 ? 780 : 940;
+      const next = Math.max(240, Math.min(ceiling, Math.ceil(viewport - top)));
       const px = `${next}px`;
-      // Fill the first viewport. Let the headline and community link
-      // grow past it on short screens instead of covering the directory.
       if (section.style.minHeight !== px) section.style.minHeight = px;
     };
     const schedule = () => {
@@ -1149,11 +1160,21 @@ export default function Explorer({ exploreOnly = false } = {}) {
     const failed = (err) => {
       if (signal.aborted) return;
       setError(readErrorMessage(err));
+      // The status speaks a new failure. Attaching the same text as a
+      // description while the button has focus makes Orca say it twice.
+      setRetryState(document.activeElement === retryButton.current ? 'failed' : 'idle');
       setLoading(false);
     };
     const acceptPage = (data) => {
       if (signal.aborted) return null;
-      return listingPage(data, 0, FETCH_LIMIT, kaspaNetwork);
+      const page = listingPage(data, 0, FETCH_LIMIT, kaspaNetwork);
+      // The retry button disappears on success. Never move a visitor who
+      // continued to another control while waiting for the response.
+      if (retryButton.current && document.activeElement === retryButton.current) {
+        searchInputRef.current?.focus();
+      }
+      setRetryState(previous => previous === 'pending' ? 'complete' : 'idle');
+      return page;
     };
     if (showSpentHistory) {
       pacedFetch(buildListUrl(0), { signal }, { priority: 0 })
@@ -1937,7 +1958,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       {exploreOnly ? null : (<>
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
-        <div className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+        <ProjectShortcuts className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
           <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
             Interactive<br />
@@ -1947,33 +1968,26 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </span>
           </h1>
           <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
-            Rules written in{' '}
-            <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>, enforced by Kaspa.<br className="hidden sm:inline" />{' '}
-            Build the event interface around them in Studio<br className="hidden sm:inline" />{' '}
-            without a wallet. Funding and publishing each need approval.
+            Kaspa enforces your <span className="text-kaspa-green font-semibold">SilverScript</span> rules.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
             <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
-              <Link
-                to="/sandbox"
-                className="px-8 font-bold"
-              >
-                Build your own Covenant
-              </Link>
+              <Link to="/sandbox" className="px-8 font-bold">Build your own Covenant</Link>
             </Button>
           </div>
-          <ProjectShortcuts>
-            <Link to="/studio?new=1">Start blank</Link>
-            <Link to="/studio?import=1">Import project</Link>
-            <Link to="/explore">Explore events</Link>
-          </ProjectShortcuts>
+          <p className="studio-options">
+            In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.
+          </p>
+          <p className="studio-consent">Design without a wallet. Approve funding and publishing separately.</p>
           </div>
+          <div className="covex-community-path lg:self-end">
           <a
             href="#explorer-results"
-            className="covex-community-cta group mt-6 sm:mt-12 lg:mt-0 lg:self-end"
+            className="covex-community-cta group"
             data-community-hook="1"
             aria-label="See what the Kaspa community has built"
             onClick={(event) => {
+              if (event.button !== 0 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
               const node = document.getElementById('explorer-results');
               if (!node) return;
               event.preventDefault();
@@ -1982,8 +1996,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
             }}
           >
             <h2 className="covex-community-cta-copy">
-              See what the<br />
-              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />
+              See what the<br />{' '}
+              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />{' '}
               has built
               <svg
                 className="covex-community-cta-chevron covex-scroll-cue md:hidden"
@@ -2004,12 +2018,19 @@ export default function Explorer({ exploreOnly = false } = {}) {
               <path d="M12 40 L24 56 L36 40" stroke="#49eacb" strokeWidth="3.25" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </a>
-        </div>
+          <Link className="community-directory" to="/explore">
+            Explore events
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7"/>
+            </svg>
+          </Link>
+          </div>
+        </ProjectShortcuts>
       </section>
       </>)}
 
       <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
-        <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
+        <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed || !!error}
           home={!exploreOnly} lookup={!browseDirectory}>
           <form
             onSubmit={e=>{
@@ -2181,7 +2202,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         {/* EXPLORE TAB - all covenants, premium at top */}
         {activeTab === 'explore' && (
           <>
-            {listBusy && (
+            {listBusy && !retrying && (
               <div className="grid grid-cols-1 items-stretch gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-busy="true">
                 <span className="sr-only">Loading events</span>
                 {Array.from({ length: 6 }).map((_, i) => (
@@ -2189,19 +2210,35 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 ))}
               </div>
             )}
-            {error && (
-              <div className="glass-panel rounded-2xl p-8 text-center border border-red-500/20">
-                <AlertTriangle size={32} className="mx-auto mb-3 text-red-400 light:text-red-600" aria-hidden="true" />
-                <p className="text-sm font-semibold text-red-400 light:text-red-600 mb-5">{error}</p>
+            {/* Keep one live region mounted before the first read. Keep the
+                retry control mounted and focusable throughout a manual retry. */}
+            <div className={error || retrying ? `glass-panel rounded-2xl p-8 text-center border ${retrying ? 'border-teal-500/20' : 'border-red-500/20'}` : 'sr-only'}>
+              {retrying
+                ? <Spinner size="lg" className="block mx-auto mb-3" aria-hidden="true" />
+                : error && <AlertTriangle size={32} className="mx-auto mb-3 text-red-400 light:text-red-600" aria-hidden="true" />}
+              <p role="status" id="covenant-read-status" aria-atomic="true" className={`text-sm font-semibold mb-5 ${retrying ? 'text-white light:text-slate-900' : 'text-red-400 light:text-red-600'}`}>
+                {retrying ? 'Refreshing covenants…' : error || (retryState === 'complete' ? 'Covenant list refreshed.' : '')}
+              </p>
+              {(error || retrying) && (
                 <button
                   type="button"
-                  onClick={() => setReloadKey((k) => k + 1)}
+                  ref={retryButton}
+                  aria-describedby={retrying || retryState === 'failed' ? undefined : 'covenant-read-status'}
+                  onBlur={() => {
+                    if (retryState === 'failed') setRetryState('idle');
+                  }}
+                  aria-disabled={retrying}
+                  onClick={() => {
+                    if (retrying) return;
+                    setRetryState('pending');
+                    setReloadKey((k) => k + 1);
+                  }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-white/15 light:border-slate-300 bg-white/[0.03] light:bg-white text-white/85 light:text-slate-700 font-semibold text-sm hover:border-white/30 light:hover:border-slate-400 hover:bg-white/[0.06] light:hover:bg-slate-50 hover:text-white light:hover:text-slate-900 transition-[color,background-color,border-color,box-shadow] duration-150"
                 >
                   <Repeat size={15} aria-hidden="true" /> Try again
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             {/* Empty Kaspa view: covenants are live on Kaspa, but this view currently
                 indexes none for the selected filter. Invite the visitor to build the
                 first one rather than implying activity that is not there. */}
@@ -2264,7 +2301,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                   if (item.kind === 'creator_event') {
                                     if (browseDirectory) return (
                                       <DiscoveryCard key={item.project.id} item={item} directory={directory}>
-                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} eager={i < 6} />}
+                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} phase={directory.phases.get(item.project.id)} eager={i < 6} />}
                                       </DiscoveryCard>
                                     );
                                     return <CreatorEventCard key={`event-${item.project.id}`} row={item} eager={i < 6} />;

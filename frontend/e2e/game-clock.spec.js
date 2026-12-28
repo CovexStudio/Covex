@@ -19,7 +19,7 @@ async function scores(page,kind) {
   const reading=route=>score==='offline' ? route.fulfill({status:503,json:{error:'No reading'}})
     : route.fulfill({json:{success:true,virtual_daa_score:score,templates:[{
       kind,listed:false,template_hash:hash,clock_initial_daa:6000,title:'Synthetic table',
-      instances:{active:[{...row,kind,placement:'active',
+      instances:{active:[{...row,kind,placement:'active',redeem_hex:row.current_coin.redeem_hex,
         ctor_values:{close_daa:tip+6000,ticket:100000000,fee_bps:200},state:{phase:0,tickets:2}}],
         waiting:[],finished:[]},
     }]}});
@@ -92,7 +92,7 @@ for (const kind of ['raffle','price_event']) {
     await expect(countdown).toBeVisible();
     await expect(notice).toHaveCount(0);
     await expect(deadline).toContainText('UTC');
-    if(kind==='raffle') await expect(page.locator('.rf-phase')).toHaveText('Tickets on sale');
+    if(kind==='raffle') await expect(page.locator('.rf-phase')).toHaveText('New ticket sales closed');
     else await expect(page.locator('.cs-hero-facts dd').first()).toHaveText(/^602,700,/);
     await advance(tip+50,125000);
     await expect(notice).toBeVisible();
@@ -293,4 +293,63 @@ test('A legacy price event keeps its history accessible without accepting new de
   await expect(page.getByRole('button',{name:'View event'})).toBeVisible();
   await expect(page.getByRole('tab',{name:'Event details'})).toHaveAttribute('aria-selected','true');
   await expect(page.getByRole('button',{name:/^(Deposit|Enter|Join|Confirm payment)/})).toHaveCount(0);
+});
+
+test('Retired raffle bookmarks preserve receipt inspection without starting a purchase',async({page},info)=>{
+  let state={phase:0,tickets:2,receipts:1};
+  let coin={...row.current_coin,value_sompi:250000002};
+  let create={retired:true,open:false};
+  const go=async()=>{
+    await page.goto(site+'/studio/c/raffle/'+id);
+    await expect(page.locator('.rf-value')).toBeVisible();
+    await expect(page.getByRole('region',{name:'Buy tickets'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:/buy tickets|buy [0-9]|connect covex wallet/i})).toHaveCount(0);
+    await expect(page.locator('.rf-site')).not.toContainText(/tickets on sale|get your tickets|buy tickets/i);
+    await expect(page.locator('.rf-site a[href="/recover"]')).toBeVisible();
+  };
+  await page.route('**/api/events/templates',route=>route.fulfill({json:{
+    success:true,virtual_daa_score:tip,templates:[{
+      kind:'raffle',listed:false,template_hash:hash,create,instances:{active:[{
+        ...row,kind:'raffle',network:'mainnet',redeem_hex:'00',current_coin:coin,
+        ctor_values:{close_daa:tip+6000,ticket:100000001,fee_bps:101},state,
+      }],waiting:[],finished:[]},
+    }],
+  }}));
+  await go();
+  await expect(page.locator('.rf-phase')).toHaveText('New ticket sales closed');
+  await expect(page.locator('.rf-value')).toHaveText('1.97980002 KAS');
+  const panel=page.getByRole('region',{name:'Ticket records'});
+  await expect(panel).toContainText('0.0202 KAS');
+  await expect(panel).toContainText('2.50000002 KAS');
+  await expect(panel).toContainText('1 outstanding stub');
+  for(const width of [1440,390,320]){
+    await page.setViewportSize({width,height:width>400?900:844});
+    const clipped=await panel.evaluate(el=>[el,...el.querySelectorAll('button,a,dd,dt')].filter(e=>{
+      const r=e.getBoundingClientRect();
+      return r.left<0 || r.right>innerWidth || e.scrollWidth>e.clientWidth+1;
+    }).map(e=>[e.tagName,e.textContent]));
+    expect(clipped).toEqual([]);
+    await panel.screenshot({path:info.outputPath('records-'+width+'.png'),animations:'disabled'});
+  }
+  create={open:true};
+  coin={...coin,unspent:null};
+  await go();
+  await expect(panel).toContainText('Balance unavailable');
+  await expect(panel).not.toContainText('2.50000002 KAS');
+  await expect(panel.getByRole('button',{name:'Refresh balance'})).toBeVisible();
+  coin={...coin,unspent:false};
+  await panel.getByRole('button',{name:'Refresh balance'}).click();
+  await expect(panel).toContainText('Output spent');
+  create=undefined;
+  coin={...coin,unspent:true,value_sompi:150000001};
+  state={phase:6,tickets:1,receipts:1};
+  await go();
+  await expect(page.locator('.rf-value')).toHaveText('1.00000001 KAS');
+  await expect(panel).toContainText('1 outstanding stub');
+  await expect(panel).not.toContainText('Event fee');
+  state={phase:6,tickets:0,receipts:0};
+  coin={...coin,value_sompi:50000000};
+  await go();
+  await expect(panel).toContainText('No outstanding stubs');
+  await expect(panel).not.toContainText('refunded in full');
 });

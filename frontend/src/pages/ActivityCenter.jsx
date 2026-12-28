@@ -1,7 +1,6 @@
-import TreasuryRehearsal from './TreasuryRehearsal.jsx';
 import { addressHint } from '../lib/addressHint.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext.jsx';
 import { Activity, ArrowRight, FileText, ListChecks, RefreshCw, Wallet } from '../lib/routeIcons.js';
 import ReviewAlerts from './ReviewAlerts.jsx';
@@ -274,8 +273,8 @@ function Snapshot({account,network,display}) {
 
 export default function ActivityCenter() {
   const {search} = useLocation();
-  return new URLSearchParams(search).get('rehearsal') === 'treasury'
-    ? <TreasuryRehearsal />
+  return new URLSearchParams(search).getAll('rehearsal').includes('treasury')
+    ? <Navigate replace to="/roadmap#bigger-picture"/>
     : <WalletActivityCenter />;
 }
 

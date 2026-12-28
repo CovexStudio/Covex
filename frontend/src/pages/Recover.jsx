@@ -1,5 +1,4 @@
-import TreasuryRehearsal from './TreasuryRehearsal.jsx';
-import { useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import './recover.css';
 import { holdingKas } from '../lib/explorerResponse.js';
@@ -1238,8 +1237,8 @@ function hexOrUtf8(s) {
 
 export default function Recover() {
   const {search} = useLocation();
-  return new URLSearchParams(search).get('rehearsal') === 'treasury'
-    ? <TreasuryRehearsal recover />
+  return new URLSearchParams(search).getAll('rehearsal').includes('treasury')
+    ? <Navigate replace to="/roadmap#bigger-picture"/>
     : <WalletRecover />;
 }
 

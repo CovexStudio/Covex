@@ -269,7 +269,9 @@ canaries=$(tr -d '\r' < "$TMP/canary-count.txt")
 # 2026-12-27: 170 -> 171. The new renewal-window regression
 # fractional_payment_seconds_never_put_a_paid_account_in_the_future entered
 # the account validity table. The same extractor found no removed names.
-EXPECTED_CANARIES=171
+# 2026-12-28: event_page now reads confirmed payments for exact tier amounts.
+# The same extractor found 172 names and no removals.
+EXPECTED_CANARIES=172
 if [ "$canaries" -ne "$EXPECTED_CANARIES" ]; then
   echo "LIFECYCLE GATE RED: the table reports $canaries scannable names, and this gate expects $EXPECTED_CANARIES."
   if [ "$canaries" -lt "$EXPECTED_CANARIES" ]; then

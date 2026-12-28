@@ -4,7 +4,9 @@ import { realpathSync } from 'node:fs';
 test('installed Chromium wallet opens a fresh popup with no pending approval', async () => {
   const dir = realpathSync('../wallet/extension/dist');
   const context = await chromium.launchPersistentContext('', {
-    channel:'chromium', headless:true, offline:true,
+    // A cross-engine project may supply its own executable. The extension
+    // always runs in the installed Chromium, even under a WebKit project.
+    executablePath: chromium.executablePath(), headless:true, offline:true,
     args:['--disable-extensions-except='+dir,'--load-extension='+dir],
   });
   try {
