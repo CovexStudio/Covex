@@ -406,7 +406,11 @@ Follow the [paired release procedure](deployment.md). The [running release compa
 
 Historical single-source installs used `deploy/server/covex-selfcheck.sh` to compare a recent timer verdict and the installed revisions against a local checkout. Its [self-test](../deploy/server/covex-selfcheck.selftest.sh) still checks timer liveness and version drift for those installs. Keep the single-source timer inactive for paired installations.
 
-Run the [authoring workflow](../.github/workflows/authoring.yml) and Wallet navigation in Covex-Wallet manually from GitHub Actions for the release revisions. Choose the candidate branch in each repository and check the commit on each result. Routine pushes and pull request updates do not start these workflows. Run the full local gate on the unchanged candidate. `ops/ci-full.ps1` adds formatting, Clippy, release tests against PostgreSQL and a registration check to the fast `scripts/ci-local.sh` subset. Follow the [testing guide](testing.md) for the isolated capacity runs and compare their execution reports. Repeat checks after tooling or advisory data changes.
+The [authoring workflow](../.github/workflows/authoring.yml) and Wallet navigation in Covex-Wallet run on demand. Routine pushes and pull request updates with these workflow files do not start a run. GitHub only offers [manual dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) once the workflow on the default branch supports it. Check each repository separately during the transition. Preserve any required checks and approvals before merging.
+
+After the reviewed merges, record both canonical `main` revisions. In GitHub Actions run each workflow on its repository’s `main` and compare the completed run’s head SHA with the recorded revision. Save the verified run IDs with the release evidence. If either head has moved, stop and reconcile the candidate. A green run on a different commit, even one with the same files, cannot qualify the release.
+
+Run the full local gate on the unchanged candidate. `ops/ci-full.ps1` adds formatting, Clippy, release tests against PostgreSQL and a registration check to the fast `scripts/ci-local.sh` subset. Follow the [testing guide](testing.md) for the isolated capacity runs and compare their execution reports. Repeat checks after tooling or advisory data changes.
 
 ## Sources
 

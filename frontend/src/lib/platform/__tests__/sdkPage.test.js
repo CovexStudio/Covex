@@ -22,6 +22,14 @@ function boot(handlers, calls) {
 }
 
 describe('Covex.page in the site SDK (integrated shell)', () => {
+  it('only requests a clipboard write for the explicit copy action', async () => {
+    const calls = [];
+    const card = { url: 'https://covex.invalid/covenant/e/example', image: 'card.png' };
+    const { Covex } = boot({ 'page.share': async () => ({ ...card, copied: false }) }, calls);
+    expect(await Covex.page.shareCard()).toEqual(card);
+    expect(await Covex.page.share()).toEqual({ ...card, copied: false });
+    expect(calls.filter(m => m.method === 'page.share').map(m => m.params)).toEqual([{ copy: false }, {}]);
+  });
   it('asks for info, share, details and theme over the bridge', async () => {
     const calls = [];
     const win = boot({

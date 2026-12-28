@@ -150,7 +150,7 @@ export const SDK = [
   { group: 'Event info in your design', items: [
     { name: 'Covex.page.info()', ret: '{ id, name, url, locked_sompi, instances, creator_address, cover_url, layout }', info: 'What Covex knows about this event, to place inside your own layout.' },
     { name: "Covex.page.on('info', fn)", ret: 'stop()', info: 'fn(info) again whenever value locked or the coin count changes.' },
-    { name: 'Covex.page.share()', ret: '{ url, image }', info: 'Copies the share address of the event (link previews show its card) and returns it with the image address.' },
+    { name: 'Covex.page.share()', ret: '{ url, image, copied }', info: 'Returns the event link and card image address. Show a copy confirmation only when copied is true.' },
     { name: 'Covex.page.shareCard()', ret: '{ url, image }', info: 'The share address and share image address, without copying.' },
     { name: 'Covex.page.details(part)', ret: 'ok', info: 'Opens the automatic Details sheet. part: code, rules, steps, coins or history.' },
     { name: 'Covex.openDetails(part)', ret: 'ok', info: 'Opens the Covex Details sheet from a control in your own header. part: code, rules, steps, coins or history. A visible data-covex="details" control, or <meta name="covex:details" content="own">, tells Covex your page has its own Details trigger.' },

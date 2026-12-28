@@ -272,7 +272,8 @@
     var go = function (e) {
       if (e && e.preventDefault) e.preventDefault();
       if (what === 'share') {
-        call('page.share').then(function () {
+        call('page.share').then(function (result) {
+          if (!result || result.copied !== true) return;
           if (el.getAttribute('data-covex-copied') !== null) { var was = el.textContent; el.textContent = el.getAttribute('data-covex-copied') || 'Copied'; setTimeout(function () { el.textContent = was; }, 1400); }
         }, function () {});
       } else {
@@ -1018,7 +1019,7 @@
         return function () { infoFns = infoFns.filter(function (f) { return f !== fn; }); };
       },
       share: function () { return call('page.share'); },
-      shareCard: function () { return call('page.share').then(function (r) { return { url: r && r.url, image: r && r.image }; }); },
+      shareCard: function () { return call('page.share', { copy: false }).then(function (r) { return { url: r && r.url, image: r && r.image }; }); },
       details: function (part) { return call('page.details', part ? { part: String(part) } : {}); },
       theme: function (vars) { return call('page.theme', vars || {}); },
       slots: function () { fillSlots(lastInfo); }

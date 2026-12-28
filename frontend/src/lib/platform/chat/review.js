@@ -10,6 +10,7 @@ import { getKey, saveKey, forgetKey } from './keys.js';
 import { chatCoins, chatQuote, messageTx, sweepTx, chatCapacity } from './tx.js';
 import { prepareMessage, readRoom, keyOfPlayer } from './messages.js';
 import { cleanText } from './format.js';
+import { chatDeadline, chatTimeout } from './deadline.js';
 
 // Render old room labels without letting invisible direction controls
 // reorder the account, amount or other text in a wallet decision.
@@ -39,9 +40,7 @@ export async function withChatLock(event, work) {
 // Index reads must not hold the event lock indefinitely. Race even a
 // transport that ignores cancellation, and ignore all late results.
 export async function chatLookup(session, read) {
-  const controller=new AbortController();
-  const signal=session ? AbortSignal.any([controller.signal,session]) : controller.signal;
-  const timer=setTimeout(()=>controller.abort(new Error('The receipt check timed out. Try again.')),8000);
+  const {signal, dispose}=chatDeadline(8000, session, new Error('The receipt check timed out. Try again.'));
   let cancel;
   try {
     signal.throwIfAborted();
@@ -51,7 +50,7 @@ export async function chatLookup(session, read) {
     });
     return await Promise.race([aborted,read(signal)]);
   } finally {
-    clearTimeout(timer);
+    dispose();
     if(cancel)signal.removeEventListener('abort',cancel);
   }
 }
@@ -138,8 +137,7 @@ export function dispatchGuard(check) {
 
 export function chatSubmissionSignal(session, remainingMs) {
   if (remainingMs<=0) throw expired();
-  const timeout=AbortSignal.timeout(Math.ceil(remainingMs));
-  return session ? AbortSignal.any([session,timeout]) : timeout;
+  return chatTimeout(Math.ceil(remainingMs), session);
 }
 
 export async function reviewChat(deps, kind, params, session) {

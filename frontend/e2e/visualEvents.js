@@ -22,6 +22,76 @@ function hallContrast(el) {
 // site kit. It may open the host sheet, but cannot take ownership of it.
 export function registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues}) {
   const full=process.env.COVEX_VISUAL_ROUTES==='1';
+  test('VI event instance navigation replaces the old frame and share context',async({page})=>{
+    await fixture(page);
+    await page.route(url=>url.origin===site && url.pathname==='/api/site-bundle/'+eventId+'/1/index.html',r=>r.fulfill({
+      contentType:'text/html',body:'<!doctype html><meta name="covex:layout" content="integrated">'+
+        '<button>Inspect link</button><script src="/site-sdk/v1.js"></script>',
+    }));
+    const a=eventUrl+'/'+'a'.repeat(64), b=eventUrl+'/'+'b'.repeat(64);
+    await page.goto(site+a+'?p.round=1');
+    const frame=page.frameLocator('.ps-frame').getByRole('button',{name:'Inspect link'});
+    const ready=async()=>{
+      await page.locator('.ps-page[data-layout="integrated"]').waitFor({timeout:6000});
+      await expect(page.locator(selector)).toHaveCount(1);
+      return frame.evaluate(async()=>({
+        info:(await window.Covex.page.info()).url,
+        share:(await window.Covex.page.shareCard()).url,
+        fromPrevious:!!window.previousInstance,
+      }));
+    };
+    const context=(path,round)=>({info:site+path,share:site+path.replace('/studio/c/','/covenant/e/')+'?p.round='+round,fromPrevious:false});
+    expect(await ready()).toEqual(context(a,1));
+    await frame.evaluate(()=>{window.previousInstance=true;});
+    await page.evaluate(path=>{
+      history.pushState({},'',path);
+      dispatchEvent(new PopStateEvent('popstate'));
+    },b+'?p.round=2');
+    await expect(page.locator('.ps-frame')).toHaveAttribute('src',new RegExp('#covenant=b{64}$'));
+    expect(await ready()).toEqual(context(b,2));
+    await page.goBack();
+    await expect(page.locator('.ps-frame')).toHaveAttribute('src',new RegExp('#covenant=a{64}$'));
+    expect(await ready()).toEqual(context(a,1));
+  });
+  test('VI event share preview leaves the clipboard alone and reports blocked copies',async({page})=>{
+    await fixture(page);
+    await page.addInitScript(()=>{
+      if(self!==top)return;
+      window.copies=[];
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{
+        window.copies.push(text);
+        if(!window.allowCopy)throw new DOMException('Blocked','NotAllowedError');
+      }}});
+      document.execCommand=()=>false;
+    });
+    await page.route(url=>url.origin===site && url.pathname==='/api/site-bundle/'+eventId+'/1/index.html',r=>r.fulfill({
+      contentType:'text/html',body:'<!doctype html><meta name="covex:layout" content="integrated">'+
+        '<button data-covex="share" data-covex-copied="Copied">Share event</button><script src="/site-sdk/v1.js"></script>',
+    }));
+    await page.goto(site+eventUrl+'?p.round=2');
+    await page.locator('.ps-page[data-layout="integrated"]').waitFor({timeout:6000});
+    const share=page.frameLocator('.ps-frame').getByRole('button');
+    const url=site+'/covenant/e/'+eventId+'?p.round=2';
+    const card=await share.evaluate(()=>window.Covex.page.shareCard());
+    expect(card.url).toBe(url);
+    expect(card.image).toContain('/og-event/'+eventId+'/card.png');
+    expect.soft(await page.evaluate(()=>window.copies)).toEqual([]);
+    await share.click();
+    await expect.poll(()=>page.evaluate(()=>window.copies.length)).toBeGreaterThan(0);
+    const notice=page.locator('.ps-toast[role="status"]');
+    await expect(notice).toBeVisible({timeout:3000});
+    await expect(notice).toHaveText('From the event: Could not copy the event link. Copy the address from your browser.');
+    // Cross the bridge again to allow the previous reply to reach the slot.
+    await share.evaluate(()=>window.Covex.page.info());
+    await expect(share).toHaveText('Share event');
+    expect(await page.evaluate(()=>window.copies)).toEqual([url]);
+    await page.evaluate(()=>{window.allowCopy=true;});
+    await share.click();
+    await expect(share).toHaveText('Copied');
+    expect(await page.evaluate(()=>window.copies)).toEqual([url,url]);
+    await expect(share).toHaveText('Share event');
+    await expect(page.locator(selector)).toHaveCount(1);
+  });
   test('VI wide event Details keeps the Inspect action with its peers',async({page},info)=>{
     await page.setViewportSize({width:1440,height:900});
     await fixture(page);

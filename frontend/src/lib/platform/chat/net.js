@@ -9,6 +9,7 @@ import { submitCovenantSpend } from '../../submitCovenantSpend.js';
 import { apiUrl } from '../../apiBase.js';
 import { encodeKaspaAddress } from '../../multiparty/kaspaAddress.js';
 import { hexToBytes } from '../codec.js';
+import { chatTimeout } from './deadline.js';
 
 export const chatAddress = (xonly) => encodeKaspaAddress(hexToBytes(String(xonly).toLowerCase()));
 
@@ -188,13 +189,13 @@ export function chatApi(projectId, { fetchImpl = (...a) => globalThis.fetch(...a
   return {
     send,
     relay: (body, { accountAddress, signal, beforeDispatch } = {}) => submitCovenantSpend(body, { fetchImpl, accountAddress, signal, beforeDispatch }),
-    list: async (room, after = 0, signal=AbortSignal.timeout(8000)) => {
+    list: async (room, after = 0, signal=chatTimeout(8000)) => {
       const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}?room=${encodeURIComponent(room)}&after=${Number(after) || 0}&limit=500`), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
       if (!r.ok) throw new Error(`The chat index answered ${r.status}.`);
       return json(r);
     },
     summary: async () => {
-      const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}/summary`), { headers: { accept: 'application/json' }, cache: 'no-store', signal:AbortSignal.timeout(8000) });
+      const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}/summary`), { headers: { accept: 'application/json' }, cache: 'no-store', signal:chatTimeout(8000) });
       return r.ok ? json(r) : null;
     },
     utxos: xonly => readChatCoins(fetchImpl, xonly),

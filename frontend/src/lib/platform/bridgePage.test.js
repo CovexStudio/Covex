@@ -5,6 +5,8 @@ describe('bridge page methods (integrated shell)', () => {
   it('accepts the page calls with strict params', () => {
     expect(parseRequest({ cvx: 1, id: 'a', method: 'page.info' }).ok).toBe(true);
     expect(parseRequest({ cvx: 1, id: 'a', method: 'page.share' }).ok).toBe(true);
+    expect(parseRequest({ cvx: 1, id: 'a', method: 'page.share', params: { copy: false } }).ok).toBe(true);
+    expect(parseRequest({ cvx: 1, id: 'a', method: 'page.share', params: { copy: 'false' } }).ok).toBe(false);
     expect(parseRequest({ cvx: 1, id: 'a', method: 'page.details', params: { part: 'coins' } }).ok).toBe(true);
     expect(parseRequest({ cvx: 1, id: 'a', method: 'page.details', params: { part: 'wallet' } }).ok).toBe(false);
     expect(parseRequest({ cvx: 1, id: 'a', method: 'page.theme', params: { bg: '#000', radius: 8 } }).ok).toBe(true);

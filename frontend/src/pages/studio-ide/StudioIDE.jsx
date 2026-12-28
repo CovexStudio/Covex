@@ -30,7 +30,7 @@ import { startLive } from '../../lib/platform/siteLive.js';
 import LeaveSheet, { openOutside, AskSheet } from '../../sites/LeaveSheet.jsx';
 import { createDataHub, dataHandlers, DATA_FILE } from '../../lib/platform/siteData.js';
 import { historyHandlers } from '../../lib/platform/siteHistory.js';
-import { frameQuery, shareLink, shareImageUrl } from '../../lib/platform/siteRoute.js';
+import { frameQuery, shareLink, shareImageUrl, shareEventCard } from '../../lib/platform/siteRoute.js';
 import { qrSvg } from '../../lib/platform/qrSvg.jsx';
 import { readTheme, layoutOf } from '../../lib/platform/eventTheme.js';
 import { netHandlers } from '../../lib/platform/netBridge.js';
@@ -1178,7 +1178,14 @@ function Workspace({ cid }) {
       // Covex info for the integrated layout. The preview answers with draft values and says what
       // the event page would do, so a page can be built and checked before it is deployed.
       'page.info': async () => ({ id: meta.event_id || '', name: meta.name || 'Draft', url: meta.event_id ? `${window.location.origin}/studio/c/${meta.event_id}` : '', locked_sompi: previewRow().value ?? null, instances: previewRoot ? 1 : 0, simulated: !!simRef.current.coin, creator_address: me || '', cover_url: '', layout: pageLayout.current }),
-      'page.share': async () => { const url = meta.event_id ? shareLink(window.location.origin, meta.event_id, '', '', {}) : ''; if (url) await navigator.clipboard?.writeText(url); setToast(url ? 'Copied the event address.' : 'The address is available after publication.'); return { url, image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '' }; },
+      'page.share': async (options) => {
+        const result = await shareEventCard({
+          url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', '', {}) : '',
+          image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '',
+        }, options, () => setToast(meta.event_id ? 'Could not copy the link. Open the published event to share it.' : 'The address is available after publication.'));
+        if (result.copied) setToast('Copied the event address.');
+        return result;
+      },
       // The event's full history. A draft has none yet, so it answers empty lists.
       ...historyHandlers({ eventId: meta.event_id || '' }),
       // Route values of the previewed page. A change is told to the site as a 'route' event, as on the event page.

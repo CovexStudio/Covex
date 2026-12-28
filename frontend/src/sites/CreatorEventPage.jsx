@@ -28,7 +28,7 @@ import { attestOk, checkedItems } from '../lib/platform/attest.js';
 import { startBridge } from '../lib/platform/bridge.js';
 import { keepScrollOnNextNavigation } from '../lib/scrollToTop.js';
 import { historyHandlers } from '../lib/platform/siteHistory.js';
-import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl } from '../lib/platform/siteRoute.js';
+import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl, shareEventCard } from '../lib/platform/siteRoute.js';
 import { pageFromParam, paramFromPage, readPagesJson, PAGES_FILE, isUnknownSitePage } from '../lib/platform/sitePages.js';
 import { readTheme, themeVars, layoutOf, DETAIL_PARTS } from '../lib/platform/eventTheme.js';
 
@@ -313,6 +313,9 @@ export default function CreatorEventPage() {
   // Route values (increment 2): the p.<name> entries of this address. They ride in the frame address
   // only when a page opens, so changing a value alone never reloads the site; the site hears 'route'.
   const searchRef = useRef(search);
+  // Keep the frame connected while the router changes its search setter.
+  const setSearchRef = useRef(setSearch);
+  useLayoutEffect(() => { setSearchRef.current = setSearch; }, [setSearch]);
   const frameQRef = useRef({ k: '', q: '' });
   searchRef.current = search;
   const routeNow = paramsFromSearch(search);
@@ -368,12 +371,6 @@ export default function CreatorEventPage() {
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
   const bridgeRef = useRef(null);
-  const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
-  const share = () => {
-    const url = shareUrl();
-    navigator.clipboard?.writeText(url).catch(() => {});
-    return url;
-  };
   const pageInfo = useCallback(() => {
     if (!project) return null;
     const c = coverUrl(project);
@@ -691,13 +688,16 @@ export default function CreatorEventPage() {
       }),
       'ui.haptic': async ({ pattern }) => { try { return !!navigator.vibrate?.(pattern); } catch { return false; } },
       'page.info': async () => infoRef.current(),
-      'page.share': async () => ({ url: share(), image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${project.id}/card.png`)) }),
+      'page.share': (options) => shareEventCard({
+        url: shareLink(window.location.origin, pid, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current)),
+        image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${pid}/card.png`)),
+      }, options, say),
       ...historyHandlers({ eventId: project.id }),
       'page.params': async ({ params, push, top }) => {
         const next = withParams(searchRef.current, params);
         // A value change is not a page change: the Covex page keeps its scroll unless the site asks for the top.
         keepScrollOnNextNavigation();
-        setSearch(next, { replace: !push });
+        setSearchRef.current(next, { replace: !push });
         if (top) showEventTop();
         return { params };
       },
@@ -742,7 +742,7 @@ export default function CreatorEventPage() {
       if (change) stop.emit('wallet', change);
     }, 1000);
     return () => { window.clearInterval(timer); stop(); bridgeRef.current = null; };
-  }, [project, live, left, frameKey, page, ask, askKey, askLeave, chatContext, me, say, store, eventName, reviews, dispatch]);
+  }, [project, live, left, frameKey, page, covenantId, ask, askKey, askLeave, chatContext, me, say, store, eventName, reviews, dispatch]);
 
   // The site hears every change of its route values (back button, a shared link, its own set call).
   const routeKey = `${page}|${JSON.stringify(routeNow)}`;
