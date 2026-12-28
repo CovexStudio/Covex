@@ -46,7 +46,7 @@ export const API_ENDPOINTS = Object.freeze([
     path: '/stats',
     group: 'index',
     try: 'get',
-    summary: 'Public platform figures: covenants, holdings, tiers, activity.',
+    summary: 'The summary shows tvl_kas at deployment and verified_balance_kas for checked mainnet balances after activation.',
   },
   {
     id: 'GET /tiers',
@@ -70,7 +70,7 @@ export const API_ENDPOINTS = Object.freeze([
     path: '/covenants',
     group: 'covenants',
     try: 'get',
-    summary: 'Paginated covenant list. Default sort is tier, then locked value.',
+    summary: 'Covenants by tier, then balance. Unchecked entries use their initial value for sorting.',
     params: [p('limit', 'query', { label: 'Limit', default: '5' }), p('offset', 'query', { label: 'Offset' }), p('q', 'query', { label: 'Search' })],
   },
   {
@@ -179,8 +179,11 @@ export const API_ENDPOINTS = Object.freeze([
     path: '/profile/name-challenge/{address}',
     group: 'write',
     try: 'get',
-    summary: 'Mint a one-use challenge to set or clear a display name.',
-    params: [p('address', 'path', { required: true, label: 'Address' })],
+    summary: 'Enter a display name to set or leave it blank to clear the current name. This request only creates a one-use challenge.',
+    params: [
+      p('address', 'path', { required: true, label: 'Address' }),
+      p('display_name', 'query', { label: 'New display name' }),
+    ],
   },
   {
     id: 'POST /profile/display-name',
@@ -196,8 +199,11 @@ export const API_ENDPOINTS = Object.freeze([
     path: '/profile/attest-challenge/{address}',
     group: 'write',
     try: 'get',
-    summary: 'Mint a one-use challenge to claim or clear a .kas name.',
-    params: [p('address', 'path', { required: true, label: 'Address' })],
+    summary: 'Enter a .kas domain to claim or leave it blank to clear the current claim. This request only creates a one-use challenge.',
+    params: [
+      p('address', 'path', { required: true, label: 'Address' }),
+      p('kas_domain', 'query', { label: 'New .kas domain' }),
+    ],
   },
   {
     id: 'POST /profile/attested-name',
@@ -289,7 +295,9 @@ export function buildEndpointRequest(endpoint, values = {}) {
   for (const param of params) {
     if (param.in !== 'path') continue;
     const value = paramValue(param, values);
-    if (!value) {
+    // A browser collapses dot segments even when percent-encoded. Keep
+    // the placeholder in examples and block Run until the path is valid.
+    if (!value || value === '.' || value === '..') {
       missing.push(param.name);
       continue;
     }
@@ -360,12 +368,16 @@ export function formatApiResponse(raw) {
 export function runDisabledReason(endpoint, values = {}, extras = {}) {
   if (!endpoint) return 'Pick a path.';
   if (endpoint.try === 'broadcast') return 'This page will not broadcast a signed transaction.';
-  if (endpoint.try === 'signed') return 'Needs the indexed owner signature for that digest, revision, and nonce.';
+  if (endpoint.try === 'signed') return 'Profile changes require a signature on the matching challenge and its one-use nonce.';
   if (endpoint.try === 'none') return 'Not a product call from this console.';
   if (endpoint.try === 'compile') {
     return String(extras.source || '').trim() ? '' : 'Paste SilverScript to compile.';
   }
   const req = buildEndpointRequest(endpoint, values);
-  if (req.missing.length) return `Fill ${req.missing.join(', ')}.`;
+  if (req.missing.length) {
+    const invalid = req.missing.find(name => ['.', '..'].includes(String(values?.[name] ?? '').trim()));
+    if (invalid) return `For ${invalid}, enter a value other than "." or "..".`;
+    return `Fill ${req.missing.join(', ')}.`;
+  }
   return '';
 }

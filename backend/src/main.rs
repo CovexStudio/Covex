@@ -147,6 +147,9 @@ mod capability_fixture;
 #[cfg(test)]
 mod exposure_budget_tests;
 
+#[cfg(test)]
+mod surface_tests;
+
 // The admin console's read-only Postgres role (deploy/pg-console-role.sql, generated from the
 // exposure budget) applied to a fresh database and proven powerless: every write on the money
 // tables and every refusal the budget lists is asserted as SQLSTATE 42501. Compiled only under

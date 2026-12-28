@@ -76,11 +76,19 @@ async function action(id) {
       await expect(response).toContainText(/signature|broadcast/);
       return {positive,negative:{denied:(await response.innerText()).trim(),requests:calls.length}};
     }
+    const challenge = endpoint.includes('-challenge/');
     const needsInput = endpoint.includes('{') || endpoint==='/address/balances';
     if (needsInput || endpoint==='/compile') {
       assert.equal(calls.length,0);
       if (needsInput) await expect(run).toBeDisabled();
       await fields.first().fill(endpoint==='/compile'?'contract Fixture() {}':'fixture');
+      if (challenge) {
+        const name = endpoint.includes('/name-challenge/');
+        await page.getByLabel(name ? 'New display name' : 'New .kas domain', {exact:true})
+          .fill(name ? 'June Lake' : 'june-lake.kas');
+        await expect(page.locator('#api-detail')).toContainText(/blank.*clear/i);
+        assert.equal(calls.length,0,'editing the form created a challenge');
+      }
       await run.click();
     }
     await expect(response).toContainText('positive');
@@ -90,9 +98,10 @@ async function action(id) {
     await page.getByRole('button',{name:'fetch',exact:true}).click();
     positive.fetch=(await example.innerText()).includes('/api'+calls[0].path);
     if (await fields.count()) {
-      await fields.first().fill('changed');
+      if (challenge) await fields.nth(1).fill('');
+      else await fields.first().fill('changed');
       await expect(response).not.toContainText('positive');
-      if (endpoint.includes('-challenge/')) {
+      if (challenge) {
         await button.click();
         await expect(run).toBeEnabled();
         assert.equal(calls.length,1,'merely selecting an entry created another challenge');
@@ -104,6 +113,7 @@ async function action(id) {
     await expect(run).toBeEnabled();
     const negative = {calls:calls.length, stale:(await response.innerText()).includes('positive'),
       failure:await page.locator('#api-detail').getByText(/^503, /).count()};
+    if (challenge) negative.clear = calls[1];
     return {positive,negative};
   } finally {
     await page.context().close();

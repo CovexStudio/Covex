@@ -24,8 +24,8 @@ READS = {
     '/balance/{addr}': '/balance/fixture',
     '/resolve/{query}': '/resolve/fixture',
     '/profile/{address}/names': '/profile/fixture/names',
-    '/profile/name-challenge/{address}': '/profile/name-challenge/fixture',
-    '/profile/attest-challenge/{address}': '/profile/attest-challenge/fixture',
+    '/profile/name-challenge/{address}': '/profile/name-challenge/fixture?display_name=June+Lake',
+    '/profile/attest-challenge/{address}': '/profile/attest-challenge/fixture?kas_domain=june-lake.kas',
 }
 
 
@@ -50,12 +50,16 @@ def contracts():
 
     failure = dict(calls=2, stale=False, failure=1)
     for endpoint, target in READS.items():
-        add('GET '+endpoint, dict(method='GET', path=target, body=None, exact=True, curl=True, fetch=True), failure)
+        denied = failure
+        if '-challenge/' in endpoint:
+            # Empty name requests a separate challenge to clear the profile. Never sign it.
+            denied = dict(failure, clear=dict(method='GET', path=target.split('?')[0], body=None))
+        add('GET '+endpoint, dict(method='GET', path=target, body=None, exact=True, curl=True, fetch=True), denied)
     add('POST /compile', dict(method='POST', path='/compile', body=dict(source='contract Fixture() {}'),
                               exact=True, curl=True, fetch=True), failure)
     for endpoint in ['/profile/display-name', '/profile/attested-name', '/broadcast']:
         reason = ('This page will not broadcast a signed transaction.' if endpoint == '/broadcast' else
-                  'Needs the indexed owner signature for that digest, revision, and nonce.')
+                  'Profile changes require a signature on the matching challenge and its one-use nonce.')
         add('POST '+endpoint, dict(disabled=True, requests=0, example=True), dict(denied=reason, requests=0))
     for entry in ['GET /csp-reports/summary', 'POST /csp-report']:
         add(entry, dict(count=0), dict(empty=True, requests=0), hidden=True)
