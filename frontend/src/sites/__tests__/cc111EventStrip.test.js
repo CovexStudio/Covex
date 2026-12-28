@@ -22,7 +22,13 @@ describe('CC-111: no shared strip above event sites, Details and Back through th
     expect(css).not.toContain('.ps-details-float');
     expect(page).not.toContain('ps-details-float');
     expect(read('src/App.jsx')).toContain('<PageDetails path={location.pathname} />');
-    expect(read('src/components/details/DetailsSheet.jsx')).toContain('createPortal(trigger, placement.slot)');
+    const header = read('src/components/details/PageDetails.jsx');
+    expect(header).toContain('if (!content?.children) return null');
+    expect(header.match(/<DetailsSheet /g)).toHaveLength(1);
+    expect(header).toContain('{content.children}');
+    const sheet = read('src/components/details/DetailsSheet.jsx');
+    expect(sheet).toContain('if (embedded || register) return null');
+    expect(sheet).toContain('createPortal(sheet, portal)');
     expect(css).toMatch(/\.cxd-btn-icon \{[^}]*width: 44px;/);
   });
 

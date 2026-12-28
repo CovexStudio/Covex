@@ -1,11 +1,8 @@
 import { lockedSompiFromKas } from './deployQuote.js';
 // crowdEntry.js (Studio). Crowd entry for events where everyone pays into one pot coin.
-// When every entry spends the pot coin, two people who enter at the same moment collide and one of
-// them has to sign again. With crowd entry each person pays their own entry coin (a companion
-// contract, crowd_ticket.sil), nobody collides, and anyone can merge up to 8 entry coins into the
-// pot in one step with crowd_merge. An entry that is not merged goes back to its owner from the
-// reclaim height on. The entry coin itself refuses any spend that does not give its owner a
-// receipt coin (crowd_receipt.sil), so no other entry of the pot can take it.
+// Each participant funds a separate crowd_ticket.sil output. A merge consumes
+// the shared output and creates one receipt per entry. After the configured
+// DAA score, an owner can sign a reclaim for an unspent ticket.
 // Why 8 and 1 KAS: every receipt coin adds about 40,000 KIP-9 storage mass, so a merge of 8 stays
 // near 320,000 against the 500,000 limit (measured on the engine, toccata-engine crowd_entry tests).
 // The merge fee in each entry pays the network fee of the merge, so the merge has no fee output.
@@ -127,14 +124,22 @@ export function kasToSompi(text) {
   return n !== null && n <= 0x7fffffffffffffffn ? n : null;
 }
 
+// The rule uses a signed integer for the value of the complete entry output.
+export function crowdTicketSompi(entryKas) {
+  const entry = kasToSompi(entryKas);
+  if (entry === null || entry <= 0n) return null;
+  const total = entry + CROWD_RECEIPT_SOMPI + CROWD_MERGE_FEE_SOMPI;
+  return total <= 0x7fffffffffffffffn ? total : null;
+}
+
 function block(fields, entrySompi, counter) {
   const state = fields.map((f) => (f.name === counter ? `${f.name}: ${f.name} + n` : `${f.name}: ${f.name}`)).join(', ');
   return [
     BEGIN,
-    '    // Each person pays their own entry coin (companion crowd_ticket.sil), so people who enter at the',
-    '    // same moment never collide. Anyone may merge up to 8 entry coins into this coin with crowd_merge,',
-    '    // and the merge fee in each entry pays whoever does. Each owner gets a receipt coin',
-    '    // (companion crowd_receipt.sil). An entry that is not merged goes back to its owner.',
+    '    // Each participant funds a crowd_ticket.sil output. A merge adds the contribution',
+    '    // to the shared output, creates a crowd_receipt.sil output for the owner and',
+    '    // allows for the merge fee. Reclaiming an unmerged ticket requires an owner signature',
+    '    // and a transaction at or above the configured reclaim DAA score.',
     `    int constant CROWD_ENTRY = ${entrySompi};`,
     `    int constant CROWD_RECEIPT = ${CROWD_RECEIPT_SOMPI};`,
     `    int constant CROWD_MERGE_FEE = ${CROWD_MERGE_FEE_SOMPI};`,
@@ -201,7 +206,8 @@ export function writeCrowd(source, { entryKas, counter = '' } = {}) {
   const span = contractSpan(base);
   if (!span) return { ok: false, error: 'covenant.sil has no contract to add crowd entry to.' };
   const sompi = kasToSompi(entryKas);
-  if (sompi == null || sompi <= 0n) return { ok: false, error: 'Enter the amount each person puts in, in KAS, for example 1 or 0.5.' };
+  if (sompi == null || sompi <= 0n) return { ok: false, error: 'Enter a positive contribution in KAS with up to eight decimal places.' };
+  if (crowdTicketSompi(entryKas) === null) return { ok: false, error: 'Reduce the contribution to leave room for the receipt and merge fee.' };
   const fields = stateFields(base);
   if (counter && !fields.some((f) => f.name === counter && f.type === 'int')) return { ok: false, error: `${counter} is not a whole number field of this contract.` };
   let head = base.slice(0, span.close);

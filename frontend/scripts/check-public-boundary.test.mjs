@@ -20,7 +20,7 @@ test('rejects public metadata, old worker entries and copied tools while preserv
   mkdirSync(join(dir,'assets'));
   assert.throws(()=>inspectSite(dir),/missing Roadmap/);
   const put=(name,body)=>writeFileSync(join(dir,name),body);
-  const article='bigger-picture A verifiable program, or vProg, could remember earlier reservations so two grants couldn’t claim the same funds. separate review before Covex enables it';
+  const article='bigger-picture How verifiable programs could help A verifiable program, or vProg, could keep a shared record of requests and reservations. A proof alone cannot settle a payment on mainnet. Each would need support in the network, compiler, simulator and wallet.';
   put('assets/Roadmap-abc.js',article);
   put('assets/StudioLanding-123.js','q.has("vprog");q.delete("vprog")');
   put('index.html','csvProgress Placement payments /treasury');
@@ -29,6 +29,11 @@ test('rejects public metadata, old worker entries and copied tools while preserv
     ['sw.js','/assets/VprogWorkspace-CZgvqlg2.js'],['assets/VprogWorkspace-CNqP-GU4-tv.css','.vp-work{background:#eee}'],
     ['assets/Roadmap-abc.js',article+' Launch vProgs today'],['assets/Roadmap-abc.js',article+' /studio?tab=editor&vprog=treasury'],
     ['assets/Roadmap-abc.js',article+' vProg'],['assets/Roadmap-abc.js',article+' '+article],
+    ['assets/Roadmap-abc.js',article+' How verifiable programs could help'],
+    ['assets/Roadmap-abc.js',article.replace('A proof alone cannot settle a payment on mainnet.', '')],
+    ['assets/Roadmap-abc.js',article.replace('bigger-picture','home')],
+    ['assets/Roadmap-abc.js',article.replace('compiler, simulator and wallet','wallet')],
+    ['assets/Roadmap-abc.js',article.replace('How verifiable programs could help', 'Verifiable programs are ready')],
     ['assets/z.js','covex.vprog.project.v1'],['sitemap.xml','/recover?rehearsal=treasury'],
     ['assets/Roadmap-abc.js','Try the vProg example'],['assets/StudioLanding-123.js','Start a local vProg']]) {
     const file=join(dir,name);

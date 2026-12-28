@@ -19,7 +19,7 @@
 }
 .studio-library button:disabled{opacity:.52;cursor:default}
 .studio-library :is(button,a):hover {background:#74e9d513}
-.studio-library .studio-access {padding:8px 15px;background:#163331;color:#adfbe9}
+.studio-library .studio-access {min-height:44px;padding:8px 15px;background:#163331;color:#adfbe9}
 .studio-library .project-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:22px;margin-top:22px;list-style:none}
 .studio-library .studio-project {border-radius:17px;border:1px solid #1e3036;background:#0e171cfa;min-width:0;display:flex;flex-direction:column;overflow:hidden}
 .studio-library .project-preview {position:relative;display:grid;place-items:center;overflow:hidden;background:#0b2025;aspect-ratio:1.92;container-type:inline-size}
@@ -81,9 +81,6 @@
 .studio-library .project-info :is(h2,.initial-amount) {min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere!important;word-break:break-word!important}
 @media (max-width:520px){.studio-library .library-tools select{flex-basis:100%}}
 
-/* Phones: Add covenant is a full 44 px tap target. */
-@media (max-width: 640px) { .studio-library .studio-access { min-height: 44px; } }
-
 /* P5 (2026-12-24): signed out Studio gate with a dimmed workspace preview. */
 .studio-library .library-gate { max-width: none; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 64px); align-items: center; }
 .studio-library .library-empty-copy { min-width: 0; }
@@ -117,9 +114,8 @@
   .studio-ghost-files { display: none; }
 }
 
-/* Phones: Add covenant and the notice dismiss are full 44 px tap targets. */
+/* Keep the notice dismiss target reachable on touch screens. */
 @media (max-width: 767px), (pointer: coarse) {
-  .studio-library .studio-access { min-height: 44px; }
   .ide-root .ide-notice .ide-notice-x { position: relative; }
   .ide-root .ide-notice .ide-notice-x::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
 }

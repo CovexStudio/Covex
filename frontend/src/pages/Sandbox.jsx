@@ -1,4 +1,4 @@
-import { WorkspaceDetails, WorkspaceSlot } from '../components/details/WorkspaceDetails.jsx';
+import { WorkspaceSlot } from '../components/details/WorkspaceDetails.jsx';
 import { rememberCompile, refreshAssociated } from '../lib/studioAssociation.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -958,14 +958,6 @@ export default function Sandbox({sourceProject=null}) {
       className="build-page max-w-[1440px] source-ide relative">
       <PendingPaymentNotice connectedAddress={address} connectedProvider={activeWalletId}
         network={networkMismatch ? 'unavailable' : appNetwork} />
-      <WorkspaceDetails title="Build" name={sourceName} fields={[
-        ['Project', saveError || storageFull ? 'Local edits may be unsaved' : 'Local source'],
-        ['Language', sourceLanguages[activeFile]],
-        ['View', workspaceViews[activeStage][0]],
-        ['Compile status', compiled.stale ? 'Source changed. Compile again.' :
-          ready ? (previewOnly ? 'Preview only' : 'Compiled for the current source') :
-          compiled.result?.success === false ? 'Compile failed' : 'No current result'],
-      ]}>Compiling and simulating leave the draft local. Before funding, check the script, destination and fee in the review.</WorkspaceDetails>
       <header className="bd-bar">
         <div role="group" aria-label="Source languages">
           {Object.entries(sourceLanguages).map(([id,title])=>

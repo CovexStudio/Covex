@@ -17,6 +17,16 @@ describe('public roadmap', () => {
     expect(html).not.toMatch(/vprog=|[Tt]ry the|grant example in Studio|type="checkbox"/);
     expect(copy).toContain('local preview shows the layout with scripts off');
     expect(copy).toContain('Rehearse participant actions with simulated responses');
+    expect(copy).toContain('A home for every Kaspa covenant');
+    expect(copy).toContain('Design before funding');
+    expect(copy).toContain('HTML, CSS and JavaScript');
+    expect(copy).toContain('simulate a payment, a refusal and a missed deadline');
+    expect(copy).toContain('Kaspa mainnet');
+    expect(copy.indexOf('Design before funding')).toBeLessThan(copy.indexOf('Covex Wallet'));
+    expect(copy.indexOf('Bigger picture')).toBeLessThan(copy.indexOf('vProg'));
+    expect(copy).toContain('independently');
+    expect(html).toMatch(/<details[^>]*>[^]*data-research-only/);
+    expect(html).toContain('href="/roadmap#bigger-picture"');
     expect(html).not.toContain('fictional credits');
     const prototype = html.match(/Kaspa prototype<\/a> we reviewed\s+on <time dateTime="([^"]+)"/);
     const footer = html.match(/Reviewed <time dateTime="([^"]+)"/);
@@ -121,6 +131,9 @@ describe('public lesson links', () => {
   it('shares only unambiguous work areas and comparisons without copying private choices', () => {
     const shared = render('?area=execution&opcode=OpFieldSub&enabled=true&roadmapGrant=15', {roadmapGrant:15});
     expect(shared).toContain('href="/roadmap?area=execution&amp;opcode=OpFieldSub#review"');
+    for (const id of ['studio','activity','bigger-picture','history']) {
+      expect(shared).toContain('href="/roadmap?area=execution&amp;opcode=OpFieldSub#'+id+'"');
+    }
     expect(shared).not.toContain('enabled=true');
     expect(shared).not.toContain('roadmapGrant');
     expect(shared).not.toContain('Replay blocked');

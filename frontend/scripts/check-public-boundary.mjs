@@ -7,7 +7,8 @@ import { pathToFileURL } from 'node:url';
 const restricted = /(?:^|\/)(?:research\/|vprog\.css$|(?:Vprog(?:Workspace|Picker|ProofInspector|Model|Policy|Project|Verification|Vectors)|treasury(?:Exit|Example|Rehearsal|Settlement))\.)/i;
 const operations = /(?:[?&]vprog=|[?&]rehearsal=treasury|vprog-workspace|vp-choices|treasury-rehearsal|covex\.vprog\.|\bfictional credits\b|\blocal vProg\b|\bvProg Studio\b|\bOpen the grant example\b|\bTry the vProg\b|\bImport vProg\b|\bgrant 042\b)/i;
 const privateAsset = /(?:vprog(?:Workspace|Picker|ProofInspector|Model|Policy|Project|Verification|Vectors)|treasury(?:Exit|Example|Rehearsal|Settlement))[-.]/i;
-const explanation = 'A verifiable program, or vProg, could remember earlier reservations so two grants couldn’t claim the same funds.';
+const heading = 'How verifiable programs could help';
+const explanation = 'A verifiable program, or vProg, could keep a shared record of requests and reservations.';
 const topic = /\bvprogs?\b|\bverifiable programs?\b/i;
 
 export function publicModules() {
@@ -49,11 +50,15 @@ export function inspectSite(root) {
         text=text.replace(/\.(?:has|delete)\(([`'"])vprog\1\)/g,'');
       }
       if (/^assets\/Roadmap-[\w-]+\.js$/.test(path) && text.includes('bigger-picture') &&
-          text.includes(explanation) && text.includes('separate review before Covex enables it')) {
+          text.indexOf(heading)>text.indexOf('bigger-picture') &&
+          text.indexOf(explanation)>text.indexOf(heading) &&
+          text.includes('A proof alone cannot settle a payment on mainnet.') &&
+          text.includes('Each would need support in the network, compiler, simulator and wallet.')) {
         if (article) found.push(path);
         article=true;
-        // Only the reviewed sentence and the old, read-only storage key.
-        text=text.replace(explanation,'').replace('^covex:studio-vprog:v1:[0-9a-f]{32}$','');
+        // Consume precisely one heading, one reviewed sentence and the legacy
+        // read-only storage key. Further occurrences still fail the scan.
+        text=text.replace(heading,'').replace(explanation,'').replace('^covex:studio-vprog:v1:[0-9a-f]{32}$','');
       }
       // Only the two dated source URLs in the read-only reference data.
       if (/^assets\/roadmap-[\w-]+\.js$/.test(path)) {

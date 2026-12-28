@@ -151,6 +151,16 @@ function inlineLocalCssUrls(css, cssPath, files) {
   });
 }
 
+const scriptTags = () => /<script\b([^>]*?\s)src\s*=\s*["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script\s*>/gi;
+const isSdk = src => /^\/?site-sdk\/v1\.js(?:[?#]|$)/.test(src);
+
+export function requiresStudioSdk(html) {
+  for (const match of String(html || '').matchAll(scriptTags())) {
+    if (isSdk(match[2])) return true;
+  }
+  return false;
+}
+
 /** Build an isolated srcDoc document that runs the page scripts inside sandbox="allow-scripts allow-forms allow-pointer-lock". */
 export function liveLocalLook(files, page = 'index.html', origin = '', sdkCode = '', cid = '') {
   const target = files?.[page]?.text != null ? page : 'index.html';
@@ -165,9 +175,8 @@ export function liveLocalLook(files, page = 'index.html', origin = '', sdkCode =
     if (css == null) return '';
     return '<style>' + inlineLocalCssUrls(css, p, files).replace(/<\/style/gi, '<\\/style') + '</style>';
   });
-  out = out.replace(/<script\b([^>]*)src=["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script>/gi, (tag, pre, src, post) => {
-    const clean = String(src || '').trim().split('?')[0].split('#')[0];
-    if (clean === '/site-sdk/v1.js' || clean === 'site-sdk/v1.js') {
+  out = out.replace(scriptTags(), (tag, pre, src, post) => {
+    if (isSdk(src)) {
       if (sdkCode) return '<script>' + String(sdkCode).replace(/<\/script/gi, '<\\/script') + '</script>';
       if (safeOrigin) return '<script' + pre + 'src="' + safeOrigin + '/site-sdk/v1.js"' + post + '></script>';
       return '';

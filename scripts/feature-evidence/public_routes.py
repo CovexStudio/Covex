@@ -12,9 +12,9 @@ PROBE = Path(__file__).with_name('public-probe.mjs')
 
 
 def contracts():
-    def contract(path, boundary, positive, negative, live=None):
+    def contract(path, boundary, positive, negative, live=None, *, event=False):
         return {
-            'version': 'covex.public-routes.v1',
+            'version': 'covex.public-routes.v2',
             'owner': 'Public navigation',
             'implementation': binding(ROUTER),
             'entry': f'<Route path="{path}"',
@@ -23,31 +23,68 @@ def contracts():
             'boundary': boundary,
             'cases': {
                 case: dict(test=binding(PROBE), observer='render',
-                           expected=dict(value, writes=0, walletRequests=0, dialogs=0))
+                           expected=dict(value, writes=0, walletRequests=0, dialogs=0, detailsControls=int(event)))
                 for case, value in [('positive', positive), ('negative', negative), ('live', live or positive)]
             },
         }
 
     ranking = dict(open=True, warning=True)
-    unknown = dict(unknown=True, claimsZero=False, action='Review event', ranking=ranking)
+    unknown = dict(unknown=True, claimsZero=False, action='Review event', ranking=ranking,
+                   listingDetails='/studio/c/'+'3'*64+'?details')
     locked = dict(controls=0, unavailable=True)
     # Changing the selection preserves the current fragment. Following the
     # backlink from the opcode directory explicitly targets the section.
     selected = '/roadmap?opcode=OpFieldDefine'
     tx = '7b'*32
-    ready = dict(failure=None, reads=['ready'], controls=1, restored=True)
+    ready = dict(failure=None, reads=['ready'], controls=0, restored=True)
     unavailable = dict(ready, failure='Covenant could not be loaded', reads=['mismatch','ready'])
     editor = '/covenant/'+tx+'/studio'
-    claims = dict(sign=0, disabled=True, controls=1)
+    claims = dict(sign=0, disabled=True, controls=0)
     # Simulate a 503 from the index and the lookup endpoint. Each read gets
     # two retries, with no transition to wallet confirmation or proof creation.
     interrupted = dict(claims, claim=1, input=tx, reset=True, message='The lookup failed.',
                        lookups=['/api/covenants/'+tx]*3+['/api/claim/lookup']*3)
+    raffle = dict(destination='/studio/c/raffle/'+'e'*64, tickets='2', deadline='602,706,000', restored=True)
+    games = dict(destination='/studio/c/price_event', kind='price_event', indexed='1', restored=True)
+
+    def workspace(variant):
+        suffix = '/classic' if variant == 'classic' else ''
+        return contract(
+            '/studio/w/:cid'+suffix,
+            'Open a missing local project in a clean profile. Create, reopen and inspect a static preview '
+            'and simulate an unavailable funded ID only in isolation.',
+            dict(variant=variant, direct=True, project='North pier', file='app.js', preview='index.html', sandbox=''),
+            dict(variant=variant, direct=True, editor=0, publish=0, recovery='/build'),
+            dict(variant=variant, missingLocal=True, editor=0, recovery='/studio?pick=1'))
+
     return {
+        'route:/cosign': contract(
+            '/cosign', 'Check the empty form without a wallet. Only open unsigned examples in isolation.',
+            dict(openDisabled=True, review=1, actions=0, inputs=['1 KAS','1 KAS'], fee='0.01', required='2'),
+            dict(openDisabled=True, review=0, actions=0, mismatch=True, retry=True),
+            dict(openDisabled=True, review=0, actions=0)),
+        'route:/design': contract(
+            '/design', 'Inspect the vault recovery rule. Change and repair approval thresholds only offline.',
+            dict(required='3', invalid='false', timeRule=True, compiled=True),
+            dict(required='2', invalid='true', message='Choose at most 3 approvals or add another signer.',
+                 corrected='false', warningCleared=True),
+            dict(timeRule=True, compiled=True)),
+        'route:/studio/c/raffle/:covenantId': contract(
+            '/studio/c/raffle/:covenantId', 'Inspect an indexed raffle. Simulate a missing clock only offline.',
+            dict(raffle, phase='New ticket sales closed', clockUnavailable=False, countdown=1, utc=True),
+            dict(raffle, phase='Last indexed · New ticket sales closed', clockUnavailable=True, countdown=0, utc=False),
+            dict(restored=True), event=True),
+        'route:/studio/games/:kind': contract(
+            '/studio/games/:kind', 'Follow the historical game alias, open and dismiss Details. No play or funding.',
+            dict(games, clockUnavailable=False, score='602,700,000', label='Live'),
+            dict(games, clockUnavailable=True, score='Unavailable', label='Last indexed'),
+            dict(destination='/studio/c/price_event', kind='price_event', restored=True), event=True),
+        'route:/studio/w/:cid': workspace('default'),
+        'route:/studio/w/:cid/classic': workspace('classic'),
         'route:/c': contract(
             '/c', 'Open the historical listings anchor and verify search is available. Reject external next targets.',
-            dict(destination='/explore', search=True, controls=1),
-            dict(destination='/?next=https%3A%2F%2Foutside.invalid#unknown', focus='explorer-results', controls=1)),
+            dict(destination='/explore', search=True, controls=0),
+            dict(destination='/?next=https%3A%2F%2Foutside.invalid#unknown', focus='explorer-results', controls=0)),
         'route:/build': contract(
             '/build', 'Open the claim section with an empty input. Only simulate unavailable reads and a wrong network offline.',
             dict(interrupted, destination='/build#claim'),
@@ -57,19 +94,20 @@ def contracts():
         'route:/deploy': contract(
             '/deploy', 'Follow the old link with no inputs. Check the funding step stays locked. Test claim IDs offline only.',
             dict(interrupted, destination='/build?claim='+tx+'#claim'),
+            dict(claims, destination='/build?step=fund', claim=0, lookups=[]),
             dict(claims, destination='/build?step=fund', claim=0, lookups=[])),
         'route:/covenant/:id': contract(
             '/covenant/:id', 'Inspect a public covenant, open Details and dismiss. Rehearse a mismatched reply offline.',
-            dict(ready, destination='/covenant/'+tx), dict(unavailable, destination='/covenant/'+tx),
-            dict(controls=1, restored=True)),
+            dict(ready, destination='/covenant/'+tx, controls=1), dict(unavailable, destination='/covenant/'+tx, controls=1),
+            dict(controls=1, restored=True), event=True),
         'route:/covenant/:id/studio': contract(
-            '/covenant/:id/studio', 'Inspect the disconnected Studio gate and Details. Only retry synthetic failures offline.',
+            '/covenant/:id/studio', 'Inspect the disconnected Studio gate without an event inspector. Only retry synthetic failures offline.',
             dict(ready, destination=editor), dict(unavailable, destination=editor),
-            dict(controls=1, restored=True)),
+            dict(controls=0, restored=True)),
         'route:/covenant/:id/fix': contract(
             '/covenant/:id/fix', 'Follow a public legacy page link to Studio without connecting. Rehearse missing and stale records offline.',
             dict(ready, destination=editor, failure='Covenant not found', reads=['missing','ready']),
-            dict(unavailable, destination=editor), dict(controls=1, restored=True)),
+            dict(unavailable, destination=editor), dict(controls=0, restored=True)),
         'route:/': contract(
             '/', 'Use the community shortcut, open Explore and return via browser Back.',
             dict(links=['/sandbox', '/studio?new=1', '/studio?import=1', '#explorer-results', '/explore'],
@@ -78,9 +116,9 @@ def contracts():
         'route:/studio/:id': contract(
             '/studio/:id', 'Open a complete Studio ID on a verified public record. In isolation, interrupt the index and try an overlong ID.',
             dict(location='/covenant/'+'7a'*32+'/studio', invalid=0, retry=1, lookedUp=True,
-                 after='/covenant/'+'7a'*32+'/studio', controls=1),
-            dict(location='/studio/'+'7a'*32+'0', invalid=1, retry=0, lookedUp=False, after='/studio', controls=1),
-            dict(controls=1, invalid=0)),
+                 after='/covenant/'+'7a'*32+'/studio', controls=0),
+            dict(location='/studio/'+'7a'*32+'0', invalid=1, retry=0, lookedUp=False, after='/studio', controls=0),
+            dict(controls=0, invalid=0)),
         'route:/studio': contract(
             '/studio', 'Inspect the empty claim form without entering an ID. Return to the picker.',
             dict(address='/build#claim', empty='', editable=True, fundingDisabled=True,
@@ -90,7 +128,8 @@ def contracts():
         'route:/explore': contract(
             '/explore', 'Open Listing status and ranking only. Do not select or save a listing.',
             dict(unknown, saved='true', reopened='true', records=['3'*64], refund=True,
-                 sompi='100000003', kas='1.00000003', spent=0, endedAction='Review event'),
+                 sompi='100000003', kas='1.00000003', spent=0, endedAction='Review event',
+                 endedDetails='/studio/c/'+'1'*64+'?details'),
             dict(unknown, saved='false', reopened='false', records=None,
                  error='This browser could not save your change.'),
             live=dict(ranking=ranking)),

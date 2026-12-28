@@ -3,7 +3,9 @@
 // pot in one step. On by default for a covenant whose entries pay into the pot coin itself.
 // Writes into covenant.sil only. Nothing here compiles, funds, signs or publishes.
 import { useEffect, useMemo, useState } from 'react';
-import { CROWD_MAX, CROWD_RECEIPT_SOURCE, CROWD_TICKET_SOURCE, hasCrowd, potEntries, readCrowd, removeCrowd, stateFields, writeCrowd } from '../../lib/crowdEntry.js';
+import { CROWD_MAX, CROWD_RECEIPT_SOURCE, CROWD_TICKET_SOURCE, CROWD_MERGE_FEE_SOMPI, CROWD_RECEIPT_SOMPI, crowdTicketSompi, hasCrowd, potEntries, readCrowd, removeCrowd, stateFields, writeCrowd } from '../../lib/crowdEntry.js';
+import { kasText } from './ideChain.js';
+import { copyDesignValue } from './ideCanvasColor.js';
 
 export default function IdeCrowd({ source, hasSource, onWrite, onOpenSource, funded }) {
   const src = String(source ?? '');
@@ -30,23 +32,26 @@ export default function IdeCrowd({ source, hasSource, onWrite, onOpenSource, fun
     if (r.source === src) { setMsg('Nothing changed.'); setErr(''); return; }
     onWrite(r.source); setErr(''); setMsg('Written into covenant.sil. Nothing is compiled or deployed.');
   };
-  const copy = (text) => { try { navigator.clipboard?.writeText(text); setMsg('Copied.'); } catch { /* clipboard blocked */ } };
+  const copy = (text) => { setMsg(''); return copyDesignValue(text, setMsg); };
+  const total = crowdTicketSompi(entryKas);
   return (
     <section className="ide-settle ide-crowd" data-testid="ide-crowd" aria-labelledby="ide-crowd-h">
       <h3 className="ide-h3" id="ide-crowd-h">Crowd entry</h3>
-      {!now ? <p className="ide-warn" data-testid="ide-crowd-warn">{pots.join(', ')} pays into this coin itself, so two people who enter at the same moment collide and one of them has to sign again.</p> : null}
-      <p className="ide-fine">With crowd entry each person pays their own entry coin, so any number of people can enter at the same moment. Anyone can then add up to {CROWD_MAX} entries to this coin in one step, and each person gets a receipt coin of 1 KAS that proves their entry. An entry that is never added goes back to its owner after the reclaim height they chose.</p>
+      {!now ? <p className="ide-warn" data-testid="ide-crowd-warn">Direct contributions through {pots.join(', ')} spend the same output. If two people submit at once, only one transaction can spend it.</p> : null}
+      <p className="ide-fine">Each participant funds a separate entry. Anyone can merge up to {CROWD_MAX} entries in one transaction. Each participant then receives a receipt.</p>
+      <p className="ide-fine">If an entry remains unmerged when Kaspa reaches its reclaim DAA score, the owner can sign and submit a reclaim transaction while the entry is still unspent.</p>
       <label className="ide-row"><input type="checkbox" checked={on} onChange={(e) => { setOn(e.target.checked); setMsg(''); setErr(''); }} data-testid="ide-crowd-on" /> <span>Use crowd entry</span></label>
       {on ? (
         <>
-          <label className="ide-fine" htmlFor="ide-crowd-kas">Each person puts in (KAS)</label>
+          <label className="ide-fine" htmlFor="ide-crowd-kas">Contribution per participant (KAS)</label>
           <input id="ide-crowd-kas" className="rs-input" inputMode="decimal" value={entryKas} onChange={(e) => { setEntryKas(e.target.value); setMsg(''); setErr(''); }} data-testid="ide-crowd-kas" />
+          <p className="ide-fine" aria-live="polite">{total === null ? 'Enter a valid contribution to see the total.' : <><strong>{kasText(total)} per entry.</strong> This includes the contribution, {kasText(CROWD_RECEIPT_SOMPI)} for the receipt and {kasText(CROWD_MERGE_FEE_SOMPI)} for the merge fee. The network fee to create the entry is separate.</>}</p>
           <label className="ide-fine" htmlFor="ide-crowd-count">Field that counts entries</label>
           <select id="ide-crowd-count" className="rs-input" value={counter} onChange={(e) => setCounter(e.target.value)} data-testid="ide-crowd-count">
             <option value="">None</option>
             {ints.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
-          <p className="ide-fine">Each entry coin holds the amount above plus the 1 KAS receipt and 0.02 KAS for the network fee of adding it. Add crowd_ticket and crowd_receipt below as companions of this contract when you publish. Your payout should count receipt coins as entries.</p>
+          <p className="ide-fine">Include both companion contracts when you publish. Use the receipt outputs to count merged entries.</p>
           <details className="ide-crowd-src"><summary>crowd_ticket.sil</summary><pre className="ide-code-inline ide-wrap">{CROWD_TICKET_SOURCE}</pre><button type="button" className="ide-btn ide-btn-sm" onClick={() => copy(CROWD_TICKET_SOURCE)}>Copy</button></details>
           <details className="ide-crowd-src"><summary>crowd_receipt.sil</summary><pre className="ide-code-inline ide-wrap">{CROWD_RECEIPT_SOURCE}</pre><button type="button" className="ide-btn ide-btn-sm" onClick={() => copy(CROWD_RECEIPT_SOURCE)}>Copy</button></details>
         </>

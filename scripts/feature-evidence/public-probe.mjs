@@ -7,7 +7,8 @@ import { resolve, sep } from 'node:path';
 
 assert.deepEqual(Object.keys(networkInterfaces()), ['lo'], 'Require loopback-only network namespace');
 const { chromium, expect } = createRequire(new URL('../../frontend/package.json', import.meta.url))('@playwright/test');
-const root = realpathSync(process.argv[2]);
+const describe = process.argv[2]==='--describe';
+const root = describe ? null : realpathSync(process.argv[2]);
 const site = 'https://covex.invalid';
 const path = page => page.url().slice(site.length);
 const savedKey = 'covex.saved-events.v1.mainnet';
@@ -45,6 +46,7 @@ async function home(page, negative) {
   const nav = page.getByRole('navigation', {name:'Project shortcuts'});
   const target = nav.locator(negative ? 'a[href="/studio?import=1"]' : 'a[href="/explore"]');
   await target.waitFor();
+  await noInspector(page);
   const result = {};
   if (negative) {
     await target.press('Enter');
@@ -63,6 +65,7 @@ async function home(page, negative) {
     await expect(page.getByRole('searchbox').first()).toBeInViewport();
     await target.click();
     await page.locator('.ev-directory[aria-label="Public listings"]').waitFor();
+    await noInspector(page);
     result.directory = path(page);
     await page.goBack();
   }
@@ -72,6 +75,32 @@ async function home(page, negative) {
 }
 
 const recordId='7b'.repeat(32);
+const control = '[data-covex-details-control]';
+
+async function noInspector(page) {
+  await expect(page.locator(control)).toHaveCount(0);
+  await expect(page.locator('[data-covex-details-sheet], #covex-details-sheet[role="dialog"]')).toHaveCount(0);
+}
+
+async function inspectEvent(page,kind) {
+  const target=page.locator(control);
+  await expect(target).toHaveCount(1);
+  await expect(target).toHaveAccessibleName('Details');
+  await expect(target).toHaveAttribute('aria-expanded','false');
+  await expect(target).toHaveAttribute('aria-controls','covex-details-sheet');
+  await target.click();
+  const dialog=page.getByRole('dialog',{name:'Details',exact:true});
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveId('covex-details-sheet');
+  await expect(target).toHaveAttribute('aria-expanded','true');
+  if(kind) await expect(dialog.locator('[data-covenant-details="'+kind+'"]')).toBeVisible();
+  else await expect(dialog.getByText(recordId,{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(target).toHaveAttribute('aria-expanded','false');
+  await expect(target).toBeFocused();
+  return target.evaluate(node=>document.activeElement===node);
+}
 
 async function shortHome(page,negative) {
   const suffix=negative?'?next=https%3A%2F%2Foutside.invalid#unknown':'?view=recent#explorer-results';
@@ -145,6 +174,7 @@ async function covenantLink(page,negative,mode){
   if(state!=='ready'){
     const heading=page.getByRole('heading',{name:negative?'Covenant could not be loaded':'Covenant not found'});
     await heading.waitFor();
+    await noInspector(page);
     failure=await heading.innerText();
     await expect(view).toHaveCount(0);
     await expect(page.getByText(/9\.12 KAS/)).toHaveCount(0);
@@ -152,14 +182,12 @@ async function covenantLink(page,negative,mode){
     await page.getByRole('button',{name:'Try again'}).click();
   }
   await view.waitFor();
-  if(mode)await expect(view).toContainText('1.12345678 KAS');
-  const target=page.locator('[data-covex-details-control]:visible');
-  await target.click();
-  const dialog=page.getByRole('dialog',{name:'Details',exact:true});
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(target).toBeFocused();
-  return {destination:path(page),failure,reads:[...new Set(reads)],controls:await target.count(),restored:await view.isVisible()};
+  if(mode){
+    await expect(view).toContainText('1.12345678 KAS');
+    await noInspector(page);
+  }else await inspectEvent(page);
+  return {destination:path(page),failure,reads:[...new Set(reads)],
+    controls:await page.locator(control+':visible').count(),restored:await view.isVisible()};
 }
 
 async function studioLink(page, negative) {
@@ -172,20 +200,16 @@ async function studioLink(page, negative) {
   await page.goto(site+address);
   const title=page.getByRole('heading',{name:negative?'Invalid covenant link':'Covenant could not be loaded'});
   await title.waitFor();
-  const target=page.locator('[data-covex-details-control]:visible');
-  await target.click();
-  const dialog=page.getByRole('dialog',{name:'Details',exact:true});
-  await expect(dialog).toBeVisible();
-  const invalid=await dialog.getByRole('heading',{name:'Studio link'}).count();
-  await page.keyboard.press('Escape');
-  await expect(target).toBeFocused();
+  await noInspector(page);
+  const invalid=await page.getByRole('heading',{name:'Invalid covenant link',exact:true}).count();
+  const controls=await page.locator(control+':visible').count();
   const location=path(page);
   const retry=await page.getByRole('button',{name:'Try again'}).count();
   if(negative){
     await page.getByRole('link',{name:'Open Studio',exact:true}).click();
     await page.locator('#ide-picker-title').waitFor();
   }
-  return {location,invalid,retry,lookedUp:reads.length>0,after:path(page),controls:await target.count()};
+  return {location,invalid,retry,lookedUp:reads.length>0,after:path(page),controls};
 }
 
 async function studio(page, negative) {
@@ -206,6 +230,7 @@ async function studio(page, negative) {
   await dialog.getByRole('link',{name:'Claim a covenant built elsewhere'}).click();
   const claim = page.locator('[data-claim-first] [data-testid=build-claim-input]');
   await claim.waitFor();
+  await noInspector(page);
   const fund = page.locator('nav[aria-label="Build workspace"]').getByRole('button',{name:'Review & Fund'});
   const lookup = {address:path(page), empty:await claim.inputValue(), editable:await claim.isEditable(),
     fundingDisabled:await fund.isDisabled(), workspace:await page.locator('#build-desk').getAttribute('data-work-view')};
@@ -223,6 +248,8 @@ async function roadmap(page, negative) {
   const article = page.getByTestId('covex-roadmap');
   const research = article.locator('[aria-labelledby="opcodes"]');
   const select = research.locator('select');
+  await select.waitFor();
+  await noInspector(page);
   const result = {};
   if (!negative) {
     await select.selectOption('OpFieldDefine');
@@ -272,9 +299,12 @@ async function explore(page, negative) {
   }, savedKey);
   await page.goto(site+'/explore');
   const cards = page.locator('.ev-dir-card');
+  const listing = cards.getByRole('link',{name:'Details',exact:true});
   const mark = cards.locator('button.ev-bookmark');
   await mark.waitFor();
-  const result = {ranking:await ranking(page)};
+  await noInspector(page);
+  await expect(listing).toBeVisible();
+  const result = {ranking:await ranking(page),listingDetails:await listing.getAttribute('href')};
   const active = await cards.innerText();
   result.unknown = active.includes('Unknown balance') && active.includes('Balance unavailable');
   result.claimsZero = active.includes('0 KAS');
@@ -296,6 +326,8 @@ async function explore(page, negative) {
     result.kas = await cards.locator('.ev-balance-detail bdi').innerText();
     result.spent = await page.getByText('Fully spent').count();
     result.endedAction = await cards.locator('.cx-pact-main').innerText();
+    await expect(listing).toBeVisible();
+    result.endedDetails = await listing.getAttribute('href');
   }
   return result;
 }
@@ -370,6 +402,161 @@ async function opcodes(page, negative) {
     back:await row.getByRole('link',{name:'Read the roadmap'}).getAttribute('href')};
 }
 
+// Fictional outpoints and a public test key. No wallet, key material, signature or node.
+function unsignedExample(negative) {
+  const signer='79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+  const scriptPublicKey='000020'+signer+'ac';
+  const tx={version:1,lockTime:'0',subnetworkId:'00'.repeat(20),gas:'0',payload:'',
+    inputs:[0,1].map(index=>({transactionId:'af'.repeat(32),index,sequence:'0',sigOpCount:0,computeBudget:10,
+      signatureScript:'',utxo:{amount:'100000000',scriptPublicKey,blockDaaScore:'5',isCoinbase:false,covenantId:null}})),
+    outputs:[{value:'199000000',scriptPublicKey}]};
+  const body={v:1,network:'mainnet',tx,plan_inputs:0,need:[],
+    slots:[0,1].map(input=>({input,offset:null,signer,param:'funding',sighash:1,scheme:'schnorr',by:'key'})),
+    meta:{entry:'',project_id:'',project:'',note:'Isolated example',made_by:signer,
+      source_address:'',genesis_ids:{},created_ms:1700000000000}};
+  const unsigned=JSON.stringify(body,(_,value)=>value && typeof value==='object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value);
+  return {covex_partial:1,unsigned,sigs:{},...(negative?{id:'0'.repeat(64)}:{})};
+}
+
+async function cosign(page,negative) {
+  await page.goto(site+'/cosign');
+  const entry=page.getByRole('region',{name:'Open a spend'});
+  const open=entry.getByRole('button',{name:'Open',exact:true});
+  const review=page.getByRole('region',{name:'What this spend does'});
+  const blocked=page.getByRole('button',{name:/^(Sign in Covex Wallet|Send to Kaspa|Check without sending|Keep it waiting on Covex)$/});
+  await expect(open).toBeVisible();
+  const result={openDisabled:await open.isDisabled()};
+  await entry.getByLabel('Link or code').fill(JSON.stringify(unsignedExample(negative)));
+  await open.click();
+  if(negative){
+    const alert=page.getByRole('alert').filter({hasText:'This spend was changed after it was made'});
+    await expect(alert).toBeVisible();
+    result.mismatch=(await alert.innerText()).includes('its id does not match its content.');
+    result.retry=await open.isEnabled();
+  }else{
+    await review.getByText('Inputs, locks and mass',{exact:true}).click();
+    const details=review.locator('details');
+    const inputs=details.locator('strong span');
+    await expect(inputs).toHaveCount(2);
+    result.inputs=await inputs.allInnerTexts();
+    result.fee=(await details.innerText()).match(/Network fee ([\d.]+) KAS/)?.[1] ?? null;
+    const signatures=page.getByRole('region',{name:'Signatures'});
+    result.required=(await signatures.innerText()).match(/0 in, (\d+) still needed\./)?.[1] ?? null;
+  }
+  return {...result,review:await review.count(),actions:await blocked.count()};
+}
+
+async function design(page,negative) {
+  await page.goto(site+'/design?view=logic&start=vault'+(negative?'&details':''));
+  const required=page.getByLabel('Approvals required',{exact:true});
+  await required.selectOption(negative?'4':'3');
+  if(negative){
+    const warning=page.getByText('Choose at most 3 approvals or add another signer.',{exact:true});
+    await expect(warning).toBeVisible();
+    const message=await warning.innerText();
+    const invalid=await required.getAttribute('aria-invalid');
+    await required.selectOption('2');
+    await expect(warning).toHaveCount(0);
+    return {required:await required.inputValue(),invalid,message,corrected:await required.getAttribute('aria-invalid'),
+      warningCleared:await warning.count()===0};
+  }
+  const result={required:await required.inputValue(),invalid:await required.getAttribute('aria-invalid')};
+  await page.locator('.ls-paths').getByText('Recover').click();
+  await page.locator('.ls-graph button[data-rule=time]').click();
+  const selection=page.locator('.ls-selection');
+  await expect(selection.locator('code')).toBeVisible();
+  return {...result,timeRule:(await selection.innerText()).includes('DAA'),
+    compiled:/^[a-f0-9]+$/.test(await selection.locator('code').textContent())};
+}
+
+async function workspace(page,negative,classic=false) {
+  let url=site+'/studio/w/'+'d'.repeat(64);
+  if(!negative){
+    await page.goto(site+'/studio?new=1');
+    const dialog=page.getByRole('dialog',{name:'New project'});
+    await dialog.getByLabel('Project name').fill('North pier');
+    await dialog.getByRole('button',{name:'Create project'}).click();
+    await expect(page.getByTestId('ide-canvas')).toBeVisible();
+    url=page.url();
+    assert.match(path(page),/^\/studio\/w\/local-[a-f0-9]{32}$/);
+    await noInspector(page);
+  }
+  if(classic) url+='/classic';
+  // Reload the actual URL in a fresh document, including the default variant.
+  await page.goto(url);
+  const route=()=>({direct:page.url()===url, variant:new URL(page.url()).pathname.endsWith('/classic')?'classic':'default'});
+  if(negative){
+    await expect(page.getByRole('heading',{name:'Open a funded covenant'})).toBeVisible();
+    const back=page.locator('.studio-restore .restore-actions').getByRole('link',{name:'Open Build',exact:true});
+    await expect(back).toBeVisible();
+    return {...route(),editor:await page.locator('.ide-top, .local-tabs, [data-testid="ide-canvas"]').count(),
+      publish:await page.getByRole('button',{name:/^Publish/}).count(),recovery:await back.getAttribute('href')};
+  }
+  await expect(page.getByTestId('ide-canvas')).toBeVisible();
+  const project=await page.getByLabel('Project name').inputValue();
+  const tab=name=>page.locator('.local-tabs').getByRole('button',{name,exact:true}).click();
+  await tab('Code');
+  const files=page.getByLabel('Project files');
+  await files.selectOption('app.js');
+  await expect(page.getByLabel('Code of app.js',{exact:true})).toBeVisible();
+  const file=await files.inputValue();
+  await noInspector(page);
+  await tab('Preview');
+  const frame=page.locator('iframe[title="Local design preview"]');
+  await expect(frame).toBeVisible();
+  await expect(frame.contentFrame().locator(control)).toHaveCount(0);
+  return {...route(),project,file,preview:await page.getByLabel('Preview page').inputValue(),
+    sandbox:await frame.getAttribute('sandbox')};
+}
+
+const raffleId='e'.repeat(64);
+
+function templates(kind,negative) {
+  const tip=602700000;
+  const row={covenant_id:raffleId,genesis_tx_id:'3'.repeat(64),cursor:17,kind,placement:'active',
+    deposit_sompi:500000000,status:'active',redeem_hex:'00',
+    current_coin:{unspent:true,tx_id:'f'.repeat(64),index:0,value_sompi:1000000000,redeem_hex:'00'},
+    ctor_values:{close_daa:tip+6000,ticket:100000000,fee_bps:200},state:{phase:0,tickets:2}};
+  return {success:true,virtual_daa_score:negative?null:tip,templates:[{
+    kind,listed:false,template_hash:'1'.repeat(64),clock_initial_daa:6000,title:'Synthetic table',
+    instances:{active:[row],waiting:[],finished:[]},
+  }]};
+}
+
+async function clockUnavailable(page,negative) {
+  const notice=page.getByRole('status').filter({hasText:'Clock unavailable'});
+  if(negative) await expect(notice).toBeVisible();
+  else await expect(notice).toHaveCount(0);
+  return notice.isVisible();
+}
+
+async function raffle(page,negative) {
+  await page.goto(site+'/studio/c/raffle/'+raffleId);
+  const when=page.locator('.rf-when');
+  await expect(when).toBeVisible();
+  const deadline=await when.innerText();
+  if(!negative) await expect(page.locator('.rf-cd')).toBeVisible();
+  return {destination:path(page),tickets:(await page.locator('.rf-sub').innerText()).match(/^(\d+) tickets sold/)?.[1] ?? null,
+    deadline:deadline.match(/Earliest seal at DAA score ([\d,]+)/)?.[1] ?? null,utc:deadline.includes('UTC'),
+    phase:await page.locator('.rf-phase').innerText(),countdown:await page.locator('.rf-cd').count(),
+    clockUnavailable:await clockUnavailable(page,negative),restored:await inspectEvent(page,'raffle')};
+}
+
+async function games(page,negative) {
+  await page.goto(site+'/studio/games/higher-or-lower');
+  const main=page.locator('main[data-site-kind]');
+  const facts=main.locator('.cs-hero-facts');
+  const indexed=facts.locator('div').filter({hasText:/^(Live|Last indexed)/});
+  await expect(facts).toBeVisible();
+  await expect(indexed).toHaveCount(1);
+  await expect(indexed.locator('dt')).toBeVisible();
+  return {destination:path(page),kind:await main.getAttribute('data-site-kind'),
+    label:await indexed.locator('dt').textContent(),indexed:await indexed.locator('dd').innerText(),
+    score:await facts.locator('dd').first().innerText(),clockUnavailable:await clockUnavailable(page,negative),
+    restored:await inspectEvent(page,'price_event')};
+}
+
 async function probe(browser, run, negative) {
   const context = await browser.newContext({serviceWorkers:'block', reducedMotion:'reduce', viewport:{width:390,height:844}});
   const page = await context.newPage();
@@ -393,6 +580,11 @@ async function probe(browser, run, negative) {
   page.on('pageerror',err=>errors.push(err.message));
   page.on('dialog',async dialog=>{ safety.dialogs++; await dialog.dismiss(); });
   try {
+    if(run===raffle||run===games){
+      // Keep the displayed block estimate deterministic without pausing retries or animation frames.
+      await page.clock.setFixedTime(new Date('2026-12-27T06:00:00Z'));
+      reads['/api/events/templates']=templates(run===raffle?'raffle':'price_event',negative);
+    }
     await context.routeWebSocket('**/*',socket=>socket.close());
     await context.route('**/*',route=>{
       const req = route.request();
@@ -414,6 +606,8 @@ async function probe(browser, run, negative) {
       return route.fulfill({path:file});
     });
     const data = await run(page,negative);
+    safety.detailsControls = await page.locator(control).count();
+    if (!safety.detailsControls) await noInspector(page);
     safety.dialogs += await page.locator('dialog[open], [role=dialog]:visible').count();
     assert.equal(context.pages().length,1);
     assert.deepEqual(errors,[]);
@@ -421,23 +615,34 @@ async function probe(browser, run, negative) {
   } finally { await context.close(); }
 }
 
-const browser = await chromium.launch();
-const result = {};
-try {
-  for (const [url,run] of Object.entries({'/':home,'/studio':studio,'/explore':explore,'/roadmap':roadmap,
-    '/pricing':pricing,'/opcodes':opcodes,'/studio/:id':studioLink,'/c':shortHome,
-    '/build':buildLink,'/deploy':(page,negative)=>buildLink(page,negative,true),
-    '/covenant/:id':(page,negative)=>covenantLink(page,negative,''),
-    '/covenant/:id/studio':(page,negative)=>covenantLink(page,negative,'studio'),
-    '/covenant/:id/fix':(page,negative)=>covenantLink(page,negative,'fix')})) {
-    const cases = result['route:'+url] = {};
-    for (const name of ['positive','negative']) {
-      try { cases[name] = await probe(browser,run,name==='negative'); }
-      catch (error) {
-        console.error(url, name, error);
-        cases[name] = {failed:true};
+const jobs = {
+  '/':home,'/studio':studio,'/explore':explore,'/roadmap':roadmap,
+  '/pricing':pricing,'/opcodes':opcodes,'/studio/:id':studioLink,'/c':shortHome,
+  '/build':buildLink,'/deploy':(page,negative)=>buildLink(page,negative,true),
+  '/covenant/:id':(page,negative)=>covenantLink(page,negative,''),
+  '/covenant/:id/studio':(page,negative)=>covenantLink(page,negative,'studio'),
+  '/covenant/:id/fix':(page,negative)=>covenantLink(page,negative,'fix'),
+  '/cosign':cosign,'/design':design,'/studio/c/raffle/:covenantId':raffle,'/studio/games/:kind':games,
+  '/studio/w/:cid':workspace,'/studio/w/:cid/classic':(page,negative)=>workspace(page,negative,true),
+};
+if(describe){
+  // Source inventory and data only. This path cannot emit measurements or launch Chromium.
+  process.stdout.write(JSON.stringify({routes:Object.keys(jobs),
+    unsignedExample:unsignedExample(false),changedExample:unsignedExample(true)}));
+}else{
+  const browser = await chromium.launch();
+  const result = {};
+  try {
+    for (const [url,run] of Object.entries(jobs)) {
+      const cases = result['route:'+url] = {};
+      for (const name of ['positive','negative']) {
+        try { cases[name] = await probe(browser,run,name==='negative'); }
+        catch (error) {
+          console.error(url, name, error);
+          cases[name] = {failed:true};
+        }
       }
     }
-  }
-} finally { await browser.close(); }
-process.stdout.write(JSON.stringify(result));
+  } finally { await browser.close(); }
+  process.stdout.write(JSON.stringify(result));
+}

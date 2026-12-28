@@ -1,4 +1,3 @@
-import { WorkspaceDetails } from '../../components/details/WorkspaceDetails.jsx';
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
@@ -232,10 +231,6 @@ function DesignEditor({ initial, phone, owner, network }) {
   };
 
   return <>
-    <WorkspaceDetails title="Studio" name={name} fields={[
-      ['Project', 'Local draft'], ['Save status', statusText[state]],
-      ['View', mode], ['Compile status', 'Check the current source in Build'],
-    ]}>Preview uses the files in this draft. Export a copy before clearing browser storage. Editing here does not update a public event.</WorkspaceDetails>
     <div className="local-bar">
       <Link className="local-button" to="/studio?pick=1" aria-label="All projects" title="All projects" onClick={e=>{
         if(saves.unsaved() && !window.confirm('Edits are not saved. Leave this project?')) e.preventDefault();

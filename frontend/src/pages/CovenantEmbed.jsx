@@ -116,12 +116,12 @@ function CovenantPreview({id,network,theme}) {
         {/* accent top edge */}
         <div aria-hidden="true" style={{ height: 3, background: 'linear-gradient(90deg, transparent, #49EACB, transparent)' }} />
 
-        {standalone && <div className="flex items-center justify-between gap-3 px-5 pt-4">
+        {standalone && state === 'ok' && <div className="flex items-center justify-between gap-3 px-5 pt-4">
           <span className="text-sm">Covenant preview</span>
           <DetailsSheet icon>
             <article className="cxd-reference">
               <h3>Read-only preview</h3>
-              <p>{state === 'ok' ? 'This summary uses the public covenant record. Check the original spending conditions and the latest unspent output before relying on its balance.' : 'The public record is not available yet. An unavailable balance is unknown.'}</p>
+              <p>This summary uses the public covenant record. Check the original spending conditions and the latest unspent output before relying on its balance.</p>
               <a href={covexUrl} target="_blank" rel="noopener noreferrer">Inspect the full covenant</a>
             </article>
           </DetailsSheet>

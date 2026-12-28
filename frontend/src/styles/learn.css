@@ -55,7 +55,7 @@ html.dark main.learn-page h1.h-display .text-kaspa-green,
   background: linear-gradient(100deg, var(--lx-mint) 10%, var(--lx-cyan) 95%);
   -webkit-background-clip: text; background-clip: text; color: transparent !important;
 }
-html.dark main.learn-page:not(:has(.opx-root)) section:not(section section):not(:has(> .api-chapter)) {
+html.dark main.learn-page:not(:has(.opx-root)) section:not(section section):not(:has(> .api-chapter)):not(.rm-story > section) {
   position: relative;
   margin-top: 28px;
   padding: clamp(20px, 3vw, 36px);

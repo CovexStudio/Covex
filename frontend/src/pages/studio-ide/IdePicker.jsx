@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Check, ChevronDown, Copy, Plus, Search, X } from '../../lib/routeIcons.js';
+import { Check, ChevronDown, Copy, Search, X } from '../../lib/routeIcons.js';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useStudioProjects } from '../../components/studioProjectContext.js';
@@ -117,20 +117,24 @@ function ProjectAccess() {
   const [err,error]=useState('');
   const navigate=useNavigate();
   return <>
-    <button className="studio-access" onClick={()=>dialog.current.showModal()}><Plus size={17} aria-hidden/>Add covenant</button>
-    <dialog className="project-dialog" aria-label="Add covenant" ref={dialog}>
-      <div><h2>Open a covenant</h2><button aria-label="Close" onClick={()=>dialog.current.close()}><X size={19}/></button></div>
+    <button className="studio-access" type="button" aria-haspopup="dialog" onClick={()=>{
+      error('');
+      dialog.current.showModal();
+      dialog.current.querySelector('#ide-picker-id').focus();
+    }}>Open by ID</button>
+    <dialog className="project-dialog" aria-labelledby="open-covenant-title" ref={dialog}>
+      <div><h2 id="open-covenant-title">Open a covenant</h2><button type="button" aria-label="Close" onClick={()=>dialog.current.close()}><X size={19} aria-hidden/></button></div>
       <form onSubmit={e=>{
         e.preventDefault();
         const id=pickerId(new FormData(e.target).get('id'));
-        if(!id){error('Enter a complete 64-character hexadecimal covenant ID.');return;}
+        if(!id){error('Enter a complete 64-character hexadecimal covenant ID.');e.currentTarget.elements.id.focus();return;}
         dialog.current.close();
         navigate('/studio/w/'+id);
       }}>
         <label htmlFor="ide-picker-id">Covenant ID</label>
-        <div><input id="ide-picker-id" name="id" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} placeholder="64 hex characters" onChange={()=>error('')}/>
+        <div><input id="ide-picker-id" name="id" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} aria-describedby={err?'ide-picker-error':undefined} placeholder="64 hex characters" onChange={()=>error('')}/>
         <button className="open-work" type="submit">Open</button></div>
-        {err && <p role="alert">{err}</p>}
+        {err && <p id="ide-picker-error" role="alert">{err}</p>}
       </form>
       <Link to={buildClaimPath()}>Claim a covenant built elsewhere</Link>
       <Link to="/studio/my-covenants">My covenants</Link>

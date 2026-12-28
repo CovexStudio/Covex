@@ -54,8 +54,7 @@ export default function DetailsSheet(props) {
   return <Inspector {...props} />;
 }
 
-function Inspector({ children, title = 'Details', icon = false, hideTrigger = false, fallback = false, terminal = false }) {
-  const placement = useContext(DetailsPlacement);
+function Inspector({ children, title = 'Details', icon = false, hideTrigger = false, terminal = false }) {
   const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? wantsDetails(window.location.search, window.location.hash) : false));
   const [top, setTop] = useState(0);
   const btn = useRef(null);
@@ -183,7 +182,7 @@ function Inspector({ children, title = 'Details', icon = false, hideTrigger = fa
       </button>;
   return (
     <>
-      {icon && fallback && placement?.workspace ? createPortal(trigger, placement.slot) : trigger}
+      {trigger}
       {sheet && portal ? createPortal(sheet, portal) : null}
     </>
   );

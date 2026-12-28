@@ -1,12 +1,68 @@
 """Challenge the combined audit using copies of actual, externally pinned measurements."""
 import argparse
+import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
 from audit import inspect_packet, policies, reconcile
-from check import digest, encode, minimum, pinned, verify
+from check import digest, encode, minimum, pinned, source_file, verify
+from public_routes import PROBE, contracts
 from studio import manifest, write
+
+
+class PublicRouteContracts(unittest.TestCase):
+    """Source checks only. These cannot produce or replace browser receipts."""
+
+    def test_route_partition(self):
+        declarations = {key for key in minimum() if key.startswith('route:')}
+        assigned = [key for group in policies().values() for key in group if key.startswith('route:')]
+        self.assertEqual(len(assigned), len(set(assigned)))
+        self.assertEqual(set(assigned), declarations)
+
+    def test_observer_jobs_and_unsigned_fixture(self):
+        self.assertIn("'--describe'", PROBE.read_text())
+        probe = json.loads(subprocess.check_output(['node', PROBE, '--describe'], timeout=10))
+        self.assertCountEqual(['route:'+path for path in probe['routes']], contracts().keys())
+        item = probe['unsignedExample']
+        self.assertEqual(item['sigs'], {})
+        data = json.loads(item['unsigned'])
+        self.assertEqual(item['unsigned'], json.dumps(data, sort_keys=True, separators=(',', ':')))
+        tx = data['tx']
+        self.assertEqual([row['signatureScript'] for row in tx['inputs']], ['', ''])
+        self.assertEqual([row['input'] for row in data['slots']], [0, 1])
+        self.assertEqual(sum(int(row['utxo']['amount']) for row in tx['inputs']) -
+                         sum(int(row['value']) for row in tx['outputs']), 1_000_000)
+        self.assertEqual(probe['changedExample']['unsigned'], item['unsigned'])
+        self.assertEqual(probe['changedExample']['id'], '0'*64)
+
+    def test_event_inspection_and_no_writes(self):
+        opened = {'route:/covenant/:id', 'route:/studio/c/raffle/:covenantId', 'route:/studio/games/:kind'}
+        public = contracts()
+        self.assertTrue(opened <= public.keys())
+        for key, route in public.items():
+            self.assertEqual(route['liveMode'], 'read-only')
+            self.assertIn(route['entry'], source_file(route['implementation']).read_text())
+            self.assertEqual(set(route['cases']), {'positive', 'negative', 'live'})
+            for case, spec in route['cases'].items():
+                with self.subTest(key=key, case=case):
+                    self.assertEqual(source_file(spec['test']), PROBE.resolve())
+                    observed = spec['expected']
+                    self.assertEqual(observed['detailsControls'], int(key in opened))
+                    self.assertEqual([observed[x] for x in ('dialogs', 'writes', 'walletRequests')], [0, 0, 0])
+        listings = public['route:/explore']['cases']
+        self.assertEqual(listings['positive']['expected']['endedDetails'], '/studio/c/'+'1'*64+'?details')
+        self.assertEqual(listings['negative']['expected']['listingDetails'], '/studio/c/'+'3'*64+'?details')
+        self.assertEqual(public['route:/deploy']['cases']['live']['expected']['lookups'], [])
+
+    def test_safe_live_cases_are_distinct(self):
+        public = contracts()
+        for path in ('cosign', 'design', 'studio/c/raffle/:covenantId', 'studio/games/:kind',
+                     'studio/w/:cid', 'studio/w/:cid/classic'):
+            with self.subTest(path=path):
+                cases = public['route:/'+path]['cases']
+                self.assertEqual(len({encode(spec['expected']) for spec in cases.values()}), 3)
 
 
 class AuditChecks(unittest.TestCase):
@@ -190,6 +246,22 @@ class AuditChecks(unittest.TestCase):
             ('route:/explore','positive',dict(sompi='100000004')),
             ('route:/explore','positive',dict(kas='1.00')),
             ('route:/explore','negative',dict(reopened='true')),
+            ('route:/explore','positive',dict(endedDetails=None)),
+            ('route:/explore','negative',dict(listingDetails='/studio')),
+            ('route:/pricing','positive',dict(detailsControls=1)),
+            ('route:/covenant/:id','negative',dict(detailsControls=0)),
+            ('route:/cosign','positive',dict(fee='0.01000001')),
+            ('route:/cosign','negative',dict(review=1)),
+            ('route:/design','positive',dict(required='2')),
+            ('route:/design','negative',dict(invalid='false')),
+            ('route:/studio/c/raffle/:covenantId','positive',dict(detailsControls=0)),
+            ('route:/studio/c/raffle/:covenantId','negative',dict(countdown=1)),
+            ('route:/studio/games/:kind','positive',dict(destination='/studio/games')),
+            ('route:/studio/games/:kind','negative',dict(clockUnavailable=False)),
+            ('route:/studio/w/:cid','positive',dict(sandbox='allow-scripts')),
+            ('route:/studio/w/:cid','negative',dict(editor=1)),
+            ('route:/studio/w/:cid/classic','positive',dict(variant='default')),
+            ('route:/studio/w/:cid/classic','negative',dict(detailsControls=1)),
             ('route:/pricing','positive',dict(amount='300.00000000')),
             ('route:/pricing','negative',dict(finderActions=1)),
             ('route:/opcodes','positive',dict(compiles='yes')),

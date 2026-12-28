@@ -69,10 +69,10 @@ const COVERAGE = [
   },
   {
     file: 'components/details/PageDetails.jsx', mode: 'ssr',
-    note: 'the public shell provides one Details slot before lazy pages resolve',
+    note: 'a public page without an open event offers no inspector or empty slot',
     load: () => import('../components/details/PageDetails.jsx'),
     element: m => wrapAll(e(m.DetailsProvider,null,e(m.PageDetails,{path:'/pricing'}))),
-    check: html => expect(html.match(/data-covex-details-control=/g)).toHaveLength(1),
+    check: html => expect(html).not.toMatch(/data-covex-details-control=|cx-details-slot/),
   },
   {
     file: 'components/StudioProjects.jsx',

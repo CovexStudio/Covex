@@ -1,5 +1,4 @@
 import { studioPreviewLabel, studioSaveLabel } from '../../components/details/detailsState.js';
-import { WorkspaceDetails } from '../../components/details/WorkspaceDetails.jsx';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -18,7 +17,9 @@ import PublicDesign from './PublicDesign.jsx';
 export { default as DraftFunding } from './DraftFunding.jsx';
 import { fundedIdentity, inheritedPage, verifiedRoot } from './fundedWorkspace.js';
 import LifecycleControls from './LifecycleControls.jsx';
-import { SCENES, staticLook, liveLocalLook } from './ideLifecycle.js';
+import { SCENES, liveLocalLook, requiresStudioSdk } from './ideLifecycle.js';
+import { previewDocument } from './localPreview.js';
+import { addressTotal } from './addressDisplay.js';
 import { uiManifest, deployEvent, listProjects, getProject } from '../../lib/platform/api.js';
 import { clearHandoff } from '../../lib/genesisWorkspace.js';
 import { canonical, creatorProof } from '../../lib/platform/publication.js';
@@ -314,8 +315,11 @@ function Workspace({ cid }) {
   const refreshChain = useCallback(() => setRefreshVersion(n => n + 1), []);
   const address = entry?.address || facts?.address;
   const relocated = entry && !entry.draft && /^[0-9a-f]{64}$/i.test(String(entry.covenant_id || '')) && String(entry.covenant_id).toLowerCase() !== cid;
+  // A restore link can resolve to a missing project or a different account.
+  // Only an open editor needs chain data, compilation and the preview runtime.
+  const editorReady = !!cid && editable && !cloudCopy && !entry?.draft && liveLookup === 'done' && !relocated;
   const observe = useCallback(signal => readWorkspaceCoin(cid, address, false, signal), [cid, address]);
-  const chainRead = useObservedRead(observe, cid && liveLookup !== 'pending' && !relocated ? refreshVersion : false,
+  const chainRead = useObservedRead(observe, editorReady ? refreshVersion : false,
     8000, 18000);
   // A routine refresh of the same outpoint must not disconnect preview requests.
   const coinJson = JSON.stringify(chainRead?.value?.coin ?? null);
@@ -505,7 +509,7 @@ function Workspace({ cid }) {
   }, []);
 
   useEffect(() => {
-    if (!cid) return undefined;
+    if (!editorReady) return undefined;
     let live = true;
     (async () => {
       const src = entry;
@@ -519,7 +523,7 @@ function Workspace({ cid }) {
       } finally { if (live) setFactsBusy(false); }
     })();
     return () => { live = false; };
-  }, [cid, entry, log]);
+  }, [editorReady, cid, entry, log]);
 
   // Opened by its funding transaction id: the workspace lives under the covenant id (design stream).
   useEffect(() => { const k = String(entry?.covenant_id || '').toLowerCase(); if (entry && !entry.draft && /^[0-9a-f]{64}$/.test(k) && k !== String(cid || '').toLowerCase()) navigate(`/studio/w/${k}`, { replace: true }); }, [entry, cid, navigate]);
@@ -571,7 +575,7 @@ function Workspace({ cid }) {
         // The event's own files stay with its owner: Covex serves them only inside the event page frame,
         // so they open here from the Covex workspace once the owner signs in with Covex Wallet.
         if (!sessionRef.current) {
-          const note = `${r.name || 'This event'} is live on Covex. Its files open here when its owner signs in with Covex Wallet. Until then the preview shows the live event.`;
+          const note = `${r.name || 'This event'} is live on Covex. Sign in with the owner’s Covex Wallet to edit its files. Choose Run scripts in Preview to load the published page.`;
           log('info', note);
           setToast(note);
         }
@@ -615,8 +619,8 @@ function Workspace({ cid }) {
     try {
       if (remix) {
         const accepted = await prompts.ask('prompt', {
-          title: 'Save and run this copy?',
-          text: 'Signing in uploads this local workspace to Covex and runs its page scripts in an isolated preview. Review the files first. Wallet actions still require your approval.',
+          title: 'Save this copy to Covex?',
+          text: 'Signing in uploads this local workspace to Covex. Review the files first. Running page scripts is a separate choice.',
           ok: 'Continue to sign in', cancel: 'Keep local',
         });
         if (!accepted) return;
@@ -1067,25 +1071,67 @@ function Workspace({ cid }) {
 
   const liveOnly = !session && !view && noLocalFiles && !starterShown && !!entry?.published && !!meta.event_id;
   const screen = !liveOnly && files['index.html']?.text ? scene : '';
-  const [sdkCode, setSdkCode] = useState('');
+  const [sdk, setSdk] = useState({ status: 'loading', code: '' });
+  const [sdkAttempt, retrySdk] = useState(0);
   useEffect(() => {
+    if (!editorReady) return undefined;
     let live = true;
-    fetch('/site-sdk/v1.js').then((r) => (r.ok ? r.text() : '')).then((t) => { if (live && t) setSdkCode(t); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && !remix && files[files[previewPage] ? previewPage : HOME]?.text);
+    const request = new AbortController();
+    const timer = setTimeout(() => request.abort(), 12000);
+    fetch('/site-sdk/v1.js', { signal: request.signal, cache: 'no-cache', redirect: 'error' })
+      .then(r => r.ok && /javascript/i.test(r.headers.get('content-type')) ? r.text() : '')
+      .then(code => {
+        if (live) setSdk(code.trim() ? { status: 'ready', code } : { status: 'failed', code: '' });
+      })
+      .catch(() => { if (live) setSdk({ status: 'failed', code: '' }); })
+      .finally(() => clearTimeout(timer));
+    return () => { live = false; clearTimeout(timer); request.abort(); };
+  }, [editorReady, sdkAttempt]);
+  // A connected account does not grant permission to execute a page. An
+  // approval applies to one mounted, visible version only. React replaces
+  // the scope on edits, restore, account changes and navigation. Checking
+  // identity during render avoids a one-frame execution before cleanup.
+  const visiblePreview = phone ? mTab === 'preview' : mode === 'preview' || mode === 'split';
+  const pageFile = files[previewPage] ? previewPage : HOME;
+  const pageText = files[pageFile]?.text;
+  const needsSdk = useMemo(() => !liveOnly && !view && requiresStudioSdk(pageText), [liveOnly, view, pageText]);
+  const sdkCode = needsSdk ? sdk.code : '';
+  const sdkPending = needsSdk && !sdkCode;
+  const previewVersion = useMemo(() => ({
+    files, pageFile, previewQuery, visiblePreview, screen, view, rev, liveOnly, sdkCode,
+    cid, me, actor:wallet.activeWalletId, network:wallet.appNetwork, mismatch:wallet.networkMismatch,
+    event:meta.event_id, device, frameKey, session, saveState,
+  }), [files, pageFile, previewQuery, visiblePreview, screen, view, rev, liveOnly, sdkCode,
+    cid, me, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch, meta.event_id, device, frameKey, session, saveState]);
+  const [approvedPreview, approvePreview] = useState(null);
+  const canRunPreview = !!(editorReady && !cloudCopy && (!remix || !!view) && visiblePreview && !screen && !wallet.networkMismatch && !sdkPending &&
+    (liveOnly || (view ? rev > 0 && saveState === 'saved' : me && covexWallet && files[pageFile]?.text)));
+  const runningPreview = canRunPreview && approvedPreview === previewVersion;
+  const runningSaved = runningPreview && !!view;
+  const localLive = !!(editable && me && covexWallet && !view && !screen && !liveOnly && runningPreview);
+  async function reviewPreview() {
+    if (!canRunPreview) return;
+    if (await prompts.ask('prompt', {
+      project: 'Covex Studio', title: 'Run this version?',
+      text: 'Only run scripts you have reviewed. The page can read your connected public address and request data. Any wallet action needs separate approval. Closing the preview or editing a file stops the scripts.',
+      ok: 'Run this version', cancel: 'Keep scripts off',
+    })) approvePreview(previewVersion);
+  }
   const liveLocalDoc = useMemo(() => {
     if (!localLive) return '';
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return liveLocalLook(files, files[previewPage] ? previewPage : HOME, origin, sdkCode, cid);
+    return liveLocalLook(files, files[previewPage] ? previewPage : HOME, '', sdkCode, cid);
   }, [localLive, files, previewPage, sdkCode, cid]);
-  const lookDoc = useMemo(() => (view || localLive) && !screen ? '' : staticLook(files, screen), [files, view, localLive, screen]);
+  const lookDoc = useMemo(() => {
+    const page = screen ? HOME : pageFile;
+    if (!visiblePreview || runningPreview || liveOnly || !files[page]?.text) return '';
+    return previewDocument(files, page, screen).srcDoc;
+  }, [files, pageFile, visiblePreview, runningPreview, liveOnly, screen]);
   const simulatedScope = !!(!root || sim.coin || sim.daa || sim.wallet !== undefined || scene);
   useLayoutEffect(() => previewRequests.start({
     address: me, network: wallet.appNetwork, mismatch: wallet.networkMismatch, covex: covexWallet,
     simulated: simulatedScope,
   }), [previewRequests, me, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch, covexWallet,
-    simulatedScope, view, rev, frameKey, previewPage, cid, meta.event_id, coinJson]);
+    simulatedScope, view, rev, frameKey, previewPage, cid, meta.event_id, coinJson, runningPreview]);
   useLayoutEffect(() => prompts.start(), [prompts, view, rev, frameKey, previewPage, cid, me, wallet.activeWalletId]);
   useLayoutEffect(() => {
     if (incoming && (activity !== 'tx' || (phone ? mTab !== 'side' : !sideOpen))) {
@@ -1108,7 +1154,7 @@ function Workspace({ cid }) {
 
   useEffect(() => {
     const frame = frameRef.current;
-    if (!editable || !frame || (!view && !localLive) || scene) return undefined;
+    if (!editable || !frame || (!runningSaved && !localLive) || scene) return undefined;
     const wrap = (name, fn) => async (p) => {
       // Never retain message parameters, partial transactions or approval replies in terminal history.
       log('call', name);
@@ -1228,7 +1274,7 @@ function Workspace({ cid }) {
       pollMs: 5000,
     });
     return () => { handlersRef.current = {}; stopLive(); hub.stop(); stop(); bridgeStop.current = null; };
-  }, [editable, frameKey, view, localLive, liveLocalDoc, scene, project, me, covexWallet, root, previewRoot, coin, facts, meta.event_id, log, wallet.activeWalletId, phone, previewRequests, prompts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editable, frameKey, view, runningSaved, localLive, liveLocalDoc, scene, project, me, covexWallet, root, previewRoot, coin, facts, meta.event_id, log, wallet.activeWalletId, phone, previewRequests, prompts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = previewBox.current;
@@ -1249,7 +1295,7 @@ function Workspace({ cid }) {
 
   const completions = useMemo(() => [...sdkCompletions(), ...covenantCompletions(facts, root?.covenant_id, coin?.address || entry?.address)], [facts, root, coin, entry]);
 
-  const tvl = chainRead?.value?.checked ? coins.reduce((sum, item) => sum + BigInt(item.sompi), 0n) : null;
+  const tvl = addressTotal(chainRead?.value);
 
   const ready = {
     compiled: !!facts && !!entry?.source && entry?.artifact?.language !== 'script',
@@ -1486,7 +1532,7 @@ function Workspace({ cid }) {
   if (!cid) return <Navigate to="/studio?pick=1" replace />;
   if (cloudCopy) return <LegacyDesign id={cid} remote draft={cloudCopy.draft} page={cloudCopy.page}/>;
   if (entry?.draft) return <LegacyDesign id={cid} draft={entry} page={inheritedPage(cid, me)} />;
-  if (!editable) return createPortal(<div className="ide-root remix-review"><main className="studio-restore">
+  if (!editable) return createPortal(<div className="ide-root remix-review"><main id="workspace-main" tabIndex={-1} className="studio-restore">
     <Link to="/studio?pick=1">Back to Studio</Link>
     <h1>{liveLookup === 'pending' ? 'Finding your covenant' : 'Open a funded covenant'}</h1>
     <p role="status">{entry?.owner && me !== entry.owner ? 'Connect the account that funded this covenant.' : 'Open an existing covenant with its owner account or fund a new covenant in Build.'}</p>
@@ -1594,7 +1640,7 @@ function Workspace({ cid }) {
             <div className="ide-kv">
               <span className="ide-k">Contract</span><span className="ide-v">{name}</span>
               <span className="ide-k">{entry.covenant_id ? 'Covenant id' : 'Funding transaction'}</span><span className="ide-v"><IdeId value={cid} label={entry.covenant_id ? 'Covenant id' : 'Funding transaction'} /></span>
-              <span className="ide-k">Address</span><span className="ide-v">{coin?.address || entry?.address || facts?.address ? <IdeId value={coin?.address || entry?.address || facts?.address} label="Address" /> : 'Reading'}</span>
+              <span className="ide-k">Address</span><span className="ide-v">{coin?.address || entry?.address || facts?.address ? <IdeId value={coin?.address || entry?.address || facts?.address} label="Address" /> : chainRead ? 'Unavailable' : 'Reading'}</span>
               <span className="ide-k">At address</span><span className="ide-v ide-mint">{kasText(tvl)}</span>
               <span className="ide-k">Unspent outputs</span><span className="ide-v">{tvl === null ? 'Unavailable' : coins.length}</span>
               <span className="ide-k">DAA</span><span className="ide-v">{tip ? Number(tip.daa).toLocaleString('en-US') : chainRead ? 'Unavailable' : 'Checking'}</span>
@@ -1627,7 +1673,7 @@ function Workspace({ cid }) {
             <h3 className="ide-h3">Coins</h3>
             {coins.length ? (
               <ul className="ide-list">{coins.map((c) => <li key={`${c.txid}:${c.index}`}><IdeId value={c.txid} label="Coin" /><span className="ide-mint">{kasText(c.sompi)}</span></li>)}</ul>
-            ) : <p className="ide-fine" role="status">{!chainRead ? 'Checking current outputs' : chainRead.status === 'ok' ? 'No unspent outputs at this address.' : 'Current outputs unavailable. Refresh to try again.'}</p>}
+            ) : <p className="ide-fine" role="status">{!chainRead ? 'Checking current outputs' : tvl !== null ? 'No unspent outputs at this address.' : 'Current outputs unavailable. Refresh to try again.'}</p>}
             <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" onClick={refreshChain}>Refresh</button><Link className="ide-btn ide-btn-sm" to="/build">Open Build</Link></div>
             <Suspense fallback={null}><IdeSettle source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
             <Suspense fallback={null}><IdeCrowd source={silText ?? readSil()} hasSource={!!String(silText ?? readSil()).trim()} onWrite={(t) => { setSilText(t); if (saveState === 'saved') setSaveState('pending'); }} onOpenSource={() => openTab(SIL)} funded /></Suspense>
@@ -1880,7 +1926,7 @@ function Workspace({ cid }) {
         {editorLive ? (
           <div className="ide-blank" data-testid="ide-live-only">
             <h3 className="ide-blank-title">{meta.name || 'This event'} is live on Covex</h3>
-            <p className="ide-blank-text">Its files open here when its owner signs in with Covex Wallet. The preview shows the live event.</p>
+            <p className="ide-blank-text">Sign in with the owner’s Covex Wallet to edit its files. Choose Run scripts in Preview to load the published page.</p>
             <div className="ide-row"><button type="button" className="ide-btn ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{me ? 'Sign in' : 'Connect wallet'}</button><button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => { setStarterShown(true); setFileOpened(true); }}>Show starter files</button></div>
           </div>
         ) : active === SIL ? (
@@ -1903,7 +1949,11 @@ function Workspace({ cid }) {
   );
 
   const preview = (
-    <section className={`ide-preview${guideAt === 'preview' ? ' ide-glow' : ''}`} aria-label="Preview" hidden={phone && mTab !== 'preview'}>
+    <section className={`ide-preview${guideAt === 'preview' ? ' ide-glow' : ''}`} aria-label="Preview"
+      aria-description={studioPreviewLabel({
+        scene: !!screen, saved: runningSaved, revision: Number(rev), published: liveOnly && runningPreview,
+        running: !!(localLive && liveLocalDoc), layout: !!lookDoc,
+      })} hidden={phone && mTab !== 'preview'}>
       <div className="ide-preview-bar">
         <div className="ide-seg" role="radiogroup" aria-label="Device">
           {DEVICES.map((d) => (
@@ -1940,15 +1990,31 @@ function Workspace({ cid }) {
           <span className="ide-urlbar-rev">Revision {rev}</span>
         </div>
       ) : null}
+      {visiblePreview && !screen && sdkPending ? (
+        <div className="ide-script-choice">
+          <span role="status">{sdk.status === 'failed' ? 'Covex SDK unavailable. Scripts are off.' : 'Loading the Covex SDK…'}</span>
+          {sdk.status === 'failed' && <button type="button" className="ide-btn ide-btn-sm" onClick={() => {
+            setSdk({ status: 'loading', code: '' });
+            retrySdk(n => n + 1);
+          }}>Retry SDK</button>}
+        </div>
+      ) : visiblePreview && !screen && canRunPreview ? (
+        <div className="ide-script-choice" aria-label="Page scripts" role="group">
+          <span role="status">{runningPreview ? 'Scripts running' : liveOnly ? 'Published page' : 'Scripts off'}</span>
+          {runningPreview
+            ? <button type="button" className="ide-btn ide-btn-sm" onClick={()=>approvePreview(null)}>Stop scripts</button>
+            : <button type="button" className="ide-btn ide-btn-sm" onClick={reviewPreview}>Run scripts</button>}
+        </div>
+      ) : null}
       <div className="ide-preview-box" ref={previewBox}>
-        {screen ? (
+        {!visiblePreview ? null : screen ? (
           <div className="ide-device" style={{ width: dev.w * scale, height: frameH * scale }}>
             <iframe className="ide-frame" key={`${frameKey}:${screenRevision}`} title={SCENES[screen][0] + ' design preview'} srcDoc={lookDoc}
               sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
           </div>
-        ) : view && rev > 0 && device === 'compare' ? (
+        ) : runningSaved && device === 'compare' ? (
           <IdeCompare src={`${viewUrl(view, rev, files[previewPage] ? previewPage : HOME)}#covenant=${cid}`} frameKey={frameKey} mainRef={frameRef} handlersRef={handlersRef} box={boxSize} turned={landscape} onLog={(t) => log('error', t)} />
-        ) : view && rev > 0 ? (
+        ) : runningSaved ? (
           <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
             <iframe
               key={frameKey}
@@ -1963,6 +2029,8 @@ function Workspace({ cid }) {
               style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }}
             />
           </div>
+        ) : liveOnly && !runningPreview ? (
+          <div className="ide-preview-empty"><p className="ide-blank-text">The published page loads when you choose Run scripts.</p><a className="ide-btn" href={'/studio/c/' + encodeURIComponent(meta.event_id)}>Open the event</a></div>
         ) : liveOnly ? (
           // Covex's own event page, the same route visitors open. It is Covex code, not creator code: the creator's
           // files still run only inside the sandboxed frame of CreatorEventPage, so no creator code gets the Covex origin.
@@ -1992,26 +2060,25 @@ function Workspace({ cid }) {
               style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }}
             />
           </div>
-        ) : !view && lookDoc ? (
+        ) : lookDoc ? (
           <div className="ide-look">
             <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
               <iframe className="ide-frame" title="How your page looks, scripts off" srcDoc={lookDoc} sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
             </div>
-            <div className="ide-look-bar" data-testid="ide-look-bar">
-              <p className="ide-look-text"><strong>Static preview.</strong> Scripts are off. Sign in to save files on Covex and run the page in isolation.</p>
-              <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting' : me ? 'Sign in to run it' : 'Connect wallet'}</button>
-            </div>
+            {!canRunPreview && !sdkPending && <div className="ide-look-bar" data-testid="ide-look-bar">
+              <p className="ide-look-text"><strong>Scripts off.</strong> {view ? 'Save this version before running the page.' : 'You can review the layout without running the page.'}</p>
+            </div>}
           </div>
         ) : (
           <div className="ide-preview-empty">
-            {view ? <><span className="ide-spin" aria-hidden="true" /><h3 className="ide-h3">Saving your files</h3><p className="ide-fine">The preview starts as soon as the first save lands.</p></> : <>
+            {view ? <><span className="ide-spin" aria-hidden="true" /><h3 className="ide-h3">Saving your files</h3><p className="ide-fine">Review the saved version before running its scripts.</p></> : <>
             <p className="ide-eyebrow">Preview</p>
-            <h3 className="ide-blank-title">See your page run against the real chain</h3>
-            <p className="ide-blank-text">The preview loads your files in isolation. Wallet actions always require separate approval.</p>
+            <h3 className="ide-blank-title">Preview your page</h3>
+            <p className="ide-blank-text">Add an index.html file to check the layout. Scripts stay off until you choose to run them.</p>
             <ol className="ide-steps">
               <li><span className="ide-step-n">1</span><span><strong>Sign in with Covex Wallet.</strong> One signed message, no transaction.</span></li>
               <li><span className="ide-step-n">2</span><span><strong>Your files save to Covex</strong> for this wallet, so they follow you to any device.</span></li>
-              <li><span className="ide-step-n">3</span><span><strong>Edit and watch.</strong> Every save reloads the preview at phone, tablet or desktop size.</span></li>
+              <li><span className="ide-step-n">3</span><span><strong>Edit and watch.</strong> Check your page at phone, tablet and desktop sizes.</span></li>
             </ol>
             <button type="button" className="ide-btn ide-btn-mint" disabled={sessionBusy} onClick={signIn}>{sessionBusy ? 'Waiting for the wallet' : me ? 'Sign in to preview' : 'Connect Covex Wallet'}</button>
             </>}
@@ -2045,7 +2112,7 @@ function Workspace({ cid }) {
       export: (_, o) => { exportZip(); return [o.note('Exporting the project as .zip.')]; },
       deploy: (_, o) => { go('publish'); return [o.note('Opened Publish. Review and approve publication separately in Covex Wallet.')]; },
     },
-    hasPreview: !!(!scene && ((view && rev > 0) || localLive)),
+    hasPreview: !!(!scene && (runningSaved || localLive)),
     localRepl: (code, mode) => runLocalJs(code, mode),
     pages: () => pageList(filesRef.current),
     openPage: (pg) => openPreview(pg),
@@ -2173,24 +2240,15 @@ function Workspace({ cid }) {
     id !== 'publish' && id !== 'canvas' && (primaryTools.includes(id) || moreTools || activity === id || guideAt === id));
   const originText = root ? 'Output verified' : coin?.unspent === false ? 'Output spent' :
     chainRead?.status === 'unavailable' ? 'Check unavailable' :
+    chainRead?.value?.checked && !chainRead.value.address ? 'Address unavailable' :
     entry.submission === 'accepted' ? 'Awaiting indexing' :
     chainRead?.value?.checked === true && !coin && chainRead.value.address ? 'No open output found' : 'Checking funding';
   return createPortal(
     <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
-      <WorkspaceDetails title="Studio" name={meta.name || plainName(name) || 'Covenant'} fields={[
-        ['View', {canvas:'Design',code:'Code',split:'Code and preview',preview:'Preview'}[mode] || 'Workspace'],
-        ['Preview', studioPreviewLabel({
-          scene: !!screen, saved: !!view, revision: Number(rev), published: liveOnly,
-          running: !!(localLive && liveLocalDoc), layout: !!lookDoc,
-        })],
-        ['Save status', saveLabel], ['Funding', originText],
-        ['Publication', existing?.id ? 'Published record found' : 'Publication unconfirmed'],
-        ['Compile status', facts?.size ? 'A compiled script is attached' : 'No confirmed script size'],
-      ]}>Check the published version separately. The editor preview can include changes that visitors cannot see yet.</WorkspaceDetails>
       <header className="ide-top">
 
         <div className="ide-crumb">
-          <Link to="/studio?pick=1" className="ide-studio" title="All your funded covenants">Studio</Link>
+          <Link to="/studio?pick=1" className="ide-studio" title="Back to Studio projects">Projects</Link>
           <span className="ide-crumb-name" title={meta.name || name}>{meta.name || plainName(name) || 'Covenant'}</span>
           {originText ? <span className="ide-origin" data-testid="ide-origin" title={root ? "Open output verified on Kaspa" : "Editing is available while Studio checks the current output."}>{originText}</span> : null}
           <span className="ide-save-slot"><span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span></span>
@@ -2238,7 +2296,7 @@ function Workspace({ cid }) {
                 {sidePanel}
               </div>
             ) : mTab === 'code' ? editor : mTab === 'preview' ? null : bottom}
-            {/* The preview stays loaded on phones while another tab is open, so the terminal and the bridge keep working. */}
+            {/* Hiding Preview unmounts its frame and revokes permission to run. */}
             {preview}
           </div>
           <nav className="ide-mobile-nav" aria-label="Studio">
