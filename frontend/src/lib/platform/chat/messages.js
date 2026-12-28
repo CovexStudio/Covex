@@ -22,12 +22,20 @@ export function makeBind({ event, room, seat, chatPriv, player, playerSig, sentA
   return finish({ kind: 'bind', event, room, from, sentAt, seat, player, playerSig }, chatPriv);
 }
 
-/** An end to end encrypted message to one chat key. */
-export async function makeSealed({ event, room, chatPriv, to, text, sentAt = now() }) {
+/** Freeze the exact bytes for the fee and the wallet decision. */
+export async function prepareMessage({ event, room, chatPriv, to, text, open, sentAt = now() }) {
   const from = xonlyOf(chatPriv);
-  const header = { event, room, from, to, sentAt };
-  const { iv, ciphertext } = await seal(pairKey(chatPriv, to, { event, room }), cleanText(text), header);
-  return finish({ kind: 'sealed', event, room, from, sentAt, to, iv, ciphertext }, chatPriv);
+  const header = { event, room, from, sentAt };
+  if (!open && !to) throw new Error('A direct message needs a recipient.');
+  const message = open
+    ? { kind:'open', ...header, text:cleanText(text) }
+    : { kind:'sealed', ...header, to, ...await seal(pairKey(chatPriv, to, { event, room }), cleanText(text), { ...header, to }) };
+  const unsigned = encodeUnsigned(message);
+  return { unsigned, bytes: unsigned.length + 64, finish: () => finish(message, chatPriv) };
+}
+
+export async function makeSealed(fields) {
+  return (await prepareMessage({ ...fields, open:false })).finish();
 }
 
 /** A signed message anyone can read (table talk, creator announcements). */

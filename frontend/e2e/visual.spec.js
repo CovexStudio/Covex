@@ -443,3 +443,8 @@ for(const framed of [false,true])test('VI light covenant preview '+(framed?'embe
   expect(await preview.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   expect(await preview.evaluate(previewContrast)).toEqual([]);
 });
+
+if(process.env.COVEX_VISUAL_ROUTES==='1'){
+  const {registerVisualChat}=await import('./visualChat.js');
+  registerVisualChat({test,expect,site,fixture,eventId,eventUrl,selector});
+}

@@ -585,7 +585,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
             ? <p className="cd-dim" role="status">Only this event’s source and output matched. The registry reference build is unverified.</p>
             : <RegistryBuildNotice version={contract} compilerMatches={compilerMatches} />}
           {creatorText ? <><p className="cd-label">From the creator</p><p className="cd-creator">{creatorText}</p></> : null}
-          {row ? <p className="cd-instance-line">{unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <> Fee owner key <ChainId value={owner} kind="pubkey" />.</> : null}</p> : null}
+          {row ? <p className="cd-instance-line">{unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <span className="cd-fee-owner">Fee owner key <ChainId value={owner} kind="pubkey" /></span> : null}</p> : null}
         </div>
       </div>
 

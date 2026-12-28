@@ -127,3 +127,12 @@ body[data-ev-theme] .ps-sheet-back .ps-sheet-x { color: #eaf2f7; border-color: #
 @media (max-height: 450px) {
   .ps-sheet-back .ps-sheet-actions { position: static; }
 }
+
+.ps-chat-review { overflow-wrap: anywhere; overscroll-behavior: contain; }
+.ps-chat-review blockquote { margin: 0; border-inline-start: 2px solid #49eacb; padding-inline-start: 14px; white-space: pre-wrap; unicode-bidi: plaintext; }
+.ps-chat-review dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.ps-chat-review dt { color: #b7c3cf; font-size: .9rem; }
+.ps-chat-review dd { margin: 0 0 8px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ps-chat-review .ps-sheet-actions button { min-width: 0; height: auto; white-space: normal; }
+/* A long recipient or message must never slide underneath approval. */
+.ps-sheet-back .ps-chat-review .ps-sheet-actions { position: static; }

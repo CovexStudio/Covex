@@ -5,7 +5,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes, bytesToHex, p2pkSpkHex } from '../codec.js';
 import { signPsktWithKey } from '../../../wallet/ext/signPskt.js';
-import { txStorageMass, SAFE_STORAGE_MASS } from '../../storageMass.js';
+import { storageMass, txStorageMass, SAFE_STORAGE_MASS } from '../../storageMass.js';
 
 export const NATIVE_SUBNETWORK = '00'.repeat(20);
 /** A pay to key input in a version 1 transaction (the value every Covex funding input uses). */
@@ -22,6 +22,8 @@ export const MIN_CHAT_COIN_SOMPI = 3_000_000n;
 /** Default one time funding: 0.2 KAS. */
 export const DEFAULT_FUND_SOMPI = 20_000_000n;
 export const MAX_CHAT_INPUTS = 8;
+// One 60-byte message, including envelope, key, room, nonce and signature.
+export const TYPICAL_PAYLOAD_BYTES = 39 + 64 + 32 + 6 + 32 + 12 + 2 + 64 + 16 + 64;
 
 /** Mass of a transaction with n pay to key inputs, the given output script lengths and payload length. */
 export function chatMass(nInputs, outputScriptLens, payloadLen) {
@@ -43,10 +45,45 @@ export function chatFee(nInputs, outputScriptLens, payloadLen) {
 }
 
 const HEX32 = /^[0-9a-f]{64}$/;
-function coinsOk(coins) {
-  if (!Array.isArray(coins) || !coins.length) throw new Error('This chat key holds no KAS. Top it up first.');
-  if (coins.length > MAX_CHAT_INPUTS) return [...coins].sort((a, b) => (BigInt(b.amount) > BigInt(a.amount) ? 1 : -1)).slice(0, MAX_CHAT_INPUTS);
-  return coins;
+/** Validate the entire reply before selecting a batch. Preserve any untouched coins. */
+export function chatCoins(coins) {
+  if (!Array.isArray(coins)) throw new Error('Chat balance unavailable.');
+  let total = 0n;
+  const seen = new Set();
+  return coins.map(({txid, index, amount, daa = '0'}) => {
+    if (typeof txid !== 'string' || !HEX32.test(txid) ||
+        !Number.isInteger(index) || index < 0 || index > 0xffffffff ||
+        typeof amount !== 'string' || !/^[1-9][0-9]{0,19}$/.test(amount) ||
+        typeof daa !== 'string' || !/^(0|[1-9][0-9]{0,19})$/.test(daa) || BigInt(daa) > 0xffffffffffffffffn) {
+      throw new Error('Invalid chat balance. Refresh this event.');
+    }
+    const outpoint = txid + ':' + index;
+    if (seen.has(outpoint)) throw new Error('Duplicate chat coin. Refresh this event.');
+    seen.add(outpoint);
+    total += BigInt(amount);
+    if (total > 29_000_000_000n * 100_000_000n) throw new Error('Chat balance outside transaction limits.');
+    return {txid, index, amount, daa};
+  });
+}
+
+export function chatQuote(coins, payloadLen) {
+  const valid = chatCoins(coins);
+  if (!valid.length) throw new Error('This chat key holds no KAS. Top it up first.');
+  if (valid.length > MAX_CHAT_INPUTS) {
+    valid.sort((a,b) => a.amount === b.amount ? 0 : BigInt(a.amount) > BigInt(b.amount) ? -1 : 1);
+  }
+  const use = valid.slice(0, MAX_CHAT_INPUTS);
+  const rest = valid.slice(MAX_CHAT_INPUTS);
+  const sum = rows => rows.reduce((total,c) => total + BigInt(c.amount), 0n);
+  const { fee, floor, mass } = chatFee(use.length, [34], payloadLen);
+  const amount = sum(use) - fee;
+  if (payloadLen && amount < MIN_CHAT_COIN_SOMPI) throw new Error('This chat key is nearly empty. Top it up to keep chatting.');
+  if (amount <= 0n) throw new Error('This chat key holds less than the network fee.');
+  // The actual transaction uses only 34-byte pay-to-key scripts. Check the
+  // same storage constraint before either approval as well as before signing.
+  const projected = storageMass(use.map(c=>({value:c.amount,scriptLen:34})),[{value:amount,scriptLen:34}]);
+  if (!(projected <= SAFE_STORAGE_MASS)) throw new Error('The remaining output is too small for the network storage mass limit.');
+  return { use, rest, fee, floor, mass, amount, balance:sum(valid), remaining:sum(rest) };
 }
 
 function inputOf(c, spk) {
@@ -78,12 +115,8 @@ function signAndBody(tx, privHex) {
 export function messageTx({ coins, chatPriv, payloadHex }) {
   const me = bytesToHex(schnorr.getPublicKey(hexToBytes(chatPriv)));
   const spk = p2pkSpkHex(me);
-  const use = coinsOk(coins);
-  const total = use.reduce((s, c) => s + BigInt(c.amount), 0n);
-  const payloadLen = String(payloadHex).length / 2;
-  const { fee, floor, mass } = chatFee(use.length, [34], payloadLen);
-  const back = total - fee;
-  if (back < MIN_CHAT_COIN_SOMPI) throw new Error('This chat key is nearly empty. Top it up to keep chatting.');
+  if (typeof payloadHex !== 'string' || !/^(?:[a-f0-9]{2})+$/i.test(payloadHex)) throw new Error('Invalid chat payload.');
+  const { use, amount:back, fee, floor, mass } = chatQuote(coins, payloadHex.length / 2);
   const tx = { version: 1, inputs: use.map((c) => inputOf(c, spk)), outputs: [{ value: back.toString(), scriptPublicKey: `0000${spk}` }], subnetworkId: NATIVE_SUBNETWORK, lockTime: '0', gas: '0', payload: String(payloadHex).toLowerCase() };
   const sm = txStorageMass(tx);
   if (!(sm <= SAFE_STORAGE_MASS)) throw new Error('This chat key is too low for the network to accept a message. Top it up.');
@@ -94,11 +127,7 @@ export function messageTx({ coins, chatPriv, payloadHex }) {
 export function sweepTx({ coins, chatPriv, toXonly }) {
   const me = bytesToHex(schnorr.getPublicKey(hexToBytes(chatPriv)));
   const spk = p2pkSpkHex(me);
-  const use = coinsOk(coins);
-  const total = use.reduce((s, c) => s + BigInt(c.amount), 0n);
-  const { fee } = chatFee(use.length, [34], 0);
-  const out = total - fee;
-  if (out <= 0n) throw new Error('This chat key holds less than the network fee.');
+  const { use, amount:out, fee } = chatQuote(coins, 0);
   const tx = { version: 1, inputs: use.map((c) => inputOf(c, spk)), outputs: [{ value: out.toString(), scriptPublicKey: `0000${p2pkSpkHex(String(toXonly).toLowerCase())}` }], subnetworkId: NATIVE_SUBNETWORK, lockTime: '0', gas: '0', payload: '' };
   const sm = txStorageMass(tx);
   if (!(sm <= SAFE_STORAGE_MASS)) throw new Error('What is left is too small for the network to move on its own.');
@@ -106,9 +135,19 @@ export function sweepTx({ coins, chatPriv, toXonly }) {
 }
 
 /** About how many messages a balance pays for, at a typical message size. */
-export function messagesLeft(balanceSompi, payloadLen = 260) {
+export function messagesLeft(balanceSompi, payloadLen = TYPICAL_PAYLOAD_BYTES) {
   const { fee } = chatFee(1, [34], payloadLen);
   const b = BigInt(balanceSompi || 0);
   if (b <= MIN_CHAT_COIN_SOMPI) return 0;
   return Number((b - MIN_CHAT_COIN_SOMPI) / fee);
+}
+
+// A first message spends a batch. Later messages can spend the single
+// change output. An accepted but unconfirmed change is not yet available.
+export function chatCapacity(coins, payloadLen = TYPICAL_PAYLOAD_BYTES) {
+  if (!coins.length || coins.some(c=>c.daa==='0')) return 0;
+  try {
+    const {amount}=chatQuote(coins,payloadLen);
+    return 1+messagesLeft(amount,payloadLen);
+  } catch { return 0; }
 }

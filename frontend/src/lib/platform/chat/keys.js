@@ -66,13 +66,14 @@ export async function forgetKey(store, projectId, room, seat) {
   await store.del(keyId(projectId, room, seat));
 }
 
-/** Every chat key of this event on this device: Map xonly -> secret. */
-export async function eventSecrets(store, projectId, room) {
+/** Only this account’s linked chat keys for the current room: Map xonly -> secret. */
+export async function eventSecrets(store, projectId, room, viewer) {
   const out = new Map();
+  if (!viewer) return out;
   for (const k of await store.keys()) {
     if (!String(k).startsWith(`${projectId}|k|${room}|`)) continue;
     const row = await store.get(k);
-    if (row?.xonly && row?.priv) out.set(row.xonly, row.priv);
+    if (row?.project===projectId && row?.room===room && row?.player===viewer && row.xonly && row.priv) out.set(row.xonly, row.priv);
   }
   return out;
 }

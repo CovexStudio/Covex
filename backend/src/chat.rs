@@ -250,19 +250,47 @@ fn store_lock() -> &'static tokio::sync::Mutex<()> {
     static L: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     L.get_or_init(|| tokio::sync::Mutex::new(()))
 }
-fn load(event: &str) -> Value {
-    std::fs::read(format!("{}/{event}.json", dir()))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_else(|| json!({ "seq": 0, "items": [], "binds": [] }))
+fn read_store(path: &std::path::Path) -> Result<Value, String> {
+    let bytes = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(json!({"seq":0,"items":[],"binds":[]}))
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+    let store: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    if !store["items"].is_array()
+        || !store["binds"].is_array()
+        || !matches!(store["seq"].as_u64(),Some(n) if n < 9_007_199_254_740_991)
+    {
+        return Err("Invalid chat index".into());
+    }
+    Ok(store)
+}
+fn load(event: &str) -> Result<Value, String> {
+    read_store(std::path::Path::new(&format!("{}/{event}.json", dir())))
+}
+fn unavailable_index() -> Response {
+    bad(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "index_unavailable",
+        "The chat index is unavailable.",
+    )
 }
 fn save(event: &str, v: &Value) -> Result<(), String> {
+    use std::io::Write;
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| format!("chat store: {e}"))?;
     let tmp = format!("{d}/{event}.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(v).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("chat store: {e}"))?;
-    std::fs::rename(&tmp, format!("{d}/{event}.json")).map_err(|e| format!("chat store: {e}"))
+    let mut file = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut file, v).map_err(|e| e.to_string())?;
+    file.flush()
+        .and_then(|_| file.sync_all())
+        .map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, format!("{d}/{event}.json")).map_err(|e| format!("chat store: {e}"))?;
+    std::fs::File::open(&d)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| e.to_string())
 }
 fn project_exists(event: &str) -> bool {
     let p = format!(
@@ -279,10 +307,17 @@ fn project_exists(event: &str) -> bool {
 
 /// Adds one accepted message to the event's store. Returns its sequence number.
 pub fn append(store: &mut Value, head: &Head, txid: &str, payload_hex: &str, at: i64) -> u64 {
+    let list = if head.kind == 1 { "binds" } else { "items" };
+    if let Some(seq) = store[list]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["txid"].as_str() == Some(txid)))
+        .and_then(|r| r["seq"].as_u64())
+    {
+        return seq;
+    }
     let seq = store["seq"].as_u64().unwrap_or(0) + 1;
     store["seq"] = json!(seq);
     let row = json!({ "seq": seq, "txid": txid, "room": head.room, "kind": head.kind, "payload_hex": payload_hex, "at": at });
-    let list = if head.kind == 1 { "binds" } else { "items" };
     let keep = if head.kind == 1 {
         KEEP_BINDS
     } else {
@@ -416,6 +451,10 @@ async fn send_handler(
                 )
             }
         };
+    // Refuse to charge for a message if the prior index cannot be read.
+    if load(&event).is_err() {
+        return unavailable_index();
+    }
     let (status, reply) = crate::broadcast::relay_broadcast(client.as_ref(), &req).await;
     let Some(txid) = reply["tx_id"]
         .as_str()
@@ -425,21 +464,38 @@ async fn send_handler(
         return (status, Json(json!({ "ok": false, "error": "node", "message": reply["error"].as_str().unwrap_or("Kaspa did not take the message."), "reply": reply }))).into_response();
     };
     let _g = store_lock().lock().await;
-    let mut store = load(&event);
-    let seq = append(&mut store, &head, &txid, &payload_hex, at);
-    if let Err(e) = save(&event, &store) {
-        tracing::warn!("chat store write failed for {event}: {e}");
+    let record = load(&event).and_then(|mut store| {
+        let seq = append(&mut store, &head, &txid, &payload_hex, at);
+        save(&event, &store)?;
+        Ok(seq)
+    });
+    Json(accepted_receipt(&txid, record, |seq| {
+        crate::live::publish(
+            "site_chat",
+            json!({ "project_id": event, "room": head.room, "seq": seq, "txid": txid }),
+        );
+        crate::site_live::push(
+            &event,
+            "chat",
+            json!({ "room": head.room, "seq": seq, "txid": txid }),
+        );
+    }))
+    .into_response()
+}
+
+// A missing index entry cannot reverse node acceptance. Never issue a
+// sequence number or push a live event for a row that was not saved.
+fn accepted_receipt(txid: &str, record: Result<u64, String>, publish: impl FnOnce(u64)) -> Value {
+    match record {
+        Ok(seq) => {
+            publish(seq);
+            json!({"ok":true,"txid":txid,"tx_id":txid,"seq":seq})
+        }
+        Err(_) => {
+            tracing::warn!("chat index unavailable after node acceptance");
+            json!({"ok":true,"txid":txid,"tx_id":txid,"indexed":false})
+        }
     }
-    crate::live::publish(
-        "site_chat",
-        json!({ "project_id": event, "room": head.room, "seq": seq, "txid": txid }),
-    );
-    crate::site_live::push(
-        &event,
-        "chat",
-        json!({ "room": head.room, "seq": seq, "txid": txid }),
-    );
-    Json(json!({ "ok": true, "txid": txid, "tx_id": txid, "seq": seq })).into_response()
 }
 
 #[derive(Deserialize)]
@@ -465,7 +521,9 @@ async fn read_handler(Path(id): Path<String>, Query(q): Query<ReadQuery>) -> Res
             "Name a room of 1 to 64 bytes.",
         );
     }
-    let store = load(&event);
+    let Ok(store) = load(&event) else {
+        return unavailable_index();
+    };
     Json(read(
         &store,
         &room,
@@ -483,7 +541,9 @@ async fn summary_handler(Path(id): Path<String>) -> Response {
             "The event id is 64 hex characters.",
         );
     };
-    let store = load(&event);
+    let Ok(store) = load(&event) else {
+        return unavailable_index();
+    };
     let items = store["items"].as_array().map(|a| a.len()).unwrap_or(0);
     let mut rooms: Vec<&str> = store["binds"]
         .as_array()
@@ -592,6 +652,58 @@ mod tests {
             }
         }
         assert_eq!(ok, 60);
+    }
+
+    #[test]
+    fn receipt_preserves_acceptance_when_index_write_fails() {
+        let id = "ab".repeat(32);
+        let receipt = accepted_receipt(&id, Err("simulated write error".into()), |_| {
+            panic!("unpersisted notification")
+        });
+        assert_eq!(
+            receipt,
+            json!({"ok":true,"txid":id,"tx_id":id,"indexed":false})
+        );
+        let mut published = 0;
+        let receipt = accepted_receipt(&id, Ok(17), |seq| published = seq);
+        assert_eq!(published, 17);
+        assert_eq!(receipt["seq"], 17);
+    }
+
+    #[test]
+    fn receipt_invalid_index_is_not_an_empty_index() {
+        let dir = std::env::temp_dir().join(format!("chat-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("index.json");
+        assert_eq!(read_store(&path).unwrap()["seq"], 0);
+        for bytes in ["{", "null", r#"{"items":[],"seq":4}"#] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(read_store(&path).is_err());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+        }
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    fn sample_binding() -> Head {
+        Head {
+            kind: 1,
+            event: "77".repeat(32),
+            room: "Atrium".into(),
+            from: [2; 32],
+            sent_at: 1,
+            peer: Some([3; 32]),
+        }
+    }
+
+    #[test]
+    fn receipt_duplicate_does_not_invent_a_sequence() {
+        let head = sample_binding();
+        let mut store = json!({"seq":0,"items":[],"binds":[]});
+        let id = "01".repeat(32);
+        assert_eq!(append(&mut store, &head, &id, "00", 1), 1);
+        assert_eq!(append(&mut store, &head, &id, "00", 2), 1);
+        assert_eq!(store["seq"], 1);
     }
 
     #[test]

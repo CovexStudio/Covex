@@ -427,10 +427,7 @@ export default function CreatorEventPage() {
   const askLeave = useCallback(url => reviews.ask('link', { url, project: eventName }), [eventName, reviews]);
   const say = useCallback((text) => { setToast(text); window.setTimeout(() => setToast(''), 3200); }, []);
 
-  useEffect(() => {
-    if (!project || !live || !frameRef.current || left) return undefined;
-    const pid = project.id;
-    const me = () => {
+  const me = useCallback(() => {
       const w = walletRef.current;
       if (w?.networkMismatch || (w?.appNetwork && w.appNetwork !== 'mainnet')) {
         throw new Error('Review the selected wallet and switch to Kaspa mainnet.');
@@ -444,7 +441,51 @@ export default function CreatorEventPage() {
       const x = xonlyOfAddress(w.address);
       if (!x) throw new Error('This wallet has no schnorr key. Use Covex Wallet.');
       return { address: w.address, xonly: x };
-    };
+    }, []);
+
+  // The host can return a linked key's funds even when a project has
+  // withdrawn its UI. Only a live, reviewed frame receives the bridge.
+  const createChat = useCallback(() => {
+    if (!project) return null;
+    const pid = project.id;
+    return chatHandlers({
+        projectId: pid,
+        store: chatStore,
+        api: chatApi(pid),
+        utxos: (x) => chatApi(pid).utxos(x),
+        addressOf: chatAddress,
+        me,
+        viewer: () => {
+          const w=walletRef.current;
+          if (!w?.address || w.networkMismatch || w.appNetwork!=='mainnet') return '';
+          return xonlyOfAddress(w.address);
+        },
+        confirm: askChat,
+        indexWarning: () => say('Kaspa accepted the transaction, but chat did not save it. Do not send it again. Check Details.'),
+        signal: reviews.signal,
+        signText: async (text) => {
+          const w = walletRef.current;
+          if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
+          return w.signClaimMessage(text, null, reviews.signal());
+        },
+        fund: async ({ chatXonly, sompi, payloadHex, accountAddress }) => {
+          const signal = reviews.signal();
+          const { address, xonly } = me();
+          if (address !== accountAddress) throw new Error('The active wallet changed. Review chat funding again.');
+          const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
+          const funding = await planFunding(plan, address, xonly, signal);
+          const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
+          const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
+          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signal);
+          signal.throwIfAborted();
+          return review.finish(signed);
+        },
+      });
+  }, [project, chatStore, me, reviews, askChat, say]);
+
+  useEffect(() => {
+    if (!project || !live || !frameRef.current || left) return undefined;
+    const pid = project.id;
     const handlers = {
       ...walletHandlers({ getWallet: () => walletRef.current, openWallet, xonlyOf: xonlyOfAddress }),
       // wallet.connect waits for the person to connect; without a tap in the event it answers at once.
@@ -565,33 +606,7 @@ export default function CreatorEventPage() {
         return { ok: true, status: 200, reply: out, txid };
       },
       'tx.hint': async (h) => postHint({ ...h, project_id: pid }),
-      // On-chain chat (chat stream): the chat key stays on this page; the site gets text.
-      ...chatHandlers({
-        projectId: pid,
-        store: chatStore,
-        api: chatApi(pid),
-        utxos: (x) => chatApi(pid).utxos(x),
-        addressOf: chatAddress,
-        me,
-        confirm: askChat,
-        signText: async (text) => {
-          const w = walletRef.current;
-          if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
-          return w.signClaimMessage(text, null, reviews.signal());
-        },
-        fund: async ({ chatXonly, sompi, payloadHex, accountAddress }) => {
-          const signal = reviews.signal();
-          const { address, xonly } = me();
-          if (address !== accountAddress) throw new Error('The active wallet changed. Review chat funding again.');
-          const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
-          const funding = await planFunding(plan, address, xonly, signal);
-          const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
-          const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
-          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signal);
-          signal.throwIfAborted();
-          return review.finish(signed);
-        },
-      }),
+      ...createChat(),
       // Wallet stream G2: spends that need more than one person's signature.
       ...cosignHandlers({
         me,
@@ -726,7 +741,7 @@ export default function CreatorEventPage() {
       if (change) stop.emit('wallet', change);
     }, 1000);
     return () => { window.clearInterval(timer); stop(); bridgeRef.current = null; };
-  }, [project, live, left, frameKey, page, ask, askKey, askLeave, askChat, say, store, chatStore, eventName, reviews, dispatch]);
+  }, [project, live, left, frameKey, page, ask, askKey, askLeave, createChat, me, say, store, eventName, reviews, dispatch]);
 
   // The site hears every change of its route values (back button, a shared link, its own set call).
   const routeKey = `${page}|${JSON.stringify(routeNow)}`;
@@ -780,7 +795,19 @@ export default function CreatorEventPage() {
   };
   const reload = () => { loads.current = 0; setLeft(false); setFrameKey((k) => k + 1); };
 
-  const answer = yes => sheet?.answer(yes);
+  const answer = yes => sheet?.answer(yes, () => {
+    if (sheet.type === 'chat' && sheet.kind !== 'forget' && walletRef.current?.prepareWalletWindow?.() === false) {
+      throw new Error('Allow the wallet window and review this chat action again.');
+    }
+    return true;
+  });
+  const chatViewer=wallet.address && !wallet.networkMismatch && wallet.appNetwork==='mainnet'
+    ? xonlyOfAddress(wallet.address) : '';
+  const reviewReturn = params => {
+    const chat=createChat();
+    if (!chat) throw new Error('The chat session has closed. Reopen this event.');
+    return chat['chat.sweep'](params);
+  };
 
 
   if (error) return <main className="ps-page"><div className="ps-wrap">
@@ -809,7 +836,7 @@ export default function CreatorEventPage() {
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Keep the host control outside the creator frame, even when the frame offers a shortcut. */}
       <div className="ps-event-stage">
-      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
+      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys key={project.id+chatViewer} viewer={chatViewer} projectId={project.id} onSweep={reviewReturn} /></>} /> : null}</DetailsSheet>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (

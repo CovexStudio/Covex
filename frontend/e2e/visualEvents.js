@@ -35,6 +35,11 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       await expect(panel).toBeVisible();
       if(content)await expect(panel.locator(content)).toBeVisible();
       await page.screenshot({path:info.outputPath(label+'-details.png')});
+      if(label.startsWith('board-')){
+        const owner=panel.locator('.cd-instance-line');
+        await expect(owner).toContainText('Fee owner key');
+        expect(await owner.evaluate(el=>el.lastChild.nodeType===Node.TEXT_NODE && el.lastChild.textContent.trim()==='.'),'orphan punctuation after key').toBe(false);
+      }
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();
     };

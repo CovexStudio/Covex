@@ -109,6 +109,7 @@ export async function submitCovenantSpend(body, options = {}) {
   const id = transactionIdFor(snapshot);
   if (check) pendingChain.assertReplayAvailable(id, snapshot.transaction, account);
   const send = async () => {
+    options.beforeDispatch?.();
     if (options.signal?.aborted) throw Object.assign(new Error('Submission cancelled before sending.'), {beforeDispatch:true});
     const deadline = Date.now() + (options.timeoutMs ?? 20000);
     let reply;

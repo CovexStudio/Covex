@@ -71,6 +71,24 @@ describe('Chat receipts and event permissions', () => {
     await host.send({body,check_only:true,accountAddress:bob},signal);
     expect(submit.mock.calls[3][1].accountAddress).toBeUndefined();
   });
+  it('distinguishes accepted but unindexed chat from a second payment request',async()=>{
+    const {chatApi}=await import('./platform/chat/net.js');
+    const body=spend(24);
+    const id=transactionIdFor(body);
+    const fetchImpl=vi.fn(async()=>Response.json({ok:true,txid:id,tx_id:id,indexed:false}));
+    expect(await chatApi(pid,{fetchImpl}).send(body)).toEqual({txid:id,indexed:false,seq:null});
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+  it.each(['send','relay'])('checks wall-clock consent after reservation before %s',async method=>{
+    const {chatApi}=await import('./platform/chat/net.js');
+    const body=spend(method==='send'?25:26);
+    const fetchImpl=vi.fn(lost);
+    const beforeDispatch=vi.fn(()=>{ throw Object.assign(Error('Review expired'),{beforeDispatch:true}); });
+    await expect(chatApi(pid,{fetchImpl})[method](body,{beforeDispatch})).rejects.toMatchObject({beforeDispatch:true});
+    expect(beforeDispatch).toHaveBeenCalledOnce();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(items(null)).not.toContain(transactionIdFor(body));
+  });
   const reply = (id, seq=1) => ({ok:true, txid:id, tx_id:id, seq});
   it.each(['wrong','extra','duplicate','interrupted','false','proxy','server','contradiction'])('guards a %s chat receipt against resubmission', async mode => {
     const {chatApi} = await import('./platform/chat/net.js');

@@ -21,6 +21,7 @@
 .cd-summary ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
 .cd-summary li::marker { color: var(--cd-acc); }
 .cd-instance-line { color: var(--cd-dim); margin: 3px 0 0 !important; }
+.cd-fee-owner { display: block; margin-top: .5rem; }
 .cd-instance-line strong { color: var(--cd-text); font-variant-numeric: tabular-nums; }
 .cd-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cd-dim); font-weight: 700; margin: 6px 0 8px !important; }
 .cd-sec { border: 1px solid var(--cd-line); border-radius: 14px; background: var(--cd-panel); min-width: 0; }
