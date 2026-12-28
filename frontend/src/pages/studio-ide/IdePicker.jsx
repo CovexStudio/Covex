@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
-import { Check, ChevronDown, Copy, Plus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Search, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useWallet } from '../../components/WalletContext';
 import { useStudioProjects } from '../../components/studioProjectContext.js';
@@ -117,20 +117,24 @@ function ProjectAccess() {
   const [err,error]=useState('');
   const navigate=useNavigate();
   return <>
-    <button className="studio-access" onClick={()=>dialog.current.showModal()}><Plus size={17} aria-hidden/>Add covenant</button>
-    <dialog className="project-dialog" aria-label="Add covenant" ref={dialog}>
-      <div><h2>Open a covenant</h2><button aria-label="Close" onClick={()=>dialog.current.close()}><X size={19}/></button></div>
+    <button className="studio-access" type="button" aria-haspopup="dialog" onClick={()=>{
+      error('');
+      dialog.current.showModal();
+      dialog.current.querySelector('#ide-picker-id').focus();
+    }}>Open by ID</button>
+    <dialog className="project-dialog" aria-labelledby="open-covenant-title" ref={dialog}>
+      <div><h2 id="open-covenant-title">Open a covenant</h2><button type="button" aria-label="Close" onClick={()=>dialog.current.close()}><X size={19} aria-hidden/></button></div>
       <form onSubmit={e=>{
         e.preventDefault();
         const id=pickerId(new FormData(e.target).get('id'));
-        if(!id){error('Enter a complete 64-character hexadecimal covenant ID.');return;}
+        if(!id){error('Enter a complete 64-character hexadecimal covenant ID.');e.currentTarget.elements.id.focus();return;}
         dialog.current.close();
         navigate('/studio/w/'+id);
       }}>
         <label htmlFor="ide-picker-id">Covenant ID</label>
-        <div><input id="ide-picker-id" name="id" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} placeholder="64 hex characters" onChange={()=>error('')}/>
+        <div><input id="ide-picker-id" name="id" spellCheck={false} autoComplete="off" autoCapitalize="none" aria-invalid={!!err} aria-describedby={err?'ide-picker-error':undefined} placeholder="64 hex characters" onChange={()=>error('')}/>
         <button className="open-work" type="submit">Open</button></div>
-        {err && <p role="alert">{err}</p>}
+        {err && <p id="ide-picker-error" role="alert">{err}</p>}
       </form>
       <Link to={buildClaimPath()}>Claim a covenant built elsewhere</Link>
       <Link to="/studio/my-covenants">My covenants</Link>
@@ -197,12 +201,7 @@ function Collection({owner,network,rows,status,retry}) {
   const index=Math.min(page,last);
   const turn=n=>{go(n);document.querySelector('.library-title h1')?.focus();};
   return <section className="studio-library" aria-labelledby="ide-picker-title" data-testid="ide-picker">
-    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>
-      <svg aria-hidden="true" className="w-7 h-7" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="3"/>
-        <path d="M3 9h18M10 9v12m4-8h3m-3 4h3"/>
-      </svg>
-      Studio</h1><ProjectAccess/></div>
+    <div className="library-title"><h1 id="ide-picker-title" tabIndex={-1}>Studio</h1><ProjectAccess/></div>
     {rows.length>1 && <div className="library-tools">
       <label><Search size={17} aria-hidden/><input type="search" value={term} onChange={e=>{search(e.target.value);go(0);}} aria-label="Find a workspace" placeholder="Search projects"/></label>
       {kinds.length>1 && <select value={activeKind} aria-label="Project status" onChange={e=>{filter(e.target.value);go(0);}}>
@@ -219,8 +218,10 @@ function Collection({owner,network,rows,status,retry}) {
     </div>
     {!rows.length && status!=='checking' && <div className={owner?'library-empty':'library-empty library-gate'} data-studio-gate={owner?undefined:'signed-out'}>
       <div className="library-empty-copy">
-        <h2>{owner?'Start with a covenant':'Connect your wallet to open your projects'}</h2>
-        <p>Compile in Build. After funding, design and publish here.</p>
+        <h2>{owner?'Start with a covenant':'Open your projects'}</h2>
+        <p>{owner
+          ? 'Write and compile the rules in Build. After funding, return to Studio to design and publish the page.'
+          : 'Connect the wallet you used to fund a covenant to edit its page. To create a new covenant, start in Build.'}</p>
         <Link to="/build" className="open-work">Open Build</Link>
       </div>
       {owner ? null : <WorkspacePreview />}

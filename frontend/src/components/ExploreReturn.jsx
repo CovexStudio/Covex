@@ -68,10 +68,10 @@ function ExploreBar({ headerHidden }) {
               Share
             </button>
           ) : null}
-          <div data-details-rail="1">
+          {siteDetails && <div data-details-rail="1">
               <SiteTerminalInspectButton inline={siteDetails?.inline} open={!!siteDetails?.open}
                 onClick={siteDetails?.onOpen} record={siteDetails?.record} />
-          </div>
+          </div>}
         </div>
       </div>
     </div>

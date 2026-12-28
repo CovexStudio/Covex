@@ -53,6 +53,7 @@ export function scrollToHash(hash, doc) {
   if (!el || typeof el.scrollIntoView !== 'function') return false;
   // No smooth behaviour: this fires on arrival, and the target already carries
   // scroll-mt-24 for the fixed header offset.
+  if (el.hasAttribute?.('data-focus-fragment')) el.focus?.({ preventScroll: true });
   el.scrollIntoView({ block: 'start' });
   return true;
 }

@@ -22,9 +22,10 @@ coin.observation = {
   script_public_key_hex:p2shSpkHex(redeemFor(project.compiled.Lock,STATE)),
 };
 const event = '/studio/c/' + project.id;
+const removed = 'ce'.repeat(32);
 const projectApi = '/api/platform/projects/' + project.id;
 const replies = new Map([
-  ['/api/explore/removed-pages',{removed:[],complete:true}],
+  ['/api/explore/removed-pages',{removed:[{id:removed}],complete:true}],
   ['/api/status',{network:'mainnet',node_connected:true,node_sync:{mainnet:{connected:true,stalled:false,tip_daa:700000010,last_ok_age_secs:0}}}],
   [projectApi,{project}],
   [projectApi+'/instances',{project:project.id,node_read:true,instances:[coin]}],
@@ -60,21 +61,74 @@ async function isolate(context, writes) {
 async function probe(page, path, capture) {
   await page.goto(origin+path,{waitUntil:'domcontentloaded'});
   const button = page.locator(trigger);
+  if (path === event) {
+    await expect(page.locator('.ps-event-stage')).toBeVisible();
+    await expect(page.locator('nav.site-header a[aria-current="page"]:visible')).toHaveCount(page.viewportSize().width >= 768 ? 1 : 0);
+  } else if (path === '/studio') {
+    const title = page.locator('#ide-picker-title');
+    await expect(title).toBeVisible();
+    await expect(title).toHaveText('Studio');
+    await expect(title.locator('svg,img,i')).toHaveCount(0);
+    await expect(page.locator('.studio-library .library-empty a[href="/build"]')).toBeVisible();
+    await expect(page.locator('nav.site-header a[href="/studio"] :is(svg,img,i)')).toHaveCount(0);
+  } else if (path === '/pricing') {
+    await expect(page.locator('[data-price-state]')).toHaveCount(4);
+  } else if (path === '/roadmap') {
+    await expect(page.getByRole('heading',{level:1})).toContainText('A home for every Kaspa covenant');
+    await expect(page.locator('.rm-page')).toBeVisible();
+    await expect(page.locator('.rm-page li,.rm-page form,.rm-page iframe')).toHaveCount(0);
+    await expect(page.locator('.rm-story > section').first()).toHaveCSS('box-shadow','none');
+  }
+  await page.evaluate(async () => {await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+  if (path !== event) {
+    await expect(button).toHaveCount(0);
+    await expect(page.locator('.cx-details-slot,.cx-workspace-slot,[data-covex-details-sheet],#root[inert]')).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert(overflow <= 0, path + ' overflows by ' + overflow);
+    await capture('page');
+    if (path === '/studio') {
+      const open = page.getByRole('button',{name:'Open by ID',exact:true});
+      if (page.viewportSize().width < 640) await open.tap();
+      else await open.click();
+      const modal = page.getByRole('dialog',{name:'Open a covenant'});
+      const input = modal.getByLabel('Covenant ID',{exact:true});
+      await expect(input).toBeFocused();
+      await input.fill('not-an-id');
+      await modal.getByRole('button',{name:'Open',exact:true}).click();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveAccessibleDescription(/64-character/);
+      await expect(button).toHaveCount(0);
+      await capture('id-validation');
+      await page.keyboard.press('Escape');
+      await expect(open).toBeFocused();
+    }
+    if (path === '/roadmap') {
+      const nav = page.getByRole('navigation',{name:'On the roadmap'});
+      const target = page.locator('#bigger-picture');
+      await nav.getByRole('link',{name:'Bigger picture'}).press('Enter');
+      await expect(target).toBeFocused();
+      await expect(target).toBeInViewport({ratio:1});
+      await expect(page.locator('.rm-page details')).not.toHaveAttribute('open','');
+      await expect(page.locator('#mainnet')).toContainText('research');
+      await expect(button).toHaveCount(0);
+      await capture('bigger-picture');
+      await nav.getByRole('link',{name:'History'}).press('Enter');
+      await expect(page.locator('#history')).toBeFocused();
+      await expect(page.locator('.rm-page details')).toHaveAttribute('open','');
+      const area = page.getByLabel('Area of work');
+      const instruction = page.getByLabel('Explore a proposed instruction');
+      await area.selectOption('execution');
+      await instruction.selectOption('OpFieldSub');
+      await expect(area).toHaveValue('execution');
+      await expect(nav.getByRole('link',{name:'Create'})).toHaveAttribute('href','/roadmap?area=execution&opcode=OpFieldSub#studio');
+      await expect(page.locator('[data-research-only="0xE2"]')).toBeVisible();
+    }
+    return {controls:0,overflow};
+  }
   await expect(button).toHaveCount(1);
   await expect(button).toHaveAccessibleName('Details');
   await expect(button).toHaveAttribute('aria-expanded','false');
   await expect(button).toHaveAttribute('aria-controls','covex-details-sheet');
-  if (path === event) {
-    await expect(page.locator('.ps-event-stage')).toBeVisible();
-    await expect(page.locator('nav.site-header a[aria-current="page"]:visible')).toHaveCount(page.viewportSize().width >= 768 ? 1 : 0);
-  } else if (path === '/pricing') {
-    await expect(page.locator('[data-price-state]')).toHaveCount(4);
-  } else if (path === '/roadmap') {
-    await expect(page.getByRole('heading',{level:1})).toContainText('What’s next for Covex');
-    await expect(page.locator('.rm-page')).toBeVisible();
-    await expect(page.locator('.rm-page li,.rm-page form,.rm-page iframe')).toHaveCount(0);
-  }
-  await page.evaluate(async () => {await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
   await expect(button).toBeVisible();
   const geometry = await button.evaluate(el => {
     const b = el.getBoundingClientRect();
@@ -142,9 +196,6 @@ async function probe(page, path, capture) {
     await expect(overview).toHaveCount(1);
     await expect(overview).not.toContainText('Remix opens');
     await expect(overview).not.toContainText('The ZIP preserves');
-  } else {
-    await expect(sheet).toContainText(path==='/pricing' ? 'Storage and placement' : 'Roadmap');
-    await capture('sheet');
   }
   await page.keyboard.press('Escape');
   await expect(button).toBeFocused();
@@ -157,6 +208,37 @@ async function probe(page, path, capture) {
   }
   await expect(sheet).toHaveCount(1);
   return geometry;
+}
+
+async function checkNonEvents(page) {
+  const destinations = [
+    ['/covenant/' + removed, '#nf-search'],
+    ['/studio/c/' + removed, '#nf-search'],
+    ['/studio/games/not-a-game', '[data-studio-games] [role="status"]'],
+    ['/studio/w/' + removed, '#workspace-main .restore-actions'],
+    ['/build', '#workspace-main'],
+    ['/readme', 'main h1'],
+  ];
+  for (const [path, ready] of destinations) {
+    const workspaceRequests = [];
+    const track = request => {
+      const {pathname} = new URL(request.url());
+      if (pathname.startsWith('/api/covenant-coin/') || pathname === '/site-sdk/v1.js' || pathname === '/api/compile') {
+        workspaceRequests.push(pathname);
+      }
+    };
+    if (path.startsWith('/studio/w/')) page.on('request', track);
+    await page.goto(origin+path+'?details',{waitUntil:'domcontentloaded'});
+    await expect(page.locator(ready).first()).toBeVisible();
+    if (path.startsWith('/studio/w/')) {
+      await expect(page.getByRole('heading', {name:'Open a funded covenant',exact:true})).toBeVisible();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      page.off('request', track);
+      assert.deepEqual(workspaceRequests, [], 'An unopened editor must not start a balance read, compile or load preview scripts');
+    }
+    await expect(page.locator(trigger+',.cx-details-slot,.cx-workspace-slot,[data-covex-details-sheet],#root[inert]')).toHaveCount(0);
+    console.log(path,'controls 0');
+  }
 }
 
 for(const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' ')){
@@ -174,7 +256,7 @@ for(const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' '
         const page=await context.newPage();
         page.setDefaultTimeout(7500);
         page.on('pageerror',err=>errors.push(err.message));
-        for(const path of [event,'/pricing','/roadmap']) {
+        for(const path of [event,'/studio','/pricing','/roadmap']) {
           const prefix = engine+'-'+width+'-'+(path===event?'event':path.slice(1));
           const capture = async state => {
             if (!reports) return;
@@ -191,7 +273,9 @@ for(const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' '
             throw error;
           }
         }
-        assert.equal(new Set(measurements.map(r=>r.end)).size,1);
+        assert.deepEqual(measurements.filter(r=>r.end !== undefined).map(r=>r.path),[event]);
+        assert.deepEqual(measurements.filter(r=>r.controls===0).map(r=>r.path),['/studio','/pricing','/roadmap']);
+        if ([390,1440].includes(width)) await checkNonEvents(page);
         assert.deepEqual(errors,[]);
         assert.deepEqual(writes,[]);
         if(reports)writeFileSync(resolve(reports,engine+'-'+width+'.json'),JSON.stringify({measurements,errors,writes},null,2));

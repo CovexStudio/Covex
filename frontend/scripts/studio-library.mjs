@@ -4,6 +4,20 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   const header=page.locator('.site-header');
   const studio=header.locator('a[href="/studio"]').first();
   const picker=page.getByTestId('ide-picker');
+  const unexpectedReads=[];
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if(url.pathname==='/api/platform/projects' && url.searchParams.has('owner') &&
+        new URL(page.url()).pathname==='/build')unexpectedReads.push(url.pathname);
+  });
+  // Studio is a permanent peer of Build. Eligibility controls access to the
+  // project's contents and actions, never the navigation link.
+  const checkLink = async () => {
+    assert.equal(await studio.count(),1);
+    assert.equal((await studio.textContent()).trim(),'Studio');
+    assert.equal(await studio.locator('svg,img,i').count(),0);
+    assert.equal(await page.locator('[data-covex-details-control]').count(),0);
+  };
   const id='baab8c69'+'24'.repeat(25)+'16e29b';
   const base={covenant_id:id,txid:'43'.repeat(32),index:0,owner:address,contract:'SixRotate',
     sompi:'20000000',saved_at:1797753600000,submission:'confirmed',network:'mainnet'};
@@ -17,13 +31,14 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
     await settle();
   };
   await resize(1440);
-  assert.equal(await studio.count(),0);
+  await checkLink();
   await data([{...base,owner:other,contract:'OtherAccount'}]);
   await page.goto(origin+'/studio');
   await picker.waitFor();
   await button.waitFor();
   await page.getByText('Open Build',{exact:true}).waitFor();
-  assert.equal(await studio.count(),0);
+  await checkLink();
+  assert.equal(await picker.locator('.studio-project,a[href^="/studio/w/"]').count(),0);
   assert.doesNotMatch(await picker.innerText(),/Other account/);
   await shot('ineligible');
   await picker.getByText('Open Build',{exact:true}).click();
@@ -65,9 +80,17 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await layout('single');
   await resize(1440);
   assert.equal(await picker.getByRole('heading',{level:1}).innerText(),'Studio');
+  let sdkReads=0;
+  await page.route('**/site-sdk/v1.js',route=>{
+    if (++sdkReads===1) return route.fulfill({status:503,body:'Unavailable'});
+    return route.fallback();
+  });
   await project.getByText('Open in Studio').click();
   const canvas=page.getByTestId('ide-canvas');
   await canvas.waitFor();
+  await page.getByTestId('ide-origin').filter({hasText:'Address unavailable'}).waitFor();
+  assert.doesNotMatch(await page.locator('.ide-status').innerText(),/0 KAS at address/);
+  assert.equal(await page.locator('.ide-crumb a').innerText(),'Projects');
   await canvas.locator('.desk-library button').first().click();
   const visibility=canvas.getByLabel('Layer visibility by screen width');
   await visibility.selectOption('compact');
@@ -77,6 +100,22 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   const staticFrame=page.locator('iframe[title="How your page looks, scripts off"]');
   await staticFrame.waitFor();
   assert.equal(await staticFrame.getAttribute('sandbox'),'');
+  const liveFrame=page.locator('.ide-preview iframe[sandbox*="allow-scripts"]');
+  assert.equal(await liveFrame.count(),0);
+  const run=page.getByRole('button',{name:'Run scripts',exact:true});
+  const retry=page.getByRole('button',{name:'Retry SDK'});
+  await retry.waitFor();
+  assert.equal(await run.count(),0);
+  assert.equal(await liveFrame.count(),0);
+  await retry.click();
+  await run.waitFor();
+  assert.equal(sdkReads,2);
+  await run.click();
+  const review=page.getByRole('dialog',{name:'Run this version?'});
+  await review.waitFor();
+  await review.getByRole('button',{name:'Keep scripts off'}).click();
+  await staticFrame.waitFor();
+  assert.equal(await liveFrame.count(),0);
   const layer=staticFrame.contentFrame().getByText('Your words',{exact:true});
   await layer.waitFor({state:'attached'});
   for(const name of ['Desktop','Phone','Tablet']){
@@ -84,16 +123,52 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
     await layer.waitFor({state:name==='Phone'?'visible':'hidden'});
     await shot('preview-'+name);
   }
+  await run.click();
+  await review.getByRole('button',{name:'Run this version'}).click();
+  await liveFrame.waitFor();
+  assert.doesNotMatch(await liveFrame.getAttribute('sandbox'),/allow-same-origin|allow-top-navigation/);
+  const stop=page.getByRole('button',{name:'Stop scripts'});
+  await stop.click();
+  await staticFrame.waitFor();
+  assert.equal(await liveFrame.count(),0);
+  await run.click();
+  await review.getByRole('button',{name:'Run this version'}).click();
+  await liveFrame.waitFor();
+  await layoutButton('Code').click();
+  await liveFrame.waitFor({state:'detached'});
+  await layoutButton('Preview').click();
+  await staticFrame.waitFor();
+  assert.equal(await liveFrame.count(),0);
   await layoutButton('Code').click();
   await layoutButton('Design').click();
   await canvas.getByRole('button',{name:'Undo',exact:true}).click();
   assert.equal(await visibility.inputValue(),'all');
   await canvas.getByRole('button',{name:'Redo',exact:true}).click();
   assert.equal(await visibility.inputValue(),'compact');
+  await layoutButton('Split').click();
+  const editor=page.locator('.cm-content:visible').first();
+  await editor.waitFor();
+  await run.click();
+  await review.getByRole('button',{name:'Run this version'}).click();
+  await liveFrame.waitFor();
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText(' ');
+  await liveFrame.waitFor({state:'detached'});
+  await staticFrame.waitFor();
+  await page.keyboard.press('Control+z');
+  assert.equal(await liveFrame.count(),0);
+  await layoutButton('Design').click();
   await page.reload();
   await canvas.waitFor();
   await canvas.locator('.cvs-layer-name').first().click();
   assert.equal(await visibility.inputValue(),'compact');
+  await page.locator('.ide-activity').getByRole('button',{name:'Covenant',exact:true}).click();
+  const panel=page.locator('.ide-side');
+  await panel.getByText('Current outputs unavailable. Refresh to try again.').waitFor();
+  assert.equal(await panel.getByText('Reading',{exact:true}).count(),0);
+  assert.doesNotMatch(await panel.innerText(),/No unspent outputs at this address|0 KAS at address/);
+  await shot('unknown-address');
   await page.goto(origin+'/studio');
   await picker.waitFor();
   await project.frameLocator('iframe').locator('.cvx-canvas').waitFor();
@@ -115,7 +190,7 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await page.locator('#mobile-nav-drawer a[href="/studio"]').waitFor();
   await shot('mobile-menu');
   await page.keyboard.press('Escape');
-  await picker.getByText('Add covenant').click();
+  await picker.getByRole('button',{name:'Open by ID'}).click();
   await page.getByLabel('Covenant ID',{exact:true}).fill('bad ID');
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await picker.getByRole('alert').waitFor();
@@ -165,13 +240,15 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await status('11 KAS');
   await picker.getByText('Open Build',{exact:true}).waitFor();
   assert.equal(await picker.locator('.studio-project').count(),0);
-  assert.equal(await studio.count(),0);
-  await picker.getByText('Add covenant').click();
+  await checkLink();
+  assert.equal(await picker.locator('a[href^="/studio/w/"]').count(),0);
+  await picker.getByRole('button',{name:'Open by ID'}).click();
   await page.getByLabel('Covenant ID',{exact:true}).fill(id);
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.waitForURL(origin+'/studio/w/'+id);
   await status('11 KAS');
   await page.getByText(/Connect the account and network/).waitFor();
   assert.equal(await page.getByTestId('ide-canvas').count(),0);
+  assert.deepEqual(unexpectedReads,[]);
   console.log(engine,'wallet association, reload, copy, inert preview, single and multi at',screens.length,'widths, pagination and account isolation passed');
 }

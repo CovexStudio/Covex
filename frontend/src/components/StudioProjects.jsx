@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useWallet } from './WalletContext';
 
@@ -7,14 +7,16 @@ import { empty, StudioProjects } from './studioProjectContext.js';
 export function StudioProjectsProvider({children}) {
   const {address,appNetwork,network,networkMismatch,activeWalletId}=useWallet();
   const {pathname}=useLocation();
-  const scope=address && !networkMismatch ? JSON.stringify([address,appNetwork,network,activeWalletId]) : '';
+  // The permanent navigation link needs no account lookup. Only request a
+  // project list when its library is open, including direct /studio/ links.
+  const scope=/^\/studio\/?$/i.test(pathname) && address && !networkMismatch
+    ? JSON.stringify([address,appNetwork,network,activeWalletId]) : '';
   const [state,set]=useState(empty);
-  const latest=useRef(null);
   const [refresh,tick]=useState(0);
   useEffect(()=>{
-    if(!scope){latest.current=null;return;}
+    if(!scope)return;
     let active=true,controller,timer,remote={saved:[],published:[]};
-    const retry=()=>{latest.current=null;tick(n=>n+1);};
+    const retry=()=>tick(n=>n+1);
     let readLocal=()=>{};
     const local=()=>readLocal();
     const storage=e=>{ if(!e.key || ['covex:my-covenants','covex:studio-session'].includes(e.key)) retry(); };
@@ -44,13 +46,6 @@ export function StudioProjectsProvider({children}) {
       };
       let status='checking';
       readLocal=()=>render(status);
-      const cached=latest.current;
-      if(cached?.scope===scope && !cached.remote.saved.length && Date.now()-cached.at<15000 && pathname!=='/studio'){
-        remote=cached.remote;
-        status='ready';
-        render(status);
-        return;
-      }
       render('checking');
       if (document.hidden) return;
       controller=new AbortController();
@@ -58,7 +53,6 @@ export function StudioProjectsProvider({children}) {
       remote=await api.remoteRows(owner,controller.signal);
       clearTimeout(timer);
       status=remote.error?'error':'ready';
-      if(active && !remote.error) latest.current={scope,at:Date.now(),remote};
       render(status);
     }).catch(()=>{if(active)set({scope,...empty,status:'error',retry});});
     window.addEventListener('covex:source-updated',local);

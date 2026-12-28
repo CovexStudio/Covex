@@ -15,6 +15,20 @@ const SRC_FILES = (function walk(dir, acc = []) {
 })(SRC_ROOT);
 import { hashTargetId, scrollToHash, followHash } from '../scrollToHash.js';
 
+describe('fragment focus', () => {
+  it('moves focus once for an opted-in heading, and never for ordinary anchors', () => {
+    const calls = [];
+    const doc = {getElementById: id => ({
+      hasAttribute: attr => attr === 'data-focus-fragment' && id === 'studio',
+      focus: options => calls.push([id,options]),
+      scrollIntoView: () => calls.push([id,'scroll']),
+    })};
+    scrollToHash('#studio',doc);
+    scrollToHash('#unrelated',doc);
+    expect(calls).toEqual([['studio',{preventScroll:true}],['studio','scroll'],['unrelated','scroll']]);
+  });
+});
+
 // /about#indexed NEVER SCROLLED TO #indexed.
 //
 // Measured two ways on the working tree. (1) Hard load of /about#indexed:

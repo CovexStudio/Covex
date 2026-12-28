@@ -6,8 +6,47 @@
 }
 .rm-page summary::-webkit-details-marker { display: none; }
 .rm-page details[open] > summary svg { transform: rotate(180deg); }
-.rm-page p a:not(.rm-history) { padding-block: 14px; }
-.rm-page p a:focus-visible { outline-offset: -6px; }
+.rm-column {
+  width: min(100% - 2.5rem, 45rem);
+  margin-inline: auto;
+  padding-top: clamp(2.25rem, 6vw, 4.5rem);
+}
+.rm-intro h1 { margin-block: 1.125rem 1.25rem; max-width: 16ch; }
+.rm-intro .lede { max-width: 60ch; }
+.rm-index {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(.85rem, 3.5vw, 2rem);
+  margin-top: 1.25rem;
+  font-size: .9375rem;
+  font-weight: 550;
+}
+.rm-index a { display: inline-flex; align-items: center; min-height: 44px; }
+.rm-page .rm-index a, .rm-page p a:not(.rm-history) {
+  color: #51e6cb;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .24em;
+  text-decoration-color: rgba(81, 230, 203, .42);
+}
+.rm-page .rm-index a:hover, .rm-page p a:not(.rm-history):hover { text-decoration-color: currentColor; }
+.rm-story > section { margin-top: clamp(2.75rem, 6vw, 4rem); }
+/* The document already reserves space for the fixed site header. */
+html.dark main.learn-page .rm-page .rm-story [data-focus-fragment] { scroll-margin-block-start: 1.25rem; }
+.rm-story h2 { width: fit-content; }
+.rm-story > section:first-child { margin-top: clamp(1.875rem, 3vw, 2.75rem); }
+.rm-story h3 { margin-top: 2rem; font-size: 1.25rem; line-height: 1.3; font-weight: 630; color: #f0f3f6; text-wrap: balance; }
+.rm-story details { margin-top: 2.25rem; }
+.rm-story details section { margin-top: 1.75rem; }
+.rm-story details summary { list-style: none; }
+.rm-page :is(h3, p)[data-focus-fragment]:focus-visible { outline: 2px solid #49eacb; outline-offset: 4px; }
+@media (max-width: 420px) {
+  .rm-index { font-size: .875rem; column-gap: 1.125rem; }
+}
+@media (max-width: 379px) {
+  .rm-index { display: grid; grid-template-columns: repeat(2, 1fr); }
+}
+html.light .rm-page :is(.rm-index a,p a:not(.rm-history)) { color: #075e55; }
 .rm-history {
   display: inline-flex; min-height: 44px; align-items: baseline; gap: .25rem 1.25rem;
   flex-wrap: wrap; text-underline-offset: .25em;

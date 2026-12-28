@@ -39,7 +39,7 @@ export const ROUTES = [
   { p: '/kaspa', t: 'What is Kaspa', d: 'Kaspa is a proof-of-work blockDAG ordered by GHOSTDAG at 10 blocks per second. Toccata made covenants valid on 30 June 2026.' },
   { p: '/treasury', t: 'Placement payments', d: 'The Covex treasury address, its balance and every confirmed tier payment. A paid tier is one payment for a fixed validity period of placement, then lapses.' },
   { p: '/developers', t: 'Developer API', d: 'The public Covex API. Reads need no key. Every covenant action is reviewed and signed in Covex Wallet, and no API token can sign for a covenant.' },
-  { p: '/roadmap', t: 'Roadmap', d: 'See how Covex is improving project design, wallet reviews and recovery, and follow proposed changes to Kaspa scripting.' },
+  { p: '/roadmap', t: 'Roadmap', d: 'See how creators and participants could design, test and use Kaspa covenants, from a single grant to a shared budget.' },
   { p: '/terms', t: 'Terms', d: 'Covex is non-custodial software for Kaspa covenants. You sign with your own wallet, creators are responsible for their events, and confirmed transactions are final.' },
   { p: '/privacy', t: 'Privacy', d: 'Covex has no accounts, no cookies of its own and no third-party analytics. What Covex stores, what stays in your browser and what is public on Kaspa.' },
   { p: '/risk', t: 'Risk disclosure', d: 'Covenants can lose funds. Code can have bugs, signers can fail or lie, and confirmed transactions are final. Read the Details of an event before you put KAS in.' },

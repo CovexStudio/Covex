@@ -167,18 +167,18 @@
   :root { --cx-inspect-edge: max(9pt, .75rem); }
 }
 #covex-explore-return > div,
-html body nav.site-header:has(.cx-details-slot) > div:first-child {
+html body nav.site-header:not([data-editor-focus=true]) > div:first-child {
   padding-inline-end: calc(var(--cx-inspect-edge) + env(safe-area-inset-right, 0px));
 }
 /* The inner row already reserves the safe area, including in standalone mode. */
-html body nav.site-header:has(.cx-details-slot) { padding-block-start: 0; }
-html body nav.site-header:has(.cx-details-slot) > div:first-child {
+html body nav.site-header:not([data-editor-focus=true]) { padding-block-start: 0; }
+html body nav.site-header:not([data-editor-focus=true]) > div:first-child {
   min-height: var(--cx-header-height);
   padding-block: calc(9pt + env(safe-area-inset-top, 0px)) 9pt;
   height: auto;
 }
 @media (max-width: 767px) {
-  html body nav.site-header:has(.cx-details-slot) > div:first-child {
+  html body nav.site-header:not([data-editor-focus=true]) > div:first-child {
     gap: 6px;
     padding-inline-start: calc(12px + env(safe-area-inset-left, 0px));
   }
@@ -191,20 +191,20 @@ html body nav.site-header:has(.cx-details-slot) > div:first-child {
 
 /* Between the mobile drawer and a full desktop row the logo shrinks first. */
 @media (min-width: 768px) and (max-width: 980px) {
-  html body nav.site-header:has(.cx-details-slot) > div:first-child {
+  html body nav.site-header:not([data-editor-focus=true]) > div:first-child {
     padding-inline-start: calc(12px + env(safe-area-inset-left, 0px));
   }
   /* Keep the wallet's real hit area in the flex calculation when WebKit
      changes the text scale on rotation. The wordmark can shrink. */
-  html body nav.site-header:has(.cx-details-slot) .header-wallet-anchor {
+  html body nav.site-header:not([data-editor-focus=true]) .header-wallet-anchor {
     flex: none;
     min-width: max-content;
   }
-  html body nav.site-header:has(.cx-details-slot) .site-logo {
+  html body nav.site-header:not([data-editor-focus=true]) .site-logo {
     min-width: 44px !important;
     flex: 0 1 min(152px, 16vw) !important;
   }
-  html body nav.site-header:has(.cx-details-slot) .site-logo :is(img,svg) {
+  html body nav.site-header:not([data-editor-focus=true]) .site-logo :is(img,svg) {
     max-width: 100% !important;
   }
 }
@@ -219,7 +219,7 @@ html.cxd-reserve { scrollbar-gutter: stable; }
 body > [data-covex-details-host][inert] { display: none; }
 .cx-home-mark { display: none; }
 @media (max-width: 359px) {
-  html body nav.site-header:has(.cx-details-slot) > div:first-child .site-logo {
+  html body nav.site-header:not([data-editor-focus=true]) > div:first-child .site-logo {
     margin-right: 0 !important;
     min-width: 44px !important;
     flex: 0 0 44px !important;
@@ -238,7 +238,7 @@ body > [data-covex-details-host][inert] { display: none; }
     aspect-ratio: 1;
   }
   html body nav.site-header .cx-home-mark ~ :is(img,svg) { display: none !important; }
-  html body nav.site-header:has(.cx-details-slot) .site-header-tools:has(.header-wallet-anchor) {
+  html body nav.site-header:not([data-editor-focus=true]) .site-header-tools:has(.header-wallet-anchor) {
     flex-basis: 178px !important;
     min-width: 178px !important;
   }
@@ -249,18 +249,6 @@ body > [data-covex-details-host][inert] { display: none; }
 .cxd-reference dl > div { padding: 10px 0; border-top: 1px solid #293540; }
 .cxd-reference dt { color: #a7b3c2; font-size: .9rem; }
 .cxd-reference dd { margin: 4px 0 0; }
-.cx-workspace-slot { flex: none; display: flex; width: var(--ide-hit, 44px); }
-#build-desk.source-ide .bd-bar .cx-workspace-slot .cxd-btn-icon,
-.cvs-root .cvs-bar .cx-workspace-slot .cxd-btn-icon {
-  padding: 0; width: 100%; height: var(--ide-hit, 44px); min-height: 44px; box-sizing: border-box;
-  color: #f3f5f8; border: 1px solid #51616d; border-radius: 50%;
-}
-#build-desk .bd-bar .cx-workspace-slot,
-.cvs-root .cvs-bar .cx-workspace-slot { margin-inline-start: auto; }
-@media (min-width: 768px) {
-  #build-desk .bd-bar .cx-workspace-slot { order: 2; margin-inline-start: 0; }
-  .cvs-root .cvs-bar .cx-workspace-slot { order: 4; }
-}
 @media (max-width: 420px) {
   #build-desk.source-ide[data-expanded=true] .bd-bar { column-gap: 6px; }
   #build-desk.source-ide[data-expanded=true] .bd-bar [role=group] button {
@@ -272,15 +260,15 @@ body > [data-covex-details-host][inert] { display: none; }
   padding-inline-end: calc(12px + env(safe-area-inset-right, 0px));
 }
 .ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar[role="toolbar"] {
-  grid-template-columns: minmax(0,1fr) repeat(4,auto);
+  grid-template-columns: minmax(0,1fr) repeat(3,auto);
   column-gap: 6px;
 }
 
-/* Switch ownership in the same commit as the editor slot. Waiting for
+/* Switch ownership in the same commit as the full-screen editor. Waiting for
    visibility transitions leaves two action rows active in WebKit. */
 html body nav.site-header[data-editor-focus=true] { display: none; }
 @media (min-width: 360px) and (max-width: 767px) {
-  html body nav.site-header:has(.cx-details-slot) > div:first-child .site-logo {
+  html body nav.site-header:not([data-editor-focus=true]) > div:first-child .site-logo {
     flex: 0 1 152px !important;
     min-width: 44px !important;
     margin-right: 0 !important;

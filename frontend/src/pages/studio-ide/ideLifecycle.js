@@ -42,7 +42,7 @@ export function readScreen(html, scene) {
   if (a < 0 && b < 0) return { title: SCENES[scene][1], message: SCENES[scene][2], tone: 'mint', saved: false };
   if (a >= 0 && b > a && a === html.lastIndexOf(start) && b === html.lastIndexOf(end)) {
     const raw = html.slice(a, b + end.length);
-    const match = raw.match(/data-tone="(mint|neutral|amber)"[^>]*>\n  <h2>([^<]*)<\/h2>\n  <p>([^<]*)<\/p>/);
+    const match = raw.match(/data-tone="(mint|neutral|amber)"[^>]*>\n {2}<h2>([^<]*)<\/h2>\n {2}<p>([^<]*)<\/p>/);
     if (match) {
       const current = { title: decode(match[2]), message: decode(match[3]), tone: match[1], saved: true };
       if (screenBlock(scene, current) === raw) return current;
@@ -61,7 +61,18 @@ export function setScreen(html, scene, next) {
   return block + '\n' + html;
 }
 
-export function staticLook(files, scene = '') {
+export function staticLook(files, scene = '', localPage = '') {
+  // A local preview may embed project media. Bound repeated references
+  // separately from the input size so a tiny file cannot multiply a large asset.
+  let remaining = 20 * 1024 * 1024;
+  function media(ref, base) {
+    const path = resolveLocalPath(ref, base, files);
+    if (!path || !Object.hasOwn(LOCAL_MIME,path.split('.').pop().toLowerCase())) return '';
+    const size = files[path]?.bytes?.length ?? (files[path]?.text?.length ?? 0)*3;
+    if (!size || size > remaining) return '';
+    remaining -= size;
+    return fileDataUrl(path, files[path]);
+  }
   let html = files['index.html']?.text;
   if (!html) return '';
   if (scene) {
@@ -78,10 +89,21 @@ export function staticLook(files, scene = '') {
   let out = String(html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<script\b[^>]*\/>/gi, '')
     .replace(/<meta\b[^>]*http-equiv[^>]*>/gi, '');
   out = out.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, tag => {
-    const p = tag.match(/href=["']?([^"'\s>]+)/i)?.[1]?.replace(/^\.?\//, '');
-    const css = p && files[p]?.text;
-    return css == null ? '' : '<style>' + String(css).replace(/<\/style/gi, '<\\/style') + '</style>';
+    const ref = tag.match(/href=["']?([^"'\s>]+)/i)?.[1];
+    const p = localPage ? resolveLocalPath(ref, localPage, files) : ref?.replace(/^\.?\//, '');
+    let css = p && files[p]?.text;
+    if (css == null || css.length > remaining) return '';
+    remaining -= css.length;
+    if (localPage) css = String(css).replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (original, _, url) => {
+      const data = media(url,p);
+      return data ? 'url("' + data + '")' : original;
+    });
+    return '<style>' + String(css).replace(/<\/style/gi, '<\\/style') + '</style>';
   });
+  if (localPage) {
+    out = out.replace(/(<(?:img|source)\b[^>]*\bsrc=["'])([^"']+)(["'])/gi, (_, before, ref, after) =>
+      before + (media(ref,localPage) || 'data:,') + after);
+  }
   const visibility = scene ? '<style>:where(body){font:16px/1.6 system-ui,sans-serif}:where(h2){line-height:1.3}[data-covex-screen]{display:none!important}[data-covex-screen="' + scene + '"]{display:block!important}</style>' : '';
   return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; font-src data:; base-uri \'none\'; form-action \'none\'">' + visibility + out;
 }
@@ -129,6 +151,16 @@ function inlineLocalCssUrls(css, cssPath, files) {
   });
 }
 
+const scriptTags = () => /<script\b([^>]*?\s)src\s*=\s*["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script\s*>/gi;
+const isSdk = src => /^\/?site-sdk\/v1\.js(?:[?#]|$)/.test(src);
+
+export function requiresStudioSdk(html) {
+  for (const match of String(html || '').matchAll(scriptTags())) {
+    if (isSdk(match[2])) return true;
+  }
+  return false;
+}
+
 /** Build an isolated srcDoc document that runs the page scripts inside sandbox="allow-scripts allow-forms allow-pointer-lock". */
 export function liveLocalLook(files, page = 'index.html', origin = '', sdkCode = '', cid = '') {
   const target = files?.[page]?.text != null ? page : 'index.html';
@@ -143,9 +175,8 @@ export function liveLocalLook(files, page = 'index.html', origin = '', sdkCode =
     if (css == null) return '';
     return '<style>' + inlineLocalCssUrls(css, p, files).replace(/<\/style/gi, '<\\/style') + '</style>';
   });
-  out = out.replace(/<script\b([^>]*)src=["']?([^"'\s>]+)["']?([^>]*)>\s*<\/script>/gi, (tag, pre, src, post) => {
-    const clean = String(src || '').trim().split('?')[0].split('#')[0];
-    if (clean === '/site-sdk/v1.js' || clean === 'site-sdk/v1.js') {
+  out = out.replace(scriptTags(), (tag, pre, src, post) => {
+    if (isSdk(src)) {
       if (sdkCode) return '<script>' + String(sdkCode).replace(/<\/script/gi, '<\\/script') + '</script>';
       if (safeOrigin) return '<script' + pre + 'src="' + safeOrigin + '/site-sdk/v1.js"' + post + '></script>';
       return '';
