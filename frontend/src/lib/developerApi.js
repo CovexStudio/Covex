@@ -255,6 +255,17 @@ export const AUTH_LAYERS = Object.freeze({
   covenant: 'Spend permission is the redeem script. An API token cannot satisfy a covenant.',
 });
 
+// The inventory keeps its original identifiers across releases. Display
+// only the actual JavaScript method of the injected Covex provider.
+export const WALLET_ACTIONS = Object.freeze({
+  kaspa_requestAccounts: { method:'requestAccounts', description:'Ask to connect this site or return accounts already shared with it.' },
+  getReceiveAddress: { method:'getReceiveAddress', description:'Read the connected account’s receiving address. It can differ from the account address.' },
+  kaspa_getBalance: { method:'getBalance', description:'Read the connected account’s balance. Keep sompi values as exact integers.' },
+  kaspa_signMessage: { method:'signMessage', description:'Ask the user to review and sign a message. This does not transfer KAS.' },
+  kaspa_sendTransaction: { method:'sendKaspa', description:'Request a payment in sompi. After approval the wallet can broadcast it.' },
+  kaspa_signPskt: { method:'signPskt', description:'Request signatures for selected transaction inputs. Submission is a separate step.' },
+});
+
 export const WALLET_PROVIDER_METHODS = Object.freeze([
   'kaspa_requestAccounts',
   'kaspa_getBalance',

@@ -188,6 +188,28 @@ describe('sendWithProvider: connect-time behaviours a UI must handle', () => {
     expect(provider.sendKaspa).not.toHaveBeenCalled();
   });
 
+  it.each(['sendTransaction','request'])('does not open %s after the user withdraws review',async method=>{
+    const provider={[method]:vi.fn(async()=>TXID)};
+    const request=new AbortController();
+    request.abort(new Error('Review withdrawn'));
+    await expect(sendWithProvider(provider,'InApp',ADDR,123456789n,{signal:request.signal})).rejects.toThrow('Review withdrawn');
+    expect(provider[method]).not.toHaveBeenCalled();
+  });
+
+  it.each(['sendTransaction','request'])('handles a late %s reply without a second dispatch',async method=>{
+    const request=new AbortController();
+    let finish;
+    const pending=new Promise(resolve=>{finish=resolve;});
+    pending.cancelCovexReview=vi.fn();
+    const provider={[method]:vi.fn(()=>pending)};
+    const result=sendWithProvider(provider,'InApp',ADDR,123456789n,{signal:request.signal});
+    request.abort(new Error('Check the wallet'));
+    finish(TXID);
+    await expect(result).rejects.toThrow('Check the wallet');
+    expect(provider[method]).toHaveBeenCalledOnce();
+    expect(pending.cancelCovexReview).toHaveBeenCalledOnce();
+  });
+
   it('falls back to sendTransaction / request for providers without sendKaspa', async () => {
     const p1 = { sendTransaction: vi.fn(async () => ({ txId: TXID })) };
     expect((await sendWithProvider(p1, 'InApp', ADDR, 100n)).txid).toBe(TXID);

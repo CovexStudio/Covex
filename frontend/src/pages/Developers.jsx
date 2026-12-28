@@ -15,6 +15,7 @@ import {
   LIVE_API_ORIGIN,
   formatApiResponse,
   PUBLIC_API_PATHS,
+  WALLET_ACTIONS,
   WALLET_PROVIDER_METHODS,
   buildEndpointRequest,
   curlForEndpoint,
@@ -461,23 +462,26 @@ export default function Developers() {
             Wallet <span className="text-kaspa-green light:text-teal-700">actions</span>
           </h2>
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
-            Every wallet method an integration requests must be shown for explicit review in Covex Wallet before signing. An API token cannot satisfy a covenant. Other https pages can load the wallet SDK from the wallet origin and call the same methods.
+            The Covex Wallet extension exposes <code>window.covex</code>. Call this example from a Connect button on your HTTPS page. The wallet asks for permission before sharing an account with a new site.
           </p>
-          <CodeViewport label="Wallet integration example" className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`import { installCovexWallet } from "https://wallet.covex.studio/sdk.js";
-const covex = installCovexWallet();
-const accounts = await covex.requestAccounts();
-const receive = await covex.getReceiveAddress();`}</code></CodeViewport>
-          <ul className="mt-4">
-            {WALLET_PROVIDER_METHODS.map((method) => (
-              <li
-                key={method}
-                className="flex min-h-11 items-center justify-between gap-3 font-mono text-[13px] text-[#f7f8fa]"
-              >
-                {method}
-                <span className="text-[13px] text-[#8b919a]">Review</span>
-              </li>
+          <CodeViewport label="Wallet integration example" className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`async function connectWallet() {
+  const wallet = window.covex;
+  if (!wallet?.isCovex) throw new Error("Covex Wallet is unavailable.");
+  const accounts = await wallet.requestAccounts();
+  if (!accounts.length) throw new Error("No account connected.");
+  return wallet.getReceiveAddress();
+}`}</code></CodeViewport>
+          <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
+            Reading a balance or receiving address does not authorize spending. Signatures and payments require a separate wallet review. If a payment reply is lost, check the wallet history before trying again.
+          </p>
+          <dl className="mt-5 divide-y divide-white/10">
+            {WALLET_PROVIDER_METHODS.map(key => (
+              <div key={key} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+                <dt className="font-mono text-[14px] text-[#f7f8fa]">{WALLET_ACTIONS[key].method}</dt>
+                <dd className="text-[15px] leading-relaxed text-[#c5cad3]">{WALLET_ACTIONS[key].description}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </section>
 
         <Link to="/sandbox" className="mt-10 inline-flex min-h-11 items-center text-sm font-semibold text-[#49eacb]">

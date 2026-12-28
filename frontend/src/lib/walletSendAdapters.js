@@ -286,9 +286,9 @@ export async function sendWithProvider(provider, walletId, recipient, amountSomp
   if (typeof provider.sendKaspa === 'function') {
     raw = await walletReviewRequest(options?.signal, () => provider.sendKaspa(recipient, amount));
   } else if (typeof provider.sendTransaction === 'function') {
-    raw = await provider.sendTransaction({ to: recipient, amount });
+    raw = await walletReviewRequest(options?.signal, () => provider.sendTransaction({ to: recipient, amount }));
   } else if (typeof provider.request === 'function') {
-    raw = await provider.request({ method: 'sendTransaction', params: { to: recipient, amount } });
+    raw = await walletReviewRequest(options?.signal, () => provider.request({ method: 'sendTransaction', params: { to: recipient, amount } }));
   } else {
     throw new Error('This wallet does not expose a send method.');
   }
