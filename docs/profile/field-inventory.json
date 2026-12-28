@@ -143,6 +143,7 @@
     "backend/src/platform/tests/event_capacity.rs",
     "backend/src/scenario/diagnostic/tests.rs",
     "backend/src/scenario/multi/tests.rs",
+    "backend/src/surface_tests.rs",
     "backend/src/wallet_covenant_fixture.rs",
     "backend/src/wallet_deploy_fixture.rs",
     "backend/src/wallet_send_fixture.rs"

@@ -22,6 +22,38 @@ function hallContrast(el) {
 // site kit. It may open the host sheet, but cannot take ownership of it.
 export function registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues}) {
   const full=process.env.COVEX_VISUAL_ROUTES==='1';
+  test('VI mixed case chess links resolve the indexed game',async({page})=>{
+    await fixture(page);
+    const table='ab'.repeat(32), origin='cd'.repeat(32);
+    const games=[];
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,
+      templates:[{kind:'chess',title:'Chess',listed:true,template_hash:table,clock_initial_daa:6000}]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>{
+      games.push(new URL(r.request().url()).pathname);
+      return r.fulfill({json:{games:[{...row,genesis_tx_id:origin,status:'live'}]}});
+    });
+    await page.goto(site+'/c/chess/'+table.toUpperCase()+'/'+origin.toUpperCase());
+    await expect(page.locator('[data-clock="white"]')).toBeVisible({timeout:4000});
+    expect(games.length).toBeGreaterThan(0);
+    expect(new Set(games)).toEqual(new Set(['/api/chess/table/'+table+'/games']));
+    await page.locator(selector).click();
+    await expect(page.locator('.cd-instance-line')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator(selector)).toBeFocused();
+  });
+  test('VI chess index failure never becomes an empty result',async({page})=>{
+    await fixture(page);
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,templates:[]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({status:503,json:{error:'Index offline'}}));
+    await page.goto(site+'/studio/games/chess/'+hash+'/'+game);
+    await page.locator('.chg-page .cg-fine').filter({hasText:'Index offline'}).waitFor({timeout:5000});
+    await page.locator(selector).click();
+    const link=page.getByRole('region',{name:'Game link'});
+    await expect(link).toContainText('The game index is unavailable.',{timeout:1000});
+    await expect(link).not.toContainText('no confirmed record');
+    await expect(link).toContainText('Game fee unavailable');
+    await expect(link).toContainText(game);
+  });
   for(const width of [390,1440])test('VI unindexed chess keeps identity during a source outage '+width,async({page},info)=>{
     await page.setViewportSize({width,height:width===390?844:900});
     await fixture(page);

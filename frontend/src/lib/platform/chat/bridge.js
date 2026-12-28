@@ -13,6 +13,7 @@ import { readIndexedTransaction } from '../../../wallet/core/indexedReceipt.js';
 import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { currentCoins, chatLookup, checkChatInputs, reviewChat, withChatLock, chatSubmissionSignal, dispatchGuard } from './review.js';
 import { xonlyOf } from './crypto.js';
+import { kas } from '../txSign.js';
 
 const HEX32 = /^[0-9a-f]{64}$/;
 export const SEND_GAP_MS = 1500;
@@ -45,7 +46,7 @@ function sompiOf(v, fallback) {
   if (!/^[0-9]{1,12}$/.test(s)) throw new Error('An amount is a whole number of sompi.');
   const n = BigInt(s);
   if (n < MIN_CHAT_COIN_SOMPI * 2n) throw new Error('Fund a chat key with at least 0.06 KAS.');
-  if (n > MAX_FUND_SOMPI) throw new Error('A chat key holds at most 5 KAS. It only pays message fees.');
+  if (n > MAX_FUND_SOMPI) throw new Error(`A chat key holds at most ${kas(MAX_FUND_SOMPI)}. It only pays message fees.`);
   return n;
 }
 
@@ -320,7 +321,7 @@ export function chatHandlers(deps) {
       const before = await currentCoins(deps,row);
       checkChatInputs(deps,before);
       const balance = before.reduce((total,c)=>total+BigInt(c.amount),0n);
-      if (balance+sompi>MAX_FUND_SOMPI) throw new Error('A chat key holds at most 5 KAS.');
+      if (balance+sompi>MAX_FUND_SOMPI) throw new Error(`A chat key holds at most ${kas(MAX_FUND_SOMPI)}.`);
       w.check();
       const yes = await deps.confirm('topup', { from:deps.addressOf(row.xonly), room: row.room, seat: row.seat, fund_sompi: sompi.toString(), cost: chatCost() });
       if (yes!==true) throw new Error('Declined on the Covex page.');

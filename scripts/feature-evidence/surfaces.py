@@ -60,7 +60,7 @@ def contracts():
 
 
 def observe(_bundle):
-    # This test invokes Tower in memory. An absent test must never yield a passing packet.
+    # This test invokes Tower in memory. An absent test must never produce a passing packet.
     require({name for _, name in socket.if_nameindex()} == {'lo'},
             'use the isolated loopback namespace')
     log = subprocess.check_output([

@@ -127,6 +127,7 @@
     "backend/src/site_live.rs",
     "backend/src/site_share.rs",
     "backend/src/studio_ws.rs",
+    "backend/src/surface_tests.rs",
     "backend/src/testnet_post.rs",
     "backend/src/tier_intent.rs",
     "backend/src/toccata_oracle/private_io.rs",
@@ -669,17 +670,17 @@
       {
         "fn": "main",
         "file": "backend/src/main.rs",
-        "line": 372
+        "line": 375
       },
       {
         "fn": "paid_status_json",
         "file": "backend/src/main.rs",
-        "line": 3944
+        "line": 3947
       },
       {
         "fn": "paid_status_unavailable",
         "file": "backend/src/main.rs",
-        "line": 4053
+        "line": 4056
       }
     ]
   },
@@ -741,7 +742,7 @@
         {
           "fn": "paid_status_handler",
           "file": "backend/src/main.rs",
-          "line": 4121,
+          "line": 4124,
           "routes": [
             "GET /paid-status"
           ]
@@ -754,7 +755,7 @@
         {
           "variant": "Active",
           "fn": "paid_status_json",
-          "line": 3946,
+          "line": 3949,
           "body": {
             "highest_tier": "tier",
             "status": "\"active\"",
@@ -770,7 +771,7 @@
         {
           "variant": "Lapsed",
           "fn": "paid_status_json",
-          "line": 3960,
+          "line": 3963,
           "body": {
             "highest_tier": "null",
             "status": "\"lapsed\"",
@@ -786,7 +787,7 @@
         {
           "variant": "Free",
           "fn": "paid_status_json",
-          "line": 3978,
+          "line": 3981,
           "body": {
             "highest_tier": "null",
             "status": "\"free\"",
@@ -802,7 +803,7 @@
         {
           "variant": null,
           "fn": "paid_status_unavailable",
-          "line": 4054,
+          "line": 4057,
           "state": "unavailable",
           "body": {
             "highest_tier": "null",
@@ -823,32 +824,32 @@
       {
         "fn": "auth_session_handler",
         "file": "backend/src/main.rs",
-        "line": 6994,
+        "line": 6997,
         "routes": [
           "POST /auth-session"
         ],
         "arms": [
           {
             "variant": "Active",
-            "line": 7033,
+            "line": 7036,
             "text": "Ok(db::PaidTierStatus::Active { tier, expires_at, .. }) => (tier, \"active\", Some(expires_at))",
             "state": "active"
           },
           {
             "variant": "Lapsed",
-            "line": 7036,
+            "line": 7039,
             "text": "Ok(db::PaidTierStatus::Lapsed { expired_at, .. }) => { (\"FREE\".to_string(), \"lapsed\", Some(expired_at)) }",
             "state": "lapsed"
           },
           {
             "variant": "Free",
-            "line": 7039,
+            "line": 7042,
             "text": "Ok(db::PaidTierStatus::Free) => (\"FREE\".to_string(), \"free\", None)",
             "state": "free"
           },
           {
             "variant": null,
-            "line": 7042,
+            "line": 7045,
             "text": "Err(_) => (\"FREE\".to_string(), \"unavailable\", None)",
             "state": "unavailable"
           }
@@ -1738,11 +1739,11 @@
     {
       "fn": "deploy_capacity_handler",
       "file": "backend/src/main.rs",
-      "line": 7176,
+      "line": 7179,
       "sql": [
         {
           "table": "accounts",
-          "line": 7194,
+          "line": 7197,
           "sql": "SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1"
         }
       ]
@@ -2095,7 +2096,7 @@
         },
         {
           "file": "backend/src/main.rs",
-          "line": 6924,
+          "line": 6927,
           "fn": "set_renewal_prompt_handler",
           "test": false
         }
@@ -2356,7 +2357,7 @@
       "callers": [
         {
           "file": "backend/src/main.rs",
-          "line": 7147,
+          "line": 7150,
           "fn": "consume_auth_token_handler",
           "test": false
         }
@@ -2669,7 +2670,7 @@
       "callers": [
         {
           "file": "backend/src/main.rs",
-          "line": 7063,
+          "line": 7066,
           "fn": "auth_session_handler",
           "test": false
         }
@@ -2951,12 +2952,12 @@
     {
       "fn": "set_renewal_prompt_handler",
       "file": "backend/src/main.rs",
-      "line": 6862,
+      "line": 6865,
       "routes": [
         "POST /paid-status/renewal-prompt"
       ],
       "via": [
-        "set_renewal_prompt_enabled@6924"
+        "set_renewal_prompt_enabled@6927"
       ],
       "writes_a_deciding_column": false,
       "calls_refusal_fn": false,
@@ -2966,12 +2967,12 @@
     {
       "fn": "consume_auth_token_handler",
       "file": "backend/src/main.rs",
-      "line": 7101,
+      "line": 7104,
       "routes": [
         "POST /auth-session/consume"
       ],
       "via": [
-        "consume_auth_token@7147"
+        "consume_auth_token@7150"
       ],
       "writes_a_deciding_column": false,
       "calls_refusal_fn": false,

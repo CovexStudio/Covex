@@ -840,6 +840,7 @@ backend/src/console_role_tests.rs applies deploy/pg-console-role.sql (generated 
 - `backend/src/site_live.rs`
 - `backend/src/site_share.rs`
 - `backend/src/studio_ws.rs`
+- `backend/src/surface_tests.rs`
 - `backend/src/testnet_post.rs`
 - `backend/src/tier_intent.rs`
 - `backend/src/toccata_oracle/private_io.rs`

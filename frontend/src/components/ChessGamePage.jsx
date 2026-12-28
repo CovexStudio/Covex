@@ -126,9 +126,9 @@ function useChessGame(hash, gtx) {
       }
       const table = (tpl?.templates || []).find((t) => t.template_hash === hash) || null;
       const frame = gameClockFrame(clock);
-      setState((s) => ({ scope, row, clock: frame, daa: clock?.nowDaa ?? null, error: row ? '' : 'This game is not in the table index yet.', loading: false, table: table || s.table }));
+      setState((s) => ({ scope, row, clock: frame, daa: clock?.nowDaa ?? null, error: row ? '' : 'This game is not in the table index yet.', indexFailed: false, loading: false, table: table || s.table }));
     } catch (e) {
-      if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, daa: null, clock: null, loading: false, error: String(e?.message || e) }));
+      if (run === poll.current && controller === run.controller) setState((s) => ({ ...s, scope, daa: null, clock: null, loading: false, indexFailed: true, error: String(e?.message || e) }));
     } finally {
       clearTimeout(timer);
       controller.abort();
@@ -846,7 +846,7 @@ export function ChessGameView({ hash, gtx, data }) {
   );
 }
 
-function ChessLinkDetails({ hash, gtx, loading }) {
+function ChessLinkDetails({ hash, gtx, loading, indexFailed }) {
   const valid = [hash,gtx].every(id => /^[a-f0-9]{64}$/i.test(id || ''));
   return (
     <>
@@ -854,7 +854,8 @@ function ChessLinkDetails({ hash, gtx, loading }) {
         <h3 className="cd-title">Kaspa Chess game</h3>
         <p>{!valid ? 'This link needs a valid table hash and game transaction ID.' : loading
           ? 'Looking up this game in the table index.'
-          : 'The index has no confirmed record for this link. The game result and settlement are unknown.'}</p>
+          : indexFailed ? 'The game index is unavailable. Try again before relying on the result or settlement.'
+            : 'The index has no confirmed record for this link. The game result and settlement are unknown.'}</p>
         <p className="cd-dim">Game fee unavailable. The published rules alone cannot confirm the terms of this game.</p>
         {valid && <>
           <p className="cd-label">Table hash from link</p>
@@ -869,11 +870,13 @@ function ChessLinkDetails({ hash, gtx, loading }) {
 }
 
 export default function ChessGamePage() {
-  const { hash, gtx } = useParams();
+  const params = useParams();
+  const hash = params.hash.toLowerCase();
+  const gtx = params.gtx.toLowerCase();
   const data = useChessGame(hash, gtx);
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
-      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} />} />
+      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} indexFailed={data.indexFailed} />} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );

@@ -30,7 +30,8 @@ import { startLive } from '../../lib/platform/siteLive.js';
 import LeaveSheet, { openOutside, AskSheet } from '../../sites/LeaveSheet.jsx';
 import { createDataHub, dataHandlers, DATA_FILE } from '../../lib/platform/siteData.js';
 import { historyHandlers } from '../../lib/platform/siteHistory.js';
-import { frameQuery, shareLink, shareImageUrl, shareEventCard } from '../../lib/platform/siteRoute.js';
+import { frameQuery, shareImageUrl } from '../../lib/platform/siteRoute.js';
+import { previewLinks } from './previewLinks.js';
 import { qrSvg } from '../../lib/platform/qrSvg.jsx';
 import { readTheme, layoutOf } from '../../lib/platform/eventTheme.js';
 import { netHandlers } from '../../lib/platform/netBridge.js';
@@ -45,7 +46,7 @@ import IdeCover from './IdeCover.jsx';
 import IdeTerminal from './IdeTerminal.jsx';
 import { runLocalJs } from './ideLocalJs.js';
 import IdePages from './IdePages.jsx';
-import { pageList, HOME, pageFromParam, paramFromPage } from '../../lib/platform/sitePages.js';
+import { pageList, HOME } from '../../lib/platform/sitePages.js';
 import { benchCompile, runTest } from '../../lib/platform/testBench.js';
 import { contractOf, stateOfRedeem } from '../../lib/platform/covenantKit.js';
 import IdeStyle from './IdeStyle.jsx';
@@ -1178,23 +1179,16 @@ function Workspace({ cid }) {
       // Covex info for the integrated layout. The preview answers with draft values and says what
       // the event page would do, so a page can be built and checked before it is deployed.
       'page.info': async () => ({ id: meta.event_id || '', name: meta.name || 'Draft', url: meta.event_id ? `${window.location.origin}/studio/c/${meta.event_id}` : '', locked_sompi: previewRow().value ?? null, instances: previewRoot ? 1 : 0, simulated: !!simRef.current.coin, creator_address: me || '', cover_url: '', layout: pageLayout.current }),
-      'page.share': async (options) => {
-        const result = await shareEventCard({
-          url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', '', {}) : '',
-          image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '',
-        }, options, () => setToast(meta.event_id ? 'Could not copy the link. Open the published event to share it.' : 'The address is available after publication.'));
-        if (result.copied) setToast('Copied the event address.');
-        return result;
-      },
+      ...previewLinks({
+        origin: window.location.origin, id: meta.event_id, notify: setToast,
+        image: meta.event_id ? shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) : '',
+        current: () => ({ page: previewPageRef.current, params: routeRef.current }),
+      }),
       // The event's full history. A draft has none yet, so it answers empty lists.
       ...historyHandlers({ eventId: meta.event_id || '' }),
       // Route values of the previewed page. A change is told to the site as a 'route' event, as on the event page.
       'page.params': async ({ params }) => { routeRef.current = params; bridgeEmit?.('route', { page: previewPageRef.current, params }); return { params }; },
       'page.route': async () => ({ page: previewPageRef.current, params: routeRef.current }),
-      'page.link': async ({ page: pg, params, card }) => ({
-        url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', pg == null ? paramFromPage(previewPageRef.current) : pageFromParam(pg), params) : '',
-        ...(card === true && meta.event_id ? { image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) } : {}),
-      }),
       'page.back': async () => { log('info', 'On the event page this goes back one step.'); return true; },
       'page.explore': async () => { log('info', 'On the event page this goes back to Explore.'); return true; },
       'page.chrome': async () => true,

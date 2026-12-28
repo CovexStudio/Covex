@@ -184,14 +184,13 @@ html body nav.site-header:has(.cx-details-slot) > div:first-child {
 .cxd-reference p { margin: 12px 0; color: #c3cad2; line-height: 1.6; }
 .cxd-reference a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
 
-/* Between the mobile drawer and a full desktop row the logo yields space
-   before any action does. Use the actual available inline size. */
+/* Between the mobile drawer and a full desktop row the logo shrinks first. */
 @media (min-width: 768px) and (max-width: 980px) {
   html body nav.site-header:has(.cx-details-slot) > div:first-child {
     padding-inline-start: calc(12px + env(safe-area-inset-left, 0px));
   }
   /* Keep the wallet's real hit area in the flex calculation when WebKit
-     changes the text scale on rotation. The wordmark can yield space. */
+     changes the text scale on rotation. The wordmark can shrink. */
   html body nav.site-header:has(.cx-details-slot) .header-wallet-anchor {
     flex: none;
     min-width: max-content;

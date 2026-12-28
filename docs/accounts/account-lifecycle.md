@@ -143,6 +143,7 @@ Sources scanned:
 - backend/src/site_live.rs
 - backend/src/site_share.rs
 - backend/src/studio_ws.rs
+- backend/src/surface_tests.rs
 - backend/src/testnet_post.rs
 - backend/src/tier_intent.rs
 - backend/src/toccata_oracle/private_io.rs
@@ -564,9 +565,9 @@ Production functions that apply the validity constant:
 - highest_paid_tier_since (backend/src/db.rs:3092)
 - upgrade_account_exec (backend/src/db.rs:3404)
 - get_account_record (backend/src/db.rs:3593)
-- main (backend/src/main.rs:372)
-- paid_status_json (backend/src/main.rs:3944)
-- paid_status_unavailable (backend/src/main.rs:4053)
+- main (backend/src/main.rs:375)
+- paid_status_json (backend/src/main.rs:3947)
+- paid_status_unavailable (backend/src/main.rs:4056)
 
 Every SQL read of accounts or payments outside tests, by the function that runs it:
 
@@ -599,8 +600,8 @@ Every SQL read of accounts or payments outside tests, by the function that runs 
   - accounts @4510: `SELECT max_deployments - deployments_used FROM accounts WHERE address = $1 AND network = $2`
 - can_deploy (backend/src/db.rs:4525)
   - accounts @4527: `SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
-- deploy_capacity_handler (backend/src/main.rs:7176)
-  - accounts @7194: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
+- deploy_capacity_handler (backend/src/main.rs:7179)
+  - accounts @7197: `SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0) FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1`
 - latest_payment (backend/src/tier_intent.rs:321)
   - payments @330: `SELECT r.tx_id, r.payer, GREATEST(r.confirmations, p.confirmations), p.tx_id IS NOT NULL, r.seen_at, count(p.tx_id) OVER () FROM app.tier_tag_payments r JOIN app.tier_tags t ON t.intent_id = r.intent_id LEFT JOIN payments p ON p.tx_id = r.tx_id AND p.status = 'confirmed' AND p.from_address = t.beneficiary AND p.to_address = $2 AND p.network = t.network AND p.tier = t.tier AND p.amount_sompi = r.amount_sompi AND p.confirmations >= $3 WHERE r.intent_id = $1 AND r.amount_sompi = t.amount_sompi ORDER BY r.seen_at DESC, r.tx_id DESC LIMIT 1`
 - payment_status (backend/src/tier_intent.rs:612)
@@ -689,7 +690,7 @@ Test callers: 0
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET renewal_prompt_enabled = $3 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- set_renewal_prompt_handler (backend/src/main.rs:6924; POST /paid-status/renewal-prompt)
+- set_renewal_prompt_handler (backend/src/main.rs:6927; POST /paid-status/renewal-prompt)
 Test callers: 4
 
 ### upgrade_account_exec (backend/src/db.rs:3404)
@@ -727,7 +728,7 @@ Test callers: 10
   - where: `address = $1 AND network = $2`
   - sql: `UPDATE accounts SET deployments_used = deployments_used + 1 WHERE address = $1 AND network = $2`
 Called outside tests and outside this set by:
-- consume_auth_token_handler (backend/src/main.rs:7147; POST /auth-session/consume)
+- consume_auth_token_handler (backend/src/main.rs:7150; POST /auth-session/consume)
 Test callers: 0
 
 ## 4b. Side-table writes
@@ -798,7 +799,7 @@ Composes: purge_expired_auth_tokens
   - where: `expires_at <= $1`
   - sql: `DELETE FROM auth_tokens WHERE expires_at <= $1`
 Called outside tests and outside this set by:
-- auth_session_handler (backend/src/main.rs:7063; POST /auth-session)
+- auth_session_handler (backend/src/main.rs:7066; POST /auth-session)
 Test callers: 0
 
 ### purge_expired_auth_tokens (backend/src/db.rs:4408)
@@ -866,8 +867,8 @@ Every production function that calls a transition writing accounts. For each: it
 | path | route | via | sets a deciding column | calls the refusal function | state readers called | constants referenced |
 |---|---|---|---|---|---|---|
 | apply_output_credits (backend/src/ledger.rs:242) | no registered route | upgrade_account_exec@272 | yes | NO | (none) | (none) |
-| set_renewal_prompt_handler (backend/src/main.rs:6862) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@6924 | no | NO | (none) | (none) |
-| consume_auth_token_handler (backend/src/main.rs:7101) | POST /auth-session/consume | consume_auth_token@7147 | no | NO | consume_auth_token | (none) |
+| set_renewal_prompt_handler (backend/src/main.rs:6865) | POST /paid-status/renewal-prompt | set_renewal_prompt_enabled@6927 | no | NO | (none) | (none) |
+| consume_auth_token_handler (backend/src/main.rs:7104) | POST /auth-session/consume | consume_auth_token@7150 | no | NO | consume_auth_token | (none) |
 | credit_observed_payment_with_order (backend/src/payment_verifier.rs:268) | no registered route | confirm_payment_and_upgrade@355 | yes | yes | is_payment_confirmed | (none) |
 
 classify_tier_upgrade (backend/src/payment_verifier.rs:103); production callers: pending_reasons (backend/src/console.rs:918), credit_observed_payment_with_order (backend/src/payment_verifier.rs:333); return statements in its body: `return Err(TierRejection::UnknownPayer);`, `return Err(TierRejection::TreasuryCreditingItself);`, `return Err(TierRejection::BelowTheSmallestTier);`, `return Err(TierRejection::NotYetFinal);`:

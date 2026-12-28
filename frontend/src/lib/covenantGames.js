@@ -23,7 +23,7 @@ export const GAME_KINDS = Object.freeze([
     rules: [
       'Colours are drawn at random on chain after a second player joins. Each player puts in the same game value.',
       'Clocks run on DAA. 10 minute and 30 minute tables.',
-      'A game is won by taking the king. A player can also resign or run out of time. If both players agree to a draw, they split the payout after applicable fees.',
+      'A game is won by taking the king. A player can also resign or run out of time. An agreed draw splits the payout after applicable fees.',
     ],
   },
   {
