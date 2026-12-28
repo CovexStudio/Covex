@@ -16,6 +16,7 @@ import { apiUrl } from '../../lib/apiBase';
 import { dropUnbackedOwnerClaim, durationOfDaa, humanName, kasOfSompi, noDash, summarize, visitorWords } from '../../lib/covenantSpec/extract.js';
 import { formatDaaDeadline, formatDaaTarget, observeDaa, tickDaa } from '../../lib/daa.js';
 import { ChainId } from '../ChainId.jsx';
+import { chessGameFee } from '../../lib/chessGameFee.js';
 import { keyHex } from '../../lib/keyHex.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
 import { stripComments } from '../../lib/platform/stripComments.js';
@@ -493,7 +494,7 @@ export function RegistryBuildNotice({ version, compilerMatches = true }) {
 
 const UNAVAILABLE_SPEC = Object.freeze({ versions: [], linked: [] });
 
-export default function CovenantDetails({ kind: siteKind, row, title, game }) {
+export default function CovenantDetails({ kind: siteKind, row, title, game, chessTable }) {
   const kinds = row ? [siteKind] : kindsOf(siteKind, game);
   const [selKind, setSelKind] = useState('');
   const kind = row ? siteKind : (selKind || (kinds.length > 1 ? kinds[kinds.length - 1] : siteKind));
@@ -527,7 +528,8 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   }, [row, daaNow]);
   const linked = [...(ver?.linked || []), ...(kindSpec?.linked || [])];
   const phases = { ...(spec?.phases || {}) };
-  const owner = row ? feeOwnerOf(row, registryChecked ? kindSpec : null) : (kindSpec?.fee?.owner_pk_hex || '');
+  const chess = kind === 'chess' && row ? chessGameFee(row, chessTable) : null;
+  const owner = chess ? chess.recipient : row ? feeOwnerOf(row, registryChecked ? kindSpec : null) : (kindSpec?.fee?.owner_pk_hex || '');
   const keyValues = useMemo(() => {
     const out = {};
     const st = row?.state || {};
@@ -540,7 +542,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   const unspent = row?.current_coin?.unspent === true;
   const tvl = asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
   const feeAccrued = row?.fee_accrued_sompi ?? row?.accrued_fee_sompi ?? null;
-  const feeBps = row?.fee_bps ?? (registryChecked ? kindSpec?.fee?.default_bps : null);
+  const feeBps = chess ? chess.bps : row?.fee_bps ?? (registryChecked ? kindSpec?.fee?.default_bps : null);
 
   if (error && !row) return <div className="cd-wrap"><p className="cd-dim" role="status">{error}</p><button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>;
   if (!kindSpec) return <div className="cd-wrap"><p className="cd-dim">Reading the covenant spec</p></div>;
@@ -585,7 +587,14 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
             ? <p className="cd-dim" role="status">Only this event’s source and output matched. The registry reference build is unverified.</p>
             : <RegistryBuildNotice version={contract} compilerMatches={compilerMatches} />}
           {creatorText ? <><p className="cd-label">From the creator</p><p className="cd-creator">{creatorText}</p></> : null}
-          {row ? <p className="cd-instance-line">{unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <span className="cd-fee-owner">Fee owner key <ChainId value={owner} kind="pubkey" /></span> : null}</p> : null}
+          {row ? <p className="cd-instance-line">
+            {unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>
+            {feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : chess ? '. Game fee unavailable' : null}.
+            {owner ? <span className="cd-fee-owner">
+              {chess?.vault ? 'Fee vault hash' : 'Fee owner key'}{' '}
+              <ChainId value={owner} kind={chess?.vault ? 'id' : 'pubkey'} label={chess?.vault ? 'Fee vault hash' : undefined} />
+            </span> : null}
+          </p> : null}
         </div>
       </div>
 
@@ -610,6 +619,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
             tvl !== null ? ['value locked', kasOfSompi(tvl), row?.tvl_sompi != null ? 'reported by the event' : 'reported unspent'] : null,
             feeAccrued != null ? ['fee kept in the covenant', kasOfSompi(feeAccrued)] : null,
             feeBps != null ? ['fixed fee', `${Number(feeBps) / 100}% (${feeBps} basis points)`] : null,
+            chess?.vault ? ['fee vault hash', <ChainId key="v" value={owner} label="Fee vault hash" />, 'recorded on the game'] :
             owner ? ['fee owner public key', <ChainId key="o" value={owner} kind="pubkey" />, 'configured fee recipient'] : null,
             ['genesis', <ChainId key="g" value={row.genesis_tx_id} kind="txid" />],
             ['code id', (row.template_hash || ver?.template_hash || ver?.pin_template_hash) ? <ChainId key="th" value={row.template_hash || ver?.template_hash || ver?.pin_template_hash} kind="script" /> : <span key="th">one compile per instance</span>, matched ? `matched: ${matched.contract.role === 'main' ? matched.contract.contract : matched.contract.role}` : legacyVerified ? 'matched: compiled from this source' : ''],

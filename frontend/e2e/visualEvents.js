@@ -53,6 +53,7 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
     let templates=[];
     await page.route(site+'/api/events/templates',route=>route.fulfill({json:{success:true,virtual_daa_score:tip,templates}}));
     for(const [name,fees,description] of [
+      ['unlisted',[null],'No listed fee.'],
       ['vault',[vault],'Fee 1.25%. It goes to the event fee vault.'],
       ['mixed',[vault,{default_bps:200}],'Check the fee on each game.'],
       ['zero',[{fixed_bps:0}],'Game fee 0%.'],
@@ -64,6 +65,48 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       await page.evaluate(()=>document.fonts.ready);
       expect(await controlIssues(page)).toEqual([]);
       await page.screenshot({path:info.outputPath(name+'.png')});
+    }
+  });
+  for(const width of [390,1440])test('VI chess Details uses the indexed game fee and vault identity '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    const vault='e1'.repeat(32);
+    const table={kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:6000};
+    const listed={default_bps:200,fixed_bps:125,listing:{fee_bps:125,vault_hash_hex:vault}};
+    let fee,fields;
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[{...table,fee}]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[{...row,status:'live',state:{...row.state,fields}}]}}));
+    for(const [name,rule,rate,key,expected] of [
+      ['vault',listed,125,vault,'1.25%'],
+      ['override',{default_bps:200},150,'ab'.repeat(32),'1.5%'],
+      ['missing',{default_bps:200},null,null,null],
+      ['conflict',listed,125,'cd'.repeat(32),null],
+    ]){
+      fee=rule;
+      fields={...row.state.fields,fee_bps:rate,owner_pk:key};
+      await page.goto(site+'/c/chess/'+hash+'/'+game);
+      await page.locator('[data-clock="white"]').waitFor();
+      const meta=page.locator('.chg-meta');
+      await expect.soft(meta).toContainText(expected?'fee '+expected:'Game fee unavailable',{timeout:1000});
+      await page.locator(selector).click();
+      const details=page.locator('.cd-instance-line');
+      await expect(details).toBeVisible();
+      // A new document must not cancel the previous game's source and
+      // output checks. The isolated fixture has no verified chain evidence.
+      await expect(page.locator('.cd-head')).toContainText('Source not matched yet');
+      await page.screenshot({path:info.outputPath(name+'.png')});
+      await expect.soft(details).toContainText(expected?'fixed fee of '+expected:'Game fee unavailable',{timeout:1000});
+      if(name==='vault'){
+        await expect.soft(details).toContainText('Fee vault hash',{timeout:1000});
+        await expect.soft(details.getByRole('button',{name:'Copy Fee vault hash'})).toHaveCount(1,{timeout:1000});
+        await expect.soft(details).not.toContainText('Fee owner key',{timeout:1000});
+      }else if(name==='override'){
+        await expect.soft(details).toContainText('Fee owner key',{timeout:1000});
+      }else{
+        await expect.soft(details.locator('.cd-fee-owner')).toHaveCount(0,{timeout:1000});
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.locator(selector)).toBeFocused();
     }
   });
   const sizes=full ? [[320,568],[390,844],[768,1024],[844,390],[1440,900]] : [[390,844]];
@@ -88,11 +131,46 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
       await info.attach(label,{body:JSON.stringify(geometry),contentType:'application/json'});
       anchor??=geometry;
       for(const key of Object.keys(geometry))expect.soft(geometry[key],label+' '+key).toBeCloseTo(anchor[key],0);
+      if(label==='board-c'){
+        const board=await page.evaluate(async()=>{
+          const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+          const bar=document.querySelector('.cs-backbar');
+          const header=rect('nav.site-header');
+          const sticky=getComputedStyle(bar).position==='sticky';
+          const clear=header.bottom+(sticky?bar.getBoundingClientRect().height:0);
+          const parts=['.chg-board-frame','[data-clock="white"]','[data-clock="black"]'];
+          const top=Math.min(...parts.map(s=>rect(s).top));
+          const bottom=Math.max(...parts.map(s=>rect(s).bottom));
+          // Center the full playing area. Include the turn heading when it
+          // fits, but on short landscape screens give both clocks priority.
+          const title=rect('.chg-title');
+          const room=innerHeight-clear;
+          if(bottom-title.top+12<=room)parts.push('.chg-title');
+          const start=parts.includes('.chg-title') ? title.top : top;
+          const gap=Math.max(0,(room-(bottom-start))/2);
+          window.scrollBy({top:start-clear-gap,behavior:'instant'});
+          await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+          const edge=Math.max(header.bottom,bar.getBoundingClientRect().bottom);
+          return Object.fromEntries(parts.map(s=>{
+            const box=rect(s);
+            return [s,Math.min(box.top-edge,innerHeight-box.bottom,box.left,innerWidth-box.right)];
+          }));
+        });
+        await page.screenshot({path:info.outputPath(label+'-play.png')});
+        for(const [part,clearance] of Object.entries(board))expect.soft(clearance,part+' at play position').toBeGreaterThanOrEqual(part==='.chg-title'?4:0);
+      }
       await page.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
       await page.screenshot({path:info.outputPath(label+'-scrolled.png')});
       expect(await controlIssues(page,{scrolled:true}),label+' scrolled').toEqual([]);
       expect(await measure()).toEqual(geometry);
+      if(label==='board-c'){
+        const backing=await page.locator('nav.site-header').evaluate(el=>({
+          fill:parseFloat(getComputedStyle(el,'::before').height),
+          height:el.getBoundingClientRect().height,
+        }));
+        expect.soft(backing.fill,'the header backing covers its full height').toBeGreaterThanOrEqual(backing.height-.1);
+      }
       if(label.startsWith('board-') && width>=960){
         const fit=await page.evaluate(()=>{
           const box=selector=>document.querySelector(selector).getBoundingClientRect();
@@ -109,7 +187,7 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
         expect.soft(Math.min(...fit.clocks),label+' both clocks in view').toBeGreaterThanOrEqual(8);
       }
       if(label==='hall'){
-        await expect(page.locator('.chg-hall .cg-fee-line')).toContainText('No listed fee');
+        await expect(page.locator('.chg-hall .cg-fee-line')).toContainText('Default fee 2%');
         await expect.soft(page.locator('.chg-hall .cg-rules')).not.toContainText('the listed fee stays',{timeout:500});
         const studio=page.locator('.chg-hall [data-create-retired] a.cg-btn-solid');
         await expect(studio).toHaveText('Open Studio');
@@ -177,11 +255,12 @@ export function registerEventInspection({test,expect,site,fixture,eventId,eventU
     await expect(panel).toHaveCount(0);
     if(!full)return;
     const read=r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[
-      {kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:6000,instances:{waiting:[],active:[row],finished:[]}},
+      {kind:'chess',title:'Chess',listed:true,template_hash:hash,clock_initial_daa:6000,fee:{default_bps:200},instances:{waiting:[],active:[row],finished:[]}},
     ]}});
     await page.route(site+'/api/events/templates',read);
     await page.route(site+'/api/events/templates/chess',read);
-    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[{...row,status:'live'}]}}));
+    const owned={...row,state:{...row.state,fields:{...row.state.fields,owner_pk:'ab'.repeat(32)}}};
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[{...owned,status:'live'}]}}));
     await page.goto(site+'/studio/games/chess');
     await page.locator('.chg-hall #sg-title').waitFor();
     await inspect('hall','[data-covenant-details="chess"]');

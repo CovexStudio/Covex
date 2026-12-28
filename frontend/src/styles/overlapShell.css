@@ -101,6 +101,8 @@ html body nav.site-header.fixed:not([data-home])::before,
 html[data-header-scrolled="1"] nav.site-header::before,
 html[data-header-scrolled="1"] nav.site-header:has(#mobile-nav-drawer)::before,
 html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
+  /* Match the control row even when UI scaling or safe areas change it. */
+  height: 100%;
   background: #000 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;

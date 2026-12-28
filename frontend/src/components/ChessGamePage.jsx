@@ -31,6 +31,7 @@ import {
   fetchWalletCoins, pickCoin, spendRequest, spendBroadcastBody, postJson, estimateSpendFee, NETWORK_FEE_SOMPI, FEE_COIN_MIN_SOMPI, SPLIT_MIN_CHANGE_SOMPI,
   genesisRequest, genesisBroadcastBody, createFeeSompi,
 } from '../lib/gamePlay.js';
+import { chessGameFee } from '../lib/chessGameFee.js';
 import { kasText, feePercent } from '../lib/covenantGames.js';
 import { loadCommitSecret, newCommitPair, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
 import {
@@ -680,7 +681,8 @@ export function ChessGameView({ hash, gtx, data }) {
   // actual indexed observation to reach the mover's deadline.
   const flagged = status === 0 && !!fields?.board && !clockStopped && clocksNow(fields, daa)[turn] <= 0;
   const flip = flipOn;
-  const fee = feePercent(fields?.fee_bps ?? table?.fee?.default_bps);
+  const { bps } = chessGameFee(row, table);
+  const fee = bps == null ? '' : feePercent(bps);
   const rows = moveRows(log);
   const livePlay = !waiting && !seated && status === 0 && !!fields?.board;
 
@@ -689,7 +691,7 @@ export function ChessGameView({ hash, gtx, data }) {
       <header className="chg-head">
         <p className="cg-card-kicker cg-static">{table?.title || 'Chess'}</p>
         <h1 className="chg-title" data-title-plain="1">{waiting ? 'Waiting for a player' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
-        <div className="chg-meta cg-fine"><span>{waiting ? `Opening deposit ${kasText(Number(row.deposit_sompi))}, no new joins` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : ''}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
+        <div className="chg-meta cg-fine"><span>{waiting ? `Opening deposit ${kasText(Number(row.deposit_sompi))}, no new joins` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : '. Game fee unavailable'}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
       {clockStopped && <p className="cg-fine" role="status">Clock unavailable. The board remains visible while we check the chain again.</p>}
@@ -849,7 +851,7 @@ export default function ChessGamePage() {
   const data = useChessGame(hash, gtx);
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
-      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <CovenantDetails kind="chess" title="Kaspa Chess game" />} />
+      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <CovenantDetails kind="chess" title="Kaspa Chess game" />} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );
