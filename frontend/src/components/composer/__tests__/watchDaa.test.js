@@ -40,6 +40,22 @@ describe('DAA reads used for action availability', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+  it('checks reachability at mount even if the device reports no internet connection', async () => {
+    window.navigator = {onLine:false};
+    start('mainnet',4000);
+    expect(requests).toHaveLength(1);
+    requests[0].resolve(reply('mainnet',210,300));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest.state).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(4000);
+    requests[1].resolve(reply('mainnet',211));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest).toMatchObject({state:'live', nowDaa:211});
+    window.dispatchEvent(new Event('offline'));
+    expect(latest.state).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(requests).toHaveLength(2);
+  });
   it.each([4000, 15000])('invalidates an old table or draw reading on the next %i ms poll', async refreshMs => {
     start('mainnet', refreshMs);
     requests[0].resolve(reply('mainnet', 210));

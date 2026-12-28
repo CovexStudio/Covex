@@ -7,7 +7,9 @@ import { fetchNowDaa, NOW_DAA_PENDING, NOW_DAA_REFRESH_MS, NOW_DAA_MAX_AGE_MS } 
 export function watchCurrentDaa(setReading, expectedNetwork, refreshMs = NOW_DAA_REFRESH_MS) {
   let seq = 0;
   let active;
-  let disconnected = window.navigator?.onLine === false;
+  // A device's connectivity hint cannot establish chain availability.
+  // Use the time-limited status read and invalidate it on disconnect.
+  let disconnected = false;
   let expiry;
   let network = normalizeNetworkId(getCurrentNetwork());
   function reset() {
@@ -67,7 +69,7 @@ export function watchCurrentDaa(setReading, expectedNetwork, refreshMs = NOW_DAA
   ];
   for (const [target, name, fn] of events) target.addEventListener(name, fn);
   const timer = setInterval(load, refreshMs);
-  if (disconnected) offline(); else load();
+  load();
   return () => {
     seq += 1;
     active?.abort();

@@ -2,7 +2,10 @@
 export function watchObservedRead(read, publish, { interval = 8000, timeout = 12000,
   page = globalThis.document, host = globalThis.window } = {}) {
   let stopped = false;
-  let offline = host?.navigator?.onLine === false;
+  // The host can report offline while Covex is reachable (for example
+  // behind a VPN). Start with a bounded read. An actual disconnect event
+  // still cancels it and suspends the poll until the next online event.
+  let offline = false;
   let current = false;
   let attempt;
   let next;

@@ -18,6 +18,25 @@ describe('scoped chain observations', () => {
     vi.useRealTimers();
   });
   const flush = async (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  it('lets the first bounded read establish reachability when online detection is wrong', async () => {
+    stop();
+    calls = [];
+    host.navigator = {onLine: false};
+    stop = watchObservedRead(read, v => reports.push(v), {interval:300,timeout:500,page,host});
+    await flush();
+    expect(calls).toHaveLength(1);
+    calls[0].reject(new Error('not reachable'));
+    await flush();
+    expect(reports.at(-1)).toEqual({status:'unavailable'});
+    await flush(300);
+    calls[1].resolve('current');
+    await flush();
+    expect(reports.at(-1)).toEqual({status:'ok',value:'current'});
+    host.dispatchEvent(new Event('offline'));
+    expect(reports.at(-1)).toEqual({status:'unavailable'});
+    await flush(1000);
+    expect(calls).toHaveLength(2);
+  });
   it('does not resume a suspended observation while the host is offline', async () => {
     await flush();
     host.dispatchEvent(new Event('offline'));
