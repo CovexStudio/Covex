@@ -188,8 +188,8 @@ export function chatApi(projectId, { fetchImpl = (...a) => globalThis.fetch(...a
   return {
     send,
     relay: (body, { accountAddress, signal, beforeDispatch } = {}) => submitCovenantSpend(body, { fetchImpl, accountAddress, signal, beforeDispatch }),
-    list: async (room, after = 0) => {
-      const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}?room=${encodeURIComponent(room)}&after=${Number(after) || 0}&limit=500`), { headers: { accept: 'application/json' }, cache: 'no-store' });
+    list: async (room, after = 0, signal=AbortSignal.timeout(8000)) => {
+      const r = await fetchImpl(apiUrl(`/platform/chat/${projectId}?room=${encodeURIComponent(room)}&after=${Number(after) || 0}&limit=500`), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
       if (!r.ok) throw new Error(`The chat index answered ${r.status}.`);
       return json(r);
     },

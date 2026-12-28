@@ -14,6 +14,7 @@ python3 -B "$s/public_routes.py" "$build" "$PRIVATE/public"
 python3 -B "$s/reading.py" "$build" "$PRIVATE/reading"
 python3 -B "$s/console_checks.py" "$build" "$PRIVATE/console"
 python3 -B "$s/author.py" "$build" "$PRIVATE/author"
+python3 -B "$s/event_routes.py" "$build" "$PRIVATE/events"
 CARGO_BUILD_JOBS=1 python3 -B "$s/surfaces.py" "$build" "$PRIVATE/surfaces"
 ```
 
@@ -27,13 +28,18 @@ inputs=(
   --packet "$PRIVATE/reading" "${READING_SHA256:?}"
   --packet "$PRIVATE/console" "${CONSOLE_SHA256:?}"
   --packet "$PRIVATE/author" "${AUTHOR_SHA256:?}"
+  --packet "$PRIVATE/events" "${EVENTS_SHA256:?}"
   --packet "$PRIVATE/surfaces" "${SURFACES_SHA256:?}"
 )
 python3 -B "$s/audit.py" "$build" "$PRIVATE/audit" "${inputs[@]}"
 python3 -B "$s/audit_test.py" "$build" "${inputs[@]}"
 ```
 
-The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original seven packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original eight packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+
+## Trusted event controls
+
+The event packet opens direct and shared links on a 390px viewport. A creator document advertises its own rules action through the site kit. A second case removes the project record entirely. Both must leave one trusted Covex control in the same position, including after scrolling. The chess cases compare the populated two-clock board with an absent game on the same table. Each inspection opens the correct sheet and restores focus on Escape. New wallet requests, writes or extra dialogs fail the observation.
 
 ## Editor and service checks
 

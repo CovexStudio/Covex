@@ -8,10 +8,10 @@ import { makeBind, readRoom } from './messages.js';
 import { TYPICAL_PAYLOAD_BYTES, chatFee, messagesLeft, chatCapacity, DEFAULT_FUND_SOMPI, MIN_CHAT_COIN_SOMPI } from './tx.js';
 import { getKey, makeKey, saveKey, eventSecrets, mutedPlayers, setMuted } from './keys.js';
 
-import { matchesIndexedSpend } from '../../../wallet/core/pendingChain.js';
+import { matchesIndexedSpend, pendingChain, reservationBlocked } from '../../../wallet/core/pendingChain.js';
 import { readIndexedTransaction } from '../../../wallet/core/indexedReceipt.js';
 import { transactionIdFor } from '../../../wallet/core/broadcast.js';
-import { currentCoins, reviewChat, withChatLock, chatSubmissionSignal, dispatchGuard } from './review.js';
+import { currentCoins, chatLookup, checkChatInputs, reviewChat, withChatLock, chatSubmissionSignal, dispatchGuard } from './review.js';
 import { xonlyOf } from './crypto.js';
 
 const HEX32 = /^[0-9a-f]{64}$/;
@@ -86,7 +86,7 @@ export function checkStoredReturn(deps, request, read=readIndexedTransaction) {
     const pending=row.returning;
     const unconfirmed=()=>new Error('The previous return could not be confirmed. Keep the key and check again.');
     if (!pending || !HEX32.test(pending.txid) || pending.txid!==request.txid) throw unconfirmed();
-    const tx=await read(pending.txid,signal);
+    const tx=await chatLookup(signal,deadline=>read(pending.txid,deadline));
     const spent=pending.inputs.map(i=>i.txid+':'+i.index);
     const [out]=Array.isArray(tx?.outputs)?tx.outputs:[];
     if (!matchesIndexedSpend(pending.txid,spent,tx) || !out || tx.outputs.length!==1 ||
@@ -98,6 +98,12 @@ export function checkStoredReturn(deps, request, read=readIndexedTransaction) {
     const current=await savedRow(deps,request);
     signal?.throwIfAborted();
     if (JSON.stringify(current.returning)!==JSON.stringify(pending)) throw unconfirmed();
+    const journal=deps.journal || pendingChain;
+    if (journal.unresolved(deps.me().address).some(entry=>entry.id===pending.txid)) {
+      if(!await journal.reconcile(pending.txid,tx)) throw unconfirmed();
+      await savedRow(deps,request);
+      signal?.throwIfAborted();
+    }
     await saveKey(deps.store,{...current,returning:undefined});
   });
 }
@@ -122,7 +128,8 @@ export function chatHandlers(deps) {
   async function status(row, accepted) {
     if (!row) return { ready: false, linked: false };
     const coins = accepted ?? await currentCoins(deps,row);
-    const available = chatCapacity(coins);
+    let available = chatCapacity(coins);
+    try { checkChatInputs(deps,coins); } catch { available=0; }
     const bal = coins.reduce((s, c) => s + BigInt(c.amount), 0n);
     return {
       ready: !!row.player && available > 0 && !row.unindexedBind, linked: !!row.player, chat_key: row.xonly, address: deps.addressOf(row.xonly),
@@ -227,7 +234,7 @@ export function chatHandlers(deps) {
       started=true;
       sent=await relay(body,options);
     } catch (error) {
-      if (!started || error?.beforeDispatch || error?.nodeVerdict) {
+      if (!started || error?.beforeDispatch || error?.nodeVerdict || reservationBlocked(error,txid)) {
         await saveKey(store,previous);
         throw error;
       }
@@ -267,7 +274,7 @@ export function chatHandlers(deps) {
       if (row.returning) updated={...row,returning:undefined};
       if (row.unindexedBind && row.bindPayload && api.list) {
         try {
-          const listing=await api.list(row.room,0);
+          const listing=await chatLookup(deps.signal?.(),signal=>api.list(row.room,0,signal));
           if (listing?.binds?.some(item=>item.txid===row.unindexedBind && item.payload_hex===row.bindPayload)) {
             updated={...updated,unindexedBind:undefined};
           }
@@ -311,6 +318,7 @@ export function chatHandlers(deps) {
       if (w.xonly !== row.player) throw new Error('Top up from the wallet that turned this chat key on.');
       const sompi = sompiOf(p?.sompi, DEFAULT_FUND_SOMPI.toString());
       const before = await currentCoins(deps,row);
+      checkChatInputs(deps,before);
       const balance = before.reduce((total,c)=>total+BigInt(c.amount),0n);
       if (balance+sompi>MAX_FUND_SOMPI) throw new Error('A chat key holds at most 5 KAS.');
       w.check();

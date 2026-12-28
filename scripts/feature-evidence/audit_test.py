@@ -93,6 +93,10 @@ class AuditChecks(unittest.TestCase):
 
     def test_authoring_and_service_evidence_cannot_be_substituted(self):
         for group, key, case, edited in [
+            ('events','route:/c/:kind','positive',dict(anchor=[12,0,44,44])),
+            ('events','route:/studio/c/:kind','negative',dict(frames=1)),
+            ('events','route:/c/chess/:hash/:gtx','positive',dict(clocks=0)),
+            ('events','route:/studio/games/chess/:hash/:gtx','negative',dict(absent=False)),
             ('author','author:insert opcode','positive',dict(reopened='51')),
             ('surfaces','api:GET /','positive',dict(document='operator console')),
             ('surfaces','operator:GET /payments','negative',dict(status=200)),

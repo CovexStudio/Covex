@@ -5,6 +5,7 @@ from pathlib import Path
 
 import author
 import console_checks
+import event_routes
 import public_routes
 import reading
 import routes
@@ -17,7 +18,7 @@ from studio import manifest, write
 def policies():
     return dict(studio=studio.contracts(), bookmarks=routes.contracts(), public=public_routes.contracts(),
                 reading=reading.contracts(), console=console_checks.contracts(),
-                author=author.contracts(), surfaces=surfaces.contracts())
+                author=author.contracts(), surfaces=surfaces.contracts(), events=event_routes.contracts())
 
 
 def inspect_packet(folder, pin, artifact, declarations, approved):

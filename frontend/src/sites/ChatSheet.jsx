@@ -56,8 +56,8 @@ export function ChatSheet({ ask, onAnswer }) {
   );
 }
 
-export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn }) {
-  const store = useMemo(() => chatIdbStore(), []);
+export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore }) {
+  const store = useMemo(() => keyStore || chatIdbStore(), [keyStore]);
   const api = useMemo(() => chatApi(projectId), [projectId]);
   const [inventory,setInventory] = useState(null);
   const [revision,reload] = useState(0);
@@ -113,7 +113,8 @@ export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn }) {
           <ChainId value={r.returnId} label="Return transaction" />
           <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>recover(r)}>Check previous return</button>
         </>}
-        {r.balance>0n && r.linked && <button type="button" className="cxd-terminal-link" aria-disabled={pending} aria-busy={pending} onClick={event=>{event.currentTarget.focus();recover(r);}}>Review return to wallet</button>}
+        {r.blocked && <p role="status">Review account receipts in <a className="ed-link" href="/activity">Activity</a> and refresh this balance before signing.</p>}
+        {r.balance>0n && !r.blocked && r.linked && <button type="button" className="cxd-terminal-link" aria-disabled={pending} aria-busy={pending} onClick={event=>{event.currentTarget.focus();recover(r);}}>Review return to wallet</button>}
       </div>)}
       {error && <p role="status">{error}</p>}
       {(error || rows.length>0) && <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>reload(v=>v+1)}>Refresh chat balances</button>}

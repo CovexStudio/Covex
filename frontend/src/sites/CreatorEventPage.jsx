@@ -804,7 +804,7 @@ export default function CreatorEventPage() {
   });
   const chatViewer=wallet.address && !wallet.networkMismatch && wallet.appNetwork==='mainnet'
     ? xonlyOfAddress(wallet.address) : '';
-  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} viewer={chatViewer} projectId={recoveryId}
+  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} viewer={chatViewer} projectId={recoveryId} keyStore={chatStore}
     onSweep={params=>returnStoredChat(chatContext(),params)}
     onCheckReturn={params=>checkStoredReturn(chatContext(),params)} /> : null;
   const chatReview=chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null;

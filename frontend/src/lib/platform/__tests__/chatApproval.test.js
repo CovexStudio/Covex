@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { chatLabel } from '../chat/review.js';
+import { encodeKaspaAddress } from '../../multiparty/kaspaAddress.js';
+import { hexToBytes } from '../codec.js';
+import { createPendingChain } from '../../../wallet/core/pendingChain.js';
+import { chatLabel, chatKeySummaries } from '../chat/review.js';
 import { chatHandlers, returnStoredChat, checkStoredReturn } from '../chat/bridge.js';
 import { chatMemoryStore, makeKey, getKey, saveKey } from '../chat/keys.js';
 import { newChatKey, signUnsigned } from '../chat/crypto.js';
@@ -236,6 +239,34 @@ describe('Chat coin availability',()=>{
 });
 
 describe('Interrupted top-up recovery',()=>{
+  it.each(['same','different','transport'])('respects %s reservation identity before restoring a key',async kind=>{
+    const {ctx,api,row,handlers,stored}=await setup();
+    ctx.confirm.mockResolvedValue(true);
+    ctx.fund=vi.fn(async ({sompi})=>({network:'mainnet',transaction:{payload:'',outputs:[
+      {amount:String(sompi),scriptPublicKey:{version:0,scriptPublicKey:'20'+row.xonly+'ac'}},
+    ]}}));
+    const previous=await stored();
+    const journal=createPendingChain();
+    const prior=kind==='same'?payment:'55'.repeat(32);
+    const tx={inputs:[{previousOutpoint:{transactionId:'ee'.repeat(32),index:1}}]};
+    const transport=vi.fn(async()=>{throw Object.assign(Error('Reply lost'),{txid:prior,outcomeUnknown:true});});
+    api.relay.mockImplementationOnce(async()=>{
+      if(kind!=='transport'){
+        await expect(journal.submit(prior,tx,async()=>{throw Error('Lost');})).rejects.toMatchObject({outcomeUnknown:true});
+      }
+      return journal.submit(payment,tx,transport);
+    });
+    await expect(handlers['chat.topup'](message)).rejects.toThrow();
+    expect(transport).toHaveBeenCalledTimes(kind==='transport'?1:0);
+    expect(journal.unresolved().map(r=>r.id)).toEqual([kind==='transport'?payment:prior]);
+    if(kind==='different'){
+      expect(await stored()).toEqual(previous);
+      expect(await handlers['chat.key'](message)).toMatchObject({balance_sompi:'20000000'});
+    }else{
+      expect((await stored()).coins.at(-1)).toMatchObject({txid:payment,daa:'0'});
+      await expect(handlers['chat.key'](message)).rejects.toThrow(/still being checked/);
+    }
+  });
   it('durably records the exact pending output before an uncertain response and never funds twice',async()=>{
     const {ctx,api,row,handlers,stored}=await setup();
     ctx.confirm.mockResolvedValue(true);
@@ -440,6 +471,11 @@ describe('Independent chat returns',()=>{
   });
   it('checks a historical wallet return only on request, including every input and the exact wallet output',async()=>{
     const {ctx,row,handlers,stored,returning,request,api}=await partial();
+    const account=encodeKaspaAddress(hexToBytes(row.player));
+    ctx.me=()=>({address:account,xonly:row.player});
+    const journal=ctx.journal=createPendingChain();
+    const local={inputs:returning.inputs.map(i=>({previousOutpoint:{transactionId:i.txid,index:i.index}}))};
+    await expect(journal.submit(payment,local,async()=>{throw Error('Lost');},account)).rejects.toMatchObject({outcomeUnknown:true});
     const output={index:0,script_public_key:'20'+row.player+'ac',amount:Number(returning.amount)};
     const tx={transaction_id:payment,is_accepted:true,outputs:[output],
       inputs:returning.inputs.map(i=>({previous_outpoint_hash:i.txid,previous_outpoint_index:i.index}))};
@@ -452,12 +488,64 @@ describe('Independent chat returns',()=>{
       read.mockResolvedValueOnce({...tx,...bad});
       await expect(checkStoredReturn(ctx,request,read)).rejects.toThrow(/confirm/i);
       expect((await stored()).returning).toEqual(returning);
+      expect(journal.unresolved(account)).toHaveLength(1);
     }
     read.mockResolvedValueOnce(tx);
     await checkStoredReturn(ctx,request,read);
+    expect(journal.unresolved(account)).toHaveLength(0);
     expect((await stored()).returning).toBeUndefined();
     expect(await handlers['chat.key'](message)).toMatchObject({balance_sompi:'20000000'});
     expect(api.relay).toHaveBeenCalledOnce();
+  });
+  it('keeps Details read-only and remembers a confirmed return during this visit',async()=>{
+    const {ctx,row,stored,rest,returning,request}=await partial();
+    const previous=await stored();
+    ctx.utxos.mockImplementation(async x=>x===row.player?[{...coin(0,returning.amount),txid:payment}]:rest);
+    const summary=await chatKeySummaries(project,ctx.store,{utxos:ctx.utxos},row.player);
+    expect(summary[0].balance).toBe(20000000n);
+    expect(await stored()).toEqual(previous);
+    ctx.utxos.mockImplementation(async x=>x===row.player?[]:rest);
+    ctx.confirm.mockResolvedValue(false);
+    await expect(returnStoredChat(ctx,request)).rejects.toThrow(/declined/i);
+  });
+  it('blocks an unresolved parent before review and resumes after a matching account receipt',async()=>{
+    const state=await setup([{...coin(),txid:payment}]);
+    const {ctx,handlers,api}=state;
+    const journal=ctx.journal=createPendingChain();
+    const parent='45'.repeat(32);
+    const tx={inputs:[{previousOutpoint:{transactionId:parent,index:2}}]};
+    await expect(journal.submit(payment,tx,async()=>{throw Error('Reply lost');})).rejects.toMatchObject({outcomeUnknown:true});
+    await expect(handlers['chat.key'](message)).resolves.toMatchObject({ready:false,messages_left:0});
+    await expect(handlers['chat.sweep'](message)).rejects.toThrow(/receipts/i);
+    await expect(handlers['chat.send'](message)).rejects.toThrow(/receipts/i);
+    expect(ctx.confirm).not.toHaveBeenCalled();
+    expect(api.relay).not.toHaveBeenCalled();
+    await journal.reconcile(payment,{transaction_id:payment,is_accepted:true,
+      inputs:[{previous_outpoint_hash:parent,previous_outpoint_index:2}]});
+    await expect(handlers['chat.key'](message)).resolves.toMatchObject({ready:true});
+    await expect(handlers['chat.sweep'](message)).rejects.toThrow(/declined/i);
+  });
+  it.each(['binding','receipt'])('bounds the %s lookup and releases the host review lock',async kind=>{
+    const {ctx,api,handlers,request,stored}=await partial();
+    const pending=await stored();
+    const stuck=vi.fn(()=>new Promise(()=>{}));
+    if(kind==='binding'){
+      await saveKey(ctx.store,{...pending,returning:undefined,unindexedBind:payment,bindPayload:'00'});
+      api.list=stuck;
+    }
+    const before=await stored();
+    vi.useFakeTimers();
+    try {
+      const reading=kind==='binding'?handlers['chat.key'](message):checkStoredReturn(ctx,request,stuck);
+      const settled=reading.then(()=>true,()=>false);
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(stuck).toHaveBeenCalledOnce();
+      expect(stuck.mock.calls[0].at(-1)?.aborted).toBe(true);
+      expect(await settled).toBe(kind==='binding');
+      expect(await stored()).toEqual(before);
+      ctx.confirm.mockResolvedValue(false);
+      await expect(returnStoredChat(ctx,request)).rejects.toThrow(kind==='binding'?/declined/i:/still being checked/);
+    } finally { vi.useRealTimers(); }
   });
   it('restores a legacy room only for the exact saved key through the host',async()=>{
     const {ctx,row,handlers,api}=await setup();

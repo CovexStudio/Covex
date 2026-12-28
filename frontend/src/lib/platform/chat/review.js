@@ -1,5 +1,6 @@
 // The event frame cannot grant a spend. The page and the linked wallet must
 // independently approve the same single-use intent before the chat key signs.
+import { pendingChain, reservationBlocked } from '../../../wallet/core/pendingChain.js';
 import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { verifyPersonalMessage } from '../../../wallet/core/signMessage.js';
 import { bytesToHex } from '../codec.js';
@@ -35,6 +36,38 @@ export async function withChatLock(event, work) {
   } finally { busy.delete(name); }
 }
 
+// Index reads must not hold the event lock indefinitely. Race even a
+// transport that ignores cancellation, and ignore all late results.
+export async function chatLookup(session, read) {
+  const controller=new AbortController();
+  const signal=session ? AbortSignal.any([controller.signal,session]) : controller.signal;
+  const timer=setTimeout(()=>controller.abort(new Error('The receipt check timed out. Try again.')),8000);
+  let cancel;
+  try {
+    signal.throwIfAborted();
+    const aborted=new Promise((_,reject)=>{
+      cancel=()=>reject(signal.reason);
+      signal.addEventListener('abort',cancel,{once:true});
+    });
+    return await Promise.race([aborted,read(signal)]);
+  } finally {
+    clearTimeout(timer);
+    if(cancel)signal.removeEventListener('abort',cancel);
+  }
+}
+
+// Never use a receipt as a coin. It only records the exact return seen
+// during this visit. Opening Details must not change the durable journal.
+const observedReturns=new WeakMap();
+export function checkChatInputs(deps, coins) {
+  if(!coins.length)return;
+  try {
+    (deps.journal || pendingChain).assertAvailable(coins.map(c=>({transactionId:c.txid,index:c.index})));
+  } catch {
+    throw new Error('Review account receipts in Activity and refresh the chat balance before signing.');
+  }
+}
+
 export async function currentCoins(deps, row) {
   const live = chatCoins(await deps.utxos(row.xonly));
   if (live.some(c => c.daa === '0' || BigInt(c.daa) === 0xffffffffffffffffn)) {
@@ -52,8 +85,16 @@ export async function currentCoins(deps, row) {
     // return. Require the exact output at the linked wallet as well.
     const {txid,amount,inputs}=row.returning;
     const seen=live.some(c=>inputs.some(i=>c.txid===i.txid && c.index===i.index));
-    const received=!seen && chatCoins(await deps.utxos(row.player)).some(c=>
-      c.txid===txid && c.index===0 && c.amount===amount && c.daa!=='0' && BigInt(c.daa)!==0xffffffffffffffffn);
+    const id=JSON.stringify([row.project,row.player,row.xonly,row.room,row.seat,row.returning]);
+    const history=deps.store && (observedReturns.get(deps.store) || new Set());
+    if (seen) history?.delete(id);
+    const received=!seen && (history?.has(id) || chatCoins(await deps.utxos(row.player)).some(c=>
+      c.txid===txid && c.index===0 && c.amount===amount && c.daa!=='0' && BigInt(c.daa)!==0xffffffffffffffffn));
+    if (received && history) {
+      history.add(id);
+      if(history.size>64)history.delete(history.values().next().value);
+      observedReturns.set(deps.store,history);
+    }
     if (!received) throw new Error('The previous return is still being checked. Keep the key and check the wallet.');
   }
   return live;
@@ -61,7 +102,7 @@ export async function currentCoins(deps, row) {
 
 async function recipientFor(deps, room, target, seat) {
   if (!HEX32.test(target)) throw new Error('Choose a recipient for this direct message.');
-  const result = await deps.api.list(room, 0);
+  const result = await chatLookup(deps.signal?.(),signal=>deps.api.list(room,0,signal));
   const { roster } = await readRoom(result?.binds || [], { event:deps.projectId, room });
   const to = keyOfPlayer(roster, target, seat);
   if (!to) throw new Error('The recipient has not turned chat on yet.');
@@ -130,6 +171,7 @@ export async function reviewChat(deps, kind, params, session) {
     if (!current || current.xonly !== row.xonly || current.player !== row.player ||
         current.priv !== row.priv || current.project !== event || current.room !== room || current.seat !== seat ||
         JSON.stringify(await currentCoins(deps,current)) !== JSON.stringify(coins)) throw new Error(CHANGED);
+    checkChatInputs(deps,coins);
     check();
   };
   const common = {room:chatLabel(room),seat:chatLabel(seat),from:deps.addressOf(row.xonly)};
@@ -144,6 +186,7 @@ export async function reviewChat(deps, kind, params, session) {
   if (kind === 'sweep' && !coins.length) return {
     ready:false, linked:true, chat_key:row.xonly, balance_sompi:'0', swept_sompi:'0',
   };
+  checkChatInputs(deps,coins);
   const sending = kind === 'send';
   if (sending && row.unindexedBind) throw new Error('This chat binding was not indexed. Return funds through Details.');
   const open = params.open === true;
@@ -196,7 +239,7 @@ export async function reviewChat(deps, kind, params, session) {
     dispatched=true;
     result=await (sending ? api.send(tx.body,options) : api.relay(tx.body,options));
   } catch (error) {
-    if (!dispatched || error?.beforeDispatch || error?.nodeVerdict) {
+    if (!dispatched || error?.beforeDispatch || error?.nodeVerdict || reservationBlocked(error,txid)) {
       await saveKey(store,row);
       throw error;
     }
@@ -226,12 +269,13 @@ export async function chatKeySummaries(projectId,store,api,viewer) {
     const row=await store.get(key);
     if(!row || row.project!==projectId || !viewer || row.player!==viewer)continue;
     const {xonly,room,seat,player}=row;
-    let balance=null;
+    let balance=null,blocked=false;
     try {
-      const coins=await currentCoins({utxos:x=>api.utxos(x)},row);
+      const coins=await currentCoins({store,utxos:x=>api.utxos(x)},row);
+      try { checkChatInputs({},coins); } catch { blocked=true; }
       balance=coins.reduce((sum,c)=>sum+BigInt(c.amount),0n);
     } catch { /* No confirmed reading. */ }
-    out.push({xonly,room,seat,linked:!!player,balance,...(row.returning && balance===null ? {returnId:row.returning.txid}:{}),...(row.unindexedBind?{unindexedBind:row.unindexedBind}:{})});
+    out.push({xonly,room,seat,linked:!!player,balance,...(blocked?{blocked:true}:{}),...(row.returning && balance===null ? {returnId:row.returning.txid}:{}),...(row.unindexedBind?{unindexedBind:row.unindexedBind}:{})});
   }
   return out;
 }
