@@ -17,12 +17,12 @@ export default function RaffleExploreCard({ body }) {
   let status = 'No raffle listed';
   if (f) {
     if (!hasTicketTerms(f)) status = 'Ticket terms unavailable';
-    else if (f.phase === 0) status = `New ticket sales closed. Draw amount ${kas(f.prize)}`;
+    else if (f.phase === 0) status = `New ticket sales closed. Recorded amount ${kas(f.prize)}`;
     else status = PHASE[f.phase];
   }
   const to = row ? `/studio/c/raffle/${row.covenant_id}` : '/studio/c/raffle';
   return (
-    <article className="cs-site cs-xcard rf-xcard" data-theme="raffle" data-game="raffle" data-covenant-id={row?.covenant_id} style={{ '--cs-accent': '#f5c25a' }}>
+    <article className="cs-site cs-xcard rf-xcard" data-theme="raffle" data-game="raffle" data-covenant-id={row?.covenant_id} style={{ '--cs-accent': '#49eacb' }}>
       <Link to={to} className="cs-xcard-cover" aria-label={`Open ${title}`} tabIndex={-1}>
         <RaffleArt compact />
         <span className="cs-xcard-shade" aria-hidden="true" />
@@ -31,7 +31,7 @@ export default function RaffleExploreCard({ body }) {
         <h3 className="cs-xcard-title">{title}</h3>
         {row?.covenant_id ? <div className="cs-xcard-id"><ChainId value={row.covenant_id} kind="id" /></div> : null}
         <p className="cs-xcard-status">{status}</p>
-        <Link to={to} className="cs-btn cs-btn-solid cs-btn-wide cs-xcard-cta">Open the raffle</Link>
+        <Link to={to} className="cs-btn cs-btn-solid cs-btn-wide cs-xcard-cta">View records</Link>
       </div>
     </article>
   );

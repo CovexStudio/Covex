@@ -1,5 +1,11 @@
 /* Creator project page (/p/:key). Covex chrome, trust bar, and the sealed frame. */
 .ps-page { min-height: 70vh; padding: 0 0 48px; color: var(--cs-text, #e6edf3); }
+.ps-page.ps-unavailable { min-height: auto; }
+.ps-unavailable .ps-wrap { max-width: 44rem; padding-block: clamp(32px, 7vh, 80px); }
+.ps-unavailable .cvx-id-copy { min-width: 52px; min-height: 44px; font-size: 14px; }
+.ps-unavailable details { margin-block: 12px; }
+.ps-unavailable summary { color: var(--cs-accent, #49eacb); }
+.ps-unavailable summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .ps-wrap { max-width: 1100px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
 .ps-trust { position: sticky; top: var(--cs-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; background: rgba(12, 16, 22, 0.96); border-bottom: 1px solid rgba(255, 255, 255, 0.08); box-sizing: border-box; }
 .ps-trust-main { display: flex; flex-direction: column; min-width: 0; }

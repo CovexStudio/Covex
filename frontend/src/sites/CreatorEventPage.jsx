@@ -824,11 +824,11 @@ export default function CreatorEventPage() {
     onCheckReturn={params=>checkStoredReturn(chatContext(),params)} /> : null;
   const chatReview=chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null;
 
-  if (error) return <main className="ps-page">
+  if (error) return <main className="ps-page ps-unavailable">
     {chatReview}
     <div className="ps-wrap">
     <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
-    <p className="ps-fine">{error === 'missing' ? 'Check the event link.' : 'The event record is unavailable. Try again shortly.'}</p>
+    <p className="ps-fine">{error === 'missing' ? 'Check the event link or open the listing from Explore.' : 'The event record is unavailable. Try again shortly.'}</p>
     {recoveryId && <MissingEventRecovery key={recoveryId+chatViewer} id={recoveryId}>{keys}</MissingEventRecovery>}
     <Link to="/" className="cs-btn">Back to Explore</Link>
   </div></main>;

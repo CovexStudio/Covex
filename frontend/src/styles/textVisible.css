@@ -217,7 +217,7 @@ html body .cs-xcard .cx-xbadge-tvl {
 /* 16. Event lobby Copy chip: the control stays inside the row at large text, and the id ink
    stays light enough to pass 4.5:1 on every dark event theme. */
 html body .cvx-id { max-width: 100%; min-width: 0; }
-html body .cvx-id-copy {
+html body .cvx-id-copy:where(:not(.chg-link-ids *, .ps-unavailable *)) {
   min-width: min(40px, 10.3vw) !important;
   min-height: min(28px, 7.2vw) !important;
   max-height: none;

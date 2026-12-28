@@ -1,5 +1,12 @@
 /* ChessGamePage.css - Covex chess board. Dark Covex tokens, accent #49EACB. */
 .chg-page { padding-bottom: 48px; }
+.chg-empty { max-width: 42rem; margin-inline: auto; padding: clamp(24px, 5vw, 56px) 8px; }
+.chg-empty .cg-fine { font-size: 15px; line-height: 1.55; margin: 8px 0 0; }
+.chg-link-ids { margin: 24px 0 0; font-size: 14px; }
+.chg-link-ids dt { margin-top: 12px; color: var(--hall-muted); }
+.chg-link-ids dd { margin: 0; }
+.chg-link-ids .cvx-id { width: 100%; align-items: center; }
+.chg-link-ids .cvx-id-copy { min-width: 52px; min-height: 44px; opacity: 1; text-transform: none; letter-spacing: normal; font-size: 14px; color: var(--hall-gold-hi); }
 .chg-wrap { max-width: 1120px; margin: 0 auto; color: var(--tok-text, #F3F5F8); }
 .chg-head { margin: 4px 0 16px; }
 .chg-title { font-size: clamp(24px, 6vw, 36px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.08; margin: 4px 0 6px; }

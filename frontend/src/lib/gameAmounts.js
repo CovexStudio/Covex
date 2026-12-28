@@ -4,6 +4,14 @@ import { uint64 } from './exactUint.js';
 
 export const DAY_DAA = 864000;
 
+/** The board shows either one opening deposit or the combined value of both seats. */
+export function chessDepositLabel(value, opening) {
+  const deposit = uint64(value);
+  const amount = deposit && kasText(opening ? deposit : deposit * 2n);
+  if (!amount) return 'Deposit unavailable';
+  return (opening ? 'Opening deposit ' : 'Combined deposits ') + amount;
+}
+
 /** "2%" for 200 bps, "0.5%" for 50, "" when unknown. */
 export function feePercent(bps) {
   const n = Number(bps);

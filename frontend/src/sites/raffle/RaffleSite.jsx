@@ -54,7 +54,7 @@ function Records({ f, row, daa, refresh }) {
   return (
     <section className="rf-card" aria-label="Ticket records">
       <h2 className="rf-h2">Ticket records</h2>
-      <p className="rf-lede">This older raffle accepts no new purchases. Keep your receipt until you’ve checked the return in your transaction history.</p>
+      <p className="rf-lede">This event accepts no new purchases. Keep your receipt until you verify the return in your transaction history.</p>
       {status === 'current' ? (
         <dl className="rf-sum">
           <div><dt>Event balance</dt><dd>{kas(f.value)}</dd></div>
@@ -65,12 +65,12 @@ function Records({ f, row, daa, refresh }) {
       ) : status === 'spent' ? (
         <p role="status">Output spent. Check the spending transaction for a return or a successor.</p>
       ) : (
-        <div><p role="status">Balance unavailable. Keep the receipt and check again.</p>
+        <div><p role="status">Balance unavailable.</p>
           <button type="button" className="rf-btn rf-btn-ghost" onClick={refresh}>Refresh balance</button>
         </div>
       )}
-      <p className="rf-fine">A stub holds {kas(RECEIPT_SOMPI)}. Network fees may reduce the return. If records disagree, refresh the raffle and check your tickets and transaction history.</p>
-      <p className="rf-fine">A return spends the event output and the matching stub together. The general recovery tool cannot release a raffle stub on its own.</p>
+      <p className="rf-fine">Each purchase created a receipt output, or stub, for {kas(RECEIPT_SOMPI)}. Network fees may reduce the return. If records disagree, refresh the raffle and check your tickets and transaction history.</p>
+      <p className="rf-fine">A return spends the event output and the matching stub together. The recovery tool cannot spend a stub on its own.</p>
       <Link to="/recover" className="rf-recovery">Other recovery tools</Link>
     </section>
   );
@@ -165,9 +165,9 @@ function Winner({ f }) {
   if (f.win == null) return null;
   return (
     <section className="rf-card rf-winner" aria-label="The winner">
-      <p className="rf-kicker">The covenant drew</p>
-      <p className="rf-win-no">Ticket #{f.win + 1}</p>
-      <p className="rf-lede">{f.winner ? <>held by the key <ChainId kind="id" value={f.winner.owner} /></> : 'held by the buyer of that ticket'}. {f.phase === 5 ? `The draw has settled. The amount before the ticket stub and network fee was ${kas(f.prize)}.` : `The payout is pending. The share before the ticket stub and network fee is ${kas(f.prize)}.`}</p>
+      <p className="rf-kicker">Selected ticket</p>
+      <p className="rf-win-no">#{f.win + 1}</p>
+      <p className="rf-lede">{f.winner ? <>Recorded owner <ChainId kind="id" value={f.winner.owner} /></> : 'The ticket holder’s key is unavailable in this record'}. {f.phase === 5 ? `The draw has settled. The amount before the ticket stub and network fee was ${kas(f.prize)}.` : `The payout is pending. The share before the ticket stub and network fee is ${kas(f.prize)}.`}</p>
     </section>
   );
 }
@@ -175,7 +175,7 @@ function Winner({ f }) {
 function Proof({ f }) {
   const steps = [
     ['Locked secret', `Before the first sale the creator locked in a fingerprint of a secret number: ${short(f.commit, 10)}. It cannot be changed later.`],
-    ['Ticket purchases', `Each buy mixes the buyer's own random salt into the draw seed. Right now it reads ${short(f.entropy, 10)}.`],
+    ['Ticket purchases', `Each purchase added a random value from the buyer to the draw seed. The indexed seed is ${short(f.entropy, 10)}.`],
     ['Price round', f.propTs ? `A signed KAS price round proposed at ${formatUtcEstimate(f.propTs)}, fingerprint ${short(f.roundHash, 10)}. The script checks the price signature itself, and an earlier valid round can replace it before finalization.` : 'After sealing, a signed price round is proposed. An earlier eligible round can replace it until finalization.'],
     ['The reveal', 'The secret is revealed and the covenant computes the winner: the first 7 bytes of blake2b(secret, buyer salts, price round), divided by the number of tickets. The remainder is the winning ticket.'],
   ];
@@ -256,23 +256,25 @@ export default function RaffleSite() {
   return (
     <div className="rf-site" data-theme="raffle">
       <SiteBackBar details={row ? <CovenantDetails kind="raffle" row={row} title={name} /> : null} />
-      <header className="rf-hero">
+      {f ? <header className="rf-hero">
         <RaffleArt />
         <div className="rf-hero-in">
-          <p className="rf-kicker">Kaspa covenant raffle, one ticket wins the whole prize</p>
           <h1 className="rf-title">{name}</h1>
-          {f ? (
-            <>
-              <p className="rf-value-label">{!current ? 'Last indexed amount' : f.phase === 6 ? 'Ticket value awaiting return' : f.phase === 5 ? 'Winning share before network fees' : f.phase >= 1 ? 'Final draw amount' : 'Current draw amount'}</p>
-              <p className="rf-value">{kas(f.phase === 6 ? f.money : f.prize)}</p>
-              <p className="rf-sub">{f.tickets} {f.tickets === 1 ? 'ticket' : 'tickets'} {f.phase === 6 ? 'remaining' : 'sold'}, {f.buyers} {f.buyers === 1 ? 'indexed buyer' : 'indexed buyers'}, {kas(f.ticket)} a ticket</p>
-              <p className="rf-phase">{!current ? 'Last indexed · ' + PHASE[f.phase] : f.phase === 6 && f.receipts === 0 ? 'No outstanding stubs' : PHASE[f.phase]}</p>
-              <Countdown seconds={left} phase={f.phase} />
-              {draw.daa ? <p className="rf-fine rf-when">Earliest seal at {draw.daa}{draw.utc ? `, ${draw.utc}` : ''}. The draw follows separate price and reveal steps.</p> : null}
-            </>
-          ) : <p className="rf-sub">{loading ? 'Reading the chain...' : error || (facts?.payoutOverflow ? 'The payout exceeds the script’s number limit. Keep your receipt and check the transaction history.' : row ? 'Ticket terms unavailable. Refresh to check the event again.' : 'This event could not be found.')}</p>}
+          <p className="rf-value-label">{!current ? 'Last indexed amount' : f.phase === 6 ? 'Ticket value awaiting return' : f.phase === 5 ? 'Winning share before network fees' : f.phase >= 1 ? 'Final draw amount' : 'Current draw amount'}</p>
+          <p className="rf-value">{kas(f.phase === 6 ? f.money : f.prize)}</p>
+          <p className="rf-sub">{f.tickets} {f.tickets === 1 ? 'ticket' : 'tickets'} {f.phase === 6 ? 'remaining' : 'sold'}, {f.buyers} {f.buyers === 1 ? 'indexed buyer' : 'indexed buyers'}, {kas(f.ticket)} a ticket</p>
+          <p className="rf-phase">{!current ? 'Last indexed · ' + PHASE[f.phase] : f.phase === 6 && f.receipts === 0 ? 'No outstanding stubs' : PHASE[f.phase]}</p>
+          <Countdown seconds={left} phase={f.phase} />
+          {draw.daa ? <p className="rf-fine rf-when">Earliest seal at {draw.daa}{draw.utc ? `, ${draw.utc}` : ''}. The draw follows separate price and reveal steps.</p> : null}
         </div>
-      </header>
+      </header> : <header className="rf-unavailable">
+        <h1 className="rf-title">{name}</h1>
+        <p className="rf-sub" role="status">{loading ? 'Checking the event record…' : error
+          ? 'The index did not return this event. Check the link or try again later.'
+          : facts?.payoutOverflow ? 'The payout exceeds the script’s number limit. Keep your receipt and check the transaction history.'
+          : row ? 'Ticket terms unavailable. Refresh to check the event again.'
+          : 'This event could not be found. Check the ID in the link.'}</p>
+      </header>}
       <main className="rf-main">
         {f ? (
           <div className="rf-grid">
@@ -285,15 +287,12 @@ export default function RaffleSite() {
             <div className="rf-col">
               <Proof f={f} />
               <section className="rf-card" aria-label="The rules">
-                <h2 className="rf-h2">The rules, enforced on Kaspa</h2>
-                <ul className="rf-rules">
-                  <li>Every ticket costs exactly {kas(f.ticket)}. The script refuses any other amount.</li>
-                  <li>Up to 100,000,000 tickets can be issued. Each purchase creates a stub coin with its ticket numbers and your key.</li>
-                  <li>The winning share is the ticket total less the event fee. The payout includes the winning stub and deducts the network fee.</li>
-                  <li>{f.feeBps / 100}% is the event fee, set when the event was published. After the draw the covenant sends it to the event fee vault, and only the event creator can withdraw it.</li>
-                  <li>Each purchase locks {kas(RECEIPT_SOMPI)} in a stub. A network fee can reduce its return.</li>
-                  <li>A sale with fewer than two tickets, a missing price round or a missed reveal can enter refunds.</li>
-                </ul>
+                <h2 className="rf-h2">Spending conditions</h2>
+                <div className="rf-rules">
+                  <p>The covenant set the ticket price at {kas(f.ticket)} and limited issuance to 100,000,000 tickets. Each purchase locked {kas(RECEIPT_SOMPI)} in a receipt output, called a stub, tied to the buyer’s key and ticket numbers.</p>
+                  <p>The event fee is {f.feeBps / 100}%. After the draw, the covenant sends that fee to a vault only the creator can spend. The remaining ticket total goes to the selected ticket holder. The payout includes the winning stub and deducts the network fee.</p>
+                  <p>Fewer than two tickets, a missing price round or a missed reveal can make refunds possible. A network fee can reduce the return on each stub.</p>
+                </div>
                 <p className="rf-fine">Covenant <ChainId value={row.covenant_id} kind="id" /></p>
               </section>
               <Lobby daa={daa} rows={rows} selected={row?.covenant_id} />

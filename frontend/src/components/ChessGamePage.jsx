@@ -33,6 +33,7 @@ import {
 } from '../lib/gamePlay.js';
 import { chessGameFee } from '../lib/chessGameFee.js';
 import { kasText, feePercent } from '../lib/covenantGames.js';
+import { chessDepositLabel } from '../lib/gameAmounts.js';
 import { loadCommitSecret, newCommitPair, saveCommitSecret, tagCommitSecretTx } from '../lib/commitReveal.js';
 import {
   gameOf, targetsFrom, positionNote, clocksNow, clockText, RESULT_TEXT, drawOffer, coinBody, routeBody,
@@ -681,7 +682,8 @@ export function ChessGameView({ hash, gtx, data }) {
     return () => { clearTimeout(mid); clearTimeout(end); };
   }, [reveal.stage, wantFlip, fields?.ply]);
 
-  if (!row) return <div className="chg-panel">
+  if (!row) return <div className="chg-empty">
+    <h1 className="chg-panel-title">Kaspa Chess</h1>
     <p className="cg-fine" role="status">{data.loading ? 'Reading the game' : data.error}</p>
     {!data.loading && <ChessLinkNotice hash={hash} gtx={gtx} indexFailed={data.indexFailed} />}
   </div>;
@@ -704,7 +706,7 @@ export function ChessGameView({ hash, gtx, data }) {
       <header className="chg-head">
         <p className="cg-card-kicker cg-static">{table?.title || 'Chess'}</p>
         <h1 className="chg-title" data-title-plain="1">{openingSpent ? 'Opening coin spent' : waiting ? 'Opening closed to new joins' : seated ? 'Colours drawn on reveal' : ended ? RESULT_TEXT[status] : waitForBoard ? 'Checking the game coin' : member !== 'router' ? 'Piece check required' : (myTurn ? 'Your move' : `${turn === 'white' ? 'White' : 'Black'} to move`)}{note && !ended && !seated ? <span className="chg-note">, {note}</span> : null}</h1>
-        <div className="chg-meta cg-fine"><span>{waiting || openingSpent ? `Opening deposit ${kasText(Number(row.deposit_sompi))}` : `Both deposits ${kasText(Number(row.deposit_sompi) * 2)}`}{fee ? `, fee ${fee}` : '. Game fee unavailable'}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
+        <div className="chg-meta cg-fine"><span>{chessDepositLabel(row.deposit_sompi, waiting || openingSpent)}{fee ? `, fee ${fee}` : '. Game fee unavailable'}</span><ChainId value={row.covenant_id} kind="id" />{fields?.ply != null ? <span>ply {fields.ply}</span> : null}</div>
       </header>
 
       {clockStopped && <p className="cg-fine" role="status">Clock unavailable. The board remains visible while we check the chain again.</p>}
@@ -872,21 +874,17 @@ export function ChessGameView({ hash, gtx, data }) {
 
 function ChessLinkNotice({ hash, gtx, indexFailed }) {
   const valid = [hash,gtx].every(id => /^[a-f0-9]{64}$/i.test(id || ''));
-  return (
-    <>
-      <section aria-label="Game link" className="cg-fine">
-        <p>{!valid ? 'This link needs a valid table hash and game transaction ID.'
-          : indexFailed ? 'The game index is unavailable. Try again before relying on the result or settlement.'
-            : 'The result, fees and settlement are unconfirmed. Check the IDs in your link.'}</p>
-        {valid && <>
-          <p className="cd-label">Table hash from link</p>
-          <p><ChainId value={hash} label="Table hash" /></p>
-          <p className="cd-label">Game transaction from link</p>
-          <p><ChainId value={gtx} kind="txid" label="Game transaction ID" /></p>
-        </>}
-      </section>
-    </>
-  );
+  return <>
+    <p className="cg-fine">{!valid ? 'This link needs a valid table hash and game transaction ID.'
+      : indexFailed ? 'The game index is unavailable. Try again before relying on the result or settlement.'
+        : 'The result, fees and settlement are unconfirmed. Check the IDs in your link.'}</p>
+    {valid && <dl className="chg-link-ids">
+      <dt>Table hash from link</dt>
+      <dd><ChainId value={hash} label="Table hash" /></dd>
+      <dt>Game transaction from link</dt>
+      <dd><ChainId value={gtx} kind="txid" label="Game transaction ID" /></dd>
+    </dl>}
+  </>;
 }
 
 export default function ChessGamePage() {

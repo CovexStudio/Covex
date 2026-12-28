@@ -82,7 +82,8 @@
   .docs h2 { font-size: 16px; letter-spacing: -0.01em; margin: 22px 0 6px; }
   .docs h2:first-child { margin-top: 0; }
   .docs p { color: var(--ink-2); font-size: 14px; margin: 0 0 10px; }
-  .hint { color: var(--ink-3); font-size: 12.5px; margin-top: 8px; }
+  pre.formula { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+  .hint { color: var(--ink-2); font-size: 14px; margin-top: 8px; }
   .copy { margin-left: 10px; }
   a { color: var(--brand-ink); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -140,7 +141,7 @@
 
   <div class="card docs">
     <h2>The formula</h2>
-    <pre>estimated_DAA = current_DAA + (seconds_from_now x 10)</pre>
+    <pre class="formula">estimated_DAA = current_DAA <wbr>+ (seconds_from_now × 10)</pre>
     <p class="hint">This estimate assumes 10 blocks per second. Block production varies. Check the actual score with a synced node before relying on a spending deadline.</p>
 
     <h2>Why a DAA score, not a clock</h2>
