@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { shareEventCard } from '../siteRoute.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,10 +26,28 @@ describe('Covex.page in the site SDK (integrated shell)', () => {
   it('only requests a clipboard write for the explicit copy action', async () => {
     const calls = [];
     const card = { url: 'https://covex.invalid/covenant/e/example', image: 'card.png' };
-    const { Covex } = boot({ 'page.share': async () => ({ ...card, copied: false }) }, calls);
+    const { Covex } = boot({ 'page.link': async () => card, 'page.share': async () => ({ ...card, copied: false }) }, calls);
     expect(await Covex.page.shareCard()).toEqual(card);
     expect(await Covex.page.share()).toEqual({ ...card, copied: false });
-    expect(calls.filter(m => m.method === 'page.share').map(m => m.params)).toEqual([{ copy: false }, {}]);
+    expect(calls.filter(m => m.method === 'page.share').map(m => m.params)).toEqual([{ copy: true }]);
+  });
+  it('uses the read-only method on a legacy host and refuses to copy for ambiguous legacy messages', async () => {
+    const writeText = vi.fn();
+    const notify = vi.fn();
+    const link = {url:'https://covex.invalid/covenant/e/example'};
+    const { Covex } = boot({ 'page.link': async () => link, 'page.share': writeText }, []);
+    expect(await Covex.page.shareCard()).toEqual({...link, image:''});
+    vi.stubGlobal('navigator', {clipboard:{writeText}});
+    try {
+      for (const options of [undefined, {}, {copy:false}, {copy:'true'}]) {
+        expect((await shareEventCard(link,options,notify)).copied).toBe(false);
+      }
+      expect(writeText).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+      expect((await shareEventCard({url:''},{copy:true},notify)).copied).toBe(false);
+      expect(notify).toHaveBeenCalledWith('The address is available after publication.');
+      expect(writeText).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
   it('asks for info, share, details and theme over the bridge', async () => {
     const calls = [];

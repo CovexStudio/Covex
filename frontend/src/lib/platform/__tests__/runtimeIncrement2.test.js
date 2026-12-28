@@ -171,8 +171,11 @@ describe('site kit routes and history (kit script)', () => {
     expect(capped.items).toHaveLength(2);
   });
   it('has share card and a note that history is information only', async () => {
-    const win = boot({ 'page.share': async () => ({ url: 'u', image: 'i' }) }, []);
+    const calls = [];
+    const win = boot({ 'page.link': async () => ({ url: 'u', image: 'i' }) }, calls);
     expect(await win.Covex.page.shareCard()).toEqual({ url: 'u', image: 'i' });
+    expect(calls.some(m => m.method === 'page.share')).toBe(false);
+    expect(calls.find(m => m.method === 'page.link').params.card).toBe(true);
   });
 });
 

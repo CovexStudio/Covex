@@ -462,7 +462,7 @@ export default function Developers() {
             Wallet <span className="text-kaspa-green light:text-teal-700">actions</span>
           </h2>
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
-            The Covex Wallet extension exposes <code>window.covex</code>. Call this example from a Connect button on your HTTPS page. The wallet asks for permission before sharing an account with a new site.
+            The Covex Wallet extension exposes <code>window.covex</code>. Run this example when a visitor selects Connect on your HTTPS page. The wallet asks for permission before sharing an account with a new application.
           </p>
           <CodeViewport label="Wallet integration example" className="api-code api-wallet-example mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`async function connectWallet() {
   const wallet = window.covex;

@@ -846,12 +846,34 @@ export function ChessGameView({ hash, gtx, data }) {
   );
 }
 
+function ChessLinkDetails({ hash, gtx, loading }) {
+  const valid = [hash,gtx].every(id => /^[a-f0-9]{64}$/i.test(id || ''));
+  return (
+    <>
+      <section aria-label="Game link" className="cd-wrap">
+        <h3 className="cd-title">Kaspa Chess game</h3>
+        <p>{!valid ? 'This link needs a valid table hash and game transaction ID.' : loading
+          ? 'Looking up this game in the table index.'
+          : 'The index has no confirmed record for this link. The game result and settlement are unknown.'}</p>
+        <p className="cd-dim">Game fee unavailable. The published rules alone cannot confirm the terms of this game.</p>
+        {valid && <>
+          <p className="cd-label">Table hash from link</p>
+          <p><ChainId value={hash} label="Table hash" /></p>
+          <p className="cd-label">Game transaction from link</p>
+          <p><ChainId value={gtx} kind="txid" label="Game transaction ID" /></p>
+        </>}
+      </section>
+      <CovenantDetails kind="chess" title="Published chess rules" />
+    </>
+  );
+}
+
 export default function ChessGamePage() {
   const { hash, gtx } = useParams();
   const data = useChessGame(hash, gtx);
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
-      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <CovenantDetails kind="chess" title="Kaspa Chess game" />} />
+      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" chessTable={data.table} row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <ChessLinkDetails hash={hash} gtx={gtx} loading={data.loading} />} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );

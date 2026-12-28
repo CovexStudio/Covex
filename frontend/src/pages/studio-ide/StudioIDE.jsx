@@ -1191,7 +1191,10 @@ function Workspace({ cid }) {
       // Route values of the previewed page. A change is told to the site as a 'route' event, as on the event page.
       'page.params': async ({ params }) => { routeRef.current = params; bridgeEmit?.('route', { page: previewPageRef.current, params }); return { params }; },
       'page.route': async () => ({ page: previewPageRef.current, params: routeRef.current }),
-      'page.link': async ({ page: pg, params }) => ({ url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', pg === undefined || pg === null ? paramFromPage(previewPageRef.current) : pageFromParam(pg), params) : '' }),
+      'page.link': async ({ page: pg, params, card }) => ({
+        url: meta.event_id ? shareLink(window.location.origin, meta.event_id, '', pg == null ? paramFromPage(previewPageRef.current) : pageFromParam(pg), params) : '',
+        ...(card === true && meta.event_id ? { image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${meta.event_id}/card.png`)) } : {}),
+      }),
       'page.back': async () => { log('info', 'On the event page this goes back one step.'); return true; },
       'page.explore': async () => { log('info', 'On the event page this goes back to Explore.'); return true; },
       'page.chrome': async () => true,

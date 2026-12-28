@@ -85,11 +85,11 @@ export function shareLink(origin, id, covenantId, page, params) {
 /** The share image of an event, generated from its cover. `path` is apiUrl('/og-event/<id>/card.png'). */
 export const shareImageUrl = (origin, path) => (/^https?:/.test(path) ? path : `${origin}${path}`);
 
-// Old site kits send an empty object for the explicit share action.
-// Reading a card must never touch the clipboard or show a copy message.
+// Old kits sent identical requests for card previews and copies. An
+// ambiguous request may read the addresses but cannot write the clipboard.
 export async function shareEventCard({ url, image }, options, notify) {
   const result = { url, image, copied: false };
-  if (options?.copy === false) return result;
+  if (options?.copy !== true) return result;
   if (!url) {
     notify('The address is available after publication.');
     return result;

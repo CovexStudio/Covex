@@ -702,7 +702,10 @@ export default function CreatorEventPage() {
         return { params };
       },
       'page.route': async () => ({ page: pageFromParam(searchRef.current.get('page')) || 'index.html', params: paramsFromSearch(searchRef.current) }),
-      'page.link': async ({ page: pg, params }) => ({ url: shareLink(window.location.origin, project.id, covenantId, pg === undefined || pg === null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params) }),
+      'page.link': async ({ page: pg, params, card }) => ({
+        url: shareLink(window.location.origin, pid, covenantId, pg == null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params),
+        ...(card === true ? { image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${pid}/card.png`)) } : {}),
+      }),
       'page.back': async () => { window.history.back(); return true; },
       // Covex.backToExplore(): leaves the event for Explore.
       'page.explore': async () => { window.location.assign('/'); return true; },

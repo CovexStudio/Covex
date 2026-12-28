@@ -22,6 +22,78 @@ function hallContrast(el) {
 // site kit. It may open the host sheet, but cannot take ownership of it.
 export function registerEventInspection({test,expect,site,fixture,eventId,eventUrl,selector,controlIssues}) {
   const full=process.env.COVEX_VISUAL_ROUTES==='1';
+  for(const width of [390,1440])test('VI unindexed chess keeps identity during a source outage '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    await page.route(site+'/api/events/templates/chess',r=>r.fulfill({json:{success:true,virtual_daa_score:tip,templates:[]}}));
+    await page.route('**/api/chess/table/*/games?*',r=>r.fulfill({json:{games:[]}}));
+    let down=true;
+    await page.route(site+'/covenant-spec/chess.json',r=>down?r.fulfill({status:503}):r.fallback());
+    await page.goto(site+'/c/chess/'+hash+'/'+game);
+    await page.getByText('This game is not in the table index yet.',{exact:true}).waitFor({timeout:6000});
+    const action=page.locator(selector);
+    await expect(action).toHaveCount(1);
+    await action.click();
+    const panel=page.getByRole('dialog',{name:'Details',exact:true});
+    const retry=panel.getByRole('button',{name:'Retry source lookup'});
+    await expect(retry).toBeVisible();
+    await page.screenshot({path:info.outputPath('chess-source-unavailable.png')});
+    const identity=panel.getByRole('region',{name:'Game link'});
+    await expect(identity).toBeVisible();
+    await expect(identity).toContainText(hash);
+    await expect(identity).toContainText(game);
+    await expect(identity).toContainText('Game fee unavailable');
+    await expect(panel).not.toContainText('Unspent output');
+    down=false;
+    await retry.click();
+    await expect(panel.locator('[data-covenant-details="chess"]')).toBeVisible();
+    await expect(identity).toBeVisible();
+    await page.screenshot({path:info.outputPath('chess-source-restored.png')});
+    await page.keyboard.press('Escape');
+    await expect(action).toBeFocused();
+  });
+  test('VI site kit repeated shares retain markup and exact locked values',async({page})=>{
+    await fixture(page);
+    await page.addInitScript(()=>{
+      if(self!==top)return;
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{
+        if(window.blocked)throw new DOMException('Denied','NotAllowedError');
+      }}});
+      document.execCommand=()=>false;
+    });
+    await page.route(site+'/api/site-bundle/'+eventId+'/1/index.html',r=>r.fulfill({
+      contentType:'text/html',body:'<!doctype html><meta name="covex:layout" content="integrated">'+
+        '<button data-covex="share" data-covex-copied="Copied"><svg width="12" height="12"></svg><span>Share event</span></button>'+
+        '<output data-covex="locked"></output><script src="/site-sdk/v1.js"></script>',
+    }));
+    await page.goto(site+eventUrl);
+    await page.locator('.ps-page[data-layout="integrated"]').waitFor({timeout:6000});
+    const frame=page.frameLocator('.ps-frame'), button=frame.getByRole('button');
+    await button.evaluate(el=>{window.original=el.querySelector('span');});
+    await button.click();
+    await expect(button).toHaveText('Copied');
+    await button.click();
+    await button.evaluate(()=>window.Covex.page.info());
+    await expect.soft(button).toHaveText('Share event',{timeout:2400});
+    expect.soft(await button.evaluate(el=>!!el.querySelector('svg')&&window.original===el.querySelector('span'))).toBe(true);
+    await button.click();
+    await expect(button).toHaveText('Copied');
+    await page.evaluate(()=>{window.blocked=true;});
+    await button.click();
+    await expect(page.locator('.ps-toast')).toBeVisible();
+    await button.evaluate(()=>window.Covex.page.info());
+    await expect.soft(button).toHaveText('Share event',{timeout:400});
+    for(const [value,expected] of [
+      ['1','0.00000001 KAS'], ['100000003','1.00000003 KAS'],
+      ['18446744073709551615','184,467,440,737.09551615 KAS'],
+      [null,'Amount unavailable'], ['0','0 KAS'], [Number.MAX_SAFE_INTEGER+1,'Amount unavailable'],
+    ]){
+      await page.locator('.ps-frame').evaluate((el,locked_sompi)=>{
+        el.contentWindow.postMessage({cvx:1,event:'info',data:{locked_sompi}},'*');
+      },value);
+      await expect(frame.locator('output')).toHaveText(expected);
+    }
+  });
   test('VI event instance navigation replaces the old frame and share context',async({page})=>{
     await fixture(page);
     await page.route(url=>url.origin===site && url.pathname==='/api/site-bundle/'+eventId+'/1/index.html',r=>r.fulfill({
