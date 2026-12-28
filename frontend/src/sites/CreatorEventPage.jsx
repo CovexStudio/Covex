@@ -56,7 +56,8 @@ import { addSignatures } from '../lib/platform/partialSpend.js';
 import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
-import DetailsSheet, { detailsHref } from '../components/details/DetailsSheet.jsx';
+import DetailsSheet from '../components/details/DetailsSheet.jsx';
+import { detailsHref } from '../components/details/detailsState.js';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
 import SheetClose from './SheetClose.jsx';
 import { createDataHub, dataHandlers } from '../lib/platform/siteData.js';
@@ -365,8 +366,6 @@ export default function CreatorEventPage() {
   // Until the site says which layout it wants, Covex draws neither the plain strip nor the cover,
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
-  // CC-111: true once the site kit reports that the event draws its own visible Details trigger.
-  const [ownDetails, setOwnDetails] = useState(false);
   const bridgeRef = useRef(null);
   const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
   const share = () => {
@@ -686,8 +685,8 @@ export default function CreatorEventPage() {
       'page.back': async () => { window.history.back(); return true; },
       // Covex.backToExplore(): leaves the event for Explore.
       'page.explore': async () => { window.location.assign('/'); return true; },
-      // The site kit reports whether the event draws its own visible Details trigger.
-      'page.chrome': async ({ details }) => { setOwnDetails(details === true); return true; },
+      // Preserve the kit handshake. A creator link cannot replace the host control.
+      'page.chrome': async () => true,
       'page.details': async (p) => { openDetails(p?.part); return true; },
       'page.layout': async ({ layout: l, theme: t }) => {
         const r = readTheme(t || '');
@@ -803,15 +802,9 @@ export default function CreatorEventPage() {
   const style = vars ? { ...vars, '--cs-bg': vars['--ev-bg'], '--cs-text': vars['--ev-text'], '--cs-accent': vars['--ev-accent'] } : undefined;
   return (
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
-      {/* Covex writes Details from the stored deploy and the chain, outside the creator's frame.
-          There is no platform strip above the event: the event's own design starts right under the
-          Covex header. The event opens Details and goes back to Explore through the site kit
-          (Covex.openDetails, Covex.backToExplore). Until an event draws its own Details trigger,
-          one compact 44 px Details icon floats at the top right of the event. */}
+      {/* This body belongs to the host header, outside the creator scrollport. */}
       <div className="ps-event-stage">
-      <div className="ps-details-float" data-own-details={ownDetails ? '1' : '0'}>
-        <DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
-      </div>
+      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (

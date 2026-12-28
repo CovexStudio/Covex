@@ -1,0 +1,18 @@
+.rm-page { overflow-wrap: anywhere; }
+.rm-page h1, .rm-page h2 { text-wrap: balance; }
+.rm-page .lede, .rm-page section p { text-wrap: pretty; }
+.rm-page :is(a, select, summary, h2):focus-visible, .rm-page label:has(input:focus-visible) {
+  outline: 2px solid #49eacb; outline-offset: 4px; border-radius: 6px;
+}
+.rm-page summary::-webkit-details-marker { display: none; }
+.rm-page details[open] > summary svg { transform: rotate(180deg); }
+.rm-page p a:not(.rm-history) { padding-block: 14px; }
+.rm-page p a:focus-visible { outline-offset: -6px; }
+.rm-history {
+  display: inline-flex; min-height: 44px; align-items: baseline; gap: .25rem 1.25rem;
+  flex-wrap: wrap; text-underline-offset: .25em;
+}
+.rm-history time { flex: none; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.rm-history span { flex: 1 1 20rem; color: #e6e8ed; }
+html.dark main .rm-page .rm-history time { color: #49eacb !important; }
+html.dark main .rm-page .rm-history:hover span { color: #49eacb !important; }

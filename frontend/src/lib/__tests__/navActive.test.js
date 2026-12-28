@@ -24,16 +24,16 @@ describe('nav active state per route', () => {
   it('desktop and mobile links all read the same table', () => {
     const app = readFileSync(path.resolve(__dirname, '../../App.jsx'), 'utf8');
     for (const [to, key] of [['/', 'explore'], ['/build', 'build'], ['/studio', 'studio'], ['/pricing', 'pricing']]) {
-      const desk = new RegExp(`<NavLink to="${to}"[^>]*className=\\{\\(\\) => NL\\(\\{ isActive: navSec === '${key}' \\}\\)\\}`);
-      const mob = new RegExp(`<NavLink to="${to}"[^>]*className=\\{\\(\\) => NL_MOBILE\\(\\{ isActive: navSec === '${key}' \\}\\)\\}`);
-      expect(app).toMatch(desk);
-      expect(app).toMatch(mob);
+      for (const style of ['NL', 'NL_MOBILE']) {
+        const active = `navSec === '${key}'`;
+        expect(app).toContain(`<Link to="${to}" className={${style}({ isActive: ${active} })} aria-current={${active} ? 'page' : undefined}`);
+      }
     }
   });
 
   it('has no Claim item, and /claim only redirects to Build\'s claim section', () => {
     const app = readFileSync(path.resolve(__dirname, '../../App.jsx'), 'utf8');
-    expect(app).not.toMatch(/<NavLink to="\/claim"/);
+    expect(app).not.toMatch(/<(?:Nav)?Link to="\/claim"/);
     expect(app).not.toMatch(/navSec === 'claim'/);
     expect(app).not.toMatch(/<StudioPublish start=/);
     expect(app).toMatch(/<Route path="\/claim" element=\{<ClaimToBuild \/>\} \/>/);

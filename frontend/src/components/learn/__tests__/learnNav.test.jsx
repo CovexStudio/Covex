@@ -46,7 +46,8 @@ describe('Docs pages have no in-page link bar', () => {
   it('renders no link bar on docs routes, and nothing off them', () => {
     expect(isLearnPath('/about')).toBe(true);
     expect(isLearnPath('/explore')).toBe(false);
-    expect(LEARN_PAGES).toHaveLength(8);
+    expect(LEARN_PAGES).toHaveLength(9);
+    expect(isLearnPath('/roadmap')).toBe(true);
     const about = renderAt('/about');
     expect(about).not.toContain('lx-learnbar');
     expect(about).not.toContain('Learn section');

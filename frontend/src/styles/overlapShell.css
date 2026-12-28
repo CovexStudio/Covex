@@ -16,14 +16,16 @@
     flex: 0 1 auto !important;
     min-width: 0 !important;
   }
-  html body nav.site-header > div:first-child .site-logo img { max-width: 100% !important; }
+  html body nav.site-header > div:first-child .site-logo :is(img, svg) { max-width: 100% !important; }
   html body nav.site-header .site-header-tools {
     flex: 1 0 178PX !important;
     min-width: 178PX !important;
     container: mobile-actions / inline-size;
     max-width: 100% !important;
     justify-content: end;
-    grid-template-columns: 44PX minmax(0, 136PX) 44PX !important;
+    /* Landscape text scaling can grow the hit areas independently of the
+       tracks during rotation. Let each outside track follow its control. */
+    grid-template-columns: max-content minmax(0, 136PX) max-content !important;
     column-gap: min(6PX, 1.8vw) !important;
   }
   html body nav.site-header .site-header-tools:has(.header-wallet-anchor) {
@@ -38,6 +40,16 @@
     max-width: 44PX !important;
     height: 44PX !important;
     min-height: 44PX !important;
+  }
+  html body nav.site-header .site-header-tools > span:has([data-dag-pause-variant="header"]) {
+    width: max-content !important;
+    max-width: none !important;
+    height: auto !important;
+  }
+  html body nav.site-header .site-header-tools .header-wallet-anchor {
+    display: flex;
+    align-items: center;
+    height: auto !important;
   }
   @container mobile-actions (max-width: 199PX) {
     html body nav.site-header .site-header-tools > .header-wallet-btn > svg { display: none !important; }
@@ -83,14 +95,51 @@ html body footer.site-footer > .max-w-6xl {
   mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.62) 32%, rgba(0, 0, 0, 0.22) 68%, transparent 100%);
 }
 
-/* Scrolled header (owner 2026-12-10): no page content may show through the shared header while the
-   page is scrolled, on any page, including event pages with an integrated site frame. Once scrolled
-   the header fill is the solid page black. At the top of the page the fill is unchanged, so the live
-   DAG stays visible behind the front page hero and nothing is drawn over the covenant call to action. */
+/* Keep the DAG behind the home hero. Elsewhere paint the backing on
+   first render, before a jump or restored scroll can expose text behind it. */
+html body nav.site-header.fixed:not([data-home])::before,
 html[data-header-scrolled="1"] nav.site-header::before,
 html[data-header-scrolled="1"] nav.site-header:has(#mobile-nav-drawer)::before,
 html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
+  /* Match the control row even when UI scaling or safe areas change it. */
+  height: 100%;
   background: #000 !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Event pages use a separate bar. Keep the labels intact and reserve a full
+   motion target, including when the regular site header is hidden. */
+/* Legacy games normally keep their return bar above the playing surface.
+   Once modal, it belongs with the rest of the inactive page. Inert alone
+   prevents interaction but still paints over the sheet's Close control. */
+#covex-explore-return[inert] { z-index: 40; }
+
+/* The visible terms notice already starts below the fixed row. */
+html[data-welcome-notice-open="1"] .cx-return-spacer { height: 0; }
+html body:has(.cx-return-spacer) .welcome-notice {
+  margin-top: calc(4.25rem + env(safe-area-inset-top, 0px));
+}
+#covex-explore-return [data-dag-pause-variant="header"] {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+#covex-explore-return a {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-height: 48px;
+}
+@media (max-width: 389px) {
+  #covex-explore-return > div {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+  #covex-explore-return a {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+}
+
+/* The notice precedes the app's stacking context. Keep it in the document
+   below the scrim while the Details dialog occupies the viewport. */
+body:has(#site-terminal-sheet) .welcome-notice { z-index: 0; }

@@ -26,9 +26,9 @@ export function isEventRoute(pathname) {
   return EVENT_ROOMS.has(path);
 }
 
-// Header is 76px. This bar is h-14 plus a 1px border. Covenant title bars
+// Header is 76px. This bar is 4.25rem plus a 1px border. Covenant title bars
 // that stick should clear both.
-export const EXPLORE_RETURN_STICKY_TOP = 'calc(76px + 3.5rem + 1px)';
+export const EXPLORE_RETURN_STICKY_TOP = 'calc(76px + 4.25rem + 1px)';
 
 function goExplore(event) {
   if (event.defaultPrevented) return;
@@ -47,7 +47,7 @@ function ExploreBar({ headerHidden }) {
       id="covex-explore-return"
       className={`pointer-events-none fixed inset-x-0 ${top} ${pad} z-[10000] border-b border-white/[0.08] bg-[#05070b]`}
     >
-      <div className="pointer-events-none flex h-14 items-center justify-between gap-3 pl-4 pr-4 sm:pl-6 sm:pr-6">
+      <div className="pointer-events-none flex min-h-[68px] items-center justify-between gap-3 pl-4 pr-4 sm:pl-6 sm:pr-6">
         <a
           href="/"
           aria-label="Back to Explore"
@@ -68,11 +68,10 @@ function ExploreBar({ headerHidden }) {
               Share
             </button>
           ) : null}
-          {siteDetails ? (
-            <div data-details-rail="1">
-              <SiteTerminalInspectButton open={!!siteDetails.open} onClick={siteDetails.onOpen} />
-            </div>
-          ) : null}
+          <div data-details-rail="1">
+              <SiteTerminalInspectButton inline={siteDetails?.inline} open={!!siteDetails?.open}
+                onClick={siteDetails?.onOpen} record={siteDetails?.record} />
+          </div>
         </div>
       </div>
     </div>
@@ -84,8 +83,8 @@ export default function ExploreReturn({ headerHidden = false }) {
   const { pageChrome } = useHostedSiteChrome();
   if (pageChrome || !isEventRoute(pathname)) return null;
   const spacer = headerHidden
-    ? 'h-[calc(3.75rem+env(safe-area-inset-top,0px))]'
-    : 'h-14';
+    ? 'cx-return-spacer h-[calc(68px+env(safe-area-inset-top,0px))]'
+    : 'h-[68px]';
   const bar = <ExploreBar headerHidden={headerHidden} />;
   const portal = typeof document !== 'undefined' && document.body && document.body.nodeType === 1;
   return (

@@ -20,6 +20,7 @@ const SECTION_LABELS = {
   '/opcodes': 'Opcodes',
   '/treasury': 'Placement payments',
   '/developers': 'Developer API',
+  '/roadmap': 'Roadmap',
   '/recover': 'Recover funds',
   '/terms': 'Terms',
   '/privacy': 'Privacy',

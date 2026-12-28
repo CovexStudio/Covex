@@ -3,7 +3,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { requireAcceptance } from '../lib/legalGate';
-import { Card, CardHeader, CardTitle } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { toast } from '../components/ToastContext';
 import TierTransparency from '../components/TierTransparency';
@@ -20,7 +20,8 @@ import {
   RENEWAL_DUE,
 } from '../lib/paidStatus.js';
 import { readTierQuote, formatKasPrice, formatEurAmount, tierPriceWords } from '../lib/tierQuote.js';
-import { TIER_COLOR as TIER_PALETTE_COLOR } from '../lib/tierPalette';
+import { TIER_PALETTE } from '../lib/tierPalette';
+import './pricing.css';
 import {
   buildKaspaUri,
   tierPaymentMessage,
@@ -39,8 +40,8 @@ import { formatDecimalBytes } from '../components/WalletStorageMeter.jsx';
 // An operator edits the price on the box and this page shows the new figure on the next load,
 // with no frontend build and no deploy - which is the entire point.
 //
-// What lives here is the product copy that does NOT change when a price does: the name, the
-// description, the feature list and the accent. `price` is filled in at render time from the API.
+// The cards and capacity calculator use one set of plan names and allowances.
+// Price and duration still come from the API.
 //
 // The money-page rule this file follows: NEVER render a price that might be stale. If the tiers
 // call fails we show that the price is unavailable and refuse the payment button, because a wrong
@@ -58,86 +59,12 @@ const STORAGE_PLANS = [
   { id: 'MAX', name: 'MAX', bytes: 500_000_000, label: '500 MB' },
 ];
 
-const TIERS = [
-  {
-    id: 'FREE',
-    name: 'Free',
-    storageBytes: 5_000_000,
-    storageLabel: '5 MB reusable storage per wallet',
-    termLabel: 'No expiry',
-    desc: 'Build, test, and publish any supported event type with a permanent 5 MB wallet pool.',
-    features: [
-      '5 MB reusable storage per wallet',
-      'Unlimited live events',
-      'Standard Explore placement',
-      'Every Studio tool included on every tier',
-    ],
-    missing: [],
-    ctaAction: 'pay',
-    accent: TIER_PALETTE_COLOR.FREE,
-    variant: 'outline',
-  },
-  {
-    id: 'BUILDER',
-    name: 'Builder',
-    storageBytes: 25_000_000,
-    storageLabel: '25 MB reusable storage per wallet',
-    termLabel: '30 days, manual renewal',
-    desc: '25 MB reusable storage and Explore placement above Free.',
-    features: [
-      '25 MB reusable storage per wallet',
-      'Unlimited live events',
-      'Lists above Free on Explore',
-      'Every Studio tool included on every tier',
-    ],
-    missing: [],
-    ctaAction: 'pay',
-    accent: TIER_PALETTE_COLOR.BUILDER,
-    variant: 'builder',
-  },
-  {
-    id: 'PRO',
-    name: 'PRO',
-    storageBytes: 125_000_000,
-    storageLabel: '125 MB reusable storage per wallet',
-    termLabel: '30 days, manual renewal',
-    desc: '125 MB reusable storage and Explore placement above Builder and Free.',
-    features: [
-      '125 MB reusable storage per wallet',
-      'Unlimited live events',
-      'Lists above Builder and Free on Explore',
-      'Every Studio tool included on every tier',
-    ],
-    missing: [],
-    ctaAction: 'pay',
-    accent: TIER_PALETTE_COLOR.PRO,
-    variant: 'pro',
-  },
-  {
-    id: 'MAX',
-    name: 'MAX',
-    storageBytes: 500_000_000,
-    storageLabel: '500 MB reusable storage per wallet',
-    termLabel: '30 days, manual renewal',
-    desc: '500 MB reusable storage and the highest Explore placement band.',
-    features: [
-      '500 MB reusable storage per wallet',
-      'Unlimited live events',
-      'Highest Explore placement above PRO, Builder and Free',
-      'Every Studio tool included on every tier',
-    ],
-    missing: [],
-    ctaAction: 'pay',
-    accent: TIER_PALETTE_COLOR.MAX,
-    variant: 'max',
-  },
-];
-
-const TAGLINES = {
-  FREE: 'Permanent 5 MB wallet pool. No expiry.',
-  BUILDER: 'Above Free on Explore. 30 days, manual renewal.',
-  PRO: 'Above Builder on Explore. 30 days, manual renewal.',
-  MAX: 'Above PRO on Explore. 30 days, manual renewal.',
+const TIERS = STORAGE_PLANS.map(plan => ({ ...plan, accent: TIER_PALETTE[plan.id].color }));
+const PLACEMENT = {
+  FREE: 'Standard placement',
+  BUILDER: 'Above Free',
+  PRO: 'Above Builder',
+  MAX: 'Above PRO',
 };
 
 function recommendStoragePlan(totalBytes) {
@@ -757,13 +684,13 @@ const Pricing = () => {
   }
 
   return (
-    <div className="relative z-10 max-w-6xl mx-auto px-4 pt-16 pb-16 sm:px-6">
+    <div className="cx-plans relative z-10 max-w-6xl mx-auto px-4 pt-12 pb-16 sm:px-6">
       <header className="relative isolate z-10 mb-12 max-w-3xl">
         <p className="text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>
         <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
         <p className="relative z-10 lede text-gray-300 light:text-slate-600 max-w-2xl">
-          Create any event type on any plan with every Studio tool included. Keep up to 5 MB live permanently on Free, or upgrade for up to 500 MB of reusable wallet storage and higher Explore placement
-          {validitySpan ? ` for ${validitySpan}.` : '.'}
+          All plans include every Studio tool and unlimited events. Storage is shared across your wallet’s events.
+          Paid plans raise your listings in Explore. Network fees are separate.
         </p>
       </header>
 
@@ -806,56 +733,38 @@ const Pricing = () => {
             </button>
           ))}
         </nav>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
+        <div className="plan-grid">
           {tiers.map((tier) => {
-          // Price-driven, not id-driven: a tier that costs something must show its price and a
-          // pay button, whatever it is called. Under flat test pricing that is all four.
-          // Three states, never conflated: price unknown (the API has not answered, or
-          // failed), free, or priced. Only the last one may show a number.
-          const priceUnknown = tier.price === null;
-          const isFree = tier.price === 0;
-          // All four tier buttons share the same filled green style, with no glow.
-          const shownFeatures = isFree ? tier.features.slice(0, 4) : tier.features;
-          return (
-            <Card
-              key={tier.id}
-              className="relative flex h-full flex-col pricing-tier-card"
-              data-cx-tier={tier.id}
-              style={{ '--cx-tier': tier.accent || 'rgba(245, 247, 250, 0.5)' }}
-            >
-              <CardHeader className="p-6 pb-4 sm:p-7 sm:pb-4">
-                <div className="flex items-center justify-between gap-2.5">
-                  <CardTitle className="text-[22px]">{tier.name}</CardTitle>
-                  <span className="cxu-tier-pill" data-tier={tier.id}>{tier.name}</span>
+            const priceUnknown = tier.price === null;
+            const Icon = TIER_PALETTE[tier.id].icon;
+            return (
+              <Card key={tier.id} className="pricing-tier-card" data-cx-tier={tier.id}
+                tabIndex={-1} role="group" aria-labelledby={'title-' + tier.id}
+                style={{ '--cx-tier': tier.accent }}>
+                <h3 id={'title-' + tier.id} className="plan-name">
+                  {tier.name}<Icon aria-hidden="true" size={24} strokeWidth={1.9} />
+                </h3>
+                {tierQuote === null ? <div className="plan-offline">Checking price…</div>
+                  : <TierPriceHero tier={tier} validitySpan={validitySpan} />}
+                <div className="pricing-feature">
+                  <p><strong>{tier.label}</strong> reusable storage</p>
+                  <p>{PLACEMENT[tier.id]} on Explore</p>
+                  <p>{priceUnknown ? (tierQuote === null ? 'Checking terms' : 'Terms unavailable')
+                    : tier.price === 0 ? (tier.id === 'FREE' ? 'No expiry' : 'No subscription') : 'Manual renewal only'}</p>
                 </div>
-                <TierPriceHero tier={tier} validitySpan={validitySpan} />
-                <p className="cxu-storage-highlight mt-3">{tier.storageLabel}</p>
-                <p className="mt-2 min-h-[2.5rem] text-[13px] leading-relaxed text-gray-300 light:text-slate-600">{TAGLINES[tier.id]}</p>
-              </CardHeader>
-              <div className="px-6 sm:px-7 pb-5 space-y-2.5 flex-1">
-                {tier.inherits && (
-                  <p className="pb-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-gray-400 light:text-slate-500">
-                    {tier.inherits}
-                  </p>
-                )}
-                {shownFeatures.map((f) => (
-                  <p key={f} className="pricing-feature pt-1 text-[15px] leading-snug text-gray-200 light:text-slate-600">{f}</p>
-                ))}
-              </div>
-              <div className="mt-auto p-6 pt-0 sm:p-7 sm:pt-0">
                 <Button
                   onClick={() => handlePay(tier)}
                   disabled={priceUnknown}
                   variant="kaspa"
-                  className="h-12 w-full rounded-xl shadow-none hover:shadow-none focus-visible:shadow-none"
+                  className="plan-action w-full rounded-xl shadow-none hover:shadow-none focus-visible:shadow-none"
                 >
-                  {tier.cta}
+                  {tierQuote === null ? 'Please wait' : tier.cta}
                 </Button>
-              </div>
-            </Card>
-          );
+              </Card>
+            );
           })}
         </div>
+        <p className="plan-order">Explore ranks listings from MAX to Free, then by locked KAS within each tier.</p>
 
         <FindMyPlan
           walletStorage={walletStorage}
@@ -863,29 +772,6 @@ const Pricing = () => {
           tiersById={Object.fromEntries(tiers.map((t) => [t.id, t]))}
           onSelectTier={handlePay}
         />
-
-        <div className="cxu-placement-preview" aria-label="Explore placement order">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white light:text-slate-900">Explore placement order</h2>
-            <p className="text-[13px] text-gray-400 light:text-slate-600">Listings rank from MAX to Free, then by locked KAS within each tier.</p>
-          </div>
-          <div className="cxu-placement-grid">
-            {[
-              { id: 'MAX', rank: 'Priority 1', note: 'Highest Explore band' },
-              { id: 'PRO', rank: 'Priority 2', note: 'Above Builder and Free' },
-              { id: 'BUILDER', rank: 'Priority 3', note: 'Above Free listings' },
-              { id: 'FREE', rank: 'Priority 4', note: 'Standard listing order' },
-            ].map((item) => (
-              <div key={item.id} className="cxu-placement-row" data-tier={item.id}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="cxu-tier-pill" data-tier={item.id}>{item.id}</span>
-                  <span className="text-[12px] font-medium text-gray-400 light:text-slate-600">{item.rank}</span>
-                </div>
-                <p className="text-[13px] text-gray-300 light:text-slate-700">{item.note}</p>
-              </div>
-            ))}
-          </div>
-        </div>
 
         <TierTransparency className="mt-5" validitySecs={tierView.validitySecs} tierQuote={pricesKnown ? tierQuote : null} />
       </section>

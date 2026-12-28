@@ -6,11 +6,11 @@ const SRC = readFileSync(join(process.cwd(), 'src/sites/CreatorEventPage.jsx'), 
 const CSS = readFileSync(join(process.cwd(), 'src/sites/eventShell.css'), 'utf8');
 
 describe('integrated event shell (CC-51 SHELL.md gates)', () => {
-  it('draws no platform strip above the event, only the compact Details icon unless the event has its own', () => {
+  it('draws no platform strip above the event, always the compact Details icon', () => {
     expect(SRC).not.toContain('<SiteBackBar');
     expect(SRC).not.toContain('by its creator');
-    expect(SRC).toMatch(/<DetailsSheet icon hideTrigger=\{ownDetails\}>\{project \? <EventDetails project=\{project\} embedded /);
-    expect(SRC).toContain("'page.chrome': async ({ details }) => { setOwnDetails(details === true); return true; }");
+    expect(SRC).toMatch(/<DetailsSheet icon>\{project \? <EventDetails project=\{project\} embedded /);
+    expect(SRC).toContain("'page.chrome': async () => true");
     expect(SRC).toContain("'page.explore': async () => { window.location.assign('/'); return true; }");
   });
   it('hides only the cover block in integrated mode', () => {
@@ -22,8 +22,12 @@ describe('integrated event shell (CC-51 SHELL.md gates)', () => {
     expect(CSS).toMatch(/body\[data-ev-theme\] \.cxd-sheet/);
     expect(CSS).not.toMatch(/body\[data-ev-theme\][^{]*\.ps-(?:sheet|row|totals)/);
   });
+  // Keep the original assertion identity. The icon now travels with the
+  // header, whose layout reserves its full width outside the creator frame.
   it('keeps the floating Details icon at 44 px', () => {
     const sheet = readFileSync(join(process.cwd(), 'src/components/details/detailsSheet.css'), 'utf8');
-    expect(sheet).toMatch(/\.ps-details-float \.cxd-btn-icon \{[^}]*width: 44px;[^}]*height: 44px;/);
+    expect(sheet).toMatch(/\.cxd-btn-icon \{[^}]*width: 44px;[^}]*height: 44px;/);
+    expect(sheet).toMatch(/\.cx-details-slot \{[^}]*flex: 0 0 44px;/);
+    expect(SRC).not.toContain('ps-details-float');
   });
 });

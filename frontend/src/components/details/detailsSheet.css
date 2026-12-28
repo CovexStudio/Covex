@@ -139,19 +139,11 @@
 .cxc-hex summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
 .cxc-hex[open] summary::before { transform: rotate(45deg); }
 
-/* CC-111: the shared strip above event sites is gone. Until an event opens Details from its own
-   design, one compact 44 px Details icon floats at the top right of the event, never a full width bar. */
+/* Keep the trusted control in the product actions, outside the creator scrollport. */
 .ps-event-stage { position: relative; }
-.ps-details-float {
-  position: absolute;
-  top: 10px;
-  right: max(10px, env(safe-area-inset-right));
-  z-index: 30;
-  width: 44px;
-  height: 44px;
-  pointer-events: none;
-}
-.ps-details-float .cxd-btn-icon {
+.cx-details-slot:empty { display: none; }
+.cx-details-slot { display: flex; flex: 0 0 44px; margin-inline-start: 10px; }
+.cxd-btn-icon {
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -163,4 +155,133 @@
   color: #f3f5f8;
   background: rgba(8, 10, 15, 0.72);
   border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* The same usable edge belongs to creator events, games and the legacy
+   return row, even while a listing resolves into its final shell. */
+:root { --cx-inspect-edge: max(12pt, 1rem); }
+@media (max-width: 980px) {
+  :root { --cx-inspect-edge: max(9pt, .75rem); }
+}
+#covex-explore-return > div,
+html body nav.site-header:has(.cx-details-slot) > div:first-child {
+  padding-inline-end: calc(var(--cx-inspect-edge) + env(safe-area-inset-right, 0px));
+}
+html body nav.site-header:has(.cx-details-slot) > div:first-child {
+  min-height: calc(68px + env(safe-area-inset-top, 0px));
+  padding-block: calc(9pt + env(safe-area-inset-top, 0px)) 9pt;
+  height: auto;
+}
+@media (max-width: 767px) {
+  html body nav.site-header:has(.cx-details-slot) > div:first-child {
+    gap: 6px;
+    padding-inline-start: calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .cx-details-slot { margin-inline-start: 0; }
+}
+.cxd-reference { padding: 8px 0; }
+.cxd-reference h3 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+.cxd-reference p { margin: 12px 0; color: #c3cad2; line-height: 1.6; }
+.cxd-reference a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Between the mobile drawer and a full desktop row the logo shrinks first. */
+@media (min-width: 768px) and (max-width: 980px) {
+  html body nav.site-header:has(.cx-details-slot) > div:first-child {
+    padding-inline-start: calc(12px + env(safe-area-inset-left, 0px));
+  }
+  /* Keep the wallet's real hit area in the flex calculation when WebKit
+     changes the text scale on rotation. The wordmark can shrink. */
+  html body nav.site-header:has(.cx-details-slot) .header-wallet-anchor {
+    flex: none;
+    min-width: max-content;
+  }
+  html body nav.site-header:has(.cx-details-slot) .site-logo {
+    min-width: 44px !important;
+    flex: 0 1 min(152px, 16vw) !important;
+  }
+  html body nav.site-header:has(.cx-details-slot) .site-logo :is(img,svg) {
+    max-width: 100% !important;
+  }
+}
+html body nav.site-header .cx-details-slot .cxd-btn-icon:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: 3px;
+}
+.cxd-body { overscroll-behavior: contain; }
+.cxd-sheet :focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
+.cxd-sheet:focus-visible { outline: none; }
+html.cxd-reserve { scrollbar-gutter: stable; }
+body > [data-covex-details-host][inert] { display: none; }
+.cx-home-mark { display: none; }
+@media (max-width: 359px) {
+  html body nav.site-header:has(.cx-details-slot) > div:first-child .site-logo {
+    margin-right: 0 !important;
+    min-width: 44px !important;
+    flex: 0 0 44px !important;
+    justify-content: center;
+  }
+  html body nav.site-header .cx-home-mark {
+    display: flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+  }
+  html body nav.site-header .site-logo .cx-home-mark img {
+    width: 30px !important;
+    height: 30px !important;
+    aspect-ratio: 1;
+  }
+  html body nav.site-header .cx-home-mark ~ :is(img,svg) { display: none !important; }
+  html body nav.site-header:has(.cx-details-slot) .site-header-tools:has(.header-wallet-anchor) {
+    flex-basis: 178px !important;
+    min-width: 178px !important;
+  }
+}
+
+.cxd-reference { overflow-wrap: anywhere; }
+.cxd-reference dl { margin: 20px 0; }
+.cxd-reference dl > div { padding: 10px 0; border-top: 1px solid #293540; }
+.cxd-reference dt { color: #a7b3c2; font-size: .9rem; }
+.cxd-reference dd { margin: 4px 0 0; }
+.cx-workspace-slot { flex: none; display: flex; width: var(--ide-hit, 44px); }
+#build-desk.source-ide .bd-bar .cx-workspace-slot .cxd-btn-icon,
+.cvs-root .cvs-bar .cx-workspace-slot .cxd-btn-icon {
+  padding: 0; width: 100%; height: var(--ide-hit, 44px); min-height: 44px; box-sizing: border-box;
+  color: #f3f5f8; border: 1px solid #51616d; border-radius: 50%;
+}
+#build-desk .bd-bar .cx-workspace-slot,
+.cvs-root .cvs-bar .cx-workspace-slot { margin-inline-start: auto; }
+@media (min-width: 768px) {
+  #build-desk .bd-bar .cx-workspace-slot { order: 2; margin-inline-start: 0; }
+  .cvs-root .cvs-bar .cx-workspace-slot { order: 4; }
+}
+@media (max-width: 420px) {
+  #build-desk.source-ide[data-expanded=true] .bd-bar { column-gap: 6px; }
+  #build-desk.source-ide[data-expanded=true] .bd-bar [role=group] button {
+    padding-inline: 3px; font-size: clamp(12px,3.4vw,14px);
+  }
+}
+.ide-root.studio-desk .cvs-root[data-focus=true] .cvs-bar[role="toolbar"] {
+  padding-block-start: calc(12px + env(safe-area-inset-top, 0px));
+  padding-inline-end: calc(12px + env(safe-area-inset-right, 0px));
+}
+.ide-root.studio-desk .cvs-root.is-phone[data-focus=true] .cvs-bar[role="toolbar"] {
+  grid-template-columns: minmax(0,1fr) repeat(4,auto);
+  column-gap: 6px;
+}
+
+/* Switch ownership in the same commit as the editor slot. Waiting for
+   visibility transitions leaves two action rows active in WebKit. */
+html body nav.site-header[data-editor-focus=true] { display: none; }
+@media (min-width: 360px) and (max-width: 767px) {
+  html body nav.site-header:has(.cx-details-slot) > div:first-child .site-logo {
+    flex: 0 1 152px !important;
+    min-width: 44px !important;
+    margin-right: 0 !important;
+  }
+}
+.cxd-terminal-link {
+  display:inline-flex; align-items:center; min-height:44px;
+  color:#49eacb; text-decoration:underline; text-underline-offset:4px;
 }

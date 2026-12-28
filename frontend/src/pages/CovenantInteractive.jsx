@@ -2142,7 +2142,9 @@ export default function CovenantInteractive() {
     }
     const custom = covenantHasCustomSurface(covenant);
     setSiteDetails({
-      open: custom ? terminalOpen : detailsOpen,
+      inline: !custom,
+      record: { name: covenantDisplayTitle(covenant), tx: covenant.tx_id, hasBalance: lockedIsVerified },
+      open: custom && terminalOpen,
       onShare: () => setShareOpen(true),
       onOpen: () => {
         if (custom) {
@@ -2160,7 +2162,7 @@ export default function CovenantInteractive() {
       },
     });
     return () => setSiteDetails(null);
-  }, [loading, covenant, detailsOpen, terminalOpen, setSiteDetails]);
+  }, [loading, covenant, lockedIsVerified, terminalOpen, setSiteDetails]);
 
   const handleRaffleTicketBuy = useCallback(async () => {
     const kind = liveProfile?.kind;

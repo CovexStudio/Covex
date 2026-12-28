@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement as h } from 'react';
-import { wantsDetails, detailsHref } from '../DetailsSheet.jsx';
+import { wantsDetails, detailsHref } from '../detailsState.js';
 import CompiledCode from '../CompiledCode.jsx';
 import { siteTabLabels, SITE_KIND_KEYS } from '../../../sites/siteKinds.js';
 
@@ -34,7 +34,7 @@ describe('the control is built into every event shell', () => {
   it('SiteBackBar always draws the Details control next to the back control', () => {
     const bar = strip(SRC('sites/SiteBackBar.jsx'));
     expect(bar).toMatch(/import DetailsSheet from '\.\.\/components\/details\/DetailsSheet\.jsx'/);
-    expect(bar).toMatch(/<DetailsSheet title=\{detailsTitle\}>\{details\}<\/DetailsSheet>/);
+    expect(bar).toMatch(/<DetailsSheet icon title=\{detailsTitle\}>\{details\}<\/DetailsSheet>/);
     expect(bar).not.toMatch(/details \?\s*<DetailsSheet/);
   });
   it('every event shell hands its Details content to the bar', () => {
@@ -43,10 +43,10 @@ describe('the control is built into every event shell', () => {
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<SiteBackBar details=\{game \? \(kind === 'chess' \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{!error && data && claim \? <Details claim=\{claim\} spec=\{spec\} evidence=\{evidence\} liveAddress=\{liveAddress\} \/> : null\}/);
-    // CC-111: creator events have no strip; Details sits in the compact floating icon control.
+    // CC-111: creator events have no strip; Details sits in the compact header action.
     const ev = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(ev).not.toMatch(/<SiteBackBar/);
-    expect(ev).toMatch(/<DetailsSheet icon hideTrigger=\{ownDetails\}>\{project \? <EventDetails project=\{project\} embedded /);
+    expect(ev).toMatch(/<DetailsSheet icon>\{project \? <EventDetails project=\{project\} embedded /);
   });
   it('the old Details tab is no longer drawn in the tab bar, its links open the sheet', () => {
     const site = strip(SRC('sites/CovenantSite.jsx'));
@@ -75,4 +75,18 @@ describe('compiled code block', () => {
   it('draws nothing without a script', () => {
     expect(renderToStaticMarkup(h(CompiledCode, { hex: '' }))).toBe('');
   });
+});
+
+it('loads the ordered Details styles inside the shadow root without injecting inline CSS', () => {
+  const component = SRC('components/details/DetailsSheet.jsx');
+  expect(component).toContain("from './detailsShadow.css?url'");
+  expect(component).toMatch(/createElement\('link'\)/);
+  expect(component).toMatch(/\.rel = 'stylesheet'/);
+  expect(component).toMatch(/root\.appendChild\(/);
+  expect(component).not.toMatch(/\.css\?inline|createElement\('style'\)/);
+  const css = SRC('components/details/detailsShadow.css');
+  expect(Array.from(css.matchAll(/@import ['"]([^'"]+)['"]/g), match => match[1])).toEqual([
+    './detailsSheet.css', './eventDetails.css', './covenantDetails.css', '../ChainId.css',
+    './detailsFixed.css', './publishedSource.css', './eventReplay.css',
+  ]);
 });

@@ -26,7 +26,7 @@ describe('every event page has a Details section', () => {
     const page = strip(SRC('sites/CreatorEventPage.jsx'));
     expect(page).toMatch(/import EventDetails from '\.\.\/components\/details\/EventDetails\.jsx'/);
     // CC-111: no platform strip above the event; the Details sheet is held by the compact icon control.
-    const at = page.indexOf('<DetailsSheet icon hideTrigger={ownDetails}>{project ? <EventDetails project={project} embedded ');
+    const at = page.indexOf('<DetailsSheet icon>{project ? <EventDetails project={project} embedded ');
     expect(at).toBeGreaterThan(0);
     expect(page).not.toContain('<SiteBackBar');
     expect(page).not.toContain('ps-trust');
@@ -64,4 +64,11 @@ describe('every event page has a Details section', () => {
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<CovenantDetails kind="chess"/);
   });
+});
+
+it('the creator cannot remove the host Details control by reporting its own', () => {
+  const page = strip(SRC('sites/CreatorEventPage.jsx'));
+  expect(page).not.toContain('hideTrigger=');
+  expect(page.indexOf('<DetailsSheet icon>')).toBeGreaterThan(0);
+  expect(page.indexOf('<DetailsSheet icon>')).toBeLessThan(page.indexOf('<iframe'));
 });

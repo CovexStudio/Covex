@@ -78,6 +78,28 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
           return problems;
         }, selector);
         assert.deepEqual(issues, [], engine+' '+path+' '+width+' '+issues.join(', '));
+        if (path === 'pricing') {
+          const errors = await page.evaluate(() => {
+            const failures = [];
+            const top = node => node.getBoundingClientRect().top;
+            const rows = new Map();
+            for (const card of document.querySelectorAll('.pricing-tier-card')) {
+              const icons = card.querySelectorAll('h3 svg');
+              if (icons.length !== 1 || icons[0].getBoundingClientRect().width < 22) failures.push('tier glyph');
+              if (card.querySelector('.cxu-tier-pill')) failures.push('duplicate plan label');
+              const values = [...card.querySelectorAll('h3,.pricing-feature p,button')].map(top);
+              const line = Math.round(top(card));
+              if (rows.has(line)) {
+                if (values.some((y, i) => Math.abs(y - rows.get(line)[i]) > 1)) failures.push('uneven pricing row');
+              } else rows.set(line, values);
+            }
+            const fields = [...document.querySelectorAll('.cxu-finder-field input')];
+            if (fields.length !== 2) failures.push('calculator inputs');
+            else if (fields[0].offsetLeft !== fields[1].offsetLeft && Math.abs(top(fields[0])-top(fields[1])) > 1) failures.push('uneven inputs');
+            return failures;
+          });
+          assert.deepEqual(errors, [], engine + ' ' + width + ' ' + errors.join(', '));
+        }
       }
       if (path === 'treasury') {
         for (const [i, row] of events.entries()) {

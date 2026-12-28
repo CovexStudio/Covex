@@ -1,3 +1,4 @@
+import { WorkspaceSlot } from '../../components/details/WorkspaceDetails.jsx';
 // IdeCanvas.jsx. Studio Canvas. Free placement design tools gathered from the editors creators
 // already know: frames, drag, resize and rotate, layers with order, visibility, lock and groups, align and
 // distribute, smart guides and rulers (Figma, Penpot), breakpoint sized boards (Framer, Webflow), a full
@@ -1412,6 +1413,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   return (
     <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" data-focus={focusBoard} onKeyDown={onKey}>
       <div className="cvs-bar" role="toolbar" aria-label="Canvas tools">
+        {focusBoard && <WorkspaceSlot />}
         {!phone ? <button type="button" className="desk-inspector" aria-pressed={libraryOpen}
           onClick={() => setLibraryOpen(!libraryOpen)}>{I.layers}Library</button> : null}
         <Seg label="Board" value={boardKey} onChange={(key) => switchBoard(key)} options={[['page', 'Page'], ['cover', 'Cover']]} />

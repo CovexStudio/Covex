@@ -22,8 +22,8 @@ function mockEl(width) {
 }
 
 describe('Docs menu column', () => {
-  it('lists all twelve links in one panel and labels the trigger Docs', () => {
-    expect(LEARN_ITEMS).toHaveLength(12);
+  it('lists all thirteen links in one panel and labels the trigger Docs', () => {
+    expect(LEARN_ITEMS).toHaveLength(13);
     expect(LEARN_ITEMS.map(([label]) => label)).toEqual([
       'About Covex',
       'How Covex works',
@@ -32,6 +32,7 @@ describe('Docs menu column', () => {
       'Opcodes',
       'Placement payments',
       'Developer API',
+      'Roadmap',
       'Recover funds', 'Offline tool', 'Terms', 'Privacy', 'Risk disclosure',
     ]);
     expect(menu).toContain('Docs <ChevronDown');

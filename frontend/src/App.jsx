@@ -1,6 +1,7 @@
-import { useStudioProjects } from './components/studioProjectContext.js';
+import { DetailsPlacement } from './components/details/detailsState.js';
+import { DetailsProvider, PageDetails } from './components/details/PageDetails.jsx';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
-import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
+import { useState, useContext, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
 import { barePath, sectionOpenPath, sectionOpeningLabel } from './lib/sectionOpen.js';
@@ -61,7 +62,7 @@ import DagBackground from './components/DagBackground';
 import DagPowCue from './components/DagPowCue';
 import DagLiveToggle from './components/DagLiveToggle';
 import KaspaDagEater from './components/KaspaDagEater';
-import CovexLogo from './components/CovexLogo';
+import CovexLogo, { CovexMark } from './components/CovexLogo';
 import LegalGateHost from './components/LegalGateHost';
 import BuildStepsRail from './components/BuildStepsRail';
 import ExploreReturn, { isEventRoute } from './components/ExploreReturn';
@@ -83,6 +84,7 @@ const SECTION_LOADERS = {
   '/whitepaper': () => import('./pages/Whitepaper'),
   '/treasury': () => import('./pages/Treasury'),
   '/developers': () => import('./pages/Developers'),
+  '/roadmap': () => import('./pages/Roadmap'),
   '/readme': () => import('./pages/Readme'),
   '/about': () => import('./pages/About'),
   '/recover': () => import('./pages/Recover'),
@@ -95,6 +97,7 @@ const Risk = lazy(SECTION_LOADERS['/risk']);
 const Whitepaper = lazy(SECTION_LOADERS['/whitepaper']);
 const Treasury = lazy(SECTION_LOADERS['/treasury']);
 const Developers = lazy(SECTION_LOADERS['/developers']);
+const Roadmap = lazy(SECTION_LOADERS['/roadmap']);
 const Readme = lazy(SECTION_LOADERS['/readme']);
 const About = lazy(SECTION_LOADERS['/about']);
 const Recover = lazy(SECTION_LOADERS['/recover']);
@@ -317,6 +320,7 @@ const LEARN_LINKS = [
   ['/kaspa', 'What is Kaspa'],
   ['/treasury', 'Placement payments'],
   ['/developers', 'Developer API'],
+  ['/roadmap', 'Roadmap'],
 ];
 
 // Terms, Privacy and Risk read as Learn chapters (glass cards over the DAG) without joining the Learn strip.
@@ -338,7 +342,7 @@ function AppChrome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
-  const {eligible} = useStudioProjects();
+  const { workspace } = useContext(DetailsPlacement);
   function homeTop(event) {
     setMobileMenuOpen(false);
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -490,19 +494,20 @@ function AppChrome() {
           ) : null}
           <LegalGateHost />
           {siteMode ? null : (
-          <nav className="site-header fixed top-0 w-full z-40">
+          <nav className="site-header fixed top-0 w-full z-40" data-editor-focus={workspace ? "true" : undefined}>
             <div className="flex h-16 w-full items-center px-3 sm:px-6">
               <Link to="/" aria-label="Covex home" className="site-logo group flex min-h-11 shrink-0 items-center">
+                <span className="cx-home-mark"><CovexMark decorative size={34} /></span>
                 <CovexLogo size={40} fit />
               </Link>
 
               {/* Desktop links sit on the right, with the same gaps, and the wallet stays at the edge. */}
               <div className="ml-auto hidden md:flex items-center">
                 <div className="flex items-center gap-1">
-                  <NavLink to="/" end className={() => NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
-                  <NavLink to="/build" className={() => NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  {eligible && <NavLink to="/studio" className={() => NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Design and publish a funded covenant interface">Studio</NavLink>}
-                  <NavLink to="/pricing" className={() => NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</NavLink>
+                  <Link to="/" className={NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
+                  <Link to="/build" className={NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
+                  <Link to="/studio" className={NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Open the Studio workspace">Studio</Link>
+                  <Link to="/pricing" className={NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</Link>
                   <LearnMenu />
                 </div>
                 <div className="ml-8 lg:ml-10 flex shrink-0 items-center gap-4">
@@ -527,6 +532,7 @@ function AppChrome() {
                   {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
                 </button>
               </div>
+              <PageDetails path={location.pathname} />
             </div>
 
             {/* Mobile Menu Drawer */}
@@ -534,10 +540,10 @@ function AppChrome() {
               <div id="mobile-nav-drawer" className="cx-drawer md:hidden overflow-hidden rounded-b-2xl shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
                 <div className="max-w-6xl mx-auto px-4 pt-4 pb-5 text-sm">
                   <div className="cx-drawer-main">
-                    <NavLink to="/" end className={() => NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</NavLink>
-                    <NavLink to="/build" className={() => NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</NavLink>
-                  {eligible && <NavLink to="/studio" className={() => NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Design and publish a funded covenant interface">Studio</NavLink>}
-                    <NavLink to="/pricing" className={() => NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</NavLink>
+                    <Link to="/" className={NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
+                    <Link to="/build" className={NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
+                    <Link to="/studio" className={NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Open the Studio workspace">Studio</Link>
+                    <Link to="/pricing" className={NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</Link>
                   </div>
                   <button
                     type="button"
@@ -707,6 +713,7 @@ function AppChrome() {
               <Route path="/checkers" element={<Navigate to="/" replace />} />
               <Route path="/treasury" element={<Treasury />} />
               <Route path="/developers" element={<Developers />} />
+              <Route path="/roadmap" element={<Roadmap />} />
               <Route path="/covenant/:id/studio" element={<RemovedPageGate params={["id"]}><HouseCovenantGate><CovenantStudio /></HouseCovenantGate></RemovedPageGate>} />
               {/* Embeddable read-only covenant widget for external sites (chrome-free fixed overlay).
                   Framing is allowed for /embed paths via nginx (CSP frame-ancestors *). */}
@@ -729,6 +736,7 @@ function AppChrome() {
               </Link>
               <p>Kaspa enforces each covenant’s spending rules.</p>
               <div className="site-footer-social">
+                <Link to="/roadmap">Roadmap</Link>
                 <a href="https://x.com/covexstudio" target="_blank" rel="noopener noreferrer" aria-label="Covex on X, @covexstudio">
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
                   <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
@@ -762,7 +770,7 @@ export default function App() {
           <HostedSiteChromeProvider>
             <RouteMeta />
             <ShellOrWelcome>
-              <StudioProjectsProvider><AppChrome /></StudioProjectsProvider>
+              <StudioProjectsProvider><DetailsProvider><AppChrome /></DetailsProvider></StudioProjectsProvider>
             </ShellOrWelcome>
           </HostedSiteChromeProvider>
         </BrowserRouter>

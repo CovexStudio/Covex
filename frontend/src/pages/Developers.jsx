@@ -179,6 +179,7 @@ export default function Developers() {
         lede="Public reads need no key. Run them below against the live indexer. Writes that change a name need a signature from its owner. This page never broadcasts a transaction."
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <Link className="inline-flex min-h-11 items-center text-sm text-kaspa-green" to="/roadmap">Covex roadmap</Link>
           <a
             href={apiUrl('/openapi.json')}
             className="inline-flex min-h-11 items-center text-[13px] font-semibold text-[#49eacb] hover:underline"

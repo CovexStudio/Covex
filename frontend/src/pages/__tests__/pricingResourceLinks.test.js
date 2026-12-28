@@ -17,6 +17,10 @@ describe('pricing resource links', () => {
     expect(SRC).not.toContain('Learn about Kaspa');
     expect(SRC).not.toContain('Treasury and ranking transparency');
     expect(SRC).not.toContain('Top of Explore');
-    expect(SRC).toContain("MAX: 'Above PRO on Explore. 30 days, manual renewal.'");
+    expect(SRC).toContain("MAX: 'Above PRO'");
+    expect(SRC).toContain('{PLACEMENT[tier.id]} on Explore');
+    expect(SRC).toContain('Manual renewal only');
+    expect(SRC).toContain('validitySpan={validitySpan}');
+    expect(SRC).not.toContain('30 days, manual renewal');
   });
 });

@@ -1,3 +1,4 @@
+import DetailsSheet from '../components/details/DetailsSheet.jsx';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -108,14 +109,25 @@ export default function CovenantEmbed() {
   // Portal to <body> so the full-bleed overlay escapes the app shell's `relative z-10`
   // stacking context (otherwise the fixed nav at z-40 renders ABOVE it and the embed is
   // not chrome-free). This makes the widget cover the whole frame on any external site.
+  const standalone = window.self === window.top;
   return createPortal(
-    <div className="fixed inset-0 z-[2147483600] overflow-y-auto flex items-start justify-center p-3" style={{ background: shell.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div className={`fixed inset-0 ${standalone ? 'z-50' : 'z-[2147483600]'} overflow-y-auto flex items-start justify-center p-3`} style={{ background: shell.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="covex-aurora" aria-hidden="true" style={{ top: '20%', left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 360, height: 200, maxWidth: '90vw', opacity: 0.5 }} />
 
       <div className="relative my-auto w-full max-w-[400px] min-h-[22rem] rounded-2xl border overflow-hidden" style={{ background: shell.card, borderColor: shell.cardBorder, boxShadow: dark ? '0 24px 60px -28px rgba(73,234,203,0.35)' : '0 18px 50px -24px rgba(15,23,42,0.14)' }}>
         {/* accent top edge */}
         <div aria-hidden="true" style={{ height: 3, background: 'linear-gradient(90deg, transparent, #49EACB, transparent)' }} />
 
+        {standalone && <div className="flex items-center justify-between gap-3 px-5 pt-4">
+          <span className="text-sm">Covenant preview</span>
+          <DetailsSheet icon>
+            <article className="cxd-reference">
+              <h3>Read-only preview</h3>
+              <p>{state === 'ok' ? 'This summary uses the public covenant record. Check the original spending conditions and the latest unspent output before relying on its balance.' : 'The public record is not available yet. An unavailable balance is unknown.'}</p>
+              <a href={covexUrl} target="_blank" rel="noopener noreferrer">Inspect the full covenant</a>
+            </article>
+          </DetailsSheet>
+        </div>}
         <div className="p-5">
           {state === 'loading' && (
             <div className="flex items-center justify-center py-14">

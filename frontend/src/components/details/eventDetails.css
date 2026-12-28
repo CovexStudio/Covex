@@ -96,6 +96,15 @@ p.ed-dim { margin: 0; }
 .ed-toc { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 0 4px; padding: 0; min-width: 0; max-width: 100%; overflow: visible; border-bottom: 1px solid var(--ed-line); scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .ed-toc::-webkit-scrollbar { display: none; }
 .ed-toc-link { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; min-height: 44px; padding: 0 11px; margin: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: #9aa4b2; font: inherit; font-size: 0.88rem; font-weight: 600; letter-spacing: 0.005em; cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease; }
+/* Leave room for Inspect when a contract supplies both fees and timing.
+   Preserve wrapping at larger text sizes and the phone's swipeable row. */
+@media (min-width: 768px) {
+  .ed-toc:has(> :nth-child(8)):not(:has(> :nth-child(9))) > .ed-toc-link {
+    padding-inline: 5px;
+    min-inline-size: 44px;
+    flex-grow: 1;
+  }
+}
 .ed-toc-link:hover { color: #e6edf3; }
 .ed-toc-link.is-on { color: #f7f8fa; border-bottom-color: var(--ed-accent); }
 .ed-sec { padding: 18px 0 6px; border-top: 1px solid var(--ed-line); min-width: 0; scroll-margin-top: 12px; }

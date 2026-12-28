@@ -22,7 +22,7 @@ const root = readFileSync(join(stage, 'index.html'), 'utf8');
 // contain older bundles for open tabs. Read the current module's references
 // instead of choosing a filename from the directory or a user-supplied path.
 const routeEntries = new Map([
-  ['/about', 'About'], ['/developers', 'Developers'], ['/kaspa', 'WhatIsKaspa'],
+  ['/about', 'About'], ['/developers', 'Developers'], ['/roadmap', 'Roadmap'], ['/kaspa', 'WhatIsKaspa'],
   ['/pricing', 'Pricing'], ['/privacy', 'Privacy'], ['/readme', 'Readme'],
   ['/recover', 'Recover'], ['/risk', 'Risk'], ['/terms', 'Terms'],
   ['/treasury', 'Treasury'], ['/whitepaper', 'Whitepaper'],

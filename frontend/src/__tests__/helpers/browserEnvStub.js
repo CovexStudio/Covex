@@ -119,6 +119,7 @@ export function installBrowserEnvStub() {
   // `typeof window` then reads bare `localStorage`).
   if (typeof g.window === 'undefined') g.window = g;
   if (typeof g.self === 'undefined') g.self = g;
+  if (typeof g.top === 'undefined') g.top = g.window;
 
   if (typeof g.addEventListener !== 'function') {
     const et = makeEventTargetStub();

@@ -64,6 +64,7 @@ export default function Readme() {
           <div className="mt-6">
             <Link to="/build" className="cx-btn cx-btn-mint">Build your own Covenant</Link>
           </div>
+          <Link to="/roadmap" className={A + " mt-3 inline-flex min-h-11 items-center"}>What’s next for Covex</Link>
         </header>
 
         <div className="mt-8 max-w-[40rem]">
