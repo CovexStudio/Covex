@@ -346,3 +346,90 @@ if(process.env.COVEX_VISUAL_ROUTES==='1'){
   const {registerVisualRoutes}=await import('./visualRoutes.js');
   registerVisualRoutes({test,expect,site,fixture,controlIssues,selector});
 }
+
+test('VI retry remains readable when the contract theme has not loaded',async({page},info)=>{
+  await fixture(page);
+  let queries=0;
+  await page.route(site+'/api/events/templates',route=>{
+    queries++;
+    return route.fulfill({status:503,json:{success:false}});
+  });
+  await page.goto(site+'/studio/c/connect4');
+  await page.locator(selector).click();
+  const panel=page.getByRole('dialog',{name:'Details',exact:true});
+  const again=panel.getByRole('button',{name:'Check again'});
+  await expect(again).toBeVisible();
+  await page.screenshot({path:info.outputPath('failed.png')});
+  const contrast=await again.evaluate(button=>{
+    const css=getComputedStyle(button);
+    const luminance=color=>{
+      const channels=color.match(/[\d.]+/g).map(Number);
+      if(channels.length!==3)return null;
+      const [r,g,b]=channels.map(value=>{
+        const c=value/255;
+        return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;
+      });
+      return .2126*r+.7152*g+.0722*b;
+    };
+    const a=luminance(css.color), b=luminance(css.backgroundColor);
+    if(a===null || b===null || Number(css.opacity)!==1)return 0;
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  });
+  expect(contrast,'opaque retry action with readable text').toBeGreaterThanOrEqual(4.5);
+  const before=queries;
+  await again.click();
+  await expect.poll(()=>queries).toBeGreaterThan(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(selector)).toBeFocused();
+});
+
+// Use actual foreground and ancestor backgrounds for solid-color preview
+// panels. Gradients or image backgrounds require their own pixel inspection.
+function previewContrast(root){
+  const rgb=color=>color.match(/[\d.]+/g).map(Number);
+  const over=(ink,base)=>{
+    const a=ink[3]??1;
+    return base.map((v,i)=>ink[i]*a+v*(1-a));
+  };
+  const Y=channels=>channels.map(n=>n/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+    .reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+  const unreadable=[];
+  for(const node of root.querySelectorAll('*')){
+    const text=[...node.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+    if(!text || !node.getClientRects().length)continue;
+    const parents=[];
+    for(let n=node;n;n=n.parentElement)parents.unshift(getComputedStyle(n));
+    const bg=parents.reduce((c,style)=>over(rgb(style.backgroundColor),c),[255,255,255]);
+    const ink=rgb(getComputedStyle(node).color);
+    ink[3]=(ink[3]??1)*parents.reduce((a,p)=>a*Number(p.opacity),1);
+    const a=Y(over(ink,bg)),b=Y(bg);
+    const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    if(!(ratio>=4.5))unreadable.push([text.slice(0,40),ratio]);
+  }
+  return unreadable;
+}
+
+for(const framed of [false,true])test('VI light covenant preview '+(framed?'embedded':'standalone'),async({page},info)=>{
+  await fixture(page);
+  await page.setViewportSize({width:320,height:680});
+  const path='/embed/covenant/'+eventId+'?theme=light';
+  const address='kaspa:'+'q'.repeat(61);
+  await page.route(site+'/api/covenants/'+eventId+'**',route=>route.fulfill({json:{covenant:{
+    tx_id:eventId,name:'North Ridge',address,current_balance_kas:1e-8,balance_checked_at:1900000000,
+    funding_state:'funded',enforcement_reality:'on-chain',
+  }}}));
+  await page.route(site+'/api/terminal-config/'+eventId,route=>route.fulfill({json:{config:{}}}));
+  await page.route(site+'/preview-container',route=>route.fulfill({
+    contentType:'text/html',body:'<!doctype html><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style><iframe src="'+path+'"></iframe>',
+  }));
+  await page.goto(site+(framed?'/preview-container':path));
+  const owner=framed?page.frameLocator('iframe'):page;
+  const preview=owner.locator('[data-covenant-preview="ok"]');
+  await expect(preview).toBeVisible();
+  await preview.evaluate(async()=>document.fonts.ready);
+  await expect(preview.locator('[data-preview-kas]')).toHaveText('0.00000001');
+  await expect(owner.locator(selector)).toHaveCount(framed?0:1);
+  await page.screenshot({path:info.outputPath('preview.png')});
+  expect(await preview.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await preview.evaluate(previewContrast)).toEqual([]);
+});

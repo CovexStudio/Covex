@@ -150,6 +150,22 @@ export function registerVisualRoutes({test,expect,site,fixture,controlIssues,sel
       }
       if(path.startsWith('/embed/covenant/'))
         await expect(page.locator('[data-covenant-preview]')).toContainText('1.12345678',{timeout:1500});
+      const close=dialog.getByRole('button',{name:'Close details',exact:true});
+      const obscured=await close.evaluate(button=>{
+        const bar=document.getElementById('covex-explore-return');
+        const owner=button.getRootNode().host;
+        if(!bar || !owner)return false;
+        // An inert layer can cover the entire button while pointer hit
+        // testing passes through it. Compare the two body-level layers.
+        const area=bar.getBoundingClientRect(),box=button.getBoundingClientRect();
+        return area.bottom>box.top && area.top<box.bottom && area.left<box.right &&
+          area.right>box.left && Number(getComputedStyle(bar).zIndex)>=Number(getComputedStyle(owner).zIndex);
+      });
+      expect(obscured,'inert Explore bar painted over the Close button').toBe(false);
+      await close.click({timeout:3000});
+      await expect(target).toBeFocused();
+      await target.click({timeout:3000});
+      await expect(dialog).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(target).toBeFocused();
       await expect(page.locator('html.cxd-lock')).toHaveCount(0);

@@ -97,6 +97,11 @@ html[data-header-scrolled="1"][data-cx-chrome="1"] nav.site-header::before {
 
 /* Event pages use a separate bar. Keep the labels intact and reserve a full
    motion target, including when the regular site header is hidden. */
+/* Legacy games normally keep their return bar above the playing surface.
+   Once modal, it belongs with the rest of the inactive page. Inert alone
+   prevents interaction but still paints over the sheet's Close control. */
+#covex-explore-return[inert] { z-index: 40; }
+
 /* The visible terms notice already starts below the fixed row. */
 html[data-welcome-notice-open="1"] .cx-return-spacer { height: 0; }
 html body:has(.cx-return-spacer) .welcome-notice {

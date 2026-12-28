@@ -96,7 +96,7 @@ function CovenantPreview({id,network,theme}) {
   const covexUrl = `${window.location.origin}/covenant/${encodeURIComponent(id)}?network=${encodeURIComponent(network)}`;
   const shell = dark
     ? { bg: '#06070b', card: 'rgba(255,255,255,0.03)', cardBorder: 'rgba(255,255,255,0.08)', title: '#fff', sub: '#f3f5f8', faint: '#e8eef3' }
-    : { bg: '#f6f8fb', card: '#ffffff', cardBorder: 'rgba(15,23,42,0.08)', title: '#0f172a', sub: '#475569', faint: '#94a3b8' };
+    : { bg: '#f6f8fb', card: '#ffffff', cardBorder: 'rgba(15,23,42,0.08)', title: '#0f172a', sub: '#475569', faint: '#46566b' };
 
   const rm = cov ? realityOf(cov.enforcement_reality) : null;
   const RIcon = rm ? rm.icon : ShieldCheck;
@@ -109,7 +109,7 @@ function CovenantPreview({id,network,theme}) {
   // stacking context (otherwise the fixed nav at z-40 renders ABOVE it and the embed is
   // not chrome-free). This makes the widget cover the whole frame on any external site.
   return createPortal(
-    <div data-covenant-preview={state} className={`fixed inset-0 ${standalone ? 'z-50' : 'z-[2147483600]'} overflow-y-auto flex items-start justify-center p-3`} style={{ background: shell.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
+    <div data-covenant-preview={state} className={`fixed inset-0 ${standalone ? 'z-50' : 'z-[2147483600]'} overflow-y-auto flex items-start justify-center p-3`} style={{ background: shell.bg, color: shell.title, colorScheme: theme, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="covex-aurora" aria-hidden="true" style={{ top: '20%', left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 360, height: 200, maxWidth: '90vw', opacity: 0.5 }} />
 
       <div className="relative my-auto w-full max-w-[400px] min-h-[22rem] rounded-2xl border overflow-hidden" style={{ background: shell.card, borderColor: shell.cardBorder, boxShadow: dark ? '0 24px 60px -28px rgba(73,234,203,0.35)' : '0 18px 50px -24px rgba(15,23,42,0.14)' }}>
@@ -137,7 +137,7 @@ function CovenantPreview({id,network,theme}) {
             <div className="py-10 text-center">
               <p className="text-sm font-semibold" style={{ color: shell.title }}>{state === 'missing' ? 'Covenant not found' : 'Could not load the covenant'}</p>
               <p className="text-xs mt-1" style={{ color: shell.sub }}>{state === 'missing' ? 'It may be on a different network or still awaiting indexing.' : 'The lookup failed. Try again shortly.'}</p>
-              <a href={covexUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 mt-4 text-xs font-semibold text-kaspa-green hover:underline">
+              <a href={covexUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 mt-4 text-xs font-semibold hover:underline" style={{color:dark ? '#49eacb' : '#065641'}}>
                 Open on Covex <ArrowUpRight size={13} />
               </a>
             </div>
@@ -148,16 +148,16 @@ function CovenantPreview({id,network,theme}) {
               {/* header */}
               <div className="flex items-start gap-3">
                 <div className="shrink-0 w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: 'rgba(73,234,203,0.10)', border: '1px solid rgba(73,234,203,0.25)' }}>
-                  <RIcon size={20} className="text-kaspa-green" />
+                  <RIcon size={20} color={dark ? '#49eacb' : '#065641'} aria-hidden="true" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h1 className="text-base font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: shell.title }}>{name}</h1>
                   <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full border" style={{ color: rm.dot, background: rm.bg, borderColor: rm.border }}>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full border" style={{ color: dark ? rm.dot : shell.title, background: rm.bg, borderColor: rm.border }}>
                        {rm.label}
                     </span>
                     {(cov.verified_tier && cov.verified_tier !== 'FREE') && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{ color: '#0b0d14', background: '#49EACB' }}>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold px-1.5 py-0.5 rounded-full" style={{ color: '#0b0d14', background: '#49EACB' }}>
                         <ShieldCheck size={10} /> {cov.verified_tier}
                       </span>
                     )}
@@ -170,7 +170,7 @@ function CovenantPreview({id,network,theme}) {
               {/* Display indexed, live and historical readings with their source. */}
               <div className="mt-3 flex flex-wrap items-end justify-between gap-3 rounded-xl px-3 py-2.5 border" style={{ background: dark ? 'rgba(73,234,203,0.05)' : 'rgba(73,234,203,0.07)', borderColor: dark ? 'rgba(73,234,203,0.18)' : 'rgba(73,234,203,0.25)' }}>
                 <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-[0.16em] font-bold mb-0.5" style={{ color: shell.faint }}>
+                  <div className="text-xs uppercase tracking-[0.16em] font-bold mb-0.5" style={{ color: shell.faint }}>
                     {amountLabel}
                   </div>
                   {amount === null ? <span style={{ color: shell.sub }}>Unknown</span> : (
@@ -178,14 +178,14 @@ function CovenantPreview({id,network,theme}) {
                       <span data-preview-kas="" dir="ltr" className="font-mono text-xl font-black leading-tight tracking-tight" style={{ color: shell.title, overflowWrap: 'anywhere' }}>
                         {amount}
                       </span>
-                      <span className="text-[10px] font-bold" style={{ color: shell.sub }}>KAS</span>
+                      <span className="text-xs font-bold" style={{ color: shell.sub }}>KAS</span>
                     </div>
                   )}
                 </div>
                 {/* Three states, three appearances. Only a covenant the chain says holds value gets
                     the live emerald pill; "unverified" is its own quiet state and is never painted
                     as either of the other two. */}
-                <span className="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border" style={fundState === FUNDED ? { color: '#34d399', background: 'rgba(52,211,153,0.12)', borderColor: 'rgba(52,211,153,0.30)' } : { color: shell.faint, background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)', borderColor: shell.cardBorder }}>
+                <span className="shrink-0 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide border" style={fundState === FUNDED ? { color: dark ? '#34d399' : '#065641', background: 'rgba(52,211,153,0.12)', borderColor: 'rgba(52,211,153,0.30)' } : { color: shell.faint, background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)', borderColor: shell.cardBorder }}>
                   
                   {fundState === FUNDED ? 'Funded' : fundState === EMPTY ? 'Empty' : 'Unverified'}
                 </span>
@@ -193,7 +193,7 @@ function CovenantPreview({id,network,theme}) {
 
               {alternate && <p className="mt-3 text-sm" style={{color:shell.sub}}>The creator supplied this address. Its balance does not prove which spending rules apply.</p>}
               {cov.address && (
-                <div className="mt-3 rounded-xl px-2.5 py-2 font-mono text-[10px] break-all" style={{ background: dark ? 'rgba(0,0,0,0.35)' : 'rgba(15,23,42,0.04)', color: shell.faint }}>
+                <div className="mt-3 rounded-xl px-2.5 py-2 font-mono text-xs break-all" style={{ background: dark ? 'rgba(0,0,0,0.35)' : 'rgba(15,23,42,0.04)', color: shell.faint }}>
                   {cov.address}
                 </div>
               )}
@@ -208,14 +208,14 @@ function CovenantPreview({id,network,theme}) {
               >
                 Open on Covex <ExternalLink size={15} />
               </a>
-              <p className="mt-2 text-center text-[10px]" style={{ color: shell.faint }}>
+              <p className="mt-2 text-center text-xs" style={{ color: shell.faint }}>
                 Connect your own Kaspa wallet on Covex. It is non-custodial. Keys never leave your wallet.
               </p>
             </>
           )}
 
           {/* Powered by Covex */}
-          <a href={window.location.origin} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-11 items-center justify-center gap-1.5 py-3 text-[10px] font-semibold tracking-wide hover:opacity-80 transition-opacity" style={{ color: shell.faint }}>
+          <a href={window.location.origin} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-11 items-center justify-center gap-1.5 py-3 text-xs font-semibold tracking-wide hover:opacity-80 transition-opacity" style={{ color: shell.faint }}>
             Powered by COVEX
           </a>
         </div>
