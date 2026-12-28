@@ -66,7 +66,7 @@ import { siteStorageHandlers } from '../lib/platform/siteStorage.js';
 import { startLive } from '../lib/platform/siteLive.js';
 import { outsideUrl, FRAME_ALLOW } from '../lib/platform/bridge.js';
 import { companionsOf } from '../lib/platform/companions.js';
-import { chatHandlers } from '../lib/platform/chat/bridge.js';
+import { chatHandlers, returnStoredChat, checkStoredReturn } from '../lib/platform/chat/bridge.js';
 import { chatIdbStore } from '../lib/platform/chat/keys.js';
 import { chatApi, chatAddress } from '../lib/platform/chat/net.js';
 import { ChatSheet, ChatKeys } from './ChatSheet.jsx';
@@ -445,10 +445,11 @@ export default function CreatorEventPage() {
 
   // The host can return a linked key's funds even when a project has
   // withdrawn its UI. Only a live, reviewed frame receives the bridge.
-  const createChat = useCallback(() => {
-    if (!project) return null;
-    const pid = project.id;
-    return chatHandlers({
+  const recoveryId=project?.id || (/^[a-f0-9]{64}$/.test(key) ? key : '');
+  const chatContext = useCallback(() => {
+    if (!recoveryId) throw new Error('The chat session has closed. Reopen this event.');
+    const pid = recoveryId;
+    return {
         projectId: pid,
         store: chatStore,
         api: chatApi(pid),
@@ -480,8 +481,8 @@ export default function CreatorEventPage() {
           signal.throwIfAborted();
           return review.finish(signed);
         },
-      });
-  }, [project, chatStore, me, reviews, askChat, say]);
+      };
+  }, [project, recoveryId, chatStore, me, reviews, askChat, say]);
 
   useEffect(() => {
     if (!project || !live || !frameRef.current || left) return undefined;
@@ -606,7 +607,7 @@ export default function CreatorEventPage() {
         return { ok: true, status: 200, reply: out, txid };
       },
       'tx.hint': async (h) => postHint({ ...h, project_id: pid }),
-      ...createChat(),
+      ...chatHandlers(chatContext()),
       // Wallet stream G2: spends that need more than one person's signature.
       ...cosignHandlers({
         me,
@@ -741,7 +742,7 @@ export default function CreatorEventPage() {
       if (change) stop.emit('wallet', change);
     }, 1000);
     return () => { window.clearInterval(timer); stop(); bridgeRef.current = null; };
-  }, [project, live, left, frameKey, page, ask, askKey, askLeave, createChat, me, say, store, eventName, reviews, dispatch]);
+  }, [project, live, left, frameKey, page, ask, askKey, askLeave, chatContext, me, say, store, eventName, reviews, dispatch]);
 
   // The site hears every change of its route values (back button, a shared link, its own set call).
   const routeKey = `${page}|${JSON.stringify(routeNow)}`;
@@ -803,14 +804,20 @@ export default function CreatorEventPage() {
   });
   const chatViewer=wallet.address && !wallet.networkMismatch && wallet.appNetwork==='mainnet'
     ? xonlyOfAddress(wallet.address) : '';
-  const reviewReturn = params => {
-    const chat=createChat();
-    if (!chat) throw new Error('The chat session has closed. Reopen this event.');
-    return chat['chat.sweep'](params);
-  };
+  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} viewer={chatViewer} projectId={recoveryId}
+    onSweep={params=>returnStoredChat(chatContext(),params)}
+    onCheckReturn={params=>checkStoredReturn(chatContext(),params)} /> : null;
+  const chatReview=chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null;
 
-
-  if (error) return <main className="ps-page"><div className="ps-wrap">
+  if (error) return <main className="ps-page">
+    <DetailsSheet icon>
+      <h2 className="ed-h4">Event record unavailable</h2>
+      <p className="ps-fine">Covex could not read this event’s public rules or status. Check the link or try again later.</p>
+      {recoveryId && <ChainId value={recoveryId} label="Event ID from link" />}
+      {keys}
+    </DetailsSheet>
+    {chatReview}
+    <div className="ps-wrap">
     <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
     <p className="ps-fine">{error === 'missing' ? 'Check the event link.' : 'The event record is unavailable. Try again shortly.'}</p>
     <Link to="/" className="cs-btn">Back to Explore</Link>
@@ -836,7 +843,7 @@ export default function CreatorEventPage() {
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
       {/* Keep the host control outside the creator frame, even when the frame offers a shortcut. */}
       <div className="ps-event-stage">
-      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys key={project.id+chatViewer} viewer={chatViewer} projectId={project.id} onSweep={reviewReturn} /></>} /> : null}</DetailsSheet>
+      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} />{keys}</>} /> : null}</DetailsSheet>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (
@@ -869,7 +876,7 @@ export default function CreatorEventPage() {
       </div>
       {toast ? <div className="ps-toast" role="status"><span className="ps-toast-from">From the event:</span> {toast}</div> : null}
       {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} event={project} />, document.body) : null}
-      {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null}
+      {chatReview}
       {keyAsk ? createPortal(<KeySheet ask={keyAsk} onAnswer={answer} />, document.body) : null}
       {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={answer} />, document.body) : null}
       {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={yes => leaveAsk.answer(yes, () => openOutside(leaveAsk.url))} />, document.body) : null}

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { chatHandlers } from '../chat/bridge.js';
+import { chatLabel } from '../chat/review.js';
+import { chatHandlers, returnStoredChat, checkStoredReturn } from '../chat/bridge.js';
 import { chatMemoryStore, makeKey, getKey, saveKey } from '../chat/keys.js';
 import { newChatKey, signUnsigned } from '../chat/crypto.js';
 import { signPsktWithKey } from '../../../wallet/ext/signPskt.js';
@@ -292,6 +293,29 @@ describe('Interrupted initial setup',()=>{
     await handlers['chat.sweep'](message);
     expect(api.relay).toHaveBeenCalledOnce();
   });
+  it.each(['lost reply','local write'])('keeps setup unusable until the exact binding is indexed after %s',async failure=>{
+    const {ctx,api,handlers,stored}=await initial();
+    const put=ctx.store.put;
+    api.send.mockImplementationOnce(async()=>{
+      if(failure==='lost reply')throw Error('Disconnected');
+      ctx.store.put=vi.fn(async()=>{throw Error('Storage unavailable');});
+      return {txid:payment,seq:3};
+    });
+    await expect(handlers['chat.setup'](message)).rejects.toThrow();
+    ctx.store.put=put;
+    const fresh=chatHandlers(ctx);
+    const bound=await stored();
+    expect(bound.unindexedBind).toBe(payment);
+    ctx.utxos.mockResolvedValue([{...coin(),txid:payment}]);
+    api.list=vi.fn(async()=>({binds:[{txid:payment,payload_hex:'abce'}]}));
+    await expect(fresh['chat.key'](message)).resolves.toMatchObject({ready:false,messages_left:0});
+    await expect(fresh['chat.topup'](message)).rejects.toThrow(/not indexed/);
+    await expect(fresh['chat.send'](message)).rejects.toThrow(/not indexed/);
+    api.list.mockResolvedValue({binds:[{txid:payment,payload_hex:bound.bindPayload}]});
+    await expect(fresh['chat.key'](message)).resolves.toMatchObject({ready:true});
+    expect((await stored()).unindexedBind).toBeUndefined();
+    expect(api.send).toHaveBeenCalledOnce();
+  });
   it.each(['interruption','wrong receipt'])('keeps the approved key and blocks replay after %s',async reason=>{
     const {ctx,api,handlers,stored}=await initial();
     api.send.mockImplementationOnce(async()=>{
@@ -387,5 +411,65 @@ describe('Durable spending and exact capacity',()=>{
     ctx.utxos.mockImplementation(async x=>x===row.player?[{...coin(0,body.transaction.outputs[0].amount),txid:payment}]:[]);
     await expect(fresh['chat.forget'](message)).resolves.toBeTruthy();
     expect(api.relay).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Independent chat returns',()=>{
+  it('escapes direction and line controls in stored labels before a review',()=>{
+    expect(chatLabel('left\u202e1|2\nX\u2028Y')).toBe('left\\u202e1|2\\u000aX\\u2028Y');
+  });
+  async function partial(){
+    const coins=Array.from({length:9},(_,i)=>coin(i));
+    const state=await setup(coins);
+    const {ctx,api,handlers,stored}=state;
+    ctx.confirm.mockResolvedValue(true);
+    api.relay.mockRejectedValueOnce(Error('No response'));
+    await expect(handlers['chat.sweep'](message)).rejects.toThrow(/uncertain/);
+    const {returning}=await stored();
+    const rest=coins.filter(c=>!returning.inputs.some(i=>i.index===c.index));
+    ctx.utxos.mockImplementation(async x=>x===state.row.player?[]:rest);
+    return {...state,rest,returning,request:{room:'Room',seat:'A',xonly:state.row.xonly,txid:payment}};
+  }
+  it('remembers a confirmed partial return even after the wallet spends its receipt',async()=>{
+    const {ctx,row,handlers,stored,rest,returning}=await partial();
+    ctx.utxos.mockImplementation(async x=>x===row.player?[{...coin(0,returning.amount),txid:payment}]:rest);
+    expect(await handlers['chat.key'](message)).toMatchObject({balance_sompi:'20000000'});
+    expect((await stored()).returning).toBeUndefined();
+    ctx.utxos.mockImplementation(async x=>x===row.player?[]:rest);
+    expect(await chatHandlers(ctx)['chat.key'](message)).toMatchObject({balance_sompi:'20000000'});
+  });
+  it('checks a historical wallet return only on request, including every input and the exact wallet output',async()=>{
+    const {ctx,row,handlers,stored,returning,request,api}=await partial();
+    const output={index:0,script_public_key:'20'+row.player+'ac',amount:Number(returning.amount)};
+    const tx={transaction_id:payment,is_accepted:true,outputs:[output],
+      inputs:returning.inputs.map(i=>({previous_outpoint_hash:i.txid,previous_outpoint_index:i.index}))};
+    const read=vi.fn();
+    await expect(handlers['chat.key'](message)).rejects.toThrow(/still being checked/);
+    expect(read).not.toHaveBeenCalled();
+    for(const bad of [{is_accepted:false},{reorged:true},{inputs:tx.inputs.slice(1)},{transaction_id:row.player},
+      {outputs:[{...output,index:1}]},{outputs:[{...output,amount:output.amount+1}]},
+      {outputs:[{...output,script_public_key:'20'+row.xonly+'ac'}]},{outputs:[output,output]}]){
+      read.mockResolvedValueOnce({...tx,...bad});
+      await expect(checkStoredReturn(ctx,request,read)).rejects.toThrow(/confirm/i);
+      expect((await stored()).returning).toEqual(returning);
+    }
+    read.mockResolvedValueOnce(tx);
+    await checkStoredReturn(ctx,request,read);
+    expect((await stored()).returning).toBeUndefined();
+    expect(await handlers['chat.key'](message)).toMatchObject({balance_sompi:'20000000'});
+    expect(api.relay).toHaveBeenCalledOnce();
+  });
+  it('restores a legacy room only for the exact saved key through the host',async()=>{
+    const {ctx,row,handlers,api}=await setup();
+    const old={...row,room:'league|A'};
+    await saveKey(ctx.store,old);
+    const request={room:old.room,seat:old.seat,xonly:old.xonly};
+    expect(()=>handlers['chat.sweep'](request)).toThrow(/valid/);
+    await expect(returnStoredChat(ctx,{...request,room:'league',seat:'A|A'})).rejects.toThrow(/changed/);
+    await expect(returnStoredChat(ctx,{...request,xonly:row.player})).rejects.toThrow(/changed/);
+    expect(ctx.confirm).not.toHaveBeenCalled();
+    await expect(returnStoredChat(ctx,request)).rejects.toThrow(/declined/i);
+    expect(ctx.confirm).toHaveBeenCalledWith('sweep',expect.objectContaining({room:'league|A',seat:'A'}));
+    expect(api.relay).not.toHaveBeenCalled();
   });
 });

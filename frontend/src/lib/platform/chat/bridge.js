@@ -8,6 +8,8 @@ import { makeBind, readRoom } from './messages.js';
 import { TYPICAL_PAYLOAD_BYTES, chatFee, messagesLeft, chatCapacity, DEFAULT_FUND_SOMPI, MIN_CHAT_COIN_SOMPI } from './tx.js';
 import { getKey, makeKey, saveKey, eventSecrets, mutedPlayers, setMuted } from './keys.js';
 
+import { matchesIndexedSpend } from '../../../wallet/core/pendingChain.js';
+import { readIndexedTransaction } from '../../../wallet/core/indexedReceipt.js';
 import { transactionIdFor } from '../../../wallet/core/broadcast.js';
 import { currentCoins, reviewChat, withChatLock, chatSubmissionSignal, dispatchGuard } from './review.js';
 import { xonlyOf } from './crypto.js';
@@ -52,6 +54,52 @@ function sigHexOf(r) {
   const h = String(v).trim().toLowerCase().replace(/^0x/, '');
   if (!/^[0-9a-f]{128}$/.test(h)) throw new Error('Covex Wallet did not return a 64 byte signature.');
   return h;
+}
+
+// Host-only recovery uses the stored tuple. Do not expose this call as a
+// creator method. Older keys can contain the storage delimiter in a label.
+async function savedRow(deps, request) {
+  const {room,seat,xonly}=request;
+  const row=await getKey(deps.store,deps.projectId,room,seat);
+  if (!row || row.project!==deps.projectId || !HEX32.test(row.project) ||
+      row.room!==room || row.seat!==seat || row.xonly!==xonly || !HEX32.test(xonly) ||
+      !HEX32.test(row.player) || row.player!==deps.viewer?.() || xonlyOf(row.priv)!==xonly) {
+    throw new Error('The saved chat key or account changed. Refresh Details.');
+  }
+  return row;
+}
+
+export function returnStoredChat(deps, request) {
+  const session=deps.signal?.();
+  return withChatLock(deps.projectId,async()=>{
+    const {room,seat}=await savedRow(deps,request);
+    return reviewChat(deps,'sweep',{room,seat},session);
+  });
+}
+
+// An already spent wallet receipt is absent from both UTXO sets. Look it
+// up by the locally recorded ID only after the person requests this read.
+export function checkStoredReturn(deps, request, read=readIndexedTransaction) {
+  const signal=deps.signal?.();
+  return withChatLock(deps.projectId,async()=>{
+    const row=await savedRow(deps,request);
+    const pending=row.returning;
+    const unconfirmed=()=>new Error('The previous return could not be confirmed. Keep the key and check again.');
+    if (!pending || !HEX32.test(pending.txid) || pending.txid!==request.txid) throw unconfirmed();
+    const tx=await read(pending.txid,signal);
+    const spent=pending.inputs.map(i=>i.txid+':'+i.index);
+    const [out]=Array.isArray(tx?.outputs)?tx.outputs:[];
+    if (!matchesIndexedSpend(pending.txid,spent,tx) || !out || tx.outputs.length!==1 ||
+        out.index!==0 || out.script_public_key!=='20'+row.player+'ac' ||
+        !['number','string'].includes(typeof out.amount) || String(out.amount)!==pending.amount ||
+        !/^[1-9][0-9]*$/.test(pending.amount)) throw unconfirmed();
+    const live=await currentCoins(deps,{...row,returning:undefined});
+    if (live.some(c=>spent.includes(c.txid+':'+c.index))) throw unconfirmed();
+    const current=await savedRow(deps,request);
+    signal?.throwIfAborted();
+    if (JSON.stringify(current.returning)!==JSON.stringify(pending)) throw unconfirmed();
+    await saveKey(deps.store,{...current,returning:undefined});
+  });
 }
 
 /**
@@ -168,7 +216,10 @@ export function chatHandlers(deps) {
     const txid=transactionIdFor({transaction:body.transaction});
     const pending=[...coins,{txid,index,amount:String(amount),daa:'0'}];
     wallet.check();
-    await saveKey(store,{...row,returning:undefined,coins:pending,coinsAt:now()});
+    const setup=!previous.player;
+    const journal={...row,returning:undefined,coins:pending,coinsAt:now(),
+      ...(setup?{unindexedBind:txid}:{})};
+    await saveKey(store,journal);
     let sent,started=false;
     try {
       wallet.check();
@@ -183,13 +234,13 @@ export function chatHandlers(deps) {
       throw new Error('Chat funding is uncertain. Check transaction '+txid+' before retrying.',{cause:error});
     }
     if (sent?.txid!==txid) throw new Error('Check the original chat funding transaction '+txid+' before retrying.');
-    if (sent.indexed===false) {
+    if (setup && (sent.indexed===false || !Number.isSafeInteger(sent.seq) || sent.seq<1)) {
       // The setup transfer is accepted, but this binding cannot be used to
       // resolve a roster. Keep the key available for an independent return.
       deps.indexWarning?.(txid);
-      await saveKey(store,{...row,coins:pending,coinsAt:now(),unindexedBind:txid});
-      return {...await status(row,pending),txid,indexed:false};
+      return {...await status(journal,pending),txid,indexed:false};
     }
+    if (setup) await saveKey(store,{...journal,unindexedBind:undefined});
     return { ...(await status(row,pending)), txid };
   }
 
@@ -206,14 +257,27 @@ export function chatHandlers(deps) {
 
   const handlers = {
     'chat.cost': async () => chatCost(),
-    'chat.key': async (p) => {
+    'chat.key': p => withChatLock(projectId,async () => {
       const view=observer();
       const row=await ownRow(p);
       view.assertActive();
-      const result=await status(view.account && row?.player===view.account ? row : null);
+      if (!view.account || row?.player!==view.account) return status(null);
+      const coins=await currentCoins(deps,row);
+      let updated=row;
+      if (row.returning) updated={...row,returning:undefined};
+      if (row.unindexedBind && row.bindPayload && api.list) {
+        try {
+          const listing=await api.list(row.room,0);
+          if (listing?.binds?.some(item=>item.txid===row.unindexedBind && item.payload_hex===row.bindPayload)) {
+            updated={...updated,unindexedBind:undefined};
+          }
+        } catch { /* Without an exact index match only recovery is available. */ }
+      }
       view.assertActive();
-      return result;
-    },
+      if (updated!==row) await saveKey(store,updated);
+      view.assertActive();
+      return status(updated,coins);
+    }),
     'chat.setup': async (p) => {
       const { room, seat } = names(p);
       const sompi = sompiOf(p?.fund_sompi, DEFAULT_FUND_SOMPI.toString());

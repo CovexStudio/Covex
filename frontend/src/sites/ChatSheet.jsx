@@ -5,7 +5,7 @@ import { ChainId } from '../components/ChainId.jsx';
 import { kas } from '../lib/platform/txSign.js';
 import { chatIdbStore } from '../lib/platform/chat/keys.js';
 import { chatApi, chatAddress } from '../lib/platform/chat/net.js';
-import { chatKeySummaries } from '../lib/platform/chat/review.js';
+import { chatKeySummaries, chatLabel } from '../lib/platform/chat/review.js';
 
 const TITLE = {
   setup:'Turn on chat for this event', topup:'Top up your chat key',
@@ -56,7 +56,7 @@ export function ChatSheet({ ask, onAnswer }) {
   );
 }
 
-export function ChatKeys({ projectId, viewer, onSweep }) {
+export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn }) {
   const store = useMemo(() => chatIdbStore(), []);
   const api = useMemo(() => chatApi(projectId), [projectId]);
   const [inventory,setInventory] = useState(null);
@@ -83,12 +83,18 @@ export function ChatKeys({ projectId, viewer, onSweep }) {
   if(inventory?.projectId!==projectId || inventory.viewer!==viewer)return null;
   const {rows,used,error}=inventory;
   if(!rows.length && !used && !error)return null;
-  const sweep=async row=>{
+  const recover=async row=>{
     if(pending)return;
     setNote('');
     setPending(true);
     try {
-      const result=await onSweep({room:row.room,seat:row.seat});
+      const request={room:row.room,seat:row.seat,xonly:row.xonly};
+      if(row.returnId){
+        await onCheckReturn({...request,txid:row.returnId});
+        setNote('The indexed transaction matches the return to your wallet.');
+        return;
+      }
+      const result=await onSweep(request);
       setNote(result.txid ? 'Return submitted for '+kas(result.swept_sompi)+'. Check the wallet for confirmation.' : 'No confirmed funds to return.');
     } catch (e) { setNote(String(e?.message || e).slice(0,240)); }
     finally { setPending(false); reload(v=>v+1); }
@@ -98,11 +104,16 @@ export function ChatKeys({ projectId, viewer, onSweep }) {
       <h4 className="ed-h4">Chat on Kaspa</h4>
       <p className="ps-fine">Each message pays a network fee from a separate chat key. Anyone can read open messages. The event interface sees direct messages before encryption.</p>
       {rows.map(r=><div key={r.xonly} className="ps-item">
-        <div className="ps-item-name">Room <bdi>{r.room}</bdi> · Seat <bdi>{r.seat}</bdi></div>
+        <div className="ps-item-name">Room <bdi>{chatLabel(r.room)}</bdi> · Seat <bdi>{chatLabel(r.seat)}</bdi></div>
         <ChainId value={chatAddress(r.xonly)} label="Chat key" />
-        {r.unindexedBind && <p role="status">Your transfer was accepted, but chat did not save the key link. Do not fund it again. Check the balance and return the funds to your wallet.</p>}
+        {r.unindexedBind && <p role="status">The chat key link is unconfirmed. Do not fund it again. Check the balance and return the funds to your wallet.</p>}
         <span className="ps-fine">{r.balance===null ? 'Balance unavailable' : kas(r.balance)}</span>
-        {r.balance>0n && r.linked && <button type="button" className="cxd-terminal-link" aria-disabled={pending} aria-busy={pending} onClick={event=>{event.currentTarget.focus();sweep(r);}}>Review return to wallet</button>}
+        {r.returnId && <>
+          <p className="ps-fine">A previous return is unresolved. Check its public transaction ID with the Kaspa indexer before trying again.</p>
+          <ChainId value={r.returnId} label="Return transaction" />
+          <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>recover(r)}>Check previous return</button>
+        </>}
+        {r.balance>0n && r.linked && <button type="button" className="cxd-terminal-link" aria-disabled={pending} aria-busy={pending} onClick={event=>{event.currentTarget.focus();recover(r);}}>Review return to wallet</button>}
       </div>)}
       {error && <p role="status">{error}</p>}
       {(error || rows.length>0) && <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>reload(v=>v+1)}>Refresh chat balances</button>}

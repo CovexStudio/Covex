@@ -10,6 +10,11 @@ import { chatCoins, chatQuote, messageTx, sweepTx, chatCapacity } from './tx.js'
 import { prepareMessage, readRoom, keyOfPlayer } from './messages.js';
 import { cleanText } from './format.js';
 
+// Render old room labels without letting invisible direction controls
+// reorder the account, amount or other text in a wallet decision.
+export const chatLabel=value=>String(value).replace(/[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu,
+  character=>'\\u'+character.charCodeAt(0).toString(16).padStart(4,'0'));
+
 const WINDOW_MS = 120000;
 const HEX32 = /^[a-f0-9]{64}$/;
 const CHANGED = 'The event, balance or wallet changed. Review chat again.';
@@ -71,7 +76,7 @@ function walletDecision(event, row, kind, info, coinHash, expires) {
     'Chat balance after this transaction ' + kas(info.remaining_sompi),
     kind === 'sweep' ? 'Send ' + kas(info.amount_sompi) + ' to ' + info.to :
       info.open ? 'Anyone can read the message.' : 'Recipient ' + info.to,
-    'Event ' + event, 'Room ' + row.room, 'Seat ' + row.seat,
+    'Event ' + event, 'Room ' + chatLabel(row.room), 'Seat ' + chatLabel(row.seat),
     'Chat key ' + row.xonly,
     'Review ' + coinHash,
     'Expires ' + new Date(expires).toISOString(),
@@ -127,7 +132,7 @@ export async function reviewChat(deps, kind, params, session) {
         JSON.stringify(await currentCoins(deps,current)) !== JSON.stringify(coins)) throw new Error(CHANGED);
     check();
   };
-  const common = {room,seat,from:deps.addressOf(row.xonly)};
+  const common = {room:chatLabel(room),seat:chatLabel(seat),from:deps.addressOf(row.xonly)};
   if (kind === 'forget') {
     if (coins.length || row.coins?.length) throw new Error('Check the chat balance and return any funds before removing the key.');
     check();
@@ -226,7 +231,7 @@ export async function chatKeySummaries(projectId,store,api,viewer) {
       const coins=await currentCoins({utxos:x=>api.utxos(x)},row);
       balance=coins.reduce((sum,c)=>sum+BigInt(c.amount),0n);
     } catch { /* No confirmed reading. */ }
-    out.push({xonly,room,seat,linked:!!player,balance,...(row.unindexedBind?{unindexedBind:row.unindexedBind}:{})});
+    out.push({xonly,room,seat,linked:!!player,balance,...(row.returning && balance===null ? {returnId:row.returning.txid}:{}),...(row.unindexedBind?{unindexedBind:row.unindexedBind}:{})});
   }
   return out;
 }
