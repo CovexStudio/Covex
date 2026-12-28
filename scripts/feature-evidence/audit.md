@@ -1,6 +1,6 @@
-# Reconcile scoped browser evidence
+# Reconcile browser and service evidence
 
-Use a fresh, trusted checkout paired with the exact packaged frontend. Run each collector serially in a loopback-only network namespace with Chromium and the frontend dependencies available. Keep all measurements outside source and build directories. Use a new private directory for each run. None of these commands should point at a server.
+Use a fresh, trusted checkout paired with the exact packaged frontend. Run each collector serially in a loopback-only network namespace with Chromium, the frontend dependencies and the locked Rust dependencies available offline. Keep all measurements outside source and build directories. Use a new private directory for each run. None of these commands should point at a server.
 
 ```bash
 set -euo pipefail
@@ -13,6 +13,8 @@ python3 -B "$s/routes.py" "$build" "$PRIVATE/bookmarks"
 python3 -B "$s/public_routes.py" "$build" "$PRIVATE/public"
 python3 -B "$s/reading.py" "$build" "$PRIVATE/reading"
 python3 -B "$s/console_checks.py" "$build" "$PRIVATE/console"
+python3 -B "$s/author.py" "$build" "$PRIVATE/author"
+CARGO_BUILD_JOBS=1 python3 -B "$s/surfaces.py" "$build" "$PRIVATE/surfaces"
 ```
 
 Record each printed scope SHA-256 separately in the trusted execution log. Supply those original digests in the following commands. Recomputing a pin from a packet under review loses the protection against replacement.
@@ -24,12 +26,18 @@ inputs=(
   --packet "$PRIVATE/public" "${PUBLIC_SHA256:?}"
   --packet "$PRIVATE/reading" "${READING_SHA256:?}"
   --packet "$PRIVATE/console" "${CONSOLE_SHA256:?}"
+  --packet "$PRIVATE/author" "${AUTHOR_SHA256:?}"
+  --packet "$PRIVATE/surfaces" "${SURFACES_SHA256:?}"
 )
 python3 -B "$s/audit.py" "$build" "$PRIVATE/audit" "${inputs[@]}"
 python3 -B "$s/audit_test.py" "$build" "${inputs[@]}"
 ```
 
-The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original five packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original seven packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+
+## Editor and service checks
+
+The authoring packet verifies persisted project contents after reopening and checks that rejected edits leave the saved project intact. The service packet runs the compiled Rust routers in memory, with a closed database and no listening port. It checks which public documents load on shared paths and whether the public router excludes operator and unmounted endpoints. These results cover the local router only. They do not establish the behavior of a deployed reverse proxy.
 
 ## Public interactions
 
@@ -71,4 +79,4 @@ python3 -B "$s/treasury_test.py" "$build"
 
 This checks large numeric tokens, address and network identity, fractional sompi, failed statistics responses and exact payment history when the legacy amount is rounded. It emits no route receipt. A failure keeps Treasury open even if the scoped packet audit succeeds. Keep the challenge output with the audit and the build manifest.
 
-See [Studio outcomes](README.md) and [bookmark outcomes](routes.md) for the other two packets. Captures apply to the observed artifact and scenarios only. The inventory is a lower bound. The audit emits only `OFFLINE` evidence. It cannot certify provenance by itself, perform live checks, make a release decision or grant credit for untested behavior. Keep the full release gate and separate independent review in place.
+See [Studio outcomes](README.md) and [bookmark outcomes](routes.md) for additional examples. Captures apply to the observed artifact and scenarios only. The inventory is a lower bound. The audit emits only `OFFLINE` evidence. It cannot certify provenance by itself, perform live checks, make a release decision or grant credit for untested behavior. Keep the full release gate and separate independent review in place.

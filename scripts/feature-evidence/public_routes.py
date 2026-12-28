@@ -1,4 +1,4 @@
-"""Measure four public route interactions against explicit expectations, entirely offline."""
+"""Measure public route interactions against explicit expectations, entirely offline."""
 import argparse
 import json
 from pathlib import Path
@@ -79,6 +79,15 @@ def contracts():
 
 
 def measure_routes(bundle, folder, probe, policy):
+    def observe(root):
+        raw = subprocess.check_output(['node', probe, root], timeout=320)
+        return json.loads(raw, object_pairs_hook=unique)
+
+    return measure(bundle, folder, observe, policy)
+
+
+def measure(bundle, folder, observe, policy):
+    """Pin the build and declarations before and after the independent observer runs."""
     bundle = bundle.resolve(strict=True)
     folder = folder.resolve()
     require(not folder.is_relative_to(ROOT) and not folder.is_relative_to(bundle),
@@ -89,8 +98,7 @@ def measure_routes(bundle, folder, probe, policy):
     files = manifest(bundle)
     candidate = write(folder, 'artifact.json', files)
     catalog = write(folder, 'catalog.json', dict(declarations=declarations, features=features))
-    raw = subprocess.check_output(['node', probe, bundle], timeout=320)
-    observations = json.loads(raw, object_pairs_hook=unique)
+    observations = observe(bundle)
     report = write(folder, 'observations.json', observations)
     assess(observations, features)
     require(manifest(bundle) == files and minimum() == declarations and policy() == features,

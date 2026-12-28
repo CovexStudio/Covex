@@ -3,18 +3,21 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
+import author
 import console_checks
 import public_routes
 import reading
 import routes
 import studio
+import surfaces
 from check import ROOT, digest, encode, minimum, pinned, require, verify_action
 from studio import manifest, write
 
 
 def policies():
     return dict(studio=studio.contracts(), bookmarks=routes.contracts(), public=public_routes.contracts(),
-                reading=reading.contracts(), console=console_checks.contracts())
+                reading=reading.contracts(), console=console_checks.contracts(),
+                author=author.contracts(), surfaces=surfaces.contracts())
 
 
 def inspect_packet(folder, pin, artifact, declarations, approved):

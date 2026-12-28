@@ -91,6 +91,17 @@ class AuditChecks(unittest.TestCase):
         self.challenge('receipts', lambda row:row[key].update(negative=row[key]['positive']), 'negative receipt')
         self.challenge('receipts', lambda row:row[key].update(live=row[key]['positive']), 'wrong receipt set')
 
+    def test_authoring_and_service_evidence_cannot_be_substituted(self):
+        for group, key, case, edited in [
+            ('author','author:insert opcode','positive',dict(reopened='51')),
+            ('surfaces','api:GET /','positive',dict(document='operator console')),
+            ('surfaces','operator:GET /payments','negative',dict(status=200)),
+            ('surfaces','unmounted:GET /zkmarket/jobs','negative',dict(status=200)),
+        ]:
+            with self.subTest(key=key):
+                self.challenge('observations', lambda row:row[key][case].update(edited),
+                               'unmatched route observations', group=group)
+
     def test_unrecovered_documents_and_false_readings(self):
         for key in ('about','readme','whitepaper','kaspa','terms','privacy','risk'):
             with self.subTest(key=key):
