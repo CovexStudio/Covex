@@ -35,7 +35,7 @@ const replies = new Map([
 ]);
 const trigger = '[data-covex-details-control]';
 const selector = 'body > [data-covex-details-host]';
-const widths = (process.env.WIDTHS || '390 1440').split(' ').map(Number);
+const widths = (process.env.WIDTHS || '390 639 1440').split(' ').map(Number);
 
 async function isolate(context, writes) {
   await context.routeWebSocket('**/*', socket => socket.close());
@@ -123,6 +123,25 @@ async function probe(page, path, capture) {
       await expect(review).toBeEnabled();
       assert(await sheet.evaluate(el=>!!el.shadowRoot.activeElement));
     }
+    // The final section must remain reachable after reflow and a nested review.
+    // A spacer that resizes its own observer target causes WebKit page errors at 639px.
+    await sheet.locator('[data-toc="inspect"]').click();
+    const heading=sheet.locator('[data-details-section="inspect"] .ed-sec-title');
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ratio:1});
+    const check=await heading.evaluate(async el=>{
+      const body=el.closest('.cxd-body');
+      const top=el.getBoundingClientRect().top;
+      const nav=body.querySelector('.ed-toc');
+      const edge=getComputedStyle(nav).position==='sticky' ? nav.getBoundingClientRect().bottom : body.getBoundingClientRect().top;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return {clear:top>=edge,stable:top===el.getBoundingClientRect().top};
+    });
+    assert.deepEqual(check,{clear:true,stable:true});
+    const overview=sheet.locator('[data-psrc-view="overview"]');
+    await expect(overview).toHaveCount(1);
+    await expect(overview).not.toContainText('Remix opens');
+    await expect(overview).not.toContainText('The ZIP preserves');
   } else {
     await expect(sheet).toContainText(path==='/pricing' ? 'Storage and placement' : 'Roadmap');
     await capture('sheet');

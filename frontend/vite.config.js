@@ -45,6 +45,8 @@ function dropBackupFiles() {
 function buildStamp() {
   return {
     name: 'covex-build-stamp',
+    // Dev servers and Vitest also call closeBundle. Preserve the last build.
+    apply: 'build',
     closeBundle() {
       // COVEX_COMMIT_SHA first, because GITHUB_SHA is the wrong answer inside a workflow_run
       // job: it is the default branch's head at trigger time, not the commit that was checked
