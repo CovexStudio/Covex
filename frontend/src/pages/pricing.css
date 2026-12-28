@@ -1,6 +1,10 @@
 .cx-plans { --plan-muted: #b7c1cc; --plan-line: rgba(215,232,245,.13); }
 .cx-plans > header h1.h-display { font-size: clamp(2.15rem,4vw,3.55rem); text-wrap: balance; }
 .cx-plans > header .lede { inline-size: min(100%, 46rem); text-wrap: pretty; }
+.pricing-board .pricing-tier-card:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: 3px;
+}
 .cx-plans .plan-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .cx-plans .pricing-tier-card { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; padding: clamp(1.125rem,1.7vw,1.5rem); }
 .cx-plans .plan-name { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }

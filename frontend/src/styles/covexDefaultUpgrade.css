@@ -1096,7 +1096,7 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl 
 @media (max-width: 639px) {
   .cxu-plan-switch {
     position: sticky;
-    top: calc(56px + env(safe-area-inset-top, 0px));
+    top: var(--cx-plan-header, var(--cx-header-height));
     z-index: 20;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1105,9 +1105,7 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl 
     padding: 4px;
     border-radius: 14px;
     border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(8, 12, 17, 0.92);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: #080c11;
   }
   .cxu-plan-switch-btn {
     min-height: 44px;
@@ -1126,7 +1124,7 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl 
     font-weight: 700;
   }
   .cxu-plan-switch-btn:focus-visible { outline: 2px solid #49eacb; outline-offset: 2px; }
-  .pricing-board [data-cx-tier] { scroll-margin-top: 124px; }
+  .pricing-board [data-cx-tier] { scroll-margin-top: calc(var(--cx-plan-picker, 54px) + 10px); }
 }
 
 /* P6: storage calculator controls reach 44 px on touch screens. */

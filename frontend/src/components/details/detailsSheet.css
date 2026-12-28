@@ -159,7 +159,10 @@
 
 /* The same usable edge belongs to creator events, games and the legacy
    return row, even while a listing resolves into its final shell. */
-:root { --cx-inspect-edge: max(12pt, 1rem); }
+:root {
+  --cx-inspect-edge: max(12pt, 1rem);
+  --cx-header-height: calc(max(51pt, 4.25rem) + env(safe-area-inset-top, 0px));
+}
 @media (max-width: 980px) {
   :root { --cx-inspect-edge: max(9pt, .75rem); }
 }
@@ -167,8 +170,10 @@
 html body nav.site-header:has(.cx-details-slot) > div:first-child {
   padding-inline-end: calc(var(--cx-inspect-edge) + env(safe-area-inset-right, 0px));
 }
+/* The inner row already reserves the safe area, including in standalone mode. */
+html body nav.site-header:has(.cx-details-slot) { padding-block-start: 0; }
 html body nav.site-header:has(.cx-details-slot) > div:first-child {
-  min-height: calc(68px + env(safe-area-inset-top, 0px));
+  min-height: var(--cx-header-height);
   padding-block: calc(9pt + env(safe-area-inset-top, 0px)) 9pt;
   height: auto;
 }
