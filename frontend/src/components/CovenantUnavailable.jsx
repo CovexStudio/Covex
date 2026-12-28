@@ -4,8 +4,11 @@ import GreenWord from './GreenWord.jsx';
 
 export function CovenantUnavailable({ reason, onRetry, studio = false }) {
   const missing = reason === 'missing';
-  const canRetry = onRetry && (!missing || studio);
-  const guidance = missing
+  const invalid = reason === 'invalid';
+  const canRetry = !invalid && onRetry && (!missing || studio);
+  const guidance = invalid
+    ? 'Check that the link contains the complete 64-character covenant ID. No covenant was opened.'
+    : missing
     ? 'The index has no record for this ID. Check the link or allow time for a recent deployment to appear.'
     : studio
       ? 'Studio couldn’t read the covenant or its page settings. Try again in a moment.'
@@ -15,7 +18,7 @@ export function CovenantUnavailable({ reason, onRetry, studio = false }) {
     <section className="mx-auto w-full max-w-3xl px-5 py-16 text-center sm:px-8 sm:py-24">
       <div role="status" aria-live="polite" aria-atomic="true">
         <h1 className="text-balance text-3xl font-extrabold leading-tight tracking-tight text-white light:text-slate-900 sm:text-5xl">
-          <GreenWord text={missing ? 'Covenant not found' : 'Covenant could not be loaded'} />
+          <GreenWord text={invalid ? 'Invalid covenant link' : missing ? 'Covenant not found' : 'Covenant could not be loaded'} />
         </h1>
         <p className="mx-auto mt-4 max-w-md text-pretty text-base leading-relaxed text-slate-200 light:text-slate-700">
           {guidance}
@@ -30,8 +33,8 @@ export function CovenantUnavailable({ reason, onRetry, studio = false }) {
             </button>
           )}
           {studio && (
-            <Link to="/" className="inline-flex min-h-11 items-center rounded text-sm font-semibold text-kaspa-green underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current light:text-teal-700">
-              Back to Explorer
+            <Link to={invalid ? '/studio' : '/'} className="inline-flex min-h-11 items-center rounded text-sm font-semibold text-kaspa-green underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current light:text-teal-700">
+              {invalid ? 'Open Studio' : 'Back to Explorer'}
             </Link>
           )}
         </div>

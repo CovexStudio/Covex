@@ -39,6 +39,36 @@ function listedEvents(){
 }
 
 export function registerVisualRoutes({test,expect,site,fixture,controlIssues,selector}) {
+  for(const width of [390,1440])test('VI Studio rejects partial covenant IDs without a lookup '+width,async({page},info)=>{
+    await page.setViewportSize({width,height:width===390?844:900});
+    await fixture(page);
+    const id='7a'.repeat(32), previous='8b'.repeat(32);
+    await page.addInitScript(last=>sessionStorage.setItem('covex.lastCovenant',last),previous);
+    const calls=[];
+    page.on('request',req=>{
+      if(new URL(req.url()).pathname.includes('/api/') && [id,previous].some(value=>req.url().includes(value)))calls.push(req.method());
+    });
+    const url=site+'/studio/'+id+'0';
+    await page.goto(url);
+    await expect(page.getByRole('heading',{name:'Invalid covenant link'})).toBeVisible();
+    expect(page.url()).toBe(url);
+    await page.screenshot({path:info.outputPath('invalid-studio.png')});
+    const action=page.locator(selector);
+    await expect(action).toHaveCount(1);
+    await action.click();
+    const panel=page.getByRole('dialog',{name:'Details',exact:true});
+    await expect(panel).toContainText('Studio link');
+    await expect(panel).not.toContainText(id);
+    await expect(panel).not.toContainText(previous);
+    await page.keyboard.press('Escape');
+    await expect(action).toBeFocused();
+    expect(calls).toEqual([]);
+    await page.getByRole('link',{name:'Open Studio',exact:true}).click();
+    await expect(page).toHaveURL(site+'/studio');
+    await action.click();
+    await expect(panel).toBeVisible();
+    await expect(panel).not.toContainText('Studio link');
+  });
   for(const result of ['ready','failed']){
     test('VI legacy listing transitions to '+result+' with Details open',async({page},info)=>{
       await fixture(page);
