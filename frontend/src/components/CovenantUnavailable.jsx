@@ -7,7 +7,7 @@ export function CovenantUnavailable({ reason, onRetry, studio = false }) {
   const invalid = reason === 'invalid';
   const canRetry = !invalid && onRetry && (!missing || studio);
   const guidance = invalid
-    ? 'Check the covenant ID in the link. It must contain 64 hexadecimal characters (0–9 and a–f).'
+    ? 'Check the covenant ID in the link. It must contain 64 hexadecimal characters. Use digits 0 to 9 and letters a to f.'
     : missing
     ? 'The index has no record for this ID. Check the link or allow time for a recent deployment to appear.'
     : studio

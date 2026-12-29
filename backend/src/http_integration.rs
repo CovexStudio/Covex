@@ -224,7 +224,7 @@ fn harness_test_signer_matches_backend_verify() {
 // ─────────────────────────── money-path seed helpers ───────────────────────────
 
 /// Seed a confirmed paid account through the real DB path so the paywall reads it
-/// exactly as production would. BUILDER grants 1 deployment, PRO grants 2, MAX grants 3.
+/// exactly as production would. Paid tiers share the same deployment grant.
 async fn seed_paid_account(db: &db::Db, address: &str, tier: &str) {
     crate::db::upgrade_account(db, address, tier, "test-payment-tx", "testnet-12")
         .await
@@ -592,7 +592,7 @@ async fn paywall_exhausted_credits_refuses(
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
     let addr = "kaspatest:qexhausted";
-    seed_paid_account(&db, addr, "BUILDER").await; // max_deployments = 1
+    seed_paid_account(&db, addr, "BUILDER").await;
     exhaust_deploys(&db, addr).await;
     let app = test_app(&db);
     let (status, body) = post_json(
@@ -605,7 +605,10 @@ async fn paywall_exhausted_credits_refuses(
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["deployments_exhausted"], true);
     assert!(body["token"].is_null());
-    assert_eq!(body["tier"], "FREE");
+    // Exhausting credits does not change the paid visibility window.
+    assert_eq!(body["tier"], "BUILDER");
+    assert_eq!(body["tier_status"], "active");
+    assert!(body["tier_expires_at"].as_i64().is_some_and(|t| t > 0));
 }
 
 // (4) Consume a token once (success + credit spent); replaying the SAME token is rejected;
@@ -618,7 +621,7 @@ async fn paywall_consume_once_then_replay_and_expired_are_rejected(
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
     let addr = "kaspatest:qconsumepro";
-    seed_paid_account(&db, addr, "PRO").await; // max_deployments = 2
+    seed_paid_account(&db, addr, "PRO").await;
     let app = test_app(&db);
     let ip = "203.0.113.14";
 
@@ -686,6 +689,199 @@ async fn paywall_consume_once_then_replay_and_expired_are_rejected(
         used_before, used_after,
         "expired consume must not spend a credit"
     );
+}
+
+// The request and the blocker use two connections to the same ephemeral
+// database. Observe an actual wait before releasing the lock.
+async fn wait_for_blocked_request(lock: &mut sqlx::PgConnection) {
+    use std::time::Duration;
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted
+                 AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+            )
+            .fetch_one(&mut *lock)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("request must reach the held database lock");
+}
+
+async fn short_lived_token(db: &db::Db, address: &str, token: &str) -> i64 {
+    seed_paid_account(db, address, "BUILDER").await;
+    sqlx::query_scalar(
+        "INSERT INTO auth_tokens
+             (token, address, network, tier, used_for_deploy, created_at, expires_at)
+         VALUES ($1, $2, 'testnet-12', 'BUILDER', 0,
+                 floor(extract(epoch from now()))::bigint,
+                 floor(extract(epoch from now()))::bigint + 2)
+         RETURNING expires_at",
+    )
+    .bind(token)
+    .bind(address)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn wait_through_expiry(conn: &mut sqlx::PgConnection, expiry: i64) {
+    sqlx::query(
+        "SELECT pg_sleep(GREATEST(0, $1::bigint - extract(epoch FROM clock_timestamp()))::float8)",
+    )
+    .bind(expiry)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    let expired: bool =
+        sqlx::query_scalar("SELECT extract(epoch FROM clock_timestamp()) >= $1::bigint")
+            .bind(expiry)
+            .fetch_one(conn)
+            .await
+            .unwrap();
+    assert!(expired);
+}
+
+async fn assert_no_debit(db: &db::Db, address: &str) {
+    let used: i16 = sqlx::query_scalar("SELECT used_for_deploy FROM auth_tokens WHERE address=$1")
+        .bind(address)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(used, 0, "expired token cannot be marked used");
+    assert_eq!(deployments_used(db, address).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_expiry_during_account_lock_rolls_back_both_rows(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    use sqlx::Connection;
+    let db = test_pool(pool_opts, conn_opts.clone()).await;
+    let app = test_app(&db);
+    let addr = "kaspatest:qheldaccount";
+    let token = "local-account-lock";
+    let mut blocker = sqlx::PgConnection::connect_with(&conn_opts).await.unwrap();
+    let expiry = short_lived_token(&db, addr, token).await;
+    let mut lock = blocker.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM app.accounts WHERE address=$1 FOR UPDATE")
+        .bind(addr)
+        .fetch_one(&mut *lock)
+        .await
+        .unwrap();
+    let ((status, body), ()) = tokio::join!(
+        post_json(
+            &app,
+            "/auth-session/consume",
+            "203.0.113.201",
+            json!({"token":token})
+        ),
+        async {
+            wait_for_blocked_request(&mut lock).await;
+            wait_through_expiry(&mut lock, expiry).await;
+            lock.commit().await.unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["consumed"], false);
+    assert_no_debit(&db, addr).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_expiry_while_waiting_for_pool_refuses_validation_and_debit(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let addr = "kaspatest:qheldpool";
+    let token = "local-pool-wait";
+    let expiry = short_lived_token(&db, addr, token).await;
+    let mut held = db.acquire().await.unwrap();
+    // Both operations must begin before the only connection is released.
+    let (valid, debit, ()) = tokio::join!(
+        biased;
+        db::validate_auth_token(&db, token, addr, "testnet-12"),
+        db::consume_auth_token(&db, token, addr, "testnet-12"),
+        async {
+            wait_through_expiry(&mut held, expiry).await;
+            drop(held);
+        }
+    );
+    assert_eq!((valid.unwrap(), debit.unwrap()), (None, None));
+    assert_no_debit(&db, addr).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn paid_status_renewal_committed_between_reads_is_active(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    use sqlx::Connection;
+    let db = test_pool(pool_opts, conn_opts.clone()).await;
+    let app = test_app(&db);
+    let addr = kaspa_addresses::Address::new(
+        kaspa_addresses::Prefix::Testnet,
+        kaspa_addresses::Version::PubKey,
+        &[255; 32],
+    )
+    .to_string();
+    seed_paid_account(&db, &addr, "BUILDER").await;
+    expire_paid_account(&db, &addr).await;
+    let mut blocker = sqlx::PgConnection::connect_with(&conn_opts).await.unwrap();
+    let mut lock = blocker.begin().await.unwrap();
+    sqlx::query("LOCK TABLE app.payments IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+    let expires: i64 = sqlx::query_scalar(
+        "UPDATE app.accounts SET tier='PRO', paid_at=floor(extract(epoch FROM now()))::bigint,
+         expires_at=floor(extract(epoch FROM now()))::bigint + $1 WHERE address=$2 RETURNING expires_at",
+    )
+    .bind(db::PAID_TIER_VALIDITY_SECS)
+    .bind(&addr)
+    .fetch_one(&mut *lock)
+    .await
+    .unwrap();
+    let uri = format!("/paid-status?address={addr}&network=testnet-12");
+    let ((status, body), ()) = tokio::join!(get_json(&app, &uri, "203.0.113.202"), async {
+        wait_for_blocked_request(&mut lock).await;
+        lock.commit().await.unwrap();
+    });
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "active");
+    assert_eq!(body["highest_tier"], "PRO");
+    assert_eq!(body["expires_at"], expires);
+    assert!(body["lapsed_tier"].is_null());
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_unavailable_token_read_is_distinct_from_unknown_token(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    db.close().await;
+    let (status, body) = post_json(
+        &app,
+        "/auth-session/consume",
+        "203.0.113.203",
+        json!({"token":"local-outage"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["consumed"], false);
+    assert_eq!(body["status"], "unavailable");
+    assert!(body["error"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(body.get("deployments_remaining").is_none());
+    assert!(!body.to_string().contains("local-outage"));
 }
 
 // (5) Consuming an unknown token is rejected.

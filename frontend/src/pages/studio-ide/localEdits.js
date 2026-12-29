@@ -36,6 +36,20 @@ export function changeFile(project,path,file) {
   return {...project,files:{...project.files,[path]:file}};
 }
 
+// Canvas and hand-edited files must remain portable to case-insensitive disks.
+// Check the entire gesture before recording any history or changing a file.
+const canvasNames = new Set([CANVAS_FILE, 'index.html', 'style.css', 'cover.svg']);
+export function preflightFiles(files, additions) {
+  const paths = new Map(Object.keys(files).map(path=>[path.toLowerCase(),path]));
+  for (const path of additions) {
+    const key=path.toLowerCase();
+    if (canvasNames.has(key) && path!==key) throw Error('This filename is reserved for '+key+'. Choose another name.');
+    if (paths.has(key) && paths.get(key)!==path) throw Error('A file named '+paths.get(key)+' already exists. Save a copy and remove the conflicting file in Code before writing '+path+'.');
+    paths.set(key,path);
+  }
+  if (paths.size>256) throw Error('This change would exceed 256 files. Remove an unused file in Code and try again.');
+}
+
 // One canvas gesture can update the board, HTML and CSS in one call stack.
 // Starting a single transaction after the gesture keeps those files together.
 export function editQueue(id, initial, report, persist = saveDesign) {

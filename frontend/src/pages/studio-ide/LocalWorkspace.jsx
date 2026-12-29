@@ -8,7 +8,8 @@ import { loadSourceDraft, newSourceDraft, sourceLanguages } from '../../lib/sour
 import { sourceVisible } from '../../lib/studioAssociation.js';
 import './localStudio.css';
 import { localFiles } from './ideApi.js';
-import { changeFile, protectedRegions, editableRegion } from './localEdits.js';
+import { sdkCompletions } from './ideSdk.js';
+import { changeFile, protectedRegions, editableRegion, preflightFiles } from './localEdits.js';
 import { openTabDesign, releaseTabEdits, tabEditQueue } from './tabEdits.js';
 import { download } from './ideCanvasExport.js';
 import { CANVAS_FILE } from './ideCanvas.js';
@@ -18,6 +19,7 @@ import LocalRehearsal from './LocalRehearsal.jsx';
 import IdeNotice from './IdeNotice.jsx';
 
 const LocalProgram = lazy(() => import('./LocalProgram.jsx'));
+const suggestions = sdkCompletions();
 const IdeCanvas = lazy(() => import('./IdeCanvas.jsx'));
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const index = 'index.html';
@@ -148,6 +150,12 @@ function DesignEditor({ initial, phone, owner, network }) {
   function change(path,file) {
     update(changeFile(latest.current,path,file));
   }
+  function beforeWrite(changes) {
+    try {
+      preflightFiles(latest.current.files,changes.map(([path])=>path));
+      return true;
+    } catch (reason) { warn(reason.message); return false; }
+  }
   function writeCanvasFile(path,text) {
     const old = latest.current.files;
     if (path===CANVAS_FILE) {
@@ -158,7 +166,7 @@ function DesignEditor({ initial, phone, owner, network }) {
     }
     if (path!==CANVAS_FILE && (protectedPaths.current || protectedRegions(old)).includes(path)) {
       review(prev=>({...prev,[path]:{old:old[path]?.text, next:text}}));
-      return;
+      return false;
     }
     change(path,{text});
   }
@@ -177,10 +185,24 @@ function DesignEditor({ initial, phone, owner, network }) {
     if (!projectPath(path) || !/\.(?:html|css|m?js|txt|json|md)$/i.test(path)) {
       return warn('Use a relative HTML, CSS, JS, JSON, TXT or Markdown filename.');
     }
-    if (paths.length>=256 || paths.some(p=>p.toLowerCase()===path.toLowerCase())) return warn('Use a unique filename and keep up to 256 files.');
+    if (Object.hasOwn(latest.current.files,path)) return warn('A file with this name already exists.');
+    if (!beforeWrite([[path]])) return;
     change(path,{text:''});
     event.currentTarget.reset();
     openFile(path);
+  }
+  function removeFile() {
+    if (active===index || !Object.hasOwn(latest.current.files,active)) return;
+    if (!window.confirm('Remove '+active+' from this copy? Links to the file will need updating. You can undo this change.')) return;
+    const before=latest.current;
+    const remaining={...before.files};
+    delete remaining[active];
+    setUndo(before);
+    if (active===page) { setPage(index);setScene(''); }
+    if (active===CANVAS_FILE) memory.current=null;
+    review(prev=>{const next={...prev};delete next[active];return next;});
+    openFile(index);
+    update({files:remaining});
   }
   function saveAsset(path,bytes) {
     const names=Object.keys(latest.current.files);
@@ -215,7 +237,7 @@ function DesignEditor({ initial, phone, owner, network }) {
     try {
       const file=exportDesign(latest.current);
       download('studio-project.json',file,'application/json');
-      announce('Exported the source, page files and assets. This file is not a recovery kit.');
+      announce('Download requested. Check your saved project file and keep any recovery files separately.');
     } catch (reason) { warn(reason.message); }
   };
   const draftFromBuild = useMemo(()=>buildCopy(id,owner,network),[id,owner,network]);
@@ -289,7 +311,7 @@ function DesignEditor({ initial, phone, owner, network }) {
     <input type="file" hidden ref={assets} onChange={upload} accept=".png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.ttf,.woff,.woff2,.otf"/>
     <Suspense fallback={<p role="status">Opening editor…</p>}>
       {mode==='Design' && <IdeCanvas localOnly files={files} memory={memory} rememberDesign={remember}
-        creator={id} onWrite={writeCanvasFile} phone={phone} openFile={openFile}
+        creator={id} onWrite={writeCanvasFile} beforeWrite={beforeWrite} phone={phone} openFile={openFile}
         openAssets={()=>assets.current.click()} onSaveAsset={saveAsset} setToast={announce} />}
       {mode==='Code' && <>
         <div className="local-tools">
@@ -301,10 +323,11 @@ function DesignEditor({ initial, phone, owner, network }) {
             <button type="submit" className="ide-btn">Add file</button>
           </form>
           <button type="button" className="ide-btn" onClick={()=>assets.current.click()}><FolderPlus size={16}/>Add asset</button>
+          {active!==index && <button type="button" className="ide-btn" onClick={removeFile}>Remove file</button>}
         </div>
         {files[active]?.bytes ? <div className="local-message">{active} · {files[active].bytes.length} bytes
           <button className="ide-btn" onClick={()=>download(active.split('/').pop(),files[active].bytes,'application/octet-stream')}>Download asset</button></div>
-          : <IdeEditor path={active} value={files[active]?.text || ''} states={editorStates} onChange={text=>change(active,{text})}/>}
+          : <IdeEditor path={active} completions={suggestions} value={files[active]?.text || ''} states={editorStates} onChange={text=>change(active,{text})}/>}
       </>}
       {mode==='Preview' && <>
         <div className="local-tools">
@@ -331,12 +354,12 @@ function DesignEditor({ initial, phone, owner, network }) {
             {Object.entries(sourceLanguages).map(([key,title])=><option key={key} value={key}>{title}</option>)}
           </select>
           <button type="button" disabled={state!=='saved'} className="ide-btn ide-btn-mint" onClick={openBuild}>Open copy in Build</button>
-          <span>Only the source goes to Build. Compiling there may send it to the compiler.</span>
+          <span>Build opens a copy of the source. Your page and input values stay here. Compilation may send the source to the compiler.</span>
         </div>
         <LocalProgram id={id} design={design} update={update} state={state} saves={saves} review={frozen} setReview={setFrozen} network={network}/>
         {changedSource && <details className="local-message"><summary>Compare with your last Build copy</summary>
           <pre>{sourceLanguages[draftFromBuild.language]}{'\n'}{draftFromBuild.source}</pre>
-          <button type="button" className="ide-btn" onClick={()=>{setUndo(design);update({program:draftFromBuild});}}>Use Build source</button>
+          <button type="button" className="ide-btn" onClick={()=>{setUndo(design);update({program:{...program,...draftFromBuild}});}}>Use Build source</button>
         </details>}
         <IdeEditor path={'program.'+({silverscript:'sil',argent:'arg',script:'asm'}[program.language])} value={program.source}
           states={editorStates} onChange={source=>update({program:{...program,source}})}/>

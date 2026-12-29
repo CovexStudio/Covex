@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { exportDesign, loadDesign, removeDesign } from '../../lib/platform/studioDraftProject.js';
+import { kitKey } from './ideCanvasFx.js';
 import { pendingChain } from '../../wallet/core/pendingChain.js';
 import { hasTabEdits } from './tabEdits.js';
 import { download } from './ideCanvasExport.js';
@@ -40,7 +41,10 @@ export default function RemoveLocalDesign({item,onCancel,onRemoved}) {
     setBusy(true);
     try {
       await removeDesign(item.id,record.revision,record.review?.id ?? null);
-      onRemoved(item.id);
+      let note='';
+      try { localStorage.removeItem(kitKey(item.id)); }
+      catch { note='Project removed. Browser storage blocked removal of the local brand kit.'; }
+      onRemoved(item.id,note);
     } catch(reason) {
       warn(reason.message);
       confirm(false);
@@ -50,8 +54,9 @@ export default function RemoveLocalDesign({item,onCancel,onRemoved}) {
   return <dialog ref={dialog} className="project-dialog local-dialog local-delete" aria-label="Remove local project"
     onCancel={e=>{e.preventDefault();if(!busy)onCancel();}}>
     <h2>Remove <bdi>{item.name || 'Untitled design'}</bdi>?</h2>
-    <p>This removes the current design and its previous version from this browser. Published files, on-chain records, Build drafts and receipts stay where they are.</p>
-    {uncertain&&<p role="alert">This browser may have unresolved payments. Check the original transaction and save your recovery files before removing a design.</p>}
+    <p>Saved {new Date(item.modified).toLocaleString()} · {item.id.slice(-8)}</p>
+    <p>This removes the design, its previous version and this project’s brand kit from this browser. Published pages, Build drafts, receipts and on-chain records stay unchanged. Keep your recovery files separately.</p>
+      {uncertain&&<p role="alert">This browser may have unresolved payments. Check the original transaction and save your recovery files before removing a design.</p>}
     {record?.review&&<p>Keep a copy of the original review. Your <Link to={'/build?draft='+record.review.id}>Build record</Link> is separate from this project.</p>}
     <div className="local-actions">
       <button type="button" className="local-secondary" disabled={!record||busy} onClick={save}>Export first</button>

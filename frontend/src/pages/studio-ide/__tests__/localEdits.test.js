@@ -1,9 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_FILE, canvasHtml, canvasCss, emptyCanvas, newItem, writeCanvas } from '../ideCanvas.js';
-import { editQueue, protectedRegions } from '../localEdits.js';
+import { editQueue, protectedRegions, preflightFiles } from '../localEdits.js';
 import { hasTabEdits, openTabDesign, releaseTabEdits, tabEditQueue } from '../tabEdits.js';
 
 describe('Local design changes',()=>{
+  it('reserves generated filenames and checks every output before changing a project',()=>{
+    const files={'index.html':{text:''}};
+    expect(()=>preflightFiles(files,['COVEX-CANVAS.JSON'])).toThrow(/reserved/i);
+    expect(()=>preflightFiles(files,['STYLE.CSS'])).toThrow(/reserved/i);
+    expect(()=>preflightFiles({...files,'Style.CSS':{text:'mine'}},[CANVAS_FILE,'style.css'])).toThrow(/Style.CSS/);
+    for(let i=0;i<254;i++)files[i+'.txt']={text:''};
+    expect(()=>preflightFiles(files,[CANVAS_FILE,'index.html','style.css'])).toThrow(/256/);
+    expect(()=>preflightFiles(files,[CANVAS_FILE,'cover.svg'])).toThrow(/256/);
+    expect(()=>preflightFiles(files,[CANVAS_FILE,'index.html'])).not.toThrow();
+    expect(Object.keys(files)).toHaveLength(255);
+  });
   const initial={revision:3, design:{name:'Initial'}};
   it('C2b retains edits after a quota failure without advancing the expected revision',async()=>{
     const report=vi.fn();

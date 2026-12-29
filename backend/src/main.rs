@@ -150,6 +150,9 @@ mod exposure_budget_tests;
 #[cfg(test)]
 mod surface_tests;
 
+#[cfg(test)]
+mod api_probe;
+
 // The admin console's read-only Postgres role (deploy/pg-console-role.sql, generated from the
 // exposure budget) applied to a fresh database and proven powerless: every write on the money
 // tables and every refusal the budget lists is asserted as SQLSTATE 42501. Compiled only under
@@ -6997,10 +7000,20 @@ struct CovenantMetadataInput {
 async fn auth_session_handler(
     Extension(db): Extension<db::Db>,
     Json(req): Json<AuthSessionRequest>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     let network = req
         .network
         .unwrap_or_else(covenant_builder::default_network);
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "token": null, "tier_status": "unavailable",
+                "address": req.address, "network": network,
+                "error": "Deployment access could not be verified. Try again later."
+            })),
+        )
+    };
 
     // TWO TIERS, deliberately separated, because they answer two different questions and mixing
     // them turns this endpoint into a tier oracle that bypasses the 30-day window.
@@ -7013,14 +7026,15 @@ async fn auth_session_handler(
     let deploy_credit_tier =
         match db::get_highest_paid_tier_for_address_any_age(&db, &req.address, &network).await {
             Ok(Some(t)) => t,
-            _ => {
-                return Json(json!({
+            Err(_) => return Err(unavailable()),
+            Ok(None) => {
+                return Ok(Json(json!({
                     "token": null,
                     "tier": "FREE",
                     "address": req.address,
                     "network": network,
                     "error": "No verified payment found for this address on this network"
-                }))
+                })))
             }
         };
     // `reported_tier` is the BOUNDED read - literally the same `db::get_paid_tier_status` call
@@ -7042,22 +7056,24 @@ async fn auth_session_handler(
             Ok(db::PaidTierStatus::Free) => ("FREE".to_string(), "free", None),
             // Same rule as /api/paid-status: a read we could not perform is reported as such and
             // never as a computed answer about the wallet.
-            Err(_) => ("FREE".to_string(), "unavailable", None),
+            Err(_) => return Err(unavailable()),
         };
 
     // Determine how many deployments this account has
     let can_deploy = db::can_deploy(&db, &req.address, &network)
         .await
-        .unwrap_or(false);
+        .map_err(|_| unavailable())?;
     if !can_deploy {
-        return Json(json!({
+        return Ok(Json(json!({
             "token": null,
-            "tier": "FREE",
+            "tier": reported_tier,
+            "tier_status": tier_status,
+            "tier_expires_at": tier_expires_at,
             "address": req.address,
             "network": network,
             "deployments_exhausted": true,
-            "error": "All deployment credits used. Pay again for another deployment."
-        }));
+            "error": "No deployment credits are available for this address."
+        })));
     }
 
     // Create a one-time auth token (valid for 1 hour). The BOUNDED tier is what gets persisted:
@@ -7074,7 +7090,7 @@ async fn auth_session_handler(
                 reported_tier,
                 deploy_credit_tier
             );
-            Json(json!({
+            Ok(Json(json!({
                 "token": token,
                 // The BOUNDED tier. See the two bindings above for why this is not the any-age
                 // value: a client must not be able to read an expired tier back as current.
@@ -7082,20 +7098,15 @@ async fn auth_session_handler(
                 // The TIER's validity, carried here so this route tells the same story as
                 // /api/paid-status: same four `status` values, same absolute `expires_at`.
                 // DELIBERATELY prefixed, because `expires_in_secs` below is the ONE HOUR TOKEN
-                // TTL and the two clocks must never be read as the same thing. Present only on
-                // the success path; the two refusal branches above carry no tier claim to date.
+                // TTL and the two clocks must never be read as the same thing.
                 "tier_status": tier_status,
                 "tier_expires_at": tier_expires_at,
                 "address": req.address,
                 "network": network,
                 "expires_in_secs": 3600
-            }))
+            })))
         }
-        Err(e) => Json(json!({
-            "token": null,
-            "tier": "FREE",
-            "error": format!("Failed to create auth token: {}", e)
-        })),
+        Err(_) => Err(unavailable()),
     }
 }
 
@@ -7104,43 +7115,36 @@ async fn auth_session_handler(
 async fn consume_auth_token_handler(
     Extension(db): Extension<db::Db>,
     Json(req): Json<ConsumeTokenRequest>,
-) -> Json<serde_json::Value> {
-    // Look up the token first (its own read; the consume below is its own transaction).
-    // On pool exhaustion fail CLOSED: never report a token as consumable when we could
-    // not read it. Any other read error reads as "not found", exactly as before.
-    let (address, network, tier, used): (String, String, String, i16) = match sqlx::query_as(
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "consumed": false,
+                "status": "unavailable",
+                "error": "Deployment access could not be verified. Check your credit balance before retrying."
+            })),
+        )
+    };
+    let token: Option<(String, String, String, i16)> = sqlx::query_as(
         "SELECT address, network, tier, used_for_deploy FROM auth_tokens WHERE token = $1",
     )
     .bind(&req.token)
     .fetch_optional(&db)
     .await
-    {
-        Ok(Some(row)) => row,
-        Ok(None) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "Token not found or expired"
-            }))
-        }
-        Err(sqlx::Error::PoolTimedOut) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "service busy, please retry"
-            }));
-        }
-        Err(_) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "Token not found or expired"
-            }))
-        }
+    .map_err(|_| unavailable())?;
+    let Some((address, network, tier, used)) = token else {
+        return Ok(Json(json!({
+            "consumed": false,
+            "error": "Token not found or expired"
+        })));
     };
 
     if used != 0 {
-        return Json(json!({
+        return Ok(Json(json!({
             "consumed": false,
             "error": "Token already used"
-        }));
+        })));
     }
 
     // Consume via the dedicated function (one Postgres transaction). It returns
@@ -7155,22 +7159,19 @@ async fn consume_auth_token_handler(
                 network,
                 remaining
             );
-            Json(json!({
+            Ok(Json(json!({
                 "consumed": true,
                 "tier": tier,
                 "address": address,
                 "network": network,
                 "deployments_remaining": remaining
-            }))
+            })))
         }
-        Ok(None) => Json(json!({
+        Ok(None) => Ok(Json(json!({
             "consumed": false,
-            "error": "Token expired or already used"
-        })),
-        Err(e) => Json(json!({
-            "consumed": false,
-            "error": format!("Failed to consume token: {}", e)
-        })),
+            "error": "The token expired, was already used, or no deployment credit remains."
+        }))),
+        Err(_) => Err(unavailable()),
     }
 }
 
@@ -7179,7 +7180,7 @@ async fn consume_auth_token_handler(
 async fn deploy_capacity_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     let address = params.get("address").cloned().unwrap_or_default();
     let network = params
         .get("network")
@@ -7187,12 +7188,21 @@ async fn deploy_capacity_handler(
         .unwrap_or_else(covenant_builder::default_network);
 
     if address.is_empty() {
-        return Json(json!({ "can_deploy": false, "error": "address required" }));
+        return Ok(Json(
+            json!({ "can_deploy": false, "error": "address required" }),
+        ));
     }
 
-    // Fully async sqlx read. A missing account row OR any DB/pool error degrades to
-    // (0, 0) exactly as the old closure's unwrap_or did: can_deploy reads false and
-    // nothing leaks (fail closed).
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "can_deploy": false, "status": "unavailable",
+                "address": address, "network": network,
+                "error": "Deployment credits could not be verified. Try again later."
+            })),
+        )
+    };
     let (max_deploy, used): (i64, i64) = sqlx::query_as(
         "SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0)
          FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1",
@@ -7201,21 +7211,23 @@ async fn deploy_capacity_handler(
     .bind(&network)
     .fetch_optional(&db)
     .await
-    .ok()
-    .flatten()
+    .map_err(|_| unavailable())?
     .unwrap_or((0, 0));
 
+    if max_deploy < 0 || used < 0 {
+        return Err(unavailable());
+    }
     let remaining = (max_deploy - used).max(0);
     let can_deploy = remaining > 0;
 
-    Json(json!({
+    Ok(Json(json!({
         "can_deploy": can_deploy,
         "deployments_remaining": remaining,
         "max_deployments": max_deploy,
         "deployments_used": used,
         "address": address,
         "network": network,
-    }))
+    })))
 }
 
 /// POST /api/covenant-metadata

@@ -114,15 +114,25 @@ export function importDesign(text) {
 async function withStore(mode, action) {
   const db = await new Promise((resolve,reject) => {
     const req = indexedDB.open('covex.studio.local', 1);
+    let blocked = false;
+    req.onblocked = () => {
+      blocked = true;
+      reject(Error('Project storage is open in another tab. Close that tab and try again.'));
+    };
     req.onupgradeneeded = () => {
+      if (blocked) { req.transaction.abort(); return; }
       for (const name of ['current','previous','index']) req.result.createObjectStore(name);
     };
     req.onerror = () => reject(req.error);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      if (blocked) req.result.close();
+      else resolve(req.result);
+    };
   });
   return new Promise((resolve,reject) => {
-    const transaction = db.transaction(['current','previous','index'],mode);
-    db.close();
+    let transaction;
+    try { transaction = db.transaction(['current','previous','index'],mode); }
+    finally { db.close(); }
     let result, failure;
     transaction.onabort = () => reject(failure || transaction.error || Error('Save interrupted.'));
     transaction.oncomplete = () => resolve(result);

@@ -2255,16 +2255,30 @@ async fn resolve_wallet_tier(
     db: &crate::db::Db,
     address: &str,
     network: &str,
-) -> (Option<String>, &'static str, Option<i64>) {
-    match crate::db::get_paid_tier_status(db, address, network).await {
-        Ok(crate::db::PaidTierStatus::Active {
-            tier, expires_at, ..
-        }) => (Some(tier), "active", Some(expires_at)),
-        Ok(crate::db::PaidTierStatus::Lapsed { expired_at, .. }) => {
-            (None, "lapsed", Some(expired_at))
-        }
-        _ => (None, "free", None),
-    }
+) -> Option<(Option<String>, &'static str, Option<i64>)> {
+    // An unavailable membership record cannot establish a storage allowance.
+    Some(
+        match crate::db::get_paid_tier_status(db, address, network)
+            .await
+            .ok()?
+        {
+            crate::db::PaidTierStatus::Active {
+                tier, expires_at, ..
+            } => (Some(tier), "active", Some(expires_at)),
+            crate::db::PaidTierStatus::Lapsed { expired_at, .. } => {
+                (None, "lapsed", Some(expired_at))
+            }
+            crate::db::PaidTierStatus::Free => (None, "free", None),
+        },
+    )
+}
+
+fn tier_unavailable() -> Response {
+    bad(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "tier_unavailable",
+        "We couldn’t verify the storage plan for this address. Try again later.",
+    )
 }
 
 fn wallet_reserved_bytes(owner_address: &str, exclude_project: Option<&str>) -> u64 {
@@ -2315,7 +2329,10 @@ async fn storage_handler(
         .map(String::from)
         .unwrap_or_else(platform_network);
     let owner_xonly = xonly_of_address(addr);
-    let (tier, paid_status, expires_at) = resolve_wallet_tier(&db, addr, &network).await;
+    let Some((tier, paid_status, expires_at)) = resolve_wallet_tier(&db, addr, &network).await
+    else {
+        return tier_unavailable();
+    };
     let spent_ids =
         crate::removed_pages::spent_studio_project_ids(&crate::chain_reads::NodeChain(client))
             .await;
@@ -2350,7 +2367,9 @@ async fn publish_handler(
         let owner_addr = b.signer_address.trim();
         let owner_xonly = xonly_of_address(owner_addr);
         let network = platform_network();
-        let (tier, _, _) = resolve_wallet_tier(&db, owner_addr, &network).await;
+        let Some((tier, _, _)) = resolve_wallet_tier(&db, owner_addr, &network).await else {
+            return tier_unavailable();
+        };
         let spent_ids = crate::removed_pages::spent_studio_project_ids(
             &crate::chain_reads::NodeChain(client.clone()),
         )
@@ -3482,7 +3501,9 @@ async fn upload_begin_handler(
     };
     if !owner_addr.is_empty() {
         let network = platform_network();
-        let (tier, _, _) = resolve_wallet_tier(&db, &owner_addr, &network).await;
+        let Some((tier, _, _)) = resolve_wallet_tier(&db, &owner_addr, &network).await else {
+            return tier_unavailable();
+        };
         let spent_ids =
             crate::removed_pages::spent_studio_project_ids(&crate::chain_reads::NodeChain(client))
                 .await;
@@ -3617,39 +3638,88 @@ async fn upload_chunk_handler(Path(up): Path<String>, Json(b): Json<ChunkBody>) 
     }
 }
 
+// Keep the bytes and their quota reservation in the shared table while the
+// plan is read. A cancelled request or a temporary outage leaves a retryable
+// upload with its original deadline. Only one successful check can take it.
+struct UploadFinish {
+    key: String,
+    project: String,
+    signer: String,
+    revision: u64,
+    created: i64,
+}
+
+impl UploadFinish {
+    fn pending<'a>(
+        table: &'a mut HashMap<String, Upload>,
+        key: &str,
+    ) -> Result<std::collections::hash_map::OccupiedEntry<'a, String, Upload>, Box<Response>> {
+        let std::collections::hash_map::Entry::Occupied(entry) = table.entry(key.to_string())
+        else {
+            return Err(Box::new(bad(
+                StatusCode::NOT_FOUND,
+                "no_upload",
+                "This upload is unknown or expired. Start again.",
+            )));
+        };
+        if !entry.get().current_at(now()) {
+            entry.remove();
+            return Err(Box::new(bad(
+                StatusCode::GONE,
+                "expired",
+                "This upload expired. Start again.",
+            )));
+        }
+        Ok(entry)
+    }
+
+    fn inspect(key: String) -> Result<Self, Box<Response>> {
+        let mut table = uploads().lock().unwrap_or_else(|e| e.into_inner());
+        let entry = Self::pending(&mut table, &key)?;
+        let x = entry.get();
+        Ok(Self {
+            key,
+            project: x.project.clone(),
+            signer: x.signer.clone(),
+            revision: x.revision,
+            created: x.created,
+        })
+    }
+
+    fn take(self) -> Result<Upload, Box<Response>> {
+        let mut table = uploads().lock().unwrap_or_else(|e| e.into_inner());
+        let entry = Self::pending(&mut table, &self.key)?;
+        let x = entry.get();
+        if x.project != self.project
+            || x.signer != self.signer
+            || x.revision != self.revision
+            || x.created != self.created
+        {
+            return Err(Box::new(bad(
+                StatusCode::CONFLICT,
+                "upload_changed",
+                "The upload changed. Review the current deployment and try again.",
+            )));
+        }
+        Ok(entry.remove())
+    }
+}
+
 async fn upload_finish_handler(
     Extension(db): Extension<crate::db::Db>,
     Extension(client): Extension<Arc<KaspaRpcClient>>,
     Path(up): Path<String>,
 ) -> Response {
-    let taken = {
-        let mut u = uploads().lock().unwrap_or_else(|e| e.into_inner());
-        u.remove(&hex_clean(&up))
-    };
-    let Some(x) = taken else {
-        return bad(
-            StatusCode::NOT_FOUND,
-            "no_upload",
-            "This upload is unknown or expired. Start again.",
-        );
-    };
-    if !x.current_at(now()) {
-        return bad(
-            StatusCode::GONE,
-            "expired",
-            "This upload expired. Start again.",
-        );
-    }
-    let files = match finish_files(&x) {
-        Ok(f) => f,
-        Err(e) => return bad(StatusCode::BAD_REQUEST, "incomplete", e),
+    let pending = match UploadFinish::inspect(hex_clean(&up)) {
+        Ok(pending) => pending,
+        Err(response) => return *response,
     };
     let network = platform_network();
-    let owner_addr = if !x.signer.is_empty() {
-        x.signer.clone()
+    let owner_addr = if !pending.signer.is_empty() {
+        pending.signer.clone()
     } else {
         load_arc("projects")
-            .get(&x.project)
+            .get(&pending.project)
             .and_then(|p| p["owner_address"].as_str())
             .unwrap_or("")
             .to_string()
@@ -3657,7 +3727,18 @@ async fn upload_finish_handler(
     let (tier, _, _) = if owner_addr.is_empty() {
         (None, "free", None)
     } else {
-        resolve_wallet_tier(&db, &owner_addr, &network).await
+        let Some(plan) = resolve_wallet_tier(&db, &owner_addr, &network).await else {
+            return tier_unavailable();
+        };
+        plan
+    };
+    let x = match pending.take() {
+        Ok(upload) => upload,
+        Err(response) => return *response,
+    };
+    let files = match finish_files(&x) {
+        Ok(f) => f,
+        Err(e) => return bad(StatusCode::BAD_REQUEST, "incomplete", e),
     };
     let spent_ids =
         crate::removed_pages::spent_studio_project_ids(&crate::chain_reads::NodeChain(client))
@@ -4394,7 +4475,9 @@ async fn cover_upload_handler(
         );
     };
     let network = platform_network();
-    let (tier, _, _) = resolve_wallet_tier(&db, &owner_hint, &network).await;
+    let Some((tier, _, _)) = resolve_wallet_tier(&db, &owner_hint, &network).await else {
+        return tier_unavailable();
+    };
     let spent_ids =
         crate::removed_pages::spent_studio_project_ids(&crate::chain_reads::NodeChain(client))
             .await;
@@ -5087,7 +5170,9 @@ async fn card_code_upload_handler(
         );
     };
     let network = platform_network();
-    let (tier, _, _) = resolve_wallet_tier(&db, &owner_hint, &network).await;
+    let Some((tier, _, _)) = resolve_wallet_tier(&db, &owner_hint, &network).await else {
+        return tier_unavailable();
+    };
     let spent_ids =
         crate::removed_pages::spent_studio_project_ids(&crate::chain_reads::NodeChain(client))
             .await;
@@ -5542,6 +5627,22 @@ pub fn companion_names(p: &Value) -> std::collections::HashSet<String> {
 
 pub type LineageOutput = (u32, String, Vec<u8>, Vec<u8>, u64);
 
+/// Shared immutable snapshots for resolving script collisions in mixed spends.
+#[derive(Default)]
+pub(crate) struct LineageOwners {
+    pub(crate) coins: Arc<BTreeMap<String, Value>>,
+    pub(crate) projects: Arc<BTreeMap<String, Value>>,
+}
+
+impl LineageOwners {
+    pub(crate) fn current() -> Self {
+        Self {
+            coins: load_arc("coins"),
+            projects: load_arc("projects"),
+        }
+    }
+}
+
 /// What one transaction that spends a coin of event `p` tells: the outputs that are coins of the
 /// event's contracts, as (output index, contract, state, redeem, value). The state comes from a
 /// CVX1 payload entry, or is the contract's compiled state when the output is that exact script.
@@ -5684,37 +5785,9 @@ pub async fn observe_block(block: &kaspa_rpc_core::RpcBlock) {
         }
         let _g = lock().lock().await;
         let mut coins = load("coins");
-        let n = rows.len();
-        for (cid, _pid, mut row) in rows {
-            row["covenant_id"] = json!(cid);
-            let prev = coins.get(&cid).cloned();
-            if prev
-                .as_ref()
-                .map(|x| x["txid"] == row["txid"] && x["index"] == row["index"])
-                .unwrap_or(false)
-            {
-                continue;
-            }
-            if row["parent_covenant_id"].is_null() {
-                row["parent_covenant_id"] = prev
-                    .as_ref()
-                    .map(|x| x["parent_covenant_id"].clone())
-                    .unwrap_or(Value::Null);
-            }
-            row["genesis_txid"] = prev
-                .as_ref()
-                .and_then(|x| x.get("genesis_txid").cloned())
-                .unwrap_or(json!(v.tx_id));
-            let mut hist = prev
-                .as_ref()
-                .and_then(|x| x["history"].as_array().cloned())
-                .unwrap_or_default();
-            hist.push(json!({ "txid": v.tx_id, "index": row["index"], "seen_at": now() }));
-            if hist.len() > 64 {
-                hist.drain(..hist.len() - 64);
-            }
-            row["history"] = json!(hist);
-            coins.insert(cid, row);
+        let n = record_lineage(&mut coins, rows, &v.tx_id);
+        if n == 0 {
+            continue;
         }
         let _ = save(
             "coins",
@@ -5722,6 +5795,64 @@ pub async fn observe_block(block: &kaspa_rpc_core::RpcBlock) {
             &json!({"at": now(), "event": "follow", "txid": v.tx_id, "n": n}),
         );
     }
+}
+
+fn record_lineage(
+    coins: &mut BTreeMap<String, Value>,
+    rows: Vec<(String, String, Value)>,
+    txid: &str,
+) -> usize {
+    // The same redeem script can be deployed by several events. A script
+    // match alone cannot move a known ID, or identify an ambiguous new child.
+    let mut candidates = HashMap::new();
+    for (cid, pid, row) in &rows {
+        if !coins.contains_key(cid) {
+            let parent = (pid.clone(), row["parent_covenant_id"].clone());
+            let first = candidates
+                .entry(cid.clone())
+                .or_insert_with(|| Some(parent.clone()));
+            if first.as_ref() != Some(&parent) {
+                *first = None;
+            }
+        }
+    }
+    let mut n = 0;
+    for (cid, pid, mut row) in rows {
+        if candidates.get(&cid) == Some(&None) {
+            continue;
+        }
+        row["covenant_id"] = json!(cid);
+        let prev = coins.get(&cid).cloned();
+        if prev.as_ref().is_some_and(|x| {
+            x["project_id"].as_str() != Some(pid.as_str())
+                || !row["parent_covenant_id"].is_null()
+                || (x["txid"] == row["txid"] && x["index"] == row["index"])
+        }) {
+            continue;
+        }
+        if row["parent_covenant_id"].is_null() {
+            row["parent_covenant_id"] = prev
+                .as_ref()
+                .map(|x| x["parent_covenant_id"].clone())
+                .unwrap_or(Value::Null);
+        }
+        row["genesis_txid"] = prev
+            .as_ref()
+            .and_then(|x| x.get("genesis_txid").cloned())
+            .unwrap_or(json!(txid));
+        let mut hist = prev
+            .as_ref()
+            .and_then(|x| x["history"].as_array().cloned())
+            .unwrap_or_default();
+        hist.push(json!({ "txid": txid, "index": row["index"], "seen_at": now() }));
+        if hist.len() > 64 {
+            hist.drain(..hist.len() - 64);
+        }
+        row["history"] = json!(hist);
+        coins.insert(cid, row);
+        n += 1;
+    }
+    n
 }
 
 // ── latest coin tracking (gap 8) ─────────────────────────────────────────────
@@ -7551,6 +7682,76 @@ mod tests {
         assert!(finish_files(&up).is_err());
     }
 
+    fn pending_finish_upload(key: &str) -> i64 {
+        let contents = b"<p>Upload recovery</p>";
+        let created = now() - 3;
+        let mut upload = Upload {
+            project: key.to_string(),
+            entry: "index.html".into(),
+            signer: format!("synthetic-owner-{key}"),
+            signature: "fixture".into(),
+            created,
+            revision: 1,
+            meta: BTreeMap::from([("index.html".into(), (contents.len(), sha256_hex(contents)))]),
+            got: BTreeMap::new(),
+        };
+        add_chunk(&mut upload, "index.html", 0, &contents[..6]).unwrap();
+        add_chunk(&mut upload, "index.html", 6, &contents[6..]).unwrap();
+        assert!(uploads()
+            .lock()
+            .unwrap()
+            .insert(key.into(), upload)
+            .is_none());
+        created
+    }
+
+    #[tokio::test]
+    async fn upload_finish_outage_preserves_bytes_deadline_and_reservation_for_retry() {
+        let key = "a6".repeat(32);
+        let owner = format!("synthetic-owner-{key}");
+        let created = pending_finish_upload(&key);
+        // A closed lazy pool fails at acquire. Neither client connects.
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy_with(sqlx::postgres::PgConnectOptions::new());
+        db.close().await;
+        let client = crate::wrpc::direct_client("ws://127.0.0.1:17217").unwrap();
+        let contents = b"<p>Upload recovery</p>";
+        for _ in 0..2 {
+            let response = upload_finish_handler(
+                Extension(db.clone()),
+                Extension(client.clone()),
+                Path(key.clone()),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(wallet_reserved_bytes(&owner, None), contents.len() as u64);
+            let pending = uploads().lock().unwrap();
+            let upload = pending.get(&key).expect("a failed check must be retryable");
+            assert_eq!(upload.created, created);
+            assert_eq!(finish_files(upload).unwrap()["index.html"], contents);
+        }
+        // Two successful plan reads can race after the outage clears.
+        let first = UploadFinish::inspect(key.clone()).unwrap();
+        let second = UploadFinish::inspect(key.clone()).unwrap();
+        let upload = first.take().unwrap();
+        assert_eq!(finish_files(&upload).unwrap()["index.html"], contents);
+        assert_eq!(second.take().err().unwrap().status(), StatusCode::NOT_FOUND);
+        assert_eq!(wallet_reserved_bytes(&owner, None), 0);
+    }
+
+    #[test]
+    fn upload_finish_rechecks_deadline_and_identity_after_plan_read() {
+        let key = "a7".repeat(32);
+        pending_finish_upload(&key);
+        let earlier = UploadFinish::inspect(key.clone()).unwrap();
+        uploads().lock().unwrap().get_mut(&key).unwrap().revision += 1;
+        assert_eq!(earlier.take().err().unwrap().status(), StatusCode::CONFLICT);
+        let newer = UploadFinish::inspect(key.clone()).unwrap();
+        uploads().lock().unwrap().get_mut(&key).unwrap().created = now() - UPLOAD_TTL_SECS;
+        assert_eq!(newer.take().err().unwrap().status(), StatusCode::GONE);
+        assert!(!uploads().lock().unwrap().contains_key(&key));
+    }
+
     #[test]
     fn review_accepts_a_plain_site() {
         let f = files(&[("index.html", "<!doctype html><link rel=stylesheet href=\"s.css\"><script src=\"app.js\"></script><img src=\"a/b.png\">"), ("s.css", "body{background:url(a/b.png)}"), ("app.js", "document.body.textContent='hi'"), ("a/b.png", "x")]);
@@ -8041,6 +8242,51 @@ mod tests {
             normalize_record(&r).is_err(),
             "a companion of a companion is refused"
         );
+    }
+
+    #[test]
+    fn shared_script_does_not_transfer_an_existing_covenant_to_another_event() {
+        let a = "aa".repeat(32);
+        let b = "bb".repeat(32);
+        let child = "cc".repeat(32);
+        let ambiguous = "dd".repeat(32);
+        let txid = "99".repeat(32);
+        let mut coins = BTreeMap::from([
+            (
+                a.clone(),
+                json!({"project_id":"A","txid":"01".repeat(32),"index":0}),
+            ),
+            (
+                b.clone(),
+                json!({"project_id":"B","txid":"02".repeat(32),"index":0,"parent_covenant_id":"older"}),
+            ),
+        ]);
+        let candidate = |id: &str, pid: &str, index: u32, parent: Option<&str>| {
+            (
+                id.to_owned(),
+                pid.to_owned(),
+                json!({
+                    "project_id":pid,"txid":txid,"index":index,"parent_covenant_id":parent
+                }),
+            )
+        };
+        // Both event scripts match the B continuation. A is seen first.
+        let rows = vec![
+            candidate(&b, "A", 1, Some(&a)),
+            candidate(&a, "A", 0, None),
+            candidate(&b, "B", 1, None),
+            candidate(&child, "A", 2, Some(&a)),
+            candidate(&ambiguous, "A", 3, Some(&a)),
+            candidate(&ambiguous, "B", 3, Some(&b)),
+        ];
+        assert_eq!(record_lineage(&mut coins, rows, &txid), 3);
+        assert!(!coins.contains_key(&ambiguous));
+        assert_eq!(coins[&b]["project_id"], "B");
+        assert_eq!(coins[&b]["parent_covenant_id"], "older");
+        assert_eq!(coins[&b]["txid"], txid);
+        assert_eq!(coins[&a]["project_id"], "A");
+        assert_eq!(coins[&child]["parent_covenant_id"], a);
+        assert_eq!(coins[&child]["project_id"], "A");
     }
 
     #[test]

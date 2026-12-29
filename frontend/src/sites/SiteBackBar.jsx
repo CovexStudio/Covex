@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom';
 import DetailsSheet from '../components/details/DetailsSheet.jsx';
 import './SiteBackBar.css';
 
-// Only an opened event supplies a record. Loading, invalid and missing links keep the back action.
+// Only a resolved event contributes an inspector. Keep the back link available
+// while loading and on missing pages, even outside the shared header.
 // `label` (optional) sits between them: the integrated event shell names the event and its creator there.
 export default function SiteBackBar({ details = null, detailsTitle = 'Details', label = null }) {
   const ref = useRef(null);
@@ -44,7 +45,7 @@ export default function SiteBackBar({ details = null, detailsTitle = 'Details', 
         </svg>
       </Link>
       {label ? <div className="cs-backbar-label">{label}</div> : null}
-      {details && <DetailsSheet icon title={detailsTitle}>{details}</DetailsSheet>}
+      {details ? <DetailsSheet icon title={detailsTitle}>{details}</DetailsSheet> : null}
     </div>
   );
 }

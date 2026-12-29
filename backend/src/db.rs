@@ -1649,16 +1649,18 @@ pub const PAID_TIER_VALIDITY_SECS: i64 = 2_592_000;
 /// and so an operator reading the row sees a plain figure instead of a sentinel.
 pub const PAID_TIER_DEPLOYMENT_GRANT: i64 = 1_000_000;
 
-/// Unix seconds now, for the read-side tier window. Kept beside the constant so both branches
-/// of the tier read compute their cutoff identically.
-fn tier_window_start_now() -> i64 {
-    let now = std::time::SystemTime::now()
+fn tier_clock_now() -> i64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
+        .unwrap_or(0)
+}
+
+/// Earliest paid timestamp within the current tier window, in Unix seconds.
+fn tier_window_start_now() -> i64 {
     // Saturating so a badly-set clock produces "everything expired" rather than an overflow
     // panic. Visibility only, so the worst case is a lapsed badge, never a lost credit.
-    now.saturating_sub(PAID_TIER_VALIDITY_SECS)
+    tier_clock_now().saturating_sub(PAID_TIER_VALIDITY_SECS)
 }
 
 /// Network-scoped aggregates for the explorer header.
@@ -3124,9 +3126,9 @@ async fn highest_paid_tier_since(
         account_q = account_q.bind(floor);
     }
     account_q = account_q.bind(PAID_TIER_VALIDITY_SECS);
-    // Unchanged contract: a read error on this branch reads as "no account row" and falls
-    // through to payments, exactly as before.
-    let account_row: Option<(String, i64, i64)> = account_q.fetch_optional(db).await.ok().flatten();
+    // Only fall back after a successful read. The payments table cannot tell
+    // whether an inaccessible account has an active or extended entitlement.
+    let account_row: Option<(String, i64, i64)> = account_q.fetch_optional(db).await?;
     if let Some(row) = account_row {
         if row.0 != FREE_TIER {
             return Ok(Some(row));
@@ -3229,32 +3231,35 @@ pub enum PaidTierStatus {
 /// the same floor, so `Active { tier }` is by construction the exact value that function hands
 /// back, and the two can never disagree about who is paid. The lapsed arm then re-reads with no floor,
 /// which is the only way to tell "never paid" from "paid, expired": both are `None` to the
-/// bounded read.
-///
-/// The unbounded read here is a REPORTING read and produces no entitlement: its tier is only ever
-/// surfaced as `Lapsed`, never as the current tier. The deploy-credit path is a separate caller
-/// (`get_highest_paid_tier_for_address_any_age`) and is unaffected.
+/// bounded read. A renewal can commit between these queries, so classify the
+/// observed window by its absolute expiry, including on the fallback read.
+/// Deployment credits use a separate check and do not expire with visibility.
 pub async fn get_paid_tier_status(
     db: &Db,
     address: &str,
     network: &str,
 ) -> anyhow::Result<PaidTierStatus> {
-    if let Some((tier, paid_at, expires_at)) =
-        highest_paid_tier_since(db, address, network, Some(tier_window_start_now())).await?
-    {
-        return Ok(PaidTierStatus::Active {
+    let active =
+        highest_paid_tier_since(db, address, network, Some(tier_window_start_now())).await?;
+    let (tier, paid_at, expires_at) = match active {
+        Some(row) => row,
+        None => match highest_paid_tier_since(db, address, network, None).await? {
+            Some(row) => row,
+            None => return Ok(PaidTierStatus::Free),
+        },
+    };
+    if expires_at >= tier_clock_now() {
+        Ok(PaidTierStatus::Active {
             tier,
             paid_at,
             expires_at,
-        });
-    }
-    match highest_paid_tier_since(db, address, network, None).await? {
-        Some((tier, paid_at, expired_at)) => Ok(PaidTierStatus::Lapsed {
+        })
+    } else {
+        Ok(PaidTierStatus::Lapsed {
             tier,
             paid_at,
-            expired_at,
-        }),
-        None => Ok(PaidTierStatus::Free),
+            expired_at: expires_at,
+        })
     }
 }
 
@@ -4422,19 +4427,14 @@ pub async fn validate_auth_token(
     address: &str,
     network: &str,
 ) -> anyhow::Result<Option<(String, String)>> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT address, tier FROM auth_tokens
          WHERE token = $1 AND address = $2 AND network = $3
-         AND used_for_deploy = 0 AND expires_at > $4",
+         AND used_for_deploy = 0 AND expires_at > floor(extract(epoch FROM clock_timestamp()))::bigint",
     )
     .bind(token)
     .bind(address)
     .bind(network)
-    .bind(now)
     .fetch_optional(db)
     .await?;
     Ok(row)
@@ -4443,98 +4443,82 @@ pub async fn validate_auth_token(
 /// Consume an auth token (mark as used for deployment).
 ///
 /// Returns `Some(remaining_deployments)` ONLY when THIS call's atomic UPDATE actually
-/// consumed the row (a valid, unexpired, unused token for this address+network), and
-/// `None` when nothing was consumed - an expired, already-used, or mismatched token.
+/// consumed the row and charged one available credit on the same active account.
+/// Return `None` on an invalid token or if another request took the last credit.
 ///
 /// The `None` arm is load-bearing and must stay distinct from `Some(0)`: previously this
 /// returned a bare `i32` and yielded `Ok(0)` for BOTH "no row matched" AND "valid consume
 /// that left 0 credits". The handler maps a successful consume to `{"consumed": true}`, so
 /// the collapsed `Ok(0)` made an EXPIRED token a reusable fake paywall credential
 /// (consumed:true forever) and reported success to the loser of a concurrent
-/// double-consume race. Returning `Ok(None)` on `updated == 0` lets the handler fail closed.
+/// double-consume race. A missing row on either update fails closed.
 ///
-/// MONEY-PATH TRANSACTION (plan 3f, path 1): the rowcount-CAS consume, the
+/// MONEY-PATH TRANSACTION (plan 3f, path 1): the single-use token update, the
 /// deployments_used increment, and the remaining-credits read now run in ONE
 /// Postgres transaction. The old SQLite version relied on all three statements
 /// sharing a single locked connection; under an async pool each statement could
 /// otherwise land on a DIFFERENT connection, letting a crash between them consume
-/// a token without spending a credit. The rowcount CAS stays the gate.
+/// a token without spending a credit.
 pub async fn consume_auth_token(
     db: &Db,
     token: &str,
     address: &str,
     network: &str,
-) -> anyhow::Result<Option<i32>> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-
+) -> anyhow::Result<Option<i64>> {
     let mut tx = db.begin().await?;
 
-    // Mark token used
-    let updated = sqlx::query(
+    // Sample the database clock after acquiring a connection. PostgreSQL's
+    // now() stays fixed at the start of the transaction across lock waits.
+    let expiry: Option<i64> = sqlx::query_scalar(
         "UPDATE auth_tokens SET used_for_deploy = 1
          WHERE token = $1 AND address = $2 AND network = $3
-         AND used_for_deploy = 0 AND expires_at > $4",
+         AND used_for_deploy = 0 AND expires_at > floor(extract(epoch FROM clock_timestamp()))::bigint
+         RETURNING expires_at",
     )
     .bind(token)
     .bind(address)
     .bind(network)
-    .bind(now)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-
-    if updated == 0 {
-        // Nothing was consumed (expired / already used / mismatched). Fail closed:
-        // do NOT touch the deployment counter and report the non-consume as `None`.
-        // Rollback is best-effort (nothing was modified); dropping the tx would
-        // roll back too.
-        tx.rollback().await.ok();
-        return Ok(None);
-    }
-
-    // Increment deployment counter
-    sqlx::query(
-        "UPDATE accounts SET deployments_used = deployments_used + 1
-         WHERE address = $1 AND network = $2",
-    )
-    .bind(address)
-    .bind(network)
-    .execute(&mut *tx)
-    .await?;
-
-    // Return remaining deployments (missing account row reads as 0, as before)
-    let remaining: i64 = sqlx::query_scalar(
-        "SELECT max_deployments - deployments_used FROM accounts
-         WHERE address = $1 AND network = $2",
-    )
-    .bind(address)
-    .bind(network)
     .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or(0);
+    .await?;
+    let Some(expiry) = expiry else {
+        tx.rollback().await?;
+        return Ok(None);
+    };
 
+    // RETURNING runs after the update has acquired the account lock. A
+    // token may have expired while waiting for either row. Roll back both
+    // writes unless the same token is still valid at the debit.
+    let debit: Option<(i64, bool)> = sqlx::query_as(
+        "UPDATE accounts SET deployments_used = deployments_used + 1
+         WHERE address = $1 AND network = $2 AND is_active = 1
+         AND deployments_used >= 0 AND deployments_used < max_deployments
+         RETURNING max_deployments - deployments_used,
+                   $3::bigint > floor(extract(epoch FROM clock_timestamp()))::bigint",
+    )
+    .bind(address)
+    .bind(network)
+    .bind(expiry)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((remaining, true)) = debit else {
+        tx.rollback().await?;
+        return Ok(None);
+    };
     tx.commit().await?;
-
-    Ok(Some((remaining.max(0)) as i32))
+    Ok(Some(remaining))
 }
 
 /// Check if address can deploy on this network.
 pub async fn can_deploy(db: &Db, address: &str, network: &str) -> anyhow::Result<bool> {
-    let remaining: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(max_deployments, 0) - COALESCE(deployments_used, 0)
+    let available: Option<bool> = sqlx::query_scalar(
+        "SELECT deployments_used >= 0 AND deployments_used < max_deployments
          FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1",
     )
     .bind(address)
     .bind(network)
     .fetch_optional(db)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(0);
-    Ok(remaining > 0)
+    .await?;
+    Ok(available.unwrap_or(false))
 }
 
 // ── Address display names (profile track, phase 1) ────────────────────────────────────────────

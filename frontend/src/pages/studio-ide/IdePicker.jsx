@@ -15,34 +15,6 @@ import LocalGallery from './LocalGallery.jsx';
 import ProjectPreview from './ProjectPreview.jsx';
 
 
-// Decorative workspace sketch. Never loads a user's project files.
-function WorkspacePreview() {
-  const line = (w, c = '#2a3b44') => <span className="studio-ghost-line" style={{ width: w, background: c }} />;
-  return <div className="studio-ghost" aria-hidden="true" data-testid="studio-workspace-preview">
-    <div className="studio-ghost-bar">{line('38px', '#1f4a45')}{line('52px')}{line('44px')}<span className="studio-ghost-grow" />{line('46px', '#1f4a45')}</div>
-    <div className="studio-ghost-main">
-      <div className="studio-ghost-files">
-        <small>Files</small>
-        {[['index.html', '70%'], ['style.css', '58%'], ['app.js', '50%'], ['cover.svg', '62%']].map(([n, w]) => <span key={n} className="studio-ghost-file"><i />{line(w)}</span>)}
-      </div>
-      <div className="studio-ghost-code">
-        <small>Code</small>
-        {[['18%', '#2d6f66'], ['62%', '#2a3b44'], ['48%', '#3a4a2e'], ['74%', '#2a3b44'], ['40%', '#2d6f66'], ['66%', '#2a3b44'], ['30%', '#2a3b44'], ['56%', '#3a4a2e'], ['44%', '#2a3b44']].map(([w, c], i) => <span key={i} className="studio-ghost-row"><b>{i + 1}</b>{line(w, c)}</span>)}
-      </div>
-      <div className="studio-ghost-preview">
-        <small>Live preview</small>
-        <span className="studio-ghost-hero" />
-        {line('64%', '#33454e')}{line('46%', '#2a3b44')}
-        <span className="studio-ghost-btn" />
-      </div>
-    </div>
-    <div className="studio-ghost-term">
-      <small>Terminal</small>
-      <span className="studio-ghost-row"><b>&gt;</b>{line('42%', '#2d6f66')}</span>
-      <span className="studio-ghost-row"><b>&gt;</b>{line('58%', '#2a3b44')}</span>
-    </div>
-  </div>;
-}
 
 const size=12;
 const dateFormat = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric'});
@@ -237,7 +209,7 @@ function Collection({owner,network,rows,status,retry}) {
         ? <p>Your projects are in the archive.</p>
         : !!rows.length && !matches.length && <p>No matching projects. <button onClick={()=>{search('');filter('');}}>Clear filters</button></p>}
     </div>
-    <LocalGallery empty={!rows.length && status!=='checking'}><WorkspacePreview /></LocalGallery>
+    <LocalGallery empty={!rows.length && status!=='checking'} />
     {!!matches.length && <ul aria-label="Your projects" className={rows.length===1?'project-list single':'project-list'}>
       {matches.slice(index*size,index*size+size).map(r=><Covenant owner={owner} single={rows.length===1} row={r} key={r.id} archived={archived.has(r.id)} archive={archive}/>)}
     </ul>}

@@ -31,14 +31,17 @@ describe('Details deep links', () => {
 });
 
 describe('the control is built into every event shell', () => {
-  it('SiteBackBar only draws the Details control when the event supplies content', () => {
+  it('SiteBackBar draws one control for the selected event and none on an empty shell', () => {
     const bar = strip(SRC('sites/SiteBackBar.jsx'));
     expect(bar).toMatch(/import DetailsSheet from '\.\.\/components\/details\/DetailsSheet\.jsx'/);
-    expect(bar).toMatch(/\{details && <DetailsSheet icon title=\{detailsTitle\}>\{details\}<\/DetailsSheet>\}/);
+    expect(bar).toMatch(/<DetailsSheet icon title=\{detailsTitle\}>\{details\}<\/DetailsSheet>/);
+    expect(bar).toMatch(/details \?\s*<DetailsSheet/);
+    expect(strip(SRC('pages/CovenantEmbed.jsx'))).not.toContain('DetailsSheet');
   });
   it('every event shell hands its Details content to the bar', () => {
-    expect(strip(SRC('sites/CovenantSite.jsx'))).toMatch(/<SiteBackBar details=\{game && \(!covenantId \|\| row\) \? <CovenantDetails /);
+    expect(strip(SRC('sites/CovenantSite.jsx'))).toMatch(/<SiteBackBar details=\{game && \(row \|\| eventListing\) \? <CovenantDetails /);
     expect(strip(SRC('sites/raffle/RaffleSite.jsx'))).toMatch(/<SiteBackBar details=\{row \? <CovenantDetails kind="raffle"/);
+    expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \?[\s\S]*?\s: null\}/);
     expect(strip(SRC('components/ChessGamePage.jsx'))).toMatch(/<SiteBackBar details=\{data\.row \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('pages/StudioGames.jsx'))).toMatch(/<SiteBackBar details=\{game \? \(kind === 'chess' \? <CovenantDetails kind="chess"/);
     expect(strip(SRC('sites/ClaimedSite.jsx'))).toMatch(/<SiteBackBar details=\{!error && data && claim \? <Details claim=\{claim\} spec=\{spec\} evidence=\{evidence\} liveAddress=\{liveAddress\} \/> : null\}/);

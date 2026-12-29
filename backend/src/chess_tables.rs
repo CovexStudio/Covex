@@ -33,11 +33,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chain_reads::is_hex32;
-#[cfg(test)]
-pub use crate::chain_reads::Utxo;
 // Preserve the existing imports for table, game and historical claim readers.
 pub use crate::chain_reads::{
-    p2sh_address, parse_covenant_lines, BoxFut, ChainRead as ChessChain, NodeChain,
+    p2sh_address, parse_covenant_lines, BoxFut, ChainRead as ChessChain, NodeChain, Utxo,
 };
 use crate::db::Db;
 

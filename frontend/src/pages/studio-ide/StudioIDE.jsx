@@ -9,7 +9,7 @@ import { hydrateClaimedWorkspace } from '../../lib/claim/claimedWorkspace.js';
 import { pruneOldStudioDrafts } from '../../lib/storageQuota.js';
 import WalletStorageMeter from '../../components/WalletStorageMeter.jsx';
 import { draftStorageBytes } from '../../lib/planCapacity.js';
-import { checkBundle, toBase64, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
+import { checkBundle, pathOk, typeOk, LIMITS, readZipReport, fileLimit, limitText, videoBytesOk, magicProblem, SITE_FILE_TYPES } from '../../lib/platform/bundle.js';
 import { isLocalProject } from '../../lib/platform/studioDraftProject.js';
 import LocalWorkspace, { LegacyDesign } from './LocalWorkspace.jsx';
 import { readDraftCovenant } from '../../lib/platform/studioDrafts.js';
@@ -39,7 +39,8 @@ import { readTheme, layoutOf } from '../../lib/platform/eventTheme.js';
 import { netHandlers } from '../../lib/platform/netBridge.js';
 import { getCoin, readTx, getInstances } from '../../lib/platform/api.js';
 import { apiUrl, wsUrl } from '../../lib/apiBase.js';
-import { readSession, openSession, forgetSession, getWorkspace, putWorkspace, putFile, deleteFile, viewUrl, fromBase64, readDraft, localFiles, saveLocalFiles, workspaceChoice, snapshot, listVersions, getVersion } from './ideApi.js';
+import { readSession, openSession, forgetSession, getWorkspace, viewUrl, readDraft, localFiles, draftWriter, listVersions, getVersion } from './ideApi.js';
+import { createStudioSync, decodeSavedFiles, fileChanges, restoredSettings, reviewCreation, reviewReplacement, sameSettings, saveMessage, verifyWorkspace } from './studioSync.js';
 import { starterFiles, isText, encodeFiles, sortPaths, fileIcon, lintSite } from './ideFiles.js';
 import { SDK, sdkCompletions, covenantCompletions } from './ideSdk.js';
 import { compileSource, readTip, readWorkspaceCoin, addressCoins, kasText } from './ideChain.js';
@@ -247,7 +248,7 @@ export default function StudioIDE() {
   const { cid: rawCid = '' } = useParams();
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
   useIdeOpen();
-  const {address,appNetwork,networkMismatch} = useWallet();
+  const {address,appNetwork,networkMismatch,activeWalletId} = useWallet();
   const phone = useMedia('(max-width: 899px)');
   if (isLocalProject(rawCid)) return <LocalWorkspace key={rawCid} id={rawCid} phone={phone}
     owner={address} network={networkMismatch ? '' : appNetwork}/>;
@@ -263,7 +264,7 @@ export default function StudioIDE() {
       <Link to="/studio">Back to Studio</Link></div>
     </main></div>, document.body);
   }
-  return <WorkspaceGate key={[cid,address,appNetwork].join('/')} cid={cid} />;
+  return <WorkspaceGate key={[cid,address,appNetwork,activeWalletId].join('/')} cid={cid} />;
 }
 
 function WorkspaceGate({ cid }) {
@@ -284,13 +285,25 @@ function WorkspaceGate({ cid }) {
   return <Workspace cid={cid} />;
 }
 
+// Keyboard formatting, file removal and a following Save can happen before
+// React paints. Keep the queue's snapshot in step with each editor action.
+function useEditorState(initial) {
+  const [value, render] = useState(initial);
+  const latest = useRef(value);
+  const update = useCallback(next => {
+    latest.current = typeof next === 'function' ? next(latest.current) : next;
+    render(latest.current);
+  }, []);
+  return [value, update, latest];
+}
+
 function Workspace({ cid }) {
   const wallet = useWallet();
   const me = wallet.address || '';
   const covexWallet = COVEX_WALLETS.has(wallet.activeWalletId);
   const phone = useMedia('(max-width: 899px)');
 
-  const [entry, setEntry] = useState(() => readMine(cid));
+  const [entry, setEntry, entryRef] = useEditorState(() => readMine(cid));
   const [liveLookup, setLiveLookup] = useState(() => cid && !entry ? 'pending' : 'done');
   // Any inherited draft may contain imported code. Require an explicit
   // workspace sign-in before uploading files or starting its scripts.
@@ -328,30 +341,29 @@ function Workspace({ cid }) {
   const tip = chainRead?.value?.tip ?? null;
   const [localDraft] = useState(() => cid && readDraft(cid, me));
   const [inherited] = useState(() => !localDraft && inheritedPage(entry?.draft_id, me));
-  const [files, setFiles] = useState(() => {
+  const [files, setFiles, filesRef] = useEditorState(() => {
     const d = localDraft || inherited;
     if (d?.files) return localFiles(d);
     const title = plainName(entry?.project_name || entry?.contract);
     return Object.fromEntries(Object.entries(editable ? fundedPage(title, entry) : starterFiles(title)).map(([p, text]) => [p, { text }]));
   });
   const defaultKind = { enabled: false, slug: '', title: '', instance: '', action: 'Join', fields: [], phaseField: '', open: '0', live: '1', done: '2,3' };
-  const [meta, setMeta] = useState(() => ({
-    steps: [], feeds: [], fee_vault: '',
-    ...(localDraft?.meta || inherited?.meta || { name: entry?.project_name || '', summary: '', event_id: '' }),
+  const [meta, setMeta, metaRef] = useEditorState(() => ({
+    steps: [], feeds: [], fee_vault: '', name: entry?.project_name || '', summary: '', event_id: '',
+    ...(localDraft?.meta || inherited?.meta),
     kind: { ...defaultKind, ...((localDraft?.meta || inherited?.meta)?.kind || {}) },
   }));
   // A published event opened signed out with no files in this browser shows its live site, never a blank starter.
   const noLocalFiles = !localDraft?.files;
   const [initial] = useState(() => ({ files, meta, generated:noLocalFiles && !inherited }));
+  const publishedMeta = useRef(null);
   const [starterShown, setStarterShown] = useState(false);
-  const metaRef = useRef(meta);
-  metaRef.current = meta;
-  const putWs = (token, id, m) => putWorkspace(token, id, { ...m, steps: metaRef.current.steps || [], feeds: metaRef.current.feeds || [], fee_vault: metaRef.current.fee_vault || '', kind: metaRef.current.kind || defaultKind });
+  const saveLocalFiles = useMemo(() => draftWriter(cid, me), [cid, me]);
   const [incoming, setIncoming] = useState(null);
   const previewRequests = useMemo(() => previewApproval(setIncoming), []);
   const [tabs, setTabs] = useState(() => remix ? ['index.html', ...Object.keys(files).filter(p => p !== 'index.html').slice(0, 2)] : ['index.html', 'style.css', 'app.js']);
   const [active, setActive] = useState(remix ? 'index.html' : 'app.js');
-  const [session, setSession] = useState(() => !me || remix || (entry?.owner && me !== entry.owner) ? null : readSession(me));
+  const [session, setSession, sessionRef] = useEditorState(() => !me || wallet.appNetwork !== 'mainnet' || remix || (entry?.owner && me !== entry.owner) ? null : readSession(me));
   const [sessionBusy, setSessionBusy] = useState(false);
   const activeAddress = useRef(me);
   const authority = useMemo(() => ({ me, network: wallet.appNetwork, mismatch: wallet.networkMismatch,
@@ -364,8 +376,15 @@ function Workspace({ cid }) {
   }, [me, authority]);
   const [view, setView] = useState('');
   const [rev, setRev] = useState(0);
-  const [saveState, setSaveState] = useState('local');
-  const [dirty, setDirty] = useState(() => new Set());
+  const [saveState, setSaveState] = useState(() => localDraft ? 'local' : 'pending');
+  const [saveProblem, setSaveProblem] = useState('');
+  const [reopen, setReopen] = useState(0);
+  const [dirty, setDirty, dirtyRef] = useEditorState(() => new Set());
+  const remote = useRef(null);
+  const seenRemote = useRef(false);
+  const syncIssue = useRef(null);
+  const saveTurn = useRef(0);
+  const removals = useRef(new Set());
   const [device, setDevice] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 900 ? 'phone' : 'desktop'));
   const [zoom, setZoom] = useState('fit');
   const [autoReload, setAutoReload] = useState(true);
@@ -487,15 +506,6 @@ function Workspace({ cid }) {
   const frameRef = useRef(null);
   const previewBox = useRef(null);
   const [boxSize, setBoxSize] = useState({ w: 600, h: 600 });
-  const filesRef = useRef(files);
-  filesRef.current = files;
-  const savingRef = useRef(false);
-  const againRef = useRef(false);
-  const flushRef = useRef(null);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const sessionRef = useRef(session);
-  sessionRef.current = session;
   const memStore = useRef(new Map());
   const [previewSheet, setPreviewSheet] = useState(null);
   const prompts = useMemo(() => createEventReviews(setPreviewSheet), []);
@@ -506,7 +516,7 @@ function Workspace({ cid }) {
 
   const log = useCallback((kind, text, data) => {
     setLogs((l) => [...l.slice(-399), { id: `${Date.now()}-${Math.random()}`, at: now(), kind, text: String(text).slice(0, 500), data }]);
-  }, []);
+  }, [setLogs]);
 
   useEffect(() => {
     if (!editorReady) return undefined;
@@ -572,6 +582,7 @@ function Workspace({ cid }) {
             done: Array.isArray(r.kind.phases?.done) ? r.kind.phases.done.join(',') : '2,3',
           } : m.kind),
         }));
+        publishedMeta.current = metaRef.current;
         // The event's own files stay with its owner: Covex serves them only inside the event page frame,
         // so they open here from the Covex workspace once the owner signs in with Covex Wallet.
         if (!sessionRef.current) {
@@ -606,10 +617,9 @@ function Workspace({ cid }) {
   }, [chainRead, cid, log]);
 
   useEffect(() => {
-    const restricted = !me || remix || entry?.draft || (entry?.owner && me !== entry.owner);
-    setSession(restricted ? null : readSession(me));
-    setView(''); setRev(0);
-  }, [me, remix, entry?.owner, entry?.draft]);
+    if (!session || (!entry?.draft && (!entry?.owner || me === entry.owner))) return;
+    setSession(null);
+  }, [session, me, entry?.owner, entry?.draft, setSession]);
 
   const signIn = async () => {
     if (entry?.owner && me && me !== entry.owner) { setToast("Connect the account that funded this covenant."); return; }
@@ -637,123 +647,231 @@ function Workspace({ cid }) {
     } finally { setSessionBusy(false); }
   };
 
+  const readEditor = useCallback(() => ({
+    files: filesRef.current, meta: metaRef.current, dirty: dirtyRef.current, removals: removals.current,
+  }), [filesRef, metaRef, dirtyRef]);
+
+  const recordFailure = useCallback(error => {
+    const message = String(error?.message || error).slice(0, 360);
+    syncIssue.current = error;
+    setSaveProblem(message);
+    setSaveState('error');
+    log('error', 'Save failed. ' + message);
+    if (error?.status === 401 && sessionRef.current) {
+      forgetSession(sessionRef.current.address);
+      setView('');
+      setRev(0);
+      setSession(null);
+    }
+  }, [log, sessionRef, setSession]);
+
+  const flushAll = useCallback(async (action = {}) => {
+    const target = remote.current;
+    const signedIn = sessionRef.current;
+    const current = () => activeAuthority.current === authority && sessionRef.current === signedIn &&
+      remote.current === target && fundedIdentity(entryRef.current) === cid &&
+      (!entryRef.current.owner || entryRef.current.owner === me);
+    if (!current() || authority.mismatch || (authority.network && authority.network !== 'mainnet')) {
+      throw new Error('Review the workspace account and network before saving.');
+    }
+    const turn = ++saveTurn.current;
+    try {
+      if (syncIssue.current) throw syncIssue.current;
+      const startFiles = filesRef.current;
+      const startMeta = metaRef.current;
+      let localSaved = saveLocalFiles(cid, startFiles, startMeta, me);
+      if (!signedIn) {
+        if (action.requireRemote || action.exact) throw new Error('Sign in again before saving this version.');
+        if (!localSaved) throw new Error('This browser could not save the draft. Keep this tab open and export a ZIP before reloading.');
+        setSaveState('local');
+        return { local: true };
+      }
+      if (!target || target.session !== signedIn || target.authority !== authority) {
+        throw new Error('Wait for Studio to open the saved workspace, then save again.');
+      }
+      setSaveState('saving');
+      const result = await target.queue.flush(action);
+      if (!current() || target.queue.pending()) throw new Error('The active draft changed. Review it before continuing.');
+      if (turn === saveTurn.current) {
+        if (startFiles !== filesRef.current || startMeta !== metaRef.current) {
+          localSaved = saveLocalFiles(cid, filesRef.current, metaRef.current, me);
+        }
+        setSaveState('saved');
+        if (!localSaved) setToast('Saved to Covex. This browser could not keep a backup. Export a ZIP for a local copy.');
+      }
+      return result;
+    } catch (error) {
+      if (current() && turn === saveTurn.current && (!signedIn || target)) recordFailure(error);
+      throw error;
+    }
+  }, [authority, sessionRef, entryRef, cid, me, filesRef, metaRef, saveLocalFiles, recordFailure, setToast]);
+
+  const requestSave = useCallback(async () => {
+    try {
+      const message = await saveMessage(flushAll, 'Saved by hand');
+      log('ok', message);
+      setToast(message);
+    } catch (e) { setToast(String(e.message || e)); }
+  }, [flushAll, log, setToast]);
+
+  const versionApi = useMemo(() => ({
+    listVersions, getVersion, snapshot: label => flushAll({ label, requireRemote: true }),
+  }), [flushAll]);
+
+  const retrySave = () => {
+    if (!session && syncIssue.current?.status === 401) {
+      setToast('Sign in with the workspace account to compare your saved files.');
+      return;
+    }
+    syncIssue.current = null;
+    setSaveProblem('');
+    if (session) {
+      // A response may have been lost after the server committed. Reopen
+      // first, then compare without guessing the next revision or replaying.
+      setSaveState('saving');
+      setReopen(n => n + 1);
+    } else {
+      flushAll().catch(e => setToast(String(e.message || e)));
+    }
+  };
+
   useEffect(() => {
-    if (!session || !cid || !me || session.address !== me || (entry?.owner && me !== entry.owner)) return undefined;
-    let live = true;
+    if (liveLookup === 'pending' || !session || !cid || !me || session.address !== me || authority.network !== 'mainnet' ||
+        authority.mismatch || (entryRef.current?.owner && me !== entryRef.current.owner)) return undefined;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && activeAuthority.current === authority &&
+      sessionRef.current === session && (!entryRef.current?.owner || entryRef.current.owner === me);
+    const options = { current, signal: controller.signal };
+    const separate = () => {
+      setSession(null);
+      setView('');
+      setRev(0);
+      setSaveState('pending');
+      setToast('Kept the two projects separate. Export this browser copy to keep a backup.');
+    };
+    syncIssue.current = null;
+    setSaveProblem('');
+    setSaveState('saving');
+    setView('');
+    setRev(0);
     (async () => {
       try {
-        let ws = null;
-        try { ws = await getWorkspace(session.token, cid); } catch (e) {
-          if (e.status === 401) { forgetSession(session.address); setSession(null); return; }
-          if (e.status !== 404) throw e;
-        }
-        if (!live || activeAddress.current !== session.address) return;
-        const local = entry || readMine(cid);
-        if (ws) {
-          const choice = workspaceChoice(ws.data, filesRef.current,
-            initial.generated && initial.files === filesRef.current && initial.meta === metaRef.current && !dirtyRef.current.size);
-          if (ws.meta?.covenant && !ws.meta.covenant.draft &&
-              (fundedIdentity(ws.meta.covenant) !== cid ||
-               (ws.meta.covenant.owner && ws.meta.covenant.owner !== me))) {
-            throw new Error('The saved project belongs to another account or covenant.');
-          }
-          if (ws.meta?.covenant?.draft) {
-            const saved=ws.meta.covenant;
-            if (local || (saved.owner && saved.owner!==me) || (saved.network && saved.network!=='mainnet') ||
-                (saved.covenant_id && saved.covenant_id!==cid) || saved.funded_as || !saved.source ||
-                localStorage.getItem('covex:studio-funding:'+cid)!==null) {
+        let project = null;
+        try { project = await getWorkspace(session.token, cid, controller.signal); }
+        catch (error) { if (error.status !== 404 || error.code !== 'none') throw error; }
+        if (!current()) return;
+        let local = entryRef.current || readMine(cid);
+        let baseMeta = null;
+        if (project) {
+          verifyWorkspace(project, cid, me);
+          seenRemote.current = true;
+          const saved = decodeSavedFiles(project);
+          const covenant = project.meta.covenant;
+          if (covenant?.draft) {
+            if (local || covenant.funded_as || !covenant.source ||
+                localStorage.getItem('covex:studio-funding:' + cid) !== null) {
               throw new Error('Review the original draft with its account in Build.');
             }
-            const texts={}, assets={};
-            for (const [path,encoded] of Object.entries(ws.data || {})) {
-              if (!pathOk(path) || !typeOk(path)) throw new Error('Check the workspace file paths.');
-              if (isText(path)) texts[path]=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(fromBase64(encoded));
-              else assets[path]=encoded;
+            const texts = {}, assets = {};
+            for (const [path, file] of Object.entries(saved)) {
+              if (file.bytes) assets[path] = project.data[path];
+              else texts[path] = file.text;
             }
-            if (!Object.hasOwn(texts,'index.html')) throw new Error('The saved draft has no index.html.');
+            if (!Object.hasOwn(texts, 'index.html')) throw new Error('The saved draft has no index.html.');
             setSession(null);
-            setCloudCopy({draft:saved,page:{files:texts,assets,meta:{name:ws.meta.name}}});
+            setCloudCopy({ draft: covenant, page: { files: texts, assets, meta: { name: project.meta.name } } });
             return;
           }
-          if (ws.meta?.covenant && !local) {
-            setEntry(ws.meta.covenant);
-            saveMine({ ...ws.meta.covenant });
+          if (covenant && !local) {
+            local = covenant;
+            setEntry(local);
+            saveMine({ ...local });
           }
-          // A reviewed copy is always local-first. Never replace inspected
-          // rules or files with an unrelated saved workspace.
-          if (remix) {
-            if (ws.meta?.event_id || ws.meta?.covenant?.source !== entry?.source ||
-                JSON.stringify(ws.meta?.covenant?.constructor_args) !== JSON.stringify(entry?.constructor_args) ||
-                Object.keys(ws.data || {}).length !== Object.keys(filesRef.current).length ||
-                Object.entries(ws.data || {}).some(([path, encoded]) => {
-                  const localFile = filesRef.current[path];
-                  return !localFile || encoded !== toBase64(localFile.bytes || new TextEncoder().encode(localFile.text));
-                })) {
-              setSession(null);
-              setToast('This saved workspace differs from your copy. Keeping your changes local.');
-              return;
-            }
-            setDirty(new Set(Object.keys(filesRef.current)));
-          } else if (choice === 'restore' || choice === 'equal' && initial.meta === metaRef.current) {
-            const next = {};
-            for (const [p, b64] of Object.entries(ws.data)) {
-              const bytes = fromBase64(b64);
-              next[p] = isText(p) ? { text: new TextDecoder().decode(bytes) } : { bytes };
-            }
+          if (fundedIdentity(local) !== cid) throw new Error('Open the original covenant before editing this workspace.');
+          baseMeta = restoredSettings(project.meta, publishedMeta.current || initial.meta);
+          const draft = readEditor();
+          const pristine = initial.generated && initial.files === draft.files &&
+            (initial.meta === draft.meta || publishedMeta.current === draft.meta) && !draft.dirty.size;
+          const changed = fileChanges(saved, draft.files);
+          const settingsChanged = !sameSettings(baseMeta, draft.meta);
+          if (local.draft_id && (project.meta.event_id || covenant?.source !== local.source ||
+              JSON.stringify(covenant?.constructor_args) !== JSON.stringify(local.constructor_args) ||
+              changed.length || settingsChanged)) {
+            separate();
+            return;
+          }
+          if (pristine && !local.draft_id && Object.keys(saved).length) {
             states.current.clear();
-            setFiles(next);
-            const ts = ['index.html', 'style.css', 'app.js'].filter((p) => next[p]);
-            setTabs(ts.length ? ts : sortPaths(Object.keys(next)).slice(0, 3));
-            setActive(next['app.js'] ? 'app.js' : Object.keys(next)[0]);
-            if (ws.meta) setMeta((m) => ({ ...m, name: ws.meta.name || m.name, summary: ws.meta.summary || m.summary, event_id: ws.meta.event_id || m.event_id, steps: Array.isArray(ws.meta.steps) ? ws.meta.steps : m.steps, feeds: Array.isArray(ws.meta.feeds) ? ws.meta.feeds : m.feeds, fee_vault: ws.meta.fee_vault ?? m.fee_vault, kind: ws.meta.kind ? { ...defaultKind, ...ws.meta.kind } : m.kind }));
-          } else if (choice === 'conflict' || choice === 'upload') {
-            if (choice === 'conflict') {
-              const reviewed = filesRef.current;
-              const accepted = await prompts.ask('prompt', {
-                title: 'The saved files differ',
-                text: 'Keep both copies separate or save a version on Covex before updating it with the files in this tab.',
-                ok: 'Keep a version and update', cancel: 'Keep separate',
-              });
-              if (!live || activeAddress.current !== session.address) return;
-              if (!accepted || filesRef.current !== reviewed) {
-                setSession(null);
-                setView('');
-                setToast('Kept the two projects separate. Export this browser copy to keep a backup.');
-                return;
-              }
-              await snapshot(session.token, cid, 'Before syncing local edits');
-              if (!live || activeAddress.current !== session.address) return;
-            }
-            setDirty(new Set(Object.keys(filesRef.current)));
+            setFiles(saved);
+            setMeta(baseMeta);
+            const tabs = ['index.html', 'style.css', 'app.js'].filter(p => saved[p]);
+            setTabs(tabs.length ? tabs : sortPaths(Object.keys(saved)).slice(0, 3));
+            setActive(saved['app.js'] ? 'app.js' : Object.keys(saved)[0]);
+            setDirty(new Set());
+            removals.current.clear();
+          } else if (changed.length || settingsChanged) {
+            const review = await reviewReplacement({ project, saved, read: readEditor,
+              ask: (type, fields) => prompts.ask(type, fields, controller.signal), session, cid, options });
+            if (!current()) return;
+            if (!review) { separate(); return; }
+            removals.current = new Set(review.removals);
+            setDirty(new Set(review.changes));
+          } else {
+            setDirty(new Set());
+            removals.current.clear();
           }
-          setView(ws.view);
-          setRev(ws.rev || 1);
-          setSaveState('saved');
-          log('info', `Workspace opened. Revision ${ws.rev}.`);
+          setView(project.view);
+          setRev(project.rev);
         } else {
-          if (!fundedIdentity(local)) return;
-          const out = await putWs(session.token, cid, { name: meta.name, summary: meta.summary, contract: local?.contract || '', covenant: local || null, event_id: meta.event_id || '' });
-          if (!live) return;
-          setView(out.view);
+          if (fundedIdentity(local) !== cid) { setSession(null); return; }
+          const accepted = await reviewCreation({
+            published: Boolean(local.published || metaRef.current.event_id), reopened: reopen > 0 || seenRemote.current,
+            read: readEditor, ask: (type, fields) => prompts.ask(type, fields, controller.signal),
+          });
+          if (!current()) return;
+          if (!accepted) { separate(); return; }
           setDirty(new Set(Object.keys(filesRef.current)));
-          log('ok', 'New workspace made on Covex for this covenant.');
+          removals.current.clear();
         }
-      } catch (e) {
-        if (!live) return;
-        setSession(null);
-        log('error', `Workspace: ${e.message || e}`);
-        setSaveState('error');
+        if (!current()) return;
+        const queue = createStudioSync({
+          cid, entry: local, owner: me, network: authority.network, session, project, baseMeta,
+          read: readEditor, ...options,
+          onRevision: next => { seenRemote.current = true; setView(next.view); setRev(next.rev); },
+          acceptFile: (path, file) => {
+            if (!current() || filesRef.current[path] !== file) return;
+            removals.current.delete(path);
+            setDirty(paths => { const next = new Set(paths); next.delete(path); return next; });
+          },
+        });
+        remote.current = { session, authority, queue };
+        if (queue.pending()) await flushAll();
+        else {
+          if (!saveLocalFiles(cid, filesRef.current, metaRef.current, me)) {
+            setToast('Opened the saved workspace. Export a ZIP to keep a local backup.');
+          }
+          setSaveState('saved');
+        }
+        if (current()) log('info', 'Workspace opened at revision ' + queue.revision().rev + '.');
+      } catch (error) {
+        if (current() && !syncIssue.current) recordFailure(error);
       }
     })();
-    return () => { live = false; };
-  }, [session, cid, me]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      controller.abort();
+      remote.current = null;
+    };
+  }, [session, cid, me, authority, reopen, prompts, readEditor, flushAll, recordFailure, initial, liveLookup,
+    saveLocalFiles, setDirty, setEntry, setFiles, setMeta, setSession, sessionRef, entryRef, filesRef, metaRef, log]);
 
-  // Save outstanding edits synchronously on navigation or suspension. Never
-  // launch an upload or a wallet request from a page lifecycle handler.
+  // Keep the latest browser copy on suspension. Lifecycle handlers never
+  // launch an upload, snapshot, wallet action or conflict resolution.
   useEffect(() => {
     if (!editable) return;
     const preserve = () => {
-      if (dirtyRef.current.size) saveLocalFiles(cid, filesRef.current, metaRef.current, me);
+      if (dirtyRef.current.size || remote.current?.queue.pending() || metaRef.current !== initial.meta) {
+        saveLocalFiles(cid, filesRef.current, metaRef.current, me);
+      }
     };
     const hidden = () => { if (document.hidden) preserve(); };
     window.addEventListener('pagehide', preserve);
@@ -763,63 +881,53 @@ function Workspace({ cid }) {
       document.removeEventListener('visibilitychange', hidden);
       preserve();
     };
-  }, [cid, editable, me]);
+  }, [cid, editable, me, initial, dirtyRef, filesRef, metaRef, saveLocalFiles]);
 
-  const flush = useCallback(async () => {
-    const s = sessionRef.current;
-    if (!editable) return;
-    const localSaved = saveLocalFiles(cid, filesRef.current, meta, me);
-    if (savingRef.current) { againRef.current = true; return; }
-    const todo = [...dirtyRef.current];
-    if (!s || s.address !== activeAddress.current || !todo.length || !view) { if (!s || !view) setSaveState(localSaved ? 'local' : 'error'); return; }
-    savingRef.current = true;
-    setSaveState('saving');
-    let ok = true;
-    try {
-      let last = rev;
-      for (const p of todo) {
-        if (s !== sessionRef.current || s.address !== activeAddress.current) throw new Error('The workspace account changed. Save again.');
-        const f = filesRef.current[p];
-        const out = f ? await putFile(s.token, cid, p, f.bytes || new TextEncoder().encode(f.text ?? '')) : await deleteFile(s.token, cid, p);
-        last = out.rev;
-        if (filesRef.current[p] === f) setDirty((d) => { const n = new Set(d); n.delete(p); return n; });
-        else againRef.current = true;
-      }
-      setRev(last);
-    } catch (e) {
-      ok = false;
-      setSaveState('error');
-      log('error', `Save: ${e.message || e}`);
-      if (e.status === 401 && s === sessionRef.current) { forgetSession(s.address); setSession(null); }
-    } finally {
-      savingRef.current = false;
-    }
-    if (ok && againRef.current) { againRef.current = false; setTimeout(() => flushRef.current?.(), 200); }
-    else if (ok) setSaveState('saved');
-  }, [cid, meta, view, rev, log, editable, me]);
-  flushRef.current = flush;
-  const flushAll = useCallback(async () => {
-    await flushRef.current?.();
-    for (let i = 0; i < 60 && (savingRef.current || dirtyRef.current.size) && sessionRef.current; i += 1) {
-      await new Promise((r) => setTimeout(r, 150));
-      if (!savingRef.current) await flushRef.current?.();
-    }
-  }, []);
-
+  // Exactly one debounce for metadata and files. Any failed request remains
+  // visible until the creator chooses to reopen and compare the saved draft.
   useEffect(() => {
-    if (!editable || (entry.published && noLocalFiles && !dirty.size) ||
-        (initial.files === files && initial.meta === meta && !dirty.size)) return undefined;
-    const id = setTimeout(flush, 650);
-    return () => clearTimeout(id);
-  }, [files, dirty, flush, editable, entry, noLocalFiles, initial, meta]);
+    if (!editable || (entry.published && noLocalFiles && !dirty.size &&
+        initial.files === files && initial.meta === meta)) return;
+    if (syncIssue.current) {
+      if (!dirty.size && initial.meta === meta) return;
+      const timer = setTimeout(() => saveLocalFiles(cid, files, meta, me), 650);
+      return () => clearTimeout(timer);
+    }
+    if (session ? !remote.current?.queue.pending() :
+        (initial.files === files && initial.meta === meta && !dirty.size)) return;
+    setSaveState(previous => previous === 'saving' ? previous : 'pending');
+    const timer = setTimeout(() => {
+      flushAll().catch(e => setToast(String(e.message || e)));
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [files, dirty, flushAll, editable, entry, noLocalFiles, initial, meta, session, saveLocalFiles, me, cid]);
 
-  useEffect(() => {
-    if (!editable || !session || !view || session.address !== me) return undefined;
-    const id = setTimeout(() => {
-      putWs(session.token, cid, { name: meta.name, summary: meta.summary, contract: entry?.contract || facts?.contract || '', covenant: entry || null, event_id: meta.event_id || '' }).catch(() => {});
-    }, 900);
-    return () => clearTimeout(id);
-  }, [meta, session, view, editable, me]); // eslint-disable-line react-hooks/exhaustive-deps
+  const restoreFiles = async (version, displayed) => {
+    const reviewed = readEditor();
+    if (reviewed.files !== displayed) throw new Error('The current files changed. Compare this version again.');
+    const accepted = await prompts.ask('prompt', {
+      title: 'Restore the files from version ' + version.n + '?',
+      text: 'Keep a version of your current files first. Restoring replaces the files in this tab and removes files missing from the selected version. Your current settings stay in place.',
+      ok: 'Keep a version and restore', cancel: 'Keep current files',
+    });
+    if (!accepted) return false;
+    const unchanged = () => filesRef.current === reviewed.files && metaRef.current === reviewed.meta &&
+      sessionRef.current === session && activeAuthority.current === authority;
+    if (!unchanged()) throw new Error('The workspace changed. Compare this version again.');
+    await flushAll({ label: 'Before restoring version ' + version.n, requireRemote: true });
+    if (!unchanged()) throw new Error('The workspace changed. Compare this version again.');
+    const next = version.decoded;
+    const changed = fileChanges(reviewed.files, next);
+    removals.current = new Set(changed.filter(path => !Object.hasOwn(next, path)));
+    states.current.clear();
+    setFiles(next);
+    setDirty(new Set(changed));
+    const tabs = ['index.html', 'style.css', 'app.js'].filter(p => next[p]);
+    setTabs(tabs.length ? tabs : sortPaths(Object.keys(next)).slice(0, 3));
+    setActive(next['app.js'] ? 'app.js' : Object.keys(next)[0] || '');
+    await flushAll({ requireRemote: true });
+    return true;
+  };
 
   const setText = (p, text) => {
     if (p === SIL) { setSilText(text); return; }
@@ -884,7 +992,7 @@ function Workspace({ cid }) {
     const msg = 'Start blank? index.html, style.css and app.js go back to a plain page. Your other files stay. ' + (session ? 'A version of the current files is kept first, so you can open it again in Versions.' : 'You are not signed in, so export a .zip first if you want a copy.');
     if (typeof window !== 'undefined' && !window.confirm(msg)) return;
     if (session) {
-      try { await flushAll(); await snapshot(session.token, cid, 'Before Start blank'); } catch (e) { log('error', `Version: ${e.message || e}. Nothing was changed.`); return; }
+      try { await flushAll({ label: 'Before Start blank', requireRemote: true }); } catch (e) { log('error', `Version: ${e.message || e}. Nothing was changed.`); return; }
     }
     const fresh = starterFiles(plainName(facts?.contract || entry?.contract));
     setFiles((f) => { const n = { ...f }; for (const [p, text] of Object.entries(fresh)) n[p] = { text }; return n; });
@@ -903,6 +1011,7 @@ function Workspace({ cid }) {
   const removeFile = (p) => {
     const next = { ...filesRef.current };
     delete next[p];
+    removals.current.add(p);
     filesRef.current = next;
     setFiles(next);
     dirtyRef.current = new Set(dirtyRef.current).add(p);
@@ -912,7 +1021,6 @@ function Workspace({ cid }) {
     states.current.delete(p);
     if (p === 'covex-canvas.json' && activity === 'canvas') setActivity('files');
     log('info', `Deleted ${p}.`);
-    if (sessionRef.current && view) setTimeout(() => { void flushRef.current?.(); }, 50);
   };
   // Jump to a line in a file (Search, Checks). The editor mounts lazily, so wait for its view.
   const jumpTo = (p, line = 1, col = 1, len = 0) => {
@@ -933,6 +1041,7 @@ function Workspace({ cid }) {
   // Assets writes a processed file. When it replaces a file under a new name, every code
   // reference to the old path moves to the new one so nothing breaks.
   const putAsset = (p, bytes, replaces = '') => {
+    if (replaces && replaces !== p) removals.current.add(replaces);
     const moved = replaces && replaces !== p ? Object.keys(filesRef.current).filter((q) => typeof filesRef.current[q]?.text === 'string' && filesRef.current[q].text.includes(replaces)) : [];
     setFiles((f) => {
       const n = { ...f, [p]: { bytes } };
@@ -986,6 +1095,7 @@ function Workspace({ cid }) {
           filesRef.current = add;
           setFiles(add);
           const allChanged = new Set([...prevPaths, ...Object.keys(add)]);
+          for (const path of prevPaths) if (!Object.hasOwn(add, path)) removals.current.add(path);
           dirtyRef.current = new Set([...dirtyRef.current, ...allChanged]);
           setDirty((d) => new Set([...d, ...allChanged]));
           saveLocalFiles(cid, add, metaRef.current, me);
@@ -998,7 +1108,6 @@ function Workspace({ cid }) {
           zipProblems.forEach((x) => log('error', `${file.name}: ${x}`));
           if (skipped.length) log('error', `Skipped ${skipped.length}, a name or file type Covex cannot carry: ${skipped.join(', ')}. Allowed: ${SITE_FILE_TYPES.join(', ')}.`);
           if (zipProblems.length || skipped.length) setToast(`${file.name}: ${zipProblems.length + skipped.length} file${zipProblems.length + skipped.length === 1 ? '' : 's'} left out. The console lists each one.`);
-          if (sessionRef.current && view) setTimeout(() => { void flushRef.current?.(); }, 50);
         } catch (e) { setToast(`${file.name}: ${e.message || e}`); }
         continue;
       }
@@ -1392,9 +1501,11 @@ function Workspace({ cid }) {
       if (!ready.compiled) throw new Error('Publication needs a supported contract source and a matching script.');
       if (!root || !ready.wallet) throw new Error('Verify the wallet network and open covenant output before publishing.');
       if (coverVideo && !filesRef.current[coverVideo]) throw new Error(`The cover video ${coverVideo} is not in your files. Add it under Assets or pick another.`);
-      await flushAll();
+      const saved = await flushAll({ verify: true });
       const isCurrent = () => activePublication.current === publicationScope && activeAuthority.current === authority && activeAddress.current === me &&
-        filesRef.current === files && metaRef.current === meta;
+        filesRef.current === files && metaRef.current === meta && sessionRef.current === session &&
+        (!session || (remote.current?.queue.revision().view === saved.view && remote.current?.queue.revision().rev === saved.rev));
+      if (!isCurrent()) throw new Error('The active workspace changed. Review it before publishing.');
       const proposed = [{ name: facts.contract, source: entry.source, ctor_args: entry.constructor_args || [] },
         ...extra.map(x => ({ name: x.contract, source: x.source, ctor_args: x.ctorArgs }))];
       checkUpdate([], proposed);
@@ -1454,9 +1565,18 @@ function Workspace({ cid }) {
         cover: cover ? { type: cover.type, bytes: cover.bytes } : null,
         onProgress: (a, b) => setPublish((p) => ({ ...p, progress: `Sending files ${Math.round((100 * a) / Math.max(1, b))}%` })),
       });
+      if (session) {
+        try {
+          if (!isCurrent()) throw new Error('The active workspace changed.');
+          await flushAll({ exact: saved, label: ('Deployed revision ' + (out.revision || '')).trim() });
+        } catch (error) {
+          const message = 'Published, but Studio could not keep a version. ' + (error.message || error);
+          log('error', message);
+          setToast(message);
+        }
+      }
       setExisting(out);
       setMeta((m) => ({ ...m, event_id: out.id }));
-      if (session) snapshot(session.token, cid, `Deployed revision ${out.revision || ''}`.trim()).catch(() => {});
       const review = out?.ui?.review;
       log(review === 'flagged' ? 'error' : 'ok', review === 'passed' ? 'Published. The page review passed.' : review === 'flagged' ? `Review flagged the page: ${(out.ui.flags || []).join('; ')}` : 'Published. The page is still arriving.');
       setPublish({ busy: false, progress: '', err: '', done: out });
@@ -1486,7 +1606,7 @@ function Workspace({ cid }) {
       }
       if (e.key === 'Escape') { setNewFile(null); setConfirmDel(''); return; }
       if (!editable) return;
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (fmtSave) editorApi.current?.format?.(); flushAll().then(() => (session ? snapshot(session.token, cid, 'Saved by hand').then(() => log('ok', 'Saved a version.')) : null)).catch(() => {}); }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); if (fmtSave) editorApi.current?.format?.(); void requestSave(); }
       else if (mod && !e.shiftKey && e.key === 'Enter') { e.preventDefault(); reload(); }
       else if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleTools(); }
       else if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); toggleConsole(); }
@@ -1537,7 +1657,9 @@ function Workspace({ cid }) {
     <h1>{liveLookup === 'pending' ? 'Finding your covenant' : 'Open a funded covenant'}</h1>
     <p role="status">{entry?.owner && me !== entry.owner ? 'Connect the account that funded this covenant.' : 'Open an existing covenant with its owner account or fund a new covenant in Build.'}</p>
     {liveLookup!=="pending" && <PublicDesign id={cid}/>}
+    {saveProblem && <p role="alert">{saveProblem}</p>}
     <div className="restore-actions">
+    {saveProblem && session && <button className="ide-btn" type="button" onClick={retrySave}>Check saved workspace</button>}
     {me && !session && (!entry?.owner || me===entry.owner) ? <button className="ide-btn" type="button" disabled={sessionBusy} onClick={signIn}>Find saved workspace</button> : null}
     <Link className="ide-btn" to="/build">Open Build</Link>
     </div>
@@ -1835,12 +1957,12 @@ function Workspace({ cid }) {
         ) : null}
         {activity === 'versions' ? (
           <Suspense fallback={<p className="ide-fine ide-pad">Loading</p>}>
-            <IdeTools
+            <IdeTools key={[cid, me, reopen, session ? 'remote' : 'local'].join('/')}
               tool={activity} cid={cid} facts={facts} entry={entry} coin={coin} root={root} tip={tip}
               wallet={wallet} me={me} covexWallet={covexWallet} session={session} log={log} setToast={setToast}
               files={files} meta={meta} setMeta={setMeta}
-              restore={(next) => { const all = new Set([...Object.keys(filesRef.current), ...Object.keys(next)]); states.current.clear(); setFiles(next); setDirty(all); setTabs(['index.html', 'style.css', 'app.js'].filter((p) => next[p])); setActive(next['app.js'] ? 'app.js' : Object.keys(next)[0]); }}
-              api={{ snapshot: async (...a) => { await flushAll(); return snapshot(...a); }, listVersions, getVersion, fromBase64 }}
+              restore={restoreFiles}
+              api={versionApi}
             />
           </Suspense>
         ) : null}
@@ -2107,7 +2229,7 @@ function Workspace({ cid }) {
       preview: (args, o) => { for (const a of args) { if (DEVICES.some((d) => d.id === a)) pickDevice(a); else if (a === 'all') pickDevice('compare'); else if (a === 'fit') setZoom('fit'); else if (a === '50') setZoom('0.5'); else if (a === '100') setZoom('1'); else if (a === 'turn') setLandscape((v) => !v); else return [o.err('preview takes phone, tablet, desktop, tv, all, fit, 50, 100 or turn.')]; } return [o.note('Preview updated.')]; },
       inspect: async ([sel], o) => { if (!sel) return [o.err('Name a CSS selector, for example inspect h1.')]; const code = 'const e=document.querySelector(' + JSON.stringify(sel) + ');if(!e)return "Nothing matches ' + sel.replace(/["\\]/g, '') + '";const r=e.getBoundingClientRect(),s=getComputedStyle(e);return [e.tagName.toLowerCase()+(e.id?"#"+e.id:"")+(e.className&&typeof e.className==="string"?"."+e.className.trim().split(/\\s+/).join("."):""),"box "+Math.round(r.width)+" by "+Math.round(r.height)+" at "+Math.round(r.left)+", "+Math.round(r.top),"display "+s.display+", position "+s.position,"font "+s.fontFamily.split(",")[0]+" "+s.fontSize+" / "+s.lineHeight+", weight "+s.fontWeight,"color "+s.color+" on "+s.backgroundColor,"margin "+s.margin+", padding "+s.padding,"border "+s.border+", radius "+s.borderRadius,"shadow "+s.boxShadow].join("\\n")'; const r = await termCtx.repl('(()=>{' + code + '})()', 'auto'); return String(r.text || '').split('\n').map(r.ok ? o.out : o.err); },
       reload: (_, o) => { reload(); return [o.note('Reloaded the preview.')]; },
-      save: (_, o) => { flushAll().then(() => (session ? snapshot(session.token, cid, 'Saved from the terminal') : null)).catch(() => {}); return [o.note(session ? 'Saved and kept a version.' : 'Saved in this browser. Sign in to keep versions.')]; },
+      save: async (_, o) => [o.note(await saveMessage(flushAll, 'Saved from the terminal'))],
       format: (_, o) => { formatNow(); return [o.note('Formatted the open file.')]; },
       export: (_, o) => { exportZip(); return [o.note('Exporting the project as .zip.')]; },
       deploy: (_, o) => { go('publish'); return [o.note('Opened Publish. Review and approve publication separately in Covex Wallet.')]; },
@@ -2203,7 +2325,7 @@ function Workspace({ cid }) {
     ...[['fit', 'Fit the preview to the panel'], ['0.5', 'Preview at half size'], ['1', 'Preview at full size']].map(([z, l]) => ({ id: `zoom-${z}`, group: 'Preview', label: l, keys: 'Alt Z', run: () => setZoom(z) })),
     { id: 'turn', group: 'Preview', label: landscape ? 'Turn the preview upright' : 'Turn the preview sideways', keys: 'Alt R', run: () => setLandscape((v) => !v) },
     { id: 'new', group: 'Files', label: 'New file', run: () => { openTool('files'); setNewFile(''); } },
-    { id: 'save', group: 'Files', label: 'Save a version', keys: `${MOD} S`, run: () => session && flushAll().then(() => snapshot(session.token, cid, 'Saved by hand')).then(() => log('ok', 'Saved a version.')).catch((e) => log('error', `Version: ${e.message || e}`)) },
+    { id: 'save', group: 'Files', label: session ? 'Save a version' : 'Save in this browser', keys: MOD + ' S', run: requestSave },
     { id: 'find', group: 'Files', label: 'Find in all files', keys: `${MOD} Shift F`, run: () => openTool('search') },
     { id: 'zip', group: 'Files', label: 'Export the project as .zip', keys: `${MOD} Shift E`, run: exportZip },
     { id: 'blank', group: 'Files', label: 'Start blank: reset index.html, style.css and app.js', run: startBlank },
@@ -2279,8 +2401,8 @@ function Workspace({ cid }) {
       <IdeNotice />
       {saveState === 'error' ? (
         <div className="desk-save-warning" role="alert">
-          <span>Changes are not saved. Keep this tab open or export a copy.</span>
-          <button type="button" onClick={flushAll}>Retry save</button>
+          <span>{saveProblem || 'Changes are not saved. Keep this tab open or export a copy.'}</span>
+          <button type="button" onClick={retrySave}>{session ? 'Compare saved files' : 'Retry save'}</button>
           <button type="button" onClick={exportZip}>Export ZIP</button>
         </div>
       ) : null}

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { localDesigns } from '../studioDraftProject.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { blankDesign, exportDesign, importDesign, isLocalProject, projectId, projectLink, projectPath } from '../studioDraftProject.js';
@@ -10,6 +11,29 @@ function reseal(obj) {
 }
 
 describe('Local Studio projects', () => {
+  it('reports blocked storage without leaving the dialog waiting or a connection open',async()=>{
+    const req={result:{close:vi.fn(),transaction:vi.fn()}};
+    vi.stubGlobal('indexedDB',{open:()=>req});
+    try {
+      const read=localDesigns();
+      expect(typeof req.onblocked).toBe('function');
+      req.onblocked();
+      await expect(read).rejects.toThrow(/another tab/i);
+      req.onsuccess();
+      expect(req.result.close).toHaveBeenCalledOnce();
+      expect(req.result.transaction).not.toHaveBeenCalled();
+    } finally {vi.unstubAllGlobals();}
+  });
+  it('closes the database even when starting a transaction fails',async()=>{
+    const req={result:{close:vi.fn(),transaction:()=>{throw Error('Storage disabled');}}};
+    vi.stubGlobal('indexedDB',{open:()=>req});
+    try {
+      const read=localDesigns();
+      req.onsuccess();
+      await expect(read).rejects.toThrow('Storage disabled');
+      expect(req.result.close).toHaveBeenCalledOnce();
+    } finally {vi.unstubAllGlobals();}
+  });
   it('keeps the downloadable Nightwalk showcase, published digest and Studio import in sync', () => {
     const folder = new URL('../../../../../docs/showcase/', import.meta.url);
     const bytes = readFileSync(new URL('nightwalk.studio.json', folder));

@@ -399,3 +399,16 @@ export function removeBlock(text, start, end) {
   const t = String(text || ''); const a = t.indexOf(start); const b = a >= 0 ? t.indexOf(end, a) : -1;
   return a >= 0 && b >= 0 ? (t.slice(0, a).replace(/\n$/, '') + t.slice(b + end.length)) : t;
 }
+
+// Do not introduce a missing stylesheet or reserve another project file
+// when taking a board off the page.
+export function pageRemoval(files) {
+  const changes = [];
+  for (const [path,start,end] of [['index.html',HTML_START,HTML_END],['style.css',CSS_START,CSS_END]]) {
+    const current=files[path]?.text;
+    if (!current) continue;
+    const next=removeBlock(current,start,end);
+    if (next!==current) changes.push([path,next]);
+  }
+  return changes;
+}

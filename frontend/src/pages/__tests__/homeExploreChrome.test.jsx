@@ -52,16 +52,19 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).not.toContain('See how it works');
   });
 
-  it('primary opens the Sandbox, and /studio is the empty canvas with tools', () => {
+  it('primary opens Build, and /studio is the empty canvas with tools', () => {
     const workspace = read('pages/StudioWorkspace.jsx');
     expect(workspace).toContain('<StudioCanvas');
+    expect(workspace).not.toContain('Navigate to="/build"');
     expect(workspace).not.toContain('Navigate to="/sandbox"');
-    expect(hero).toContain('to="/sandbox"');
-    expect(hero).toContain('Build your own Covenant');
+    expect(hero).toContain('to="/build"');
+    expect(hero).toContain('Build a covenant');
     expect(hero).not.toContain('Start Building');
     expect(hero).not.toContain('Open Studio');
     expect(hero).not.toContain('to="/studio"');
     expect(EXPLORER).toContain('href="#explorer-results"');
+    expect(EXPLORER).toContain('<Link className="community-directory" to="/explore">');
+    expect(EXPLORER).toContain('Explore events');
     expect(EXPLORER).toContain('covex-first-screen');
     expect(EXPLORER).toContain('min-h-[calc(100dvh-4rem)]');
     expect(EXPLORER).toContain('firstScreenRef');
@@ -105,16 +108,16 @@ describe('home hero doors and CTAs', () => {
     expect(cta).not.toContain('#ff5a52');
     const arrow = css.slice(css.indexOf('.covex-community-cta-arrow'), css.indexOf('.explorer-search-shell:focus-within'));
     expect(arrow).toContain('rgba(73, 234, 203, 0.45)');
-    expect(hero).toContain('Build your own Covenant');
+    expect(hero).toContain('Build a covenant');
     expect(hero).not.toContain('Start Building');
-    expect(hero).toMatch(/Kaspa enforces your <span [^>]+>SilverScript<\/span> rules\./);
+    expect(hero).toMatch(/Write spending rules in <span [^>]+>SilverScript<\/span>\. Kaspa enforces them\./);
     expect(hero).toMatch(/In Studio, <Link to="\/studio\?new=1" [^>]+>start blank<\/Link> or <Link to="\/studio\?import=1" [^>]+>import a project<\/Link>/);
-    expect(hero.indexOf('Build your own Covenant')).toBeLessThan(hero.indexOf('In Studio,'));
+    expect(hero.indexOf('Build a covenant')).toBeLessThan(hero.indexOf('In Studio,'));
     expect(hero.indexOf('In Studio,')).toBeLessThan(hero.indexOf('See what the'));
     expect(hero.indexOf('See what the')).toBeLessThan(hero.indexOf('Explore events'));
     expect(hero).toContain('className="community-directory" to="/explore"');
-    expect(hero).not.toContain('publish it all with one signature');
-    expect(hero).toContain('Design without a wallet. Approve funding and publishing separately.');
+    expect(hero).not.toContain('one signature');
+    expect(hero).toContain('Design without a wallet. Approve funding and publication separately.');
     for (const route of ['/studio?new=1', '/studio?import=1', '/explore']) {
       expect(hero).toContain(`to="${route}"`);
     }
@@ -133,7 +136,7 @@ describe('home hero doors and CTAs', () => {
     const copyAt = EXPLORER.indexOf('Covenants on<br');
     expect(copyAt).toBeGreaterThan(-1);
     expect(EXPLORER).not.toContain('Covenants for');
-    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build your own Covenant', copyAt));
+    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build a covenant', copyAt));
     expect(copyPanel).not.toContain('bg-[#12161e]');
     expect(copyPanel).not.toContain('backdrop-blur');
     expect(EXPLORER).not.toContain('shadow-[0_0_40px_28px_#07080c]');
@@ -142,13 +145,14 @@ describe('home hero doors and CTAs', () => {
     expect(read('pages/Chess.jsx')).not.toContain('setHostedSite');
     expect(read('pages/TicTacToe.jsx')).not.toContain('setHostedSite');
     expect(app).toContain("location.pathname === '/' && !siteMode");
+    expect(app).toContain('path="/build"');
     expect(app).toContain('path="/sandbox"');
     expect(app).toContain('path="/recover"');
     expect(EXPLORER).toContain('id="explorer-results"');
-    const doorAt = EXPLORER.lastIndexOf('Build your own Covenant');
+    const doorAt = EXPLORER.lastIndexOf('Build a covenant');
     const door = EXPLORER.slice(doorAt - 800, doorAt + 80);
     expect(doorAt).toBeGreaterThan(-1);
-    expect(door).toContain('to="/sandbox"');
+    expect(door).toContain('to="/build"');
     // 2026-11-23: one button, no box around it. The mint fill
     // and 48px height live in index.css under a.covex-build-door.
     expect(door).toContain('covex-build-door');

@@ -893,7 +893,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
       <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5 max-w-xl mx-auto leading-relaxed">{body}</p>
       <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
         <Button asChild>
-          <Link to="/sandbox">Build a covenant</Link>
+          <Link to="/build">Build a covenant</Link>
         </Button>
         {secondary}
         <button
@@ -1968,17 +1968,17 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </span>
           </h1>
           <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
-            Kaspa enforces your <span className="text-kaspa-green font-semibold">SilverScript</span> rules.
+            Write spending rules in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>. Kaspa enforces them.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
             <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
-              <Link to="/sandbox" className="px-8 font-bold">Build your own Covenant</Link>
+              <Link to="/build" className="px-8 font-bold">Build a covenant</Link>
             </Button>
           </div>
           <p className="studio-options">
             In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.
           </p>
-          <p className="studio-consent">Design without a wallet. Approve funding and publishing separately.</p>
+          <p className="studio-consent">Design without a wallet. Approve funding and publication separately.</p>
           </div>
           <div className="covex-community-path lg:self-end">
           <a
@@ -2249,7 +2249,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5">Use Build to create and fund a covenant. Publish its interface in Studio to list an event.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
                   <Link
-                    to="/sandbox"
+                    to="/build"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-kaspa-green text-black font-bold text-sm shadow-ambient transition-[color,background-color,border-color,box-shadow] duration-200"
                   >
                     Build a covenant <ArrowRight size={16} />
@@ -2265,7 +2265,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-5">Nothing in this view yet.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
                   <Button asChild>
-                    <Link to="/sandbox">Build a covenant</Link>
+                    <Link to="/build">Build a covenant</Link>
                   </Button>
                 </div>
               </div>
@@ -2393,10 +2393,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     button on the solid list background, no box around it . */}
                 {(showSpentHistory || publicEvents.length >= 4) && <div className="explore-build-band mt-8 flex justify-center px-2">
                   <Link
-                    to="/sandbox"
+                    to="/build"
                     className="covex-build-door inline-flex w-fit max-w-full items-center justify-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#49eacb] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070a]"
                   >
-                    Build your own Covenant
+                    Build a covenant
                   </Link>
                 </div>}
               </div>
