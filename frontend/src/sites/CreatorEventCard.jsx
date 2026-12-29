@@ -215,11 +215,11 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
  * without anything stored yet.
  */
 export default function CreatorEventCard({ row, preview = null, bookmark, eager = false }) {
-  // A replaced listing (a newer version took its place) or one whose title says Superseded shows a compact badge.
   const p = row.project;
-  const replaced = !preview && (!!row.replaced || /\((superseded|replaced)\)\s*$/i.test(String(p.record?.name || '')));
   const f = eventCardFacts(row);
   const title = p.record?.name || p.record?.kind?.title || 'Event';
+  // The creator owns the title. It cannot confer a Covex status.
+  const replaced = !preview && row.replaced === true && !/\((superseded|replaced)\)\s*$/i.test(title);
   const card = preview ? preview.card : storedCard(p.record);
   const img = preview ? (preview.coverSrc || '') : coverUrl(p);
   const svgCover = !preview && img && isSvgCover(p.cover);

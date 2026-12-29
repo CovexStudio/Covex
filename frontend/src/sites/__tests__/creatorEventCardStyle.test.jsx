@@ -27,6 +27,25 @@ describe('creator designed Explore cards', () => {
     expect(html).toContain('>Details</a>');
   });
 
+  it('preserves creator titles without inferring an official replacement from their text', () => {
+    const card = { mode: 'code', code: { sha256: 'cd'.repeat(32), size: 100 }, accent: '#49eacb' };
+    for (const style of [undefined, card]) {
+      for (const suffix of ['(Superseded)', '(Replaced)']) {
+        const name = 'Night swim ' + suffix;
+        const r = row({ name, card: style }, { card_code: { review: 'passed', sha256: 'cd'.repeat(32) } });
+        for (const replaced of [false, true]) {
+          const html = render({ ...r, replaced });
+          expect(html).toContain(name);
+          expect(html).not.toContain('data-event-replaced');
+          expect(html).toContain('>Details</a>');
+          expect(html).toContain('data-covex-action="1"');
+        }
+      }
+    }
+    expect(render({ ...row({}), replaced: true })).toContain('data-event-replaced="1"');
+    expect(render({ ...row({}), replaced: 'false' })).not.toContain('data-event-replaced');
+  });
+
   it('a simple design draws the creator choices and only the figures picked', () => {
     const card = { accent: '#ff3366', label: 'Dive', button: 'outline', bg: 'gradient', bg_a: '#101828', bg_b: '#301020', badge: 'Season 2', hover: 'glow', fit: 'contain', focus_x: 20, focus_y: 80, show: ['pot'] };
     const html = render(row({ card }));

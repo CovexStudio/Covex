@@ -10,7 +10,7 @@ import { isSvgCover, prefetchCovers, primeSvgCover } from './movingCover.js';
 import { childSompi, childRows, withChildSompi } from './childCoins.js';
 import { readAddressTargets, ownAddressCoins, extraAddressSompi } from './eventAddressCoins.js';
 import { apiUrl } from '../apiBase.js';
-import { creatorEventRow, eventListNote, isListedStudioEvent } from './creatorEvents.js';
+import { creatorEventRow, replacedByNewer, isListedStudioEvent } from './creatorEvents.js';
 import { fetchRemovedPages, isRemovedPage, acceptRemovedPagesBody } from '../removedPages.js';
 
 /** True when an instance read lists followed coins and none of them is unspent . */
@@ -187,10 +187,7 @@ export function useCreatorEvents() {
         const rows = read.filter((r) => !isRemovedPage(removed, [r.project?.id]));
         for (const r of rows) r.spent = false;
         const all = rows.map((r) => r.project);
-        for (const r of rows) {
-          r.listNote = eventListNote(r, all, r.spent);
-          r.replaced = !!r.listNote && /Replaced by a newer version/.test(r.listNote);
-        }
+        for (const r of rows) r.replaced = !!replacedByNewer(r.project, all);
         if (alive && !controller.signal.aborted) setState({ rows, loading: false, failed: false });
       } catch {
         // failed: the list could not be read, so a count taken from it would be wrong.

@@ -236,7 +236,11 @@ describe('DagBackground - motion flag, path source, freeze in place', () => {
     expect(src).toMatch(/const mountLayers = idle;/);
     expect(src).toContain('unfreezeVisualizer');
     expect(src).not.toContain('dag-still');
-    expect(src).toContain('warmupLiveDag');
+    // Mount the selected frame on first layout. A document preload is
+    // unsupported and would always request the dark theme, even in light mode.
+    expect(src).toMatch(/useLayoutEffect\(\(\) => \{\s*setIdle\(true\);\s*\}, \[\]\)/);
+    expect(src).toMatch(/<iframe\s[\s\S]*?src=\{SRC\[l\.theme\]\}[\s\S]*?loading="eager"/);
+    expect(src).not.toMatch(/\.rel\s*=\s*['"]preload['"]/);
     expect(src).not.toContain('pausedRaf');
     expect(src).not.toMatch(/if \(frameRef\.current\) reconnect\(\)/);
     expect(src).toContain('useLayoutEffect');

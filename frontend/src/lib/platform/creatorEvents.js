@@ -2,6 +2,7 @@
 // list as ordinary rows: the same tier rules (the creator's paid window), the same TVL (locked KAS
 // in the event's coins) and the same newest first tie break as every other event. Nothing a
 // creator sends sets a position, a slot or a URL: the URL comes from the event id Covex assigns.
+import { decodeKaspaAddress } from '../multiparty/kaspaAddress.js';
 import { kasText, phaseOf, stateOf } from './kindView.js';
 
 export const eventPath = (id, covenantId = '') => `/studio/c/${String(id).toLowerCase()}${covenantId ? `/${String(covenantId).toLowerCase()}` : ''}`;
@@ -86,20 +87,28 @@ export function eventHoldsKas(instances) {
 
 const eventName = (p) => String(p?.record?.name || p?.record?.kind?.title || '').trim().toLowerCase();
 
-/**
- * The newer event with the same name, if this one was replaced by it. Only an event that an old
- * signed unlist took off the list counts as replaced, so two unrelated events that share a name
- * are not called versions of each other.
- */
+// Only a historical signed unlisting and a newer listing from the same
+// publisher can establish this relationship. Titles alone have no authority.
 export function replacedByNewer(project, projects) {
-  if (!project || !(project.hidden || project.unlisted)) return null;
+  const owner = project?.owner_address;
+  const created = project?.created_at;
+  const unlisted = project?.unlisted?.at;
+  if (!Number.isSafeInteger(unlisted) || unlisted <= 0 ||
+      !Number.isSafeInteger(created) || created <= 0 || typeof project.id !== 'string' || !isEventId(project.id) ||
+      !Array.isArray(projects) || typeof owner !== 'string') return null;
+  try {
+    if (decodeKaspaAddress(owner).prefix !== 'kaspa') return null;
+  } catch { return null; }
   const name = eventName(project);
   if (!name) return null;
-  const created = Number(project.created_at || 0);
-  const newer = (projects || [])
-    .filter((p) => p && p.id !== project.id && eventName(p) === name && Number(p.created_at || 0) > created && !(p.hidden || p.unlisted))
-    .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
-  return newer[0] || null;
+  let latest = null;
+  for (const p of projects) {
+    if (p?.owner_address !== owner || typeof p.id !== 'string' || !isEventId(p.id) || p.id.toLowerCase() === project.id.toLowerCase() ||
+        p.hidden || p.unlisted || !Number.isSafeInteger(p.created_at) ||
+        p.created_at <= (latest?.created_at ?? created) || eventName(p) !== name) continue;
+    latest = p;
+  }
+  return latest;
 }
 
 /**

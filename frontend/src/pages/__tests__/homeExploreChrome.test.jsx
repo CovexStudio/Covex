@@ -73,6 +73,26 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).not.toContain('See how it works');
   });
 
+  it('keeps Studio instructions out of the results and its actions available in Studio', () => {
+    const results = EXPLORER.slice(EXPLORER.indexOf('id="explorer-results"'));
+    expect(results).not.toMatch(/studio-project-links|Studio projects|In Studio,|Design without a wallet|Approve funding and publication separately/);
+    expect(results).not.toMatch(/to="\/studio\?(new|import)=1"/);
+    expect(read('styles/covex-ds.css')).not.toContain('.studio-project-links');
+    const studio = read('pages/studio-ide/LocalGallery.jsx');
+    expect(studio).toContain('Start blank');
+    expect(studio).toContain('Import project');
+  });
+
+  it('keeps Roadmap in Docs and off the Explore footer', () => {
+    const app = read('App.jsx');
+    const footer = app.slice(app.indexOf('<footer className="site-footer'), app.indexOf('</footer>'));
+    expect(footer).toContain("navSec !== 'explore' &&");
+    expect(read('components/LearnMenu.jsx')).toContain("['Roadmap', '/roadmap']");
+    expect(app).toContain('<Route path="/roadmap"');
+    expect(footer).toContain('https://github.com/CovexStudio');
+    expect(footer).toContain('https://x.com/covexstudio');
+  });
+
   it('primary opens Build, and /studio is the empty canvas with tools', () => {
     const workspace = read('pages/StudioWorkspace.jsx');
     expect(workspace).toContain('<StudioCanvas');
@@ -144,10 +164,6 @@ describe('home hero doors and CTAs', () => {
     expect(hero).not.toContain('Start Building');
     expect(hero).toContain('Write spending rules in');
     expect(hero).toContain('Kaspa enforces them.');
-    const afterResults = EXPLORER.slice(EXPLORER.indexOf('id="explorer-results"'));
-    expect(afterResults).toContain('to="/studio?new=1"');
-    expect(afterResults).toContain('to="/studio?import=1"');
-    expect(afterResults).toContain('Approve funding and publication separately.');
     expect(hero).not.toContain('one signature');
     expect(hero).toContain('SilverScript');
     expect(hero).toContain('<br />');

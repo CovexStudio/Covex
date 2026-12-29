@@ -2373,10 +2373,6 @@ export default function Explorer({ exploreOnly = false } = {}) {
             )}
           </>
         )}
-        {!exploreOnly && <nav aria-label="Studio projects" className="project-shortcuts studio-project-links">
-          <p>In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.</p>
-          <p>Design without a wallet. Approve funding and publication separately.</p>
-        </nav>}
       </div>
     </>
   );

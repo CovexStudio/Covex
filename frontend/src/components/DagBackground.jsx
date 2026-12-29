@@ -66,26 +66,6 @@ const SRC = {
   light: '/dag/?theme=light',
 };
 
-/** Start fetching the live visualizer shell and API as soon as this module loads,
- *  so the iframe can paint sooner once it mounts. Safe to call more than once. */
-function warmupLiveDag() {
-  if (typeof window === 'undefined' || warmupLiveDag.done) return;
-  warmupLiveDag.done = true;
-  const add = (href, asType) => {
-    try {
-      const link = document.createElement('link');
-      link.rel = 'preload';
-      link.href = href;
-      if (asType) link.as = asType;
-      document.head.appendChild(link);
-    } catch {
-      /* a missed preload only delays the first paint */
-    }
-  };
-  add(SRC.dark, 'document');
-  add('/dag-api/appConfig', 'fetch');
-}
-if (typeof window !== 'undefined') warmupLiveDag();
 // Per-theme blend so the DAG strokes sit INTO the page (screen on black, multiply
 // on white) rather than floating flat on top - the cohesion the brief asks for.
 //
@@ -553,7 +533,6 @@ const DagBackground = () => {
   // first HTML has no iframe and no stand-in DAG picture.
   const [idle, setIdle] = useState(false);
   useLayoutEffect(() => {
-    warmupLiveDag();
     setIdle(true);
   }, []);
   // Has the live frame FAILED, as opposed to merely not having painted yet? The difference

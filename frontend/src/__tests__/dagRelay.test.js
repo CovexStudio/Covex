@@ -163,3 +163,10 @@ describe('the frame source in the shipped component is the mount point', () => {
     expect(src).not.toContain(relay.DAG_UPSTREAM_PAGE_HOST);
   });
 });
+
+it('loads the selected DAG document once, without an unsupported or unconsumed preload', () => {
+  const component = read('frontend/src/components/DagBackground.jsx');
+  expect(component).toContain('src={SRC[l.theme]}');
+  expect(component).not.toContain("add(SRC.dark, 'document')");
+  expect(component).not.toContain("add('/dag-api/appConfig', 'fetch')");
+});
