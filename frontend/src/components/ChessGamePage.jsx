@@ -893,7 +893,7 @@ export default function ChessGamePage() {
   const data = useChessGame(hash, gtx);
   return (
     <main className="sg-page chg-page chg-hall" style={TOKENS} data-studio-games="chess-play">
-      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : <CovenantDetails kind="chess" title="Kaspa Chess game" />} />
+      <SiteBackBar details={data.row ? <CovenantDetails kind="chess" row={{ ...data.row, redeem_hex: data.row.redeem_hex || data.row.current_coin?.redeem_hex, template_hash: data.row.template_hash || hash }} title="Kaspa Chess game" /> : null} />
       <ChessGameView key={hash + gtx} hash={hash} gtx={gtx} data={data} />
     </main>
   );

@@ -64,7 +64,7 @@ export const LOOKS = [
   ['Cool', { fH: -18, fS: 110 }], ['Faded', { fC: 82, fS: 70, fB: 108 }], ['Noir', { fG: 100, fC: 150, fB: 90 }], ['Pop', { fS: 190, fC: 125 }],
 ];
 export const ANIMS = [['', 'None'], ['fade', 'Fade'], ['slide', 'Slide'], ['scale', 'Scale'], ['pulse', 'Pulse'], ['typewriter', 'Typewriter'], ['float', 'Float']];
-export const EASES = { smooth: 'cubic-bezier(0.22, 1, 0.36, 1)', linear: 'linear', 'ease-in': 'cubic-bezier(0.4, 0, 1, 1)', 'ease-out': 'cubic-bezier(0, 0, 0.2, 1)', 'ease-in-out': 'cubic-bezier(0.65, 0, 0.35, 1)', spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)', steps: 'steps(6, end)' };
+export const EASES = { smooth: 'cubic-bezier(0.22, 1, 0.36, 1)', linear: 'linear', 'ease-in': 'cubic-bezier(0.4, 0, 1, 1)', 'ease-out': 'cubic-bezier(0, 0, 0.2, 1)', 'ease-in-out': 'cubic-bezier(0.65, 0, 0.35, 1)', spring: 'cubic-bezier(0.16, 1, 0.3, 1)', steps: 'steps(6, end)' };
 export const EASE_NAMES = [['smooth', 'Smooth'], ['ease-out', 'Ease out'], ['ease-in', 'Ease in'], ['ease-in-out', 'Ease in and out'], ['spring', 'Spring'], ['linear', 'Linear'], ['steps', 'Steps']];
 const LOOPING = new Set(['pulse', 'float']);
 

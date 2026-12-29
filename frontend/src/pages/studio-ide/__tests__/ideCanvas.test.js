@@ -1,4 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { pageRemoval } from '../ideCanvas.js';
+it('removes generated content without adding a missing stylesheet at the project file limit',()=>{
+  const files={'index.html':{text:'Header<!-- covex-canvas:start -->Test<!-- covex-canvas:end -->Footer'}};
+  for(let i=0;i<255;i++) files[i+'.txt']={text:''};
+  expect(pageRemoval(files)).toEqual([['index.html','HeaderFooter']]);
+  expect(pageRemoval({...files, 'style.css':{text:'body { color: red }'}})).toEqual([['index.html','HeaderFooter']]);
+  expect(pageRemoval({...files, 'style.css':{text:'/* covex-canvas:start */x/* covex-canvas:end */'}})).toEqual([['index.html','HeaderFooter'],['style.css','']]);
+});
 import { readCanvas, writeCanvas, emptyCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicate, duplicateOnBoard, group, ungroup, withGroups, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock, HTML_START, HTML_END, CSS_START, CSS_END } from '../ideCanvas.js';
 
 const board = { ...emptyCanvas().boards.page };

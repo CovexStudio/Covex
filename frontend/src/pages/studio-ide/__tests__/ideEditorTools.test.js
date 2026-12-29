@@ -3,6 +3,8 @@ import { EditorState } from '@codemirror/state';
 import { javascript } from '@codemirror/lang-javascript';
 import { css } from '@codemirror/lang-css';
 import { json } from '@codemirror/lang-json';
+import { html } from '@codemirror/lang-html';
+import { markdown } from '@codemirror/lang-markdown';
 import { syntaxProblems, formatState } from '../ideLint.js';
 import { compareLayout, COMPARE } from '../IdeCompare.jsx';
 
@@ -26,6 +28,46 @@ describe('inline errors', () => {
 });
 
 describe('format', () => {
+  it('only changes JSON whitespace, retaining exact integers, key order, repeated keys and escapes', () => {
+    const raw = '{"2":9007199254740993,"1":[-0,1e-8,1.00,1E+400,{},[]],"2":"a \\" \\u0041, : [ ] { }"}';
+    const expected = [
+      '{', '  "2": 9007199254740993,', '  "1": [', '    -0,', '    1e-8,', '    1.00,', '    1E+400,',
+      '    {},', '    []', '  ],', '  "2": "a \\" \\u0041, : [ ] { }"', '}', '',
+    ].join('\n');
+    expect(formatState(st(raw, json()), 'data.json')).toBe(expected);
+    expect(formatState(st(expected, json()), 'data.json')).toBe(expected);
+  });
+  it('keeps incomplete JSON exactly as typed', () => {
+    const raw = '{\n"memo": "unfinished  \n\n\n';
+    expect(formatState(st(raw, json()), 'data.json')).toBe(raw);
+  });
+  it('preserves a quoted token with escapes at the root and a deeply nested compact file', () => {
+    const value = '  "price  \\\\ \\" \\t [ , }"  ';
+    expect(formatState(st(value, json()), 'items.json')).toBe(value.trim()+'\n');
+    const nested = '['.repeat(5000) + 'true' + ']'.repeat(5000);
+    expect(formatState(st(nested, []), 'large.json')).toBe(nested);
+  });
+  it('keeps incomplete programs intact and still indents complete CSS', () => {
+    const partial = 'const title = \x60unclosed  \n   body   ';
+    expect(formatState(st(partial, javascript()), 'site.js')).toBe(partial);
+    expect(formatState(st('body {\ncolor: red;   \n}', css()), 'site.css')).toBe('body {\n  color: red;\n}\n');
+  });
+  it('preserves significant whitespace in JS templates and multiline strings', () => {
+    for (const literal of ['\x60line one  \n   line two\n\n\n\n     end\x60', '"line one\\\n    line two"']) {
+      const code = 'function f() {\nreturn ' + literal + ';   \n}\n';
+      const formatted = formatState(st(code, javascript()), 'app.js');
+      expect(formatted).toContain(literal);
+      expect(formatState(st(formatted, javascript()), 'app.js')).toBe(formatted);
+    }
+  });
+  it('keeps JSX text, HTML, Markdown and plain data intact', () => {
+    for (const [path, lang, text] of [
+      ['page.jsx.txt', javascript({jsx:true}), 'const el = <pre>Text  \n\n\n   body</pre>;\n'],
+      ['index.html', html(), '<pre>  title   \n   content\n\n\n\nend</pre>  '],
+      ['note.md', markdown(), 'Hard break  \nline 2\n\n\n    code\t'],
+      ['events.tsv', [], 'id\tamount\t\none\t20\t'],
+    ]) expect(formatState(st(text, lang), path)).toBe(text);
+  });
   it('pretty prints JSON', () => {
     expect(formatState(st('{"a":1,"b":[1,2]}', json()), 'x.json')).toBe('{\n  "a": 1,\n  "b": [\n    1,\n    2\n  ]\n}\n');
   });

@@ -26,6 +26,7 @@ const removed = 'ce'.repeat(32);
 const projectApi = '/api/platform/projects/' + project.id;
 const replies = new Map([
   ['/api/explore/removed-pages',{removed:[{id:removed}],complete:true}],
+  ['/api/chess/table/' + '01'.repeat(32) + '/games',{games:[]}],
   ['/api/status',{network:'mainnet',node_connected:true,node_sync:{mainnet:{connected:true,stalled:false,tip_daa:700000010,last_ok_age_secs:0}}}],
   [projectApi,{project}],
   [projectApi+'/instances',{project:project.id,node_read:true,instances:[coin]}],
@@ -215,6 +216,8 @@ async function checkNonEvents(page) {
     ['/covenant/' + removed, '#nf-search'],
     ['/studio/c/' + removed, '#nf-search'],
     ['/studio/games/not-a-game', '[data-studio-games] [role="status"]'],
+    ['/studio/games/chess/' + '01'.repeat(32) + '/' + '03'.repeat(32), '.chg-page [role="status"]'],
+    ['/studio/c/raffle/' + '04'.repeat(32), '.rf-sub'],
     ['/studio/w/' + removed, '#workspace-main .restore-actions'],
     ['/build', '#workspace-main'],
     ['/readme', 'main h1'],
@@ -230,6 +233,10 @@ async function checkNonEvents(page) {
     if (path.startsWith('/studio/w/')) page.on('request', track);
     await page.goto(origin+path+'?details',{waitUntil:'domcontentloaded'});
     await expect(page.locator(ready).first()).toBeVisible();
+    if (path.startsWith('/studio/games/chess/')) {
+      await expect(page.locator(ready).first()).toHaveText('This game is not in the table index yet.');
+    }
+    if (path.startsWith('/studio/c/raffle/')) await expect(page.locator(ready).first()).not.toContainText('Reading');
     if (path.startsWith('/studio/w/')) {
       await expect(page.getByRole('heading', {name:'Open a funded covenant',exact:true})).toBeVisible();
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

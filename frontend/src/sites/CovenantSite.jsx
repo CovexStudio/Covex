@@ -845,7 +845,7 @@ export default function CovenantSite() {
 
   return (
     <main className="cs-site" data-site-kind={kind} data-theme={siteThemeOf(kind)} data-board-game={isBoardGame(kind) ? '1' : undefined} style={{ '--cs-accent': accent, '--cs-top': `${top}px`, '--cs-tabs-h': `${tabsH}px` }}>
-      <SiteBackBar details={game ? <CovenantDetails kind={row?.kind || kind} row={row} title={eventTitle(kind, row, game)} game={game} /> : null} />
+      <SiteBackBar details={game && (row || eventListing) ? <CovenantDetails kind={row?.kind || kind} row={row} title={eventTitle(kind, row, game)} game={game} /> : null} />
       {moved ? <p className="cs-moved" role="note"><Link to={game.movedTo}>This game has a new page.</Link> Games opened here before can still be played, finished and claimed here.</p> : null}
       <CoinNote ids={[covenantId, row?.covenant_id, row?.genesis_tx_id]} />
       {!game ? (

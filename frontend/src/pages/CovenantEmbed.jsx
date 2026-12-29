@@ -1,4 +1,3 @@
-import DetailsSheet from '../components/details/DetailsSheet.jsx';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -118,16 +117,9 @@ export default function CovenantEmbed() {
         {/* accent top edge */}
         <div aria-hidden="true" style={{ height: 3, background: 'linear-gradient(90deg, transparent, #49EACB, transparent)' }} />
 
-        {standalone && state === 'ok' && <div className="flex items-center justify-between gap-3 px-5 pt-4">
-          <span className="text-sm">Covenant preview</span>
-          <DetailsSheet icon>
-            <article className="cxd-reference">
-              <h3>Read-only preview</h3>
-              <p>This summary uses the public covenant record. Check the original spending conditions and the latest unspent output before relying on its balance.</p>
-              <a href={covexUrl} target="_blank" rel="noopener noreferrer">Inspect the full covenant</a>
-            </article>
-          </DetailsSheet>
-        </div>}
+        {standalone && state === 'ok' && <p className="px-5 pt-4 text-sm">
+          Read-only preview. Check the spending conditions and the latest unspent output before relying on the balance.
+        </p>}
         <div className="p-5">
           {state === 'loading' && (
             <div className="flex items-center justify-center py-14">

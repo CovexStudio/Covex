@@ -1,0 +1,106 @@
+.studio-library .local-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.studio-library .local-secondary {border:1px solid #39515b;min-height:46px;padding:8px 18px}
+.studio-library .local-actions a {color:#b6dfda;min-height:44px}
+.studio-library .local-compact {margin-block:24px;padding-bottom:24px;border-bottom:1px solid #25353d}
+.studio-library .local-compact p,.studio-library .local-dialog p {font-size:15px;line-height:1.55;color:#bdcdd5;margin-block:8px 16px}
+.studio-library .local-list {margin-bottom:28px}
+.studio-library .local-list h2 {font-size:20px;margin-block:0 12px}
+.studio-library .local-list a {display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid #25353d;border-radius:0;padding:16px 0;min-height:54px}
+.local-list span {overflow-wrap:anywhere;min-width:0;color:#cdf8f0}
+.local-list small {color:#aec2cb;font-size:13px;text-align:right}
+.studio-library .local-dialog form {display:block}
+.studio-library .local-dialog input {margin-block:8px;display:block;padding:10px}
+.studio-library .local-dialog [role=alert] {color:#ffb6bd}
+@media (max-width:440px){
+  .studio-library .local-actions>* {flex:1}
+  .studio-library .local-actions a {flex-basis:100%}
+  .studio-library .local-actions button {font-size:14px;padding-inline:8px}
+  .studio-library .local-list a {align-items:start;gap:4px;flex-direction:column}
+}
+.ide-root.local-studio {background:#0b0f13}
+.local-studio #workspace-main {min-height:0;min-width:0;display:flex;flex-direction:column;flex:1;overflow:auto}
+.local-studio .local-bar,.local-studio .local-tools,.local-studio .local-message {display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#10171d;border-bottom:1px solid #25353d;padding:8px 14px;color:#c5d6de;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.local-studio .local-name,.local-studio .local-tools :is(input,select) {border:1px solid #37515a;border-radius:9px;color:#f0f9f8;background:#0a1116;font-size:16px;min-width:0;padding:8px 10px;min-height:44px;width:min(216px,100%)}
+.local-studio .local-name {border-color:transparent;background:transparent;font-weight:600;flex:1;min-width:min(100%,146px);max-width:330px}
+.local-studio .local-name:not(:focus) {text-overflow:ellipsis}
+.local-studio .local-name:hover,.local-studio .local-name:focus {border-color:#37515a;background:#0a1116}
+.local-studio .local-save {font-size:13px;margin-right:auto}
+.local-studio .local-button,.local-studio .local-tabs button {display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;color:#c5d6de;background:transparent;min-height:44px;min-width:44px;padding:8px;cursor:pointer;font-weight:550}
+.local-studio .local-button:not(:disabled):hover,.local-studio .local-tabs button:hover {background:#1b3038;color:white}
+.local-studio .local-tabs {display:flex;gap:2px;justify-content:space-between}
+.local-studio .local-tabs button[aria-pressed=true] {color:#81f1dc;background:#143232}
+.local-studio .local-button.local-export {color:#06201c;background:#59e8ca;padding-inline:14px}
+.local-studio .local-button.local-export:hover {background:#91f5dd;color:#06201c}
+.local-studio .local-tools form {display:flex;align-items:center;gap:8px;min-width:0}
+.local-studio .local-tools span {font-size:13px;flex:1 1 270px}
+.local-studio .local-tools .ide-scenes {flex:1 1 245px}
+.local-studio .local-tools .ide-scenes select {width:auto;flex:1}
+.local-studio .local-message {max-height:30%;overflow:auto;flex-shrink:0}
+.local-studio .local-message[role=alert] {color:#ffd7a4}
+.local-studio .local-message summary {cursor:pointer;color:#79e6d3;padding-block:6px}
+.local-studio .local-conflicts>div {width:100%}
+.local-studio .local-message pre {white-space:pre-wrap;overflow-wrap:anywhere;color:#f1f5f6}
+.local-studio .local-conflicts details>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+.local-studio .local-conflicts details>div>div {min-width:0}
+.local-studio .ide-btn {min-height:44px}
+.local-studio .local-preview,.local-studio .ide-cm {position:relative;flex:1;min-width:0;width:100%;min-height:0;overflow:auto;border:0}
+.local-studio .local-preview {background:#fff}
+.local-studio .cvs-root {overflow:hidden}
+.ide-build .local-back {align-self:center;flex-shrink:0;min-height:44px}
+@media (min-width:900px) and (max-width:960px){
+  .local-studio .local-bar {gap:4px}
+}
+@media (max-width:899px){
+  .local-studio .local-bar,.local-studio .local-tools {padding:5px 8px;gap:4px}
+  .local-studio .local-save {order:4;flex-basis:100%;padding-inline:6px}
+  .local-studio .local-tabs {order:5;width:100%;max-width:420px}
+  .local-studio .local-tabs button {flex:1;padding-inline:4px}
+  .local-studio .local-tools :is(form,select) {flex:1 1 160px}
+  .local-studio .local-tools :is(form,input) {width:100%}
+  .local-studio .local-tools span {flex-basis:100%}
+  /* Use the same soft wrapping as the Studio desk on compact screens.
+     Keep indentation and the original source bytes intact. */
+  .local-studio .ide-cm .cm-content {
+    white-space:break-spaces;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+    flex-shrink:1;
+  }
+}
+@media (max-height:550px){
+  .local-studio #workspace-main {display:block;overflow:auto}
+  .local-studio .cvs-root,.local-studio .local-preview,.local-studio .ide-cm {min-height:480px}
+}
+@media (max-width:440px){
+  .local-studio .local-tools form {flex:1 1 100%}
+  .local-studio .local-tools form .ide-btn {white-space:nowrap;min-width:100px}
+  .local-studio .local-tools .ide-scenes select {min-width:170px}
+}
+@media (max-width:368px){
+  .local-studio .local-name {padding-inline:5px}
+  .local-studio .local-button.local-export {padding-inline:6px}
+  .local-studio .local-button.local-export svg {display:none}
+}
+.local-studio .local-inspect {display:block;max-height:40%;line-height:1.55}
+.local-studio .local-inspect summary {min-height:44px;padding-block:11px}
+.local-studio .local-inspect label {display:inline-flex;flex-direction:column;margin:6px 12px 0 0;gap:4px;max-width:100%}
+.local-studio .local-inspect :is(input,select) {border:1px solid #37515a;border-radius:8px;color:#effaf8;background:#0a1116;font-size:16px;min-width:0;padding:8px 10px;min-height:44px;max-width:100%}
+.local-studio .local-inspect p {margin:8px 0;max-width:78ch}
+.local-studio .local-inspect p[role=alert] {color:#ffd7a4}
+.local-studio .local-inspect code {word-break:break-all;color:#9be7dc}
+.local-studio .local-inspect button {margin:4px 8px 4px 0}
+.local-studio .local-stage {flex:1;min-height:min(240px,45dvh);min-width:0;overflow:auto;background:#20282e}
+.local-studio .local-stage .local-preview {display:block;margin:auto;height:100%;max-width:none}
+.local-studio .local-inspect :is(ul,ol) {padding-left:22px}
+.local-studio .local-inspect li {margin-block:5px}
+@media (max-height:700px){.local-studio .local-inspect {max-height:35vh}}
+
+.studio-library .local-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;border-bottom:1px solid #25353d}
+.studio-library .local-item a {border-bottom:0}
+.studio-library .local-item button {min-width:64px;min-height:44px;color:#c1cdcf;font-size:14px}
+.studio-library .local-item button:hover {color:#ffb6bd}
+.studio-library .local-delete {overflow-wrap:anywhere;max-height:90dvh;overflow-y:auto}
+.studio-library .local-confirm {display:flex;align-items:center;gap:12px;min-height:48px;margin:12px 0;font-size:15px}
+.studio-library .local-confirm input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:#49eacb}
+.studio-library .local-delete button:disabled {opacity:.55;cursor:default}
+.studio-library .local-delete a {color:#49eacb;text-decoration:underline}

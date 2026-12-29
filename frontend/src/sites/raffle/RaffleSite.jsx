@@ -287,7 +287,7 @@ export default function RaffleSite() {
   }, [name]);
   return (
     <div className="rf-site" data-theme="raffle">
-      <SiteBackBar details={<CovenantDetails kind="raffle" row={row} title={name} />} />
+      <SiteBackBar details={row ? <CovenantDetails kind="raffle" row={row} title={name} /> : null} />
       <header className="rf-hero">
         <RaffleArt />
         <div className="rf-hero-in">

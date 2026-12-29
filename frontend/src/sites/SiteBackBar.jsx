@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom';
 import DetailsSheet from '../components/details/DetailsSheet.jsx';
 import './SiteBackBar.css';
 
-// `details` is the page's Details content. Covex always draws the Details control next to the back
-// control, at the top right, so every event page has it whether or not its creator wrote anything.
+// Only a resolved event contributes an inspector. Keep the back link available
+// while loading and on missing pages, even outside the shared header.
 // `label` (optional) sits between them: the integrated event shell names the event and its creator there.
 export default function SiteBackBar({ details = null, detailsTitle = 'Details', label = null }) {
   const ref = useRef(null);
@@ -45,7 +45,7 @@ export default function SiteBackBar({ details = null, detailsTitle = 'Details', 
         </svg>
       </Link>
       {label ? <div className="cs-backbar-label">{label}</div> : null}
-      <DetailsSheet icon title={detailsTitle}>{details}</DetailsSheet>
+      {details ? <DetailsSheet icon title={detailsTitle}>{details}</DetailsSheet> : null}
     </div>
   );
 }

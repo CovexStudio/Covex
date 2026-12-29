@@ -1,3 +1,5 @@
+import LocalWorkspace from './LocalWorkspace.jsx';
+import { isLocalProject } from '../../lib/platform/studioDraftProject.js';
 import { studioPreviewLabel } from '../../components/details/detailsState.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -244,6 +246,10 @@ export default function StudioIDE() {
   const cid = /^[0-9a-f]{64}$/.test(String(rawCid).toLowerCase()) ? String(rawCid).toLowerCase() : '';
   useIdeOpen();
   const {address,appNetwork,networkMismatch} = useWallet();
+  const phone = useMedia('(max-width: 899px)');
+  if (isLocalProject(rawCid)) return <LocalWorkspace key={rawCid} id={rawCid} phone={phone}
+    owner={address} network={networkMismatch ? '' : appNetwork}/>;
+  if (!cid) return <Navigate to="/studio?pick=1" replace />;
   const local = readMine(cid);
   if (networkMismatch || (appNetwork && appNetwork !== 'mainnet') || (local?.owner && address !== local.owner)) {
     return createPortal(<div className="ide-root remix-review"><main id="workspace-main" tabIndex={-1} className="studio-restore">

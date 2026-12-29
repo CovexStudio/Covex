@@ -1,6 +1,7 @@
+import { projectLink, isLocalProject } from '../../lib/platform/studioDraftProject.js';
 import { lazy, Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import IdeNotice, { useIdeOpen } from './IdeNotice.jsx';
 const IdePicker = lazy(() => import('./IdePicker.jsx'));
@@ -49,6 +50,8 @@ export default function StudioLanding({build = false}) {
         </svg>
         Build a <strong>covenant</strong>
       </h1>}
+      {build && params.has('file') && isLocalProject(params.get('studio')) &&
+        <Link className="ide-btn local-back" to={projectLink(params.get('studio'))}>Return to Studio to compare edits</Link>}
       <IdeNotice />
       <div id="workspace-main" tabIndex={-1} className="ide-picker-stage">
         <Suspense fallback={<div role="status">Opening workspace</div>}>

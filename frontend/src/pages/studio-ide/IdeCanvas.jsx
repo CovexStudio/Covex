@@ -7,7 +7,7 @@ import { WorkspaceSlot } from '../../components/details/WorkspaceDetails.jsx';
 import { addressHint } from '../../lib/addressHint.js';
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicateOnBoard, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, removeBlock } from './ideCanvas.js';
+import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, BOARD_SIZES, FONT_STACKS, readCanvas, writeCanvas, newItem, libraryItem, align, distribute, snap, reorder, duplicateOnBoard, group, ungroup, withGroups, boundsOf, canvasHtml, canvasCss, canvasSvg, putBlock, pageRemoval } from './ideCanvas.js';
 import { layerRows, layerDestination } from './ideLayerList.js';
 import { familyFromFile } from './fontConvert.js';
 import { SHAPES, BLENDS, FILTERS, LOOKS, ANIMS, EASE_NAMES, animRule, animTiming, measure, snapTo, moveLayers, rangeIds, readKit, saveKit, emptyKit, KIT_MAX, LOGO_MAX_BYTES, safeName, filterCss, boxShadowCss, shapeCss, textFxCss } from './ideCanvasFx.js';
@@ -175,7 +175,7 @@ function creatorKit(creator) {
   catch { return { creator, kit: emptyKit() }; }
 }
 
-export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator }) {
+export default function IdeCanvas({ files, memory, rememberDesign, onWrite, beforeWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator, localOnly = false }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
   const [previous] = useState(() => resumeCanvas(memory?.current, files));
@@ -406,10 +406,19 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   const fonts = [...FONT_STACKS, ...fontFiles.map((f) => [f.family + ' (your font)', '"' + f.family + '", ' + FONT_STACKS[0][1]])];
 
   // Writing: covex-canvas.json is the source; the page block or cover.svg follow.
+  const applyDirect = changes => {
+    if (!changes.length || (beforeWrite && !beforeWrite(changes))) return false;
+    let applied = true;
+    for (const [path,content] of changes) if (onWrite(path,content) === false) applied = false;
+    return applied;
+  };
+  const removeFromPage = () => {
+    if (typeof window !== 'undefined' && !window.confirm('Take the design off the page? The board stays here and can be written again.')) return;
+    if (applyDirect(pageRemoval(files))) setToast?.('Removed the design from the page. The board is still available.');
+  };
   const writeOut = (next, key) => {
     const text = writeCanvas(next);
-    expectedText.current = text;
-    onWrite(CANVAS_FILE, text);
+    const changes = [[CANVAS_FILE,text]];
     const pg = next.boards.page;
     const html = files['index.html']?.text || '';
     const css = files['style.css']?.text || '';
@@ -418,15 +427,19 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
       const used = fontFiles.filter((f) => pg.items.some((i) => i.type === 'text' && i.font.includes('"' + f.family + '"')));
       const nh = putBlock(html, HTML_START, HTML_END, canvasHtml(pg), 'body');
       const nc = putBlock(css, CSS_START, CSS_END, canvasCss(pg, used), 'end');
-      if (nh !== html) onWrite('index.html', nh);
-      if (nc !== css) onWrite('style.css', nc);
+      if (nh !== html) changes.push(['index.html',nh]);
+      if (nc !== css) changes.push(['style.css',nc]);
     }
     const cv = next.boards.cover;
     const cur = files['cover.svg']?.text;
     if (key === 'cover' && (cur == null || cur.includes(COVER_MARK))) {
       const svg = canvasSvg(cv).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK);
-      if (svg !== cur) onWrite('cover.svg', svg);
+      if (svg !== cur) changes.push(['cover.svg',svg]);
     }
+    if (beforeWrite && !beforeWrite(changes)) return false;
+    expectedText.current = text;
+    for (const [path,content] of changes) onWrite(path,content);
+    return true;
   };
   const commit = (next) => {
     setDraft(null);
@@ -438,8 +451,8 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     const clean = readCanvas(writeCanvas(next)).doc;
     const updated = recordEdit(hist, fileDoc, clean, boardKey, sel);
     if (updated === hist) return false;
+    if (!writeOut(clean, boardKey)) return false;
     setHist(updated);
-    writeOut(clean, boardKey);
     return true;
   };
   const setBoard = (patch, live) => {
@@ -454,9 +467,9 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
     if (problem || expectedText.current !== fileText) return;
     const step = replayEdit(hist, fileDoc, boardKey, sel, forward);
     if (!step) return;
+    if (!writeOut(step.doc, step.boardKey)) return;
     switchBoard(step.boardKey, step.selected);
     setHist(step.history);
-    writeOut(step.doc, step.boardKey);
   };
   const undo = () => replay(false);
   const redo = () => replay(true);
@@ -1209,7 +1222,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
             {one.type === 'image' ? (<>
               <p className="cvs-h6">Background</p>
               <div className="cvs-btnrow">
-                <button type="button" className="cvs-btn is-accent" data-testid="cvs-cutout" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('ai')}>{I.wand}<span>Remove background</span></button>
+                {!localOnly && <button type="button" className="cvs-btn is-accent" data-testid="cvs-cutout" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('ai')}>{I.wand}<span>Remove background</span></button>}
                 <button type="button" className="cvs-btn" disabled={!!busy || !onSaveAsset} onClick={() => cutOut('key')}>Clear a flat color</button>
               </div>
               <p className="cvs-fine">{busy || 'Runs on this device, nothing is uploaded. The result is saved as a new PNG in assets, and Undo puts the original back.'}</p>
@@ -1256,10 +1269,10 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
             : <p className="cvs-fine">Saved to cover.svg. Choose the drawn cover when publishing.</p>}
           <div className="cvs-btnrow">
             <button type="button" className="cvs-btn" onClick={() => openFile?.(boardKey === 'page' ? 'index.html' : 'cover.svg')}>Open the code</button>
-            {boardKey === 'page' && (files['index.html']?.text || '').includes(HTML_START) ? <button type="button" className="cvs-btn" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Take the design off the page? The board stays here and can be written again.')) return; onWrite('index.html', removeBlock(files['index.html']?.text || '', HTML_START, HTML_END)); onWrite('style.css', removeBlock(files['style.css']?.text || '', CSS_START, CSS_END)); setToast?.('Took the design off the page. The board is kept.'); }}>Take off the page</button> : null}
+            {boardKey === 'page' && (files['index.html']?.text || '').includes(HTML_START) ? <button type="button" className="cvs-btn" onClick={removeFromPage}>Take off the page</button> : null}
             {board.items.length ? <button type="button" className="cvs-btn is-danger" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Clear this board? Undo brings it back.')) return; setItems([]); }}>Clear board</button> : null}
           </div>
-          {coverBlocked ? <button type="button" className="cvs-btn" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Replace your own cover.svg with this board?')) return; onWrite('cover.svg', canvasSvg(board).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK)); }}>Replace cover.svg with this board</button> : null}
+          {coverBlocked ? <button type="button" className="cvs-btn" onClick={() => { if (typeof window !== 'undefined' && !window.confirm('Replace your own cover.svg with this board?')) return; applyDirect([['cover.svg',canvasSvg(board).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK)]]); }}>Replace cover.svg with this board</button> : null}
         </div>
               <div className="cvs-sec">
           <p className="cvs-h5">Keys</p>
@@ -1353,7 +1366,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   </>);
   const brandPane = (<>
     <p className="cvs-h4">Brand kit</p>
-    <p className="cvs-fine">{creator ? 'Kept in this browser for ' + addressHint(creator) + ', and ready in every event you build.' : 'Kept in this browser and ready in every event you build. Connect a wallet to keep a kit per creator wallet.'}</p>
+    <p className="cvs-fine">{localOnly ? 'This kit stays in this browser with this project. Exports include the files you use on the page. Saved swatches and unused logos stay here.' : creator ? 'Saved in this browser for ' + addressHint(creator) + '.' : 'Saved in this browser. You can keep a separate kit for each creator wallet.'}</p>
     <div className="cvs-sec">
       <div className="cvs-sec-head"><p className="cvs-h5">Colors</p><button type="button" className="cvs-mini" onClick={saveSelColors}>{chosen.length ? 'Save from selection' : 'Save background'}</button></div>
       <div className="cvs-swatches">
@@ -1413,7 +1426,6 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
   return (
     <div className={'cvs-root' + (phone ? ' is-phone' : '')} data-testid="ide-canvas" data-focus={focusBoard} onKeyDown={onKey}>
       <div className="cvs-bar" role="toolbar" aria-label="Canvas tools">
-        {focusBoard && <WorkspaceSlot />}
         {!phone ? <button type="button" className="desk-inspector" aria-pressed={libraryOpen}
           onClick={() => setLibraryOpen(!libraryOpen)}>{I.layers}Library</button> : null}
         <Seg label="Board" value={boardKey} onChange={(key) => switchBoard(key)} options={[['page', 'Page'], ['cover', 'Cover']]} />
@@ -1429,6 +1441,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, setT
         <span className="cvs-grow" />
         {phone ? <button type="button" className="cvs-btn cvs-view" aria-expanded={viewOpen}
           onClick={() => setViewOpen(!viewOpen)}>View <span aria-hidden="true">{viewOpen ? '−' : '+'}</span></button> : null}
+        {focusBoard && <WorkspaceSlot />}
         {!phone || viewOpen ? <div className="cvs-view-options">
         <button type="button" className="desk-inspector" aria-pressed={pan} title="Drag or use arrows to pan. Hold Space to pan temporarily. Use + and − to zoom."
           onClick={() => { setPan(!pan); setTool('select'); setPickMedia(''); stageRef.current?.focus({ preventScroll: true }); }}>Pan</button>

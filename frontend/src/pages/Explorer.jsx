@@ -6,7 +6,7 @@ import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
 import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { ChainId } from '../components/ChainId.jsx';
 import MotionStaggerGrid from '../components/MotionStaggerGrid';
 
@@ -884,7 +884,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
       <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5 max-w-xl mx-auto leading-relaxed">{body}</p>
       <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
         <Button asChild>
-          <Link to="/sandbox">Build a covenant</Link>
+          <Link to="/build">Build a covenant</Link>
         </Button>
         {secondary}
         <button
@@ -899,6 +899,57 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
   );
 }
 
+
+let shortcutReturn;
+function ProjectShortcuts({children, className}) {
+  const {key,hash} = useLocation();
+  const navigationType = useNavigationType();
+  const nav = useRef(null);
+  const remember = event => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.metaKey ||
+        event.shiftKey || event.ctrlKey || !event.target.closest('a')) return;
+    const href = event.target.closest('a').getAttribute('href');
+    if (!href || href.startsWith('#')) return;
+    shortcutReturn = {key, href, top:window.scrollY};
+  };
+  useLayoutEffect(() => {
+    const saved = shortcutReturn;
+    if (!saved || saved.key !== key || hash || navigationType !== 'POP') return;
+    const inputs = ['wheel','touchstart','pointerdown','keydown'];
+    let frame;
+    const repair = () => {
+      if (!nav.current || shortcutReturn !== saved) return;
+      const link = [...nav.current.querySelectorAll('a')].find(a => a.getAttribute('href') === saved.href);
+      if (!link) return;
+      if (document.activeElement === document.body || document.activeElement?.matches('main, [role=main]')) {
+        link.focus({ preventScroll:true });
+      }
+      const {top,bottom} = link.getBoundingClientRect();
+      if (top >= 64 && bottom <= window.innerHeight) return;
+      window.scrollTo({top:saved.top,behavior:'instant'});
+    };
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      for (const name of inputs) window.removeEventListener(name,finish,true);
+    };
+    const finish = () => {
+      cleanup();
+      if (shortcutReturn === saved) shortcutReturn = undefined;
+    };
+    const timer = setTimeout(()=>{repair();finish();},250);
+    for (const name of inputs) window.addEventListener(name,finish,{capture:true,passive:true});
+    repair();
+    frame = requestAnimationFrame(()=>{
+      repair();
+      frame = requestAnimationFrame(repair);
+    });
+    return cleanup;
+  },[key,hash,navigationType]);
+  return <nav ref={nav} className={`project-shortcuts ${className}`} aria-label="Project shortcuts" onClickCapture={remember}>
+    {children}
+  </nav>;
+}
 
 export default function Explorer({ exploreOnly = false } = {}) {
   const {tipDaa, checkedAt} = useMainnetTipDaa();
@@ -1899,7 +1950,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       {exploreOnly ? null : (<>
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
-        <div className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+        <ProjectShortcuts className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
           <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
             Interactive<br />
@@ -1909,28 +1960,26 @@ export default function Explorer({ exploreOnly = false } = {}) {
             </span>
           </h1>
           <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
-            Rules written in{' '}
-            <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>, enforced by Kaspa.<br className="hidden sm:inline" />{' '}
-            Build the event interface around them in Studio<br className="hidden sm:inline" />{' '}
-            and publish it all with one signature.
+            Write spending rules in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>. Kaspa enforces them.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
             <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
-              <Link
-                to="/sandbox"
-                className="px-8 font-bold"
-              >
-                Build your own Covenant
-              </Link>
+              <Link to="/build" className="px-8 font-bold">Build a covenant</Link>
             </Button>
           </div>
+          <p className="studio-options">
+            In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.
+          </p>
+          <p className="studio-consent">Design without a wallet. Approve funding and publication separately.</p>
           </div>
+          <div className="covex-community-path lg:self-end">
           <a
             href="#explorer-results"
-            className="covex-community-cta group mt-6 sm:mt-12 lg:mt-0 lg:self-end"
+            className="covex-community-cta group"
             data-community-hook="1"
             aria-label="See what the Kaspa community has built"
             onClick={(event) => {
+              if (event.button !== 0 || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
               const node = document.getElementById('explorer-results');
               if (!node) return;
               event.preventDefault();
@@ -1939,8 +1988,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
             }}
           >
             <h2 className="covex-community-cta-copy">
-              See what the<br />
-              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />
+              See what the<br />{' '}
+              <span className="covex-community-cta-kaspa">Kaspa</span> community<br />{' '}
               has built
               <svg
                 className="covex-community-cta-chevron covex-scroll-cue md:hidden"
@@ -1961,7 +2010,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
               <path d="M12 40 L24 56 L36 40" stroke="#49eacb" strokeWidth="3.25" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </a>
-        </div>
+          <Link className="community-directory" to="/explore">
+            Explore events
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7"/>
+            </svg>
+          </Link>
+          </div>
+        </ProjectShortcuts>
       </section>
       </>)}
 
@@ -2169,7 +2225,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5">Use Build to create and fund a covenant. Publish its interface in Studio to list an event.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
                   <Link
-                    to="/sandbox"
+                    to="/build"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-kaspa-green text-black font-bold text-sm shadow-ambient transition-[color,background-color,border-color,box-shadow] duration-200"
                   >
                     Build a covenant <ArrowRight size={16} />
@@ -2185,7 +2241,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-5">Nothing in this view yet.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
                   <Button asChild>
-                    <Link to="/sandbox">Build a covenant</Link>
+                    <Link to="/build">Build a covenant</Link>
                   </Button>
                 </div>
               </div>
@@ -2313,10 +2369,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     button on the solid list background, no box around it . */}
                 {(showSpentHistory || publicEvents.length >= 4) && <div className="explore-build-band mt-8 flex justify-center px-2">
                   <Link
-                    to="/sandbox"
+                    to="/build"
                     className="covex-build-door inline-flex w-fit max-w-full items-center justify-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#49eacb] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070a]"
                   >
-                    Build your own Covenant
+                    Build a covenant
                   </Link>
                 </div>}
               </div>
