@@ -83,15 +83,24 @@
 .ide-root .ide-term-row .ide-term-v.is-token { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 
 /* Terms line: one slim row. */
-.ide-root .ide-notice { margin: 0 12px 6px; padding: 3px 4px 3px 12px; border-radius: 9px; min-height: 30px; }
+.ide-root .ide-notice { margin: 0 12px 6px; padding: 4px 4px 4px 12px; gap: 12px; border-radius: 9px; min-height: calc(max(44PX, 2.75rem) + 8px); }
 .ide-root .ide-notice-text { font-size: 12px; line-height: 1.35; }
+.ide-root.studio-desk .ide-notice { margin-top: 4px; }
 .ide-root .ide-notice .ide-notice-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  margin: 0;
+  color: #c5ced8;
+  border-radius: 10px;
   width: max(44PX, 2.75rem);
   min-width: 44PX;
   height: max(44PX, 2.75rem);
   min-height: 44PX;
 }
+.ide-root .ide-notice .ide-notice-x:hover { background: rgba(255,255,255,.08); color: #fff; }
+.ide-root .ide-notice .ide-notice-x:focus-visible { outline: 2px solid var(--ide-mint); outline-offset: -3px; box-shadow: none; }
 .ide-root .ide-notice .ide-notice-links {
   display: inline-block;
   max-width: 100%;

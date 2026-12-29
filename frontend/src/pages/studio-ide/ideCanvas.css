@@ -459,3 +459,14 @@
     margin-inline-start: auto;
   }
 }
+
+/* The field owns the available height. No hit target extends over another row. */
+.cvs-root .cvs-props .cvs-rtabs { gap: 4px; }
+.cvs-root .cvs-props .cvs-rtabs button { min-height: max(36PX, 2.25rem); }
+.cvs-root .cvs-props :is(.cvs-num, .cvs-sel, .cvs-color, .cvs-range) { min-height: max(40PX, 2.5rem); }
+.cvs-root .cvs-props :is(.cvs-num, .cvs-sel) :is(input, select),
+.cvs-root .cvs-props .cvs-color .cvs-hex { align-self: stretch; min-height: max(36PX, 2.25rem); }
+.cvs-root .cvs-props .cvs-color { padding-block: 4px; }
+@media (pointer: coarse) {
+  .cvs-root .cvs-props :is(.cvs-rtabs button, .cvs-num, .cvs-sel, .cvs-color, .cvs-range) { min-height: max(44PX, 2.75rem); }
+}

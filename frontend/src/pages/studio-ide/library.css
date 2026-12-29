@@ -98,8 +98,13 @@
   .studio-library .studio-example {width:min(100%,620px)}
   .studio-library .library-gate .library-empty-copy p {margin-block:12px 20px}
 }
-/* Keep the notice dismiss target reachable on touch screens. */
-@media (max-width: 767px), (pointer: coarse) {
-  .ide-root .ide-notice .ide-notice-x { position: relative; }
-  .ide-root .ide-notice .ide-notice-x::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
+/* Keep the project's actions separate, including the import and open dialogs. */
+.ide-root dialog.project-dialog :is(button, a) {
+  min-height: max(44PX, 2.75rem);
+  min-width: max(44PX, 2.75rem);
+}
+.project-dialog > a + a { margin-top: 4px; }
+@media (min-width: 581px) and (max-width: 899px) {
+  .ide-picker-root:has(.ide-notice) .studio-library { margin-top: 12px; }
+  .ide-picker-root:has(.ide-notice) .studio-library .library-gate { margin-top: 12px; gap: 16px; }
 }

@@ -61,6 +61,18 @@ async function check(browser,width,engine){
      const controls=notice.locator('a,button');
      await expect(controls).toHaveCount(3);
      await capture(path.slice(1)+'-notice');
+     const bounds=await page.evaluate(()=>{
+       const header=document.querySelector('nav.site-header');
+       const editor=document.querySelector('.ide-root');
+       const notice=editor.querySelector('[data-testid="ide-notice"]');
+       const box=el=>el.getBoundingClientRect().toJSON();
+       return {header:box(header),editor:box(editor),notice:box(notice),
+         close:box(notice.querySelector('button')),height:getComputedStyle(editor).top};
+     });
+     (events.clearances??=[]).push({path,...bounds});
+     assert(bounds.editor.top>=bounds.header.bottom-.02,path+' starts under the navigation '+JSON.stringify(bounds));
+     assert(bounds.close.top>=bounds.notice.top && bounds.close.bottom<=bounds.notice.bottom,path+' close control extends beyond its row');
+     assert(bounds.close.top>=bounds.header.bottom,path+' close control underneath navigation');
      for(const el of await controls.all()){
        await el.focus();
        // Use DOMRect dimensions directly. Firefox's remote boundingBox
