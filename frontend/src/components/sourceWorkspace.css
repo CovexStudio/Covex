@@ -12,7 +12,7 @@
 .ide-root.ide-build .ide-notice {
   padding:0 var(--bd-edge);background:#0d141bd9;border-top:none;line-height:1.45;
 }
-.ide-root.ide-build .ide-notice-x {width:36px;height:36px;}
+.ide-root.ide-build .ide-notice-x {width:max(44PX, 2.75rem);height:max(44PX, 2.75rem);}
 @media (max-width: 767px) { .ide-root.ide-build .ide-notice-x, .ide-root .ide-notice .ide-notice-x {width:44px;height:44px;min-height:44px;} }
 #build-desk.source-ide {
   --bd-height:max(170px,calc(100dvh - 332px));
@@ -26,14 +26,14 @@
 #build-desk.source-ide .bd-bar {column-gap:8px;margin-block:0 12px;}
 #build-desk .bd-bar .cxb-actions {margin-inline-start:auto;}
 #build-desk :is(.bd-bar,.bd-footer,.bd-drawer>div,.bd-extra) :is(button,summary,a) {
-  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:max(44PX, 2.75rem);
   padding:4px 12px;border-radius:7px;cursor:pointer;color:#c5d0da;line-height:1.4;font-size:14px;font-weight:520;
 }
 #build-desk :is(.bd-bar,.bd-footer,.bd-drawer>div,.bd-extra) :is(button,summary,a):hover {background:var(--desk-hover);color:var(--desk-ink);}
 #build-desk :is(.bd-bar,.bd-footer) button:disabled {color:#93a1ae;opacity:1;cursor:default;background:none;}
 #build-desk :is(.bd-bar,.bd-footer) button svg {flex:none;opacity:.82;}
 #build-desk .bd-bar [role=group] {padding:3px;background:#0c1219ed;border:1px solid #29363e;border-radius:10px;}
-#build-desk .bd-bar [role=group] button {font-weight:600;min-height:34px;padding-inline:16px;}
+#build-desk .bd-bar [role=group] button {font-weight:600;min-height:max(44PX, 2.75rem);padding-inline:16px;}
 #build-desk .bd-bar [role=group] button[aria-pressed=true] {
   background:#15262c;color:#f1fffd;box-shadow:inset 0 0 0 1px #49eacbb8;
 }
@@ -50,7 +50,8 @@
 #build-desk .silver-stage > .bd-footer {flex:none;}
 #build-desk .bd-footer + .silver-rail:not(:has(>p.sr-only:only-child)) {margin-top:10px;}
 #build-desk.source-ide :is(input,textarea,button) {scroll-margin-block:8px;}
-#build-desk .bd-footer button[aria-pressed=true] {color:var(--desk-accent);background:#142c2d;}
+#build-desk .bd-footer button[aria-pressed=true] {color:#c4fff0;background:#1d574c;}
+#build-desk .bd-footer button[aria-pressed=true]:hover {color:#ffffff;background:#205c50;}
 #build-desk .bd-footer button:last-child {margin-inline-start:auto;border:1px solid #34404a;padding-inline:16px;}
 #build-desk .bd-footer button:last-child:enabled {color:#091a18;background:#49eacb;border-color:#49eacb;font-weight:650;}
 #build-desk .bd-footer button:last-child:enabled:hover {background:#7af3da;}
@@ -78,7 +79,7 @@
   scrollbar-width:thin;scrollbar-color:#385059 transparent;
 }
 #build-desk .bd-file .bd-menu :is(button,a) {
-  justify-content:flex-start;text-align:start;gap:11px;width:100%;min-height:40px;padding:5px 11px;
+  justify-content:flex-start;text-align:start;gap:11px;width:100%;min-height:max(44PX, 2.75rem);padding:5px 11px;
   color:#e0e8ed;font-size:14px;letter-spacing:-.012em;font-weight:500;
 }
 #build-desk .bd-file .bd-menu :is(button,a):is(:hover,:focus-visible) {background:#1b3035;color:#f6fffe;}
@@ -94,7 +95,7 @@
 #build-desk .bd-menu>small.bd-recent { padding-top:14px; }
 #build-desk .bd-menu>small[role=alert] {color:#ffb6a8;}
 #build-desk .bd-menu input {
-  display:block;width:100%;padding:5px 10px;min-height:40px;color:var(--desk-ink);
+  display:block;width:100%;padding:5px 10px;min-height:max(44PX, 2.75rem);color:var(--desk-ink);
   font-size:15px;background:#090e13;border:1px solid #485c68;border-radius:7px;margin-top:5px;
 }
 @media(max-width:800px),(pointer:coarse) {
@@ -103,7 +104,7 @@
   #build-desk .bd-menu kbd {display:none;}
 }
 #build-desk .bd-work { display:grid;grid-template-columns:minmax(0,1fr);align-items:start; }
-#build-desk .bd-work[data-reference=true] { grid-template-columns:minmax(0,1fr) 18px var(--bd-width); }
+#build-desk .bd-work[data-reference=true] { grid-template-columns:minmax(0,1fr) 18px max(var(--bd-width),min(14.5rem,45vw)); }
 #build-desk .bd-work>* { min-width:0; }
 #build-desk .bd-work .bd-grip { align-self:stretch;cursor:col-resize;touch-action:none; }
 #build-desk .bd-grip {display:grid;place-items:center;}
@@ -144,7 +145,7 @@
   gap:4px;flex:0 1 auto;margin-inline-start:auto;justify-content:flex-end;width:auto;padding-block:0;
 }
 #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) .silver-act {
-  flex:0 1 auto;height:auto!important;min-height:36px!important;border-radius:7px!important;
+  flex:0 1 auto;height:auto!important;min-height:max(44PX, 2.75rem)!important;border-radius:7px!important;
   font-size:13px!important;font-weight:580!important;padding:4px 12px!important;
 }
 #build-desk.source-ide :is(#build-editor#build-editor,.argent-panel) button.silver-clear {
@@ -200,7 +201,7 @@
 @media(min-width:900px) and (max-width:1079px) {
   #build-desk.source-ide .bd-bar .cxb-actions > :is(button,a), #build-desk.source-ide .bd-file summary {padding-inline:7px;min-height:44px;}
   #build-desk.source-ide .bd-bar .cxb-actions > button svg {display:none;}
-  #build-desk.source-ide .bd-bar [role=group] button {min-height:40px;padding-inline:11px;}
+  #build-desk.source-ide .bd-bar [role=group] button {min-height:max(44PX, 2.75rem);padding-inline:11px;}
   #build-desk .bd-source-name {max-width:18%;}
 }
 @media(min-width:900px) and (max-width:1079px) and (max-height:520px) {
@@ -220,7 +221,7 @@
 }
 .source-edit-tools {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;background:var(--desk-surface,#11161b);border-bottom:1px solid var(--desk-rule,#293239);font-size:14px;}
 .source-edit-tools input {background:var(--desk-well,#090c11);min-width:0;flex:1 1 124px;padding:8px;font-size:16px;border:1px solid var(--desk-rule,#293239);border-radius:5px;}
-.source-edit-tools button {min-height:40px;padding-inline:8px;overflow-wrap:anywhere;max-width:100%;color:var(--desk-accent,#49eacb);}
+.source-edit-tools button {min-height:max(44PX, 2.75rem);min-width:max(44PX, 2.75rem);padding-inline:8px;overflow-wrap:anywhere;max-width:100%;color:var(--desk-accent,#49eacb);}
 .source-edit-tools button:disabled {opacity:.55;}
 .source-edit-tools button:hover {background:var(--desk-hover,#192129);}
 /* Even a 1µs reduced-motion transition can leave the previous top inset
@@ -259,4 +260,18 @@ html.covex-ide-open.covex-source-focus .ide-root {top:0}
 }
 @media(max-height:650px){
   .ide-root.ide-build .ide-picker-stage #build-desk.source-ide {padding-top:4px!important;}
+}
+
+#build-desk :is(button, [role="button"], a[class*="btn"], a[class*="Btn"], .cxb-actions a, summary) {
+  min-height: max(44PX, 2.75rem);
+}
+#build-desk :is(button, [role="button"]):focus-visible,
+.ide-root.ide-build .ide-notice .ide-notice-x:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: 2px;
+}
+
+@media (max-width:359px) {
+ #build-desk.source-ide .bd-footer {margin-inline:-4px;padding-inline:3px;gap:2px;}
+ #build-desk.source-ide .bd-footer button {padding-inline:2px;}
 }

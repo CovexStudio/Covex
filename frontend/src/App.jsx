@@ -2,7 +2,7 @@ import { DetailsPlacement } from './components/details/detailsState.js';
 import { DetailsProvider, PageDetails } from './components/details/PageDetails.jsx';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
 import { useState, useContext, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useMatch, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
 import { barePath, sectionOpenPath, sectionOpeningLabel } from './lib/sectionOpen.js';
 import EventShareRedirect from './sites/EventShareRedirect.jsx';
@@ -338,7 +338,27 @@ function instrumentPage(pathname) {
   return /^\/covenant\/[^/]+\/studio/.test(pathname);
 }
 
-function AppChrome() {
+// Only the reading surface uses this preference. The wallet and editors
+// keep the application's dark theme, including when leaving via Back.
+function ReadingLight() {
+  const [light, setLight] = useState(() => {
+    try { return localStorage.getItem('covex:reading-theme') === 'light'; }
+    catch { return false; }
+  });
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.readingTheme = light ? 'light' : 'dark';
+    return () => { delete root.dataset.readingTheme; };
+  }, [light]);
+  function change() {
+    try { localStorage.setItem('covex:reading-theme', light ? 'dark' : 'light'); }
+    catch { /* The preference still works for this visit. */ }
+    setLight(!light);
+  }
+  return <button type="button" className="rm-mode" onClick={change}>{light ? 'Dark mode' : 'Light mode'}</button>;
+}
+
+function AppChrome({ reading = false }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
@@ -428,6 +448,8 @@ function AppChrome() {
 
   useEffect(() => {
     const warmFrom = (event) => {
+      // Focusing a navigation link while reading must not load a compiler.
+      if (reading) return;
       const node = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (!node) return;
       let path;
@@ -456,7 +478,7 @@ function AppChrome() {
       document.removeEventListener('touchstart', warmFrom);
       document.removeEventListener('click', openFromClick, true);
     };
-  }, []);
+  }, [reading]);
 
   useEffect(() => {
     if (routeSeen.current === location.pathname) return;
@@ -485,14 +507,14 @@ function AppChrome() {
           >
             Skip to content
           </a>
-          <DagBackground />
+          {!reading && <DagBackground />}
           {location.pathname === '/' && !siteMode ? (
             <>
               <KaspaDagEater />
               <DagPowCue />
             </>
           ) : null}
-          <LegalGateHost />
+          {!reading && <LegalGateHost />}
           {siteMode ? null : (
           <nav className="site-header fixed top-0 w-full z-40" data-editor-focus={workspace ? "true" : undefined}>
             <div className="flex h-16 w-full items-center px-3 sm:px-6">
@@ -510,18 +532,19 @@ function AppChrome() {
                   <Link to="/pricing" className={NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</Link>
                   <LearnMenu />
                 </div>
-                <div className="ml-8 lg:ml-10 flex shrink-0 items-center gap-4">
+                {!reading && <div className="ml-8 lg:ml-10 flex shrink-0 items-center gap-4">
                   <DagLiveToggle variant="header" />
                   <NetworkMigration />
                   <WalletButton />
-                </div>
+                </div>}
               </div>
 
               {/* Mobile controls: pause, wallet, menu. Fixed tracks so a
                   connected address cannot shove the logo into the pause control. */}
-              <div className="site-header-tools md:hidden ml-auto">
-                <DagLiveToggle variant="header" labeled />
-                <WalletButton />
+              {reading && <ReadingLight />}
+              <div className={reading ? 'rm-mobile md:hidden' : 'site-header-tools md:hidden ml-auto'}>
+                {!reading && <DagLiveToggle variant="header" labeled />}
+                {!reading && <WalletButton />}
                 <button
                   onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                   className="site-header-menu covex-look-5 inline-flex items-center justify-center rounded-2xl border border-white/10 text-gray-300 hover:text-white light:text-slate-700 light:hover:text-slate-900 light:border-slate-300"
@@ -576,19 +599,19 @@ function AppChrome() {
           {/* Explore and Details are siblings of the header, not nested in the
               padded shell, so a hall page cannot bury the back control. Event
               routes hide the product header the same way a covenant site does. */}
-          {ideMode ? null : <ExploreReturn headerHidden={siteMode} />}
+          {ideMode || reading ? null : <ExploreReturn headerHidden={siteMode} />}
           <div className={siteMode ? '' : 'pt-site-header'} data-site-mode={siteMode ? '1' : '0'}>
             {/* Build-steps rail lives in the content flow (not inside the fixed nav)
                 so it occupies layout height and never overlaps the page heading.
                 It sticks just below the 64px header on scroll. */}
-            {siteMode ? null : <BuildStepsRail />}
+            {siteMode || reading ? null : <BuildStepsRail />}
             {/* Landmark target for the skip link. tabIndex={-1} lets the skip link move focus here
                 without making <main> a tab stop in normal navigation. */}
             {/* Studio drawers are position:fixed inside this landmark. A z-10 here
                 traps them under the site header (z-40), so their close control is dead. */}
             <main id="main-content" tabIndex={-1} className={`${studioWork ? 'relative outline-none' : 'relative z-10 outline-none'}${instrumentPage(location.pathname) ? ' instrument-page' : ''}${learnPage(location.pathname) ? ' learn-page' : ''}${LEGAL_PATHS.has(location.pathname) ? ' learn-page legal-page' : ''}`}>
             <MintTitles />
-            {siteMode ? null : <LearnNav />}
+            {siteMode || reading ? null : <LearnNav />}
             <RouteErrorBoundary>
             <Suspense key={location.pathname} fallback={location.pathname === '/design' ? <div style={{minHeight:'90dvh',padding:'8vh 6vw'}} role="status">Loading covenant editor</div> :
               ['/build', '/sandbox'].includes(location.pathname) ? (
@@ -758,23 +781,35 @@ function AppChrome() {
   );
 }
 
+// Do not mount wallet discovery, session restoration or project sync on
+// editorial visits. Keep the same router and navigation for deep links,
+// history and keyboard users. No stored wallet choice is erased.
+function RouteEnvironment() {
+  const reading = Boolean(useMatch('/roadmap'));
+  const chrome = <DetailsProvider><AppChrome reading={reading} /></DetailsProvider>;
+  if (reading) return chrome;
+  return (
+    <WalletProvider>
+      <ShellOrWelcome>
+        <StudioProjectsProvider>{chrome}</StudioProjectsProvider>
+      </ShellOrWelcome>
+    </WalletProvider>
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <ToastProvider>
-      <WalletProvider>
         {/* A transition keeps the previous page, including Build, mounted until
             the next file loads. Build keeps rendering, so Pricing never gets a
             turn. Sync updates show the pressed section immediately. */}
         <BrowserRouter useTransitions={false}>
           <HostedSiteChromeProvider>
             <RouteMeta />
-            <ShellOrWelcome>
-              <StudioProjectsProvider><DetailsProvider><AppChrome /></DetailsProvider></StudioProjectsProvider>
-            </ShellOrWelcome>
+            <RouteEnvironment />
           </HostedSiteChromeProvider>
         </BrowserRouter>
-      </WalletProvider>
       </ToastProvider>
     </ThemeProvider>
   );

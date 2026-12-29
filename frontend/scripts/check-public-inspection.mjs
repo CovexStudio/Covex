@@ -75,10 +75,10 @@ async function probe(page, path, capture) {
   } else if (path === '/pricing') {
     await expect(page.locator('[data-price-state]')).toHaveCount(4);
   } else if (path === '/roadmap') {
-    await expect(page.getByRole('heading',{level:1})).toContainText('A home for every Kaspa covenant');
+    await expect(page.getByRole('heading',{level:1})).toContainText('The future of Covex');
     await expect(page.locator('.rm-page')).toBeVisible();
     await expect(page.locator('.rm-page li,.rm-page form,.rm-page iframe')).toHaveCount(0);
-    await expect(page.locator('.rm-story > section').first()).toHaveCSS('box-shadow','none');
+    await expect(page.locator('.rm-story > .rm-milestone').first()).toHaveCSS('box-shadow','none');
   }
   await page.evaluate(async () => {await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
   if (path !== event) {
@@ -104,25 +104,28 @@ async function probe(page, path, capture) {
       await expect(open).toBeFocused();
     }
     if (path === '/roadmap') {
-      const nav = page.getByRole('navigation',{name:'On the roadmap'});
-      const target = page.locator('#bigger-picture');
-      await nav.getByRole('link',{name:'Bigger picture'}).press('Enter');
-      await expect(target).toBeFocused();
-      await expect(target).toBeInViewport({ratio:1});
-      await expect(page.locator('.rm-page details')).not.toHaveAttribute('open','');
-      await expect(page.locator('#mainnet')).toContainText('research');
+      const row = page.locator('#bigger-picture');
+      await expect(row).toHaveAccessibleName('Next-generation programmability');
+      await expect(page.locator('.rm-page [aria-expanded="false"]')).toHaveCount(6);
+      await expect(page.locator('.rm-page a[href*="test.covex.studio"]')).toHaveCount(0);
+      await row.press('Enter');
+      await expect(row).toBeFocused();
+      await expect(row).toHaveAttribute('aria-expanded','true');
+      await expect(page.locator('#detail-04')).toBeVisible();
+      await expect(page.locator('.rm-page iframe,.rm-page select,.rm-page [data-research-only]')).toHaveCount(0);
       await expect(button).toHaveCount(0);
       await capture('bigger-picture');
-      await nav.getByRole('link',{name:'History'}).press('Enter');
-      await expect(page.locator('#history')).toBeFocused();
-      await expect(page.locator('.rm-page details')).toHaveAttribute('open','');
-      const area = page.getByLabel('Area of work');
-      const instruction = page.getByLabel('Explore a proposed instruction');
-      await area.selectOption('execution');
-      await instruction.selectOption('OpFieldSub');
-      await expect(area).toHaveValue('execution');
-      await expect(nav.getByRole('link',{name:'Create'})).toHaveAttribute('href','/roadmap?area=execution&opcode=OpFieldSub#studio');
-      await expect(page.locator('[data-research-only="0xE2"]')).toBeVisible();
+      await row.press('Space');
+      await expect(row).toHaveAttribute('aria-expanded','false');
+      await page.goto(origin+'/roadmap?area=execution&opcode=OpFieldSub&token=discard-me#proofs');
+      await expect(page.locator('#proofs')).toBeFocused();
+      await expect(page.locator('#detail-05')).toContainText('researching');
+      await expect(page.getByRole('link',{name:'Technical notes'})).toHaveAttribute('href',
+        'https://github.com/CovexStudio/Covex/blob/main/docs/evolving-with-kaspa.md#opfieldsub');
+      await expect(page.locator('a[href*="discard-me"],a[href*="opcode="]')).toHaveCount(0);
+      await page.goto(origin+'/roadmap#history');
+      await expect(page.locator('#history')).toBeInViewport();
+      await expect(page.locator('#history a')).toHaveAttribute('href',/\.md#history$/);
     }
     return {controls:0,overflow};
   }

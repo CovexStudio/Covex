@@ -146,6 +146,8 @@ export default defineConfig({
         // already lets lucide tree-shake.)
         codeSplitting: {
           groups: [
+            // Keep the reviewed edition independently identifiable in release manifests.
+            { name: 'roadmap', priority: 40, test: /[\\/]src[\\/]lib[\\/]roadmapEdition\.json$/ },
             // React core: highest priority so jsx-runtime / scheduler never leak into chess.
             {
               name: 'vendor-react',

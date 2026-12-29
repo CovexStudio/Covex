@@ -1,0 +1,119 @@
+{
+  "schema": "covex.roadmap.v2",
+  "reviewed": "2026-12-29",
+  "title": "The future of Covex",
+  "intro": "We’re making it easier to build on Kaspa, test your ideas and stay in control of how your applications work.",
+  "closing": "Built for an open, programmable future",
+  "outlook": "You should be able to take your work with you, inspect the rules and choose how your application runs.",
+  "milestones": [
+    {
+      "id": "01",
+      "anchor": "activity",
+      "title": "Strengthening the foundation",
+      "summary": "See what you’re signing, track your activity and keep the information you need to recover funds.",
+      "detail": "We’re improving wallet compatibility, transaction reviews and the way Covex handles interrupted actions.",
+      "status": "In development",
+      "dependencies": "Wallet support for each transaction type and access to current and historical records.",
+      "evidence": [
+        "https://github.com/CovexStudio/Covex-Wallet/commit/37d3277e21cb0f67140f14fce0e577adba2ea5ab",
+        "https://github.com/CovexStudio/covex-recovery/commit/ce1235b71e492c9ce2407402f1fa7d526868d24f"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    },
+    {
+      "id": "02",
+      "anchor": "studio",
+      "title": "Complete creative freedom",
+      "summary": "Design the interface and the rules together, with full access to your source.",
+      "detail": "Start from a blank project, preview changes and move your work between devices before committing funds.",
+      "status": "In development",
+      "dependencies": "Local editing is independent of the network. Funding depends on supported mainnet rules.",
+      "evidence": [
+        "https://github.com/CovexStudio/Covex/tree/a4f84fd2049a480ba357cafb78312470df733c4c/frontend/src/pages/studio-ide"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    },
+    {
+      "id": "03",
+      "anchor": "treasury",
+      "title": "Interconnected covenants and digital assets",
+      "summary": "Connect compatible contracts and see how one action affects the whole project.",
+      "detail": "We plan to make asset rules, permissions and changes across contracts easier to inspect and manage.",
+      "status": "Planned",
+      "dependencies": "Each contract must allow the transaction. Shared conventions need compatible validators and wallets.",
+      "evidence": [
+        "https://docs.kaspa.org/programmability/composability",
+        "https://github.com/kaspanet/kccs/tree/8f8eda138d5a84ec4af94e2ecf3eb84ac2a253f8"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    },
+    {
+      "id": "04",
+      "anchor": "bigger-picture",
+      "title": "Next-generation programmability",
+      "summary": "A dedicated space for testing new Kaspa capabilities is planned.",
+      "detail": "Support will vary by network, wallet and tool. Each feature will show where it can be tested.",
+      "status": "Planned",
+      "dependencies": "A separate, verified test environment and compatible tools for each selected network.",
+      "evidence": [
+        "https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.3.0-tn14.1"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    },
+    {
+      "id": "05",
+      "anchor": "proofs",
+      "title": "Verifiable programs",
+      "summary": "Explore applications that can remember more information and let participants verify results.",
+      "detail": "We’re researching how verifiable programs could connect complex calculations to covenant rules that enforce permitted payouts.",
+      "status": "Research",
+      "dependencies": "Compatible execution, verified results and a settlement rule enforced by the network.",
+      "evidence": [
+        "https://github.com/kaspanet/vprogs/tree/b8d6de02c754180a66c350e6d882acbfdf4279a3",
+        "https://docs.kaspa.org/programmability/full-vprogs"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    },
+    {
+      "id": "06",
+      "anchor": "independence",
+      "title": "An interconnected application ecosystem",
+      "summary": "Move your work between providers and connect independent applications as shared standards mature.",
+      "detail": "We want creators to choose where their applications run and how they share verified information.",
+      "status": "Planned",
+      "dependencies": "Shared project formats, independent infrastructure and interoperable verification.",
+      "evidence": [
+        "https://github.com/kaspanet/kips/blob/d832dbd89347dcb16d3d83bf6755b081714cbcb2/kip-0021.md",
+        "https://github.com/kaspanet/kccs/tree/8f8eda138d5a84ec4af94e2ecf3eb84ac2a253f8"
+      ],
+      "owner": "Covex Studio",
+      "reviewed": "2026-12-29"
+    }
+  ],
+  "legacy": {
+    "areas": [
+      "foundation",
+      "scripting",
+      "architecture",
+      "studio",
+      "execution",
+      "adoption"
+    ],
+    "opcodes": [
+      "OpSphincs",
+      "OpSigHash",
+      "OpWotsC",
+      "OpBlake2s",
+      "OpFieldAdd",
+      "OpFieldSub",
+      "OpFieldMul",
+      "OpMerkleFold",
+      "OpFieldDefine"
+    ]
+  }
+}

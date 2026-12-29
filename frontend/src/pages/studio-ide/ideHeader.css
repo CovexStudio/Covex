@@ -85,8 +85,28 @@
 /* Terms line: one slim row. */
 .ide-root .ide-notice { margin: 0 12px 6px; padding: 3px 4px 3px 12px; border-radius: 9px; min-height: 30px; }
 .ide-root .ide-notice-text { font-size: 12px; line-height: 1.35; }
-.ide-root .ide-notice .ide-notice-x { width: 26px; height: 26px; min-height: 26px; }
-@media (max-width: 767px) { .ide-root .ide-notice .ide-notice-x { width: 44px; height: 44px; min-height: 44px; } }
+.ide-root .ide-notice .ide-notice-x {
+  flex: none;
+  width: max(44PX, 2.75rem);
+  min-width: 44PX;
+  height: max(44PX, 2.75rem);
+  min-height: 44PX;
+}
+.ide-root .ide-notice .ide-notice-links {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.ide-root .ide-notice .ide-notice-text a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(44PX, 2.75rem);
+  min-width: 44PX;
+  max-width: 100%;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
 
 /* Workspace controls share the header's quiet family: no ring on every button, one outline per group. */
 .ide-root .ide-seg-btn, .ide-root .ide-btab, .ide-root .ide-icon-btn, .ide-root .ide-tab-x { box-shadow: none; }

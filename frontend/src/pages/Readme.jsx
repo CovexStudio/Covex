@@ -92,7 +92,7 @@ export default function Readme() {
           <section>
             <H2 id="path">From code to publication</H2>
             <p className={P}>
-              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
+              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A + ' inline-block max-w-full align-baseline'}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
             </p>
             <ol className="cx-tiles mt-6">
               {PATH_STEPS.map(([t, d]) => (
