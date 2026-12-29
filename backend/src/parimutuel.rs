@@ -1607,12 +1607,13 @@ async fn list_handler(Extension(db): Extension<Db>) -> Json<Value> {
     let (mut markets, mut legacy_markets): (Vec<Value>, Vec<Value>) = visible
         .into_iter()
         .partition(|market| market.get("request_claimed").and_then(Value::as_bool) == Some(true));
-    if let Ok(rows) = sqlx::query(
+    let studio = sqlx::query(
         "SELECT market_id, display_name, feed_symbol, strike, ui_html FROM app.market_studio",
     )
     .fetch_all(&db)
-    .await
-    {
+    .await;
+    let complete = studio.is_ok();
+    if let Ok(rows) = studio {
         for r in rows {
             let mid: String = r.get(0);
             if let Some(m) = markets
@@ -1630,13 +1631,19 @@ async fn list_handler(Extension(db): Extension<Db>) -> Json<Value> {
         }
     }
     let mut catalogue = json!({
-        "ok": true,
+        "ok": complete,
         "markets": markets,
         "legacy_markets": legacy_markets,
         "new_market_funding_enabled": new_market_funding_enabled(),
         "settlement_broadcast_enabled": settlement_broadcast_enabled(),
         "recovery_only": false,
     });
+    if !complete {
+        // Keep the available recovery records, but never attest to a complete
+        // catalogue if its second read failed.
+        catalogue["status"] = json!("unavailable");
+        catalogue["error"] = json!("Event details are temporarily unavailable.");
+    }
     stamp_roster_catalogue(&mut catalogue);
     Json(catalogue)
 }
@@ -2901,8 +2908,19 @@ async fn event_index_handler(Extension(db): Extension<Db>) -> Json<Value> {
     Json(index)
 }
 
-async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
+async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> crate::IndexRead {
     let markets = list_handler(Extension(db)).await.0;
+    attestor_monitor(&markets)
+}
+
+fn attestor_monitor(markets: &Value) -> crate::IndexRead {
+    let (Some(true), Some(visible), Some(legacy)) = (
+        markets["ok"].as_bool(),
+        markets["markets"].as_array(),
+        markets["legacy_markets"].as_array(),
+    ) else {
+        return crate::unavailable_read("Event monitoring is temporarily unavailable.");
+    };
     let mut counts = json!({
         "pending": 0,
         "usable": 0,
@@ -2914,20 +2932,7 @@ async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
         "settlement_unverified": 0
     });
     let mut alerts = Vec::new();
-    let rows = markets
-        .get("markets")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .chain(
-            markets
-                .get("legacy_markets")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
-        );
-    for market in rows {
+    for market in visible.iter().chain(legacy) {
         let lifecycle = market
             .get("event")
             .and_then(|event| event.get("event_lifecycle"))
@@ -2973,11 +2978,35 @@ async fn attestor_monitor_handler(Extension(db): Extension<Db>) -> Json<Value> {
             }));
         }
     }
-    Json(json!({
-        "ok": true,
-        "counts": counts,
-        "alerts": alerts,
-    }))
+    (
+        axum::http::StatusCode::OK,
+        Json(json!({
+            "ok": true,
+            "counts": counts,
+            "alerts": alerts,
+        })),
+    )
+}
+
+#[test]
+fn attestor_monitor_distinguishes_empty_from_partial_catalogues() {
+    for incomplete in [
+        json!({"ok":false, "markets":[], "legacy_markets":[]}),
+        json!({"ok":true, "markets":[]}),
+        json!({"ok":true, "markets":null,"legacy_markets":[]}),
+        json!({"ok":true, "markets":[], "legacy_markets":{}}),
+    ] {
+        let (status, Json(body)) = attestor_monitor(&incomplete);
+        assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["ok"], false);
+        assert_eq!(body["status"], "unavailable");
+        assert!(body["counts"].is_null() && body["alerts"].is_null());
+    }
+    let (status, Json(body)) =
+        attestor_monitor(&json!({"ok":true,"markets":[],"legacy_markets":[]}));
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(body["counts"]["pending"], 0);
+    assert_eq!(body["alerts"], json!([]));
 }
 
 pub fn market_routes() -> Router {

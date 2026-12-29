@@ -2,6 +2,8 @@
 //! inherited runtime configuration, no listener and only private scratch files.
 //! The evidence collector separately requires a loopback-only network namespace.
 
+mod additional;
+mod creator;
 mod indexed;
 mod more;
 
@@ -667,6 +669,126 @@ async fn workspace_conflicts(api: &Service, owner: &str, report: &mut Report) {
         Value::Object(conflicts);
 }
 
+// Check the replacement manifest, two files and the old preview after
+// a move. A denied operation must leave all three unchanged.
+async fn workspace_rename(api: &Service, owner: &str, other: &str, report: &mut Report) {
+    // Exercise the file move as a separate visitor, preserving throttles.
+    let api = Service(
+        api.0
+            .clone()
+            .layer(axum::Extension(axum::extract::ConnectInfo(
+                std::net::SocketAddr::from(([127, 0, 0, 3], 8080)),
+            ))),
+    );
+    let cid = "e6".repeat(32);
+    let path = format!("/platform/studio/projects/{cid}");
+    let opened = api
+        .call(
+            "PUT",
+            &path,
+            json!({"expected_rev":0,"meta":{"name":"Move"}}),
+            owner,
+            200,
+        )
+        .await
+        .json();
+    let view = opened["view"].as_str().unwrap();
+    let file = |name: &str| format!("{path}/file/{name}");
+    let from = "draft.html";
+    let to = "pages/notes.html";
+    for (name, rev, data, bytes) in [
+        (from, 1, "YmVmb3Jl", b"before"),
+        ("index.html", 2, "aG9tZSEh", b"home!!"),
+    ] {
+        let body = json!({"expected_rev":rev,"expected_view":view,"upload_id":format!("{rev:032x}"),
+            "sha256":studio_digest(bytes),"offset":0,"total":bytes.len(),"data":data});
+        api.call("POST", &file(name), body, owner, 200).await;
+    }
+    let root = one_child("data/studio/w").join(&cid);
+    let manifest = root.join("project.json");
+    let files = root.join("files");
+    let original = read(&manifest);
+    let url = format!("{path}/rename");
+    let request = json!({"from":from,"to":to,"size":6,"sha256":studio_digest(b"before"),
+                       "expected_view":view,"expected_rev":3});
+    let mut failures = Map::new();
+    for (name, session, key, value, expected) in [
+        ("other", other, "size", json!(6), 404),
+        ("unguarded", owner, "expected_rev", Value::Null, 428),
+        ("stale", owner, "expected_rev", json!(2), 409),
+        (
+            "generation",
+            owner,
+            "expected_view",
+            json!("00".repeat(16)),
+            409,
+        ),
+        (
+            "changed",
+            owner,
+            "sha256",
+            json!(studio_digest(b"after!")),
+            409,
+        ),
+        ("size", owner, "size", json!(5), 409),
+        ("missing", owner, "from", json!("gone.html"), 409),
+        ("same", owner, "to", json!(from), 400),
+        ("occupied", owner, "to", json!("index.html"), 409),
+    ] {
+        let mut bad = request.clone();
+        bad[key] = value;
+        let reply = api.call("POST", &url, bad, session, expected).await;
+        assert_eq!(read(&manifest), original);
+        assert_eq!(fs::read(files.join(from)).unwrap(), b"before");
+        assert_eq!(fs::read(files.join("index.html")).unwrap(), b"home!!");
+        assert!(!files.join(to).exists());
+        failures.insert(name.into(), reply.failure());
+    }
+    let renamed = api
+        .call("POST", &url, request.clone(), owner, 200)
+        .await
+        .json();
+    let saved = read(&manifest);
+    let stale = api.call("POST", &url, request, owner, 409).await;
+    assert_eq!(read(&manifest), saved);
+    failures.insert("repeat".into(), stale.failure());
+    let load = api
+        .call("GET", &format!("{path}?files=1"), Value::Null, owner, 200)
+        .await
+        .json();
+    let old = api
+        .call(
+            "GET",
+            &format!("/platform/studio/view/{view}/3/{from}"),
+            Value::Null,
+            "iframe",
+            409,
+        )
+        .await;
+    let new = api
+        .call(
+            "GET",
+            &format!("/platform/studio/view/{view}/4/{to}"),
+            Value::Null,
+            "iframe",
+            200,
+        )
+        .await;
+    let result = json!({
+        "reply":fields(&renamed,&["ok","rev","from","to","size","sha256"]),
+        "same_view":renamed["view"]==view && saved["view"]==view,
+        "manifest":saved["files"],"old_preview":old.status,"data":load["project"]["data"],
+        "rev":load["project"]["rev"],"preview":String::from_utf8(new.bytes).unwrap(),
+        "old_file":files.join(from).exists(),"pending":saved.get("pending_rename").is_some()
+    });
+    record(
+        report,
+        "POST /platform/studio/projects/:cid/rename",
+        result,
+        Value::Object(failures),
+    );
+}
+
 // Check the browser's real piece size, an empty file, deletion of a nested
 // asset, snapshot retention and a stale writer after deleting and recreating
 // the same covenant. All bytes and owner identities are synthetic.
@@ -1162,6 +1284,7 @@ async fn studio(api: &Service, report: &mut Report) {
                "active":String::from_utf8(active.bytes).unwrap()});
     workspace_conflicts(api, &owner, report).await;
     workspace_revision_edges(api, &owner).await;
+    workspace_rename(api, &owner, &different, report).await;
 }
 
 async fn references(api: &Service, report: &mut Report) {

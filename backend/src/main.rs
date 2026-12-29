@@ -1125,6 +1125,12 @@ fn portfolio_revision_query_is_optional_and_unambiguous() {
     }
 }
 
+// An empty sum of f64 values produces -0.0. Start at positive zero for both an
+// empty list and an empty set of verified balances. Round only at the JSON boundary.
+fn sum_display_kas(values: impl Iterator<Item = f64>) -> f64 {
+    values.fold(0.0, std::ops::Add::add)
+}
+
 async fn address_summary_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(addr): axum::extract::Path<String>,
@@ -1184,8 +1190,8 @@ async fn address_summary_handler(
             )
         })
         .collect();
-    let tvl: f64 = covs.iter().map(|c| c.amount_kaspa).sum();
-    let verified_kas: f64 = covs.iter().filter_map(|c| c.verified_balance_kas()).sum();
+    let tvl = sum_display_kas(covs.iter().map(|c| c.amount_kaspa));
+    let verified_kas = sum_display_kas(covs.iter().filter_map(|c| c.verified_balance_kas()));
     let funded = covs
         .iter()
         .filter(|c| c.funding_state() == db::FundingState::Funded)
@@ -2223,14 +2229,68 @@ mod public_provenance_tests {
     }
 }
 
-async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Value> {
+type IndexRead = (axum::http::StatusCode, Json<serde_json::Value>);
+
+fn unavailable_read(message: &'static str) -> IndexRead {
+    (
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({"ok":false, "status":"unavailable", "error":message})),
+    )
+}
+
+fn unavailable_status(network: &str) -> IndexRead {
+    let (status, Json(mut body)) =
+        unavailable_read("Indexed covenant status is temporarily unavailable.");
+    // Keep deployment provenance available without presenting stale counts,
+    // a healthy indexer or submission readiness during a database outage.
+    body["app"] = json!(concat!("Covex v", env!("CARGO_PKG_VERSION")));
+    body["git_commit"] = json!(get_git_commit_legacy());
+    body["git_commit_full"] = json!(get_git_commit());
+    body["network"] = json!(network);
+    body["submit_ready"] = json!(false);
+    body["mainnet_ready"] = json!(false);
+    (status, Json(body))
+}
+
+async fn cached_status(db: &db::Db, network: &str, cached: serde_json::Value) -> IndexRead {
+    // Reuse recent scans, but only if the indexed database is still readable.
+    // LIMIT 0 checks the same table and columns the aggregate needs without
+    // scanning any records or returning a count from the database.
+    let probe = format!("{} LIMIT 0", db::covenant_stats_select_sql());
+    if sqlx::query(&probe).execute(db).await.is_err() {
+        return unavailable_status(network);
+    }
+    (
+        axum::http::StatusCode::OK,
+        Json(overlay_live_status_fields(cached)),
+    )
+}
+
+#[tokio::test]
+async fn unavailable_index_cannot_replay_healthy_cached_counts() {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(sqlx::postgres::PgConnectOptions::new().socket("/nonexistent"));
+    db.close().await;
+    let old = json!({"status":"ok","submit_ready":true,"total_covenants":75,"tvl_kas":36.75});
+    let (status, Json(body)) = cached_status(&db, "mainnet", old).await;
+    assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["status"], "unavailable");
+    assert_eq!(body["network"], "mainnet");
+    assert_eq!(body["git_commit_full"], get_git_commit());
+    assert_eq!(body["submit_ready"], false);
+    assert_eq!(body["mainnet_ready"], false);
+    assert!(body["total_covenants"].is_null() && body["tvl_kas"].is_null());
+}
+
+async fn status_handler(Extension(db): Extension<db::Db>) -> IndexRead {
     // Resolved FIRST because every covenant figure below is scoped to it. This payload declares
     // "network": <this value>, so a count that quietly spanned other networks would be a number
     // that contradicts the label sitting next to it.
     let network =
         std::env::var("KASPA_NETWORK").unwrap_or_else(|_| DEFAULT_KASPA_NETWORK.to_string());
     if let Some(cached) = status_cache_take(&network) {
-        return Json(overlay_live_status_fields(cached));
+        return cached_status(&db, &network, cached).await;
     }
     let net = Some(network.as_str());
     // `total` is now every indexed row, which is what this field has always been named after.
@@ -2244,31 +2304,25 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
     //
     // These aggregates used to run one after another and each scanned the covenant table.
     // Join them so a cache miss is one round of Postgres work, not five serial ones.
-    let (total, active_utxo, counts, verified, liveness, deploy_stats) = tokio::join!(
+    let Ok((total, active_utxo, counts, verified, liveness, deploy_stats)) = tokio::try_join!(
         db::count_indexed_covenants(&db, net),
         db::count_active_utxo_covenants(&db, net),
         db::covenant_liveness_counts(&db, net),
         db::count_verified_covenants(&db, net),
         db::balance_verification_summary(&db, net),
         db::covenant_stats(&db, net),
-    );
-    let total = total.unwrap_or(0);
-    let active_utxo = active_utxo.unwrap_or(0);
+    ) else {
+        // A partial scan cannot support a complete status report. Only cache
+        // successful reads, including legitimate zeroes on an empty index.
+        return unavailable_status(&network);
+    };
     // The liveness triple. `active_covenants` used to be `is_active = 1 AND amount_kaspa > 0`,
     // which counted "we saw money here once" and reported 25,840 against 1,589 rows that were
     // actually verified funded. It now means verified funded, and it is served next to the
     // count of rows nobody has checked so the figure carries its own coverage.
-    //
-    // On a database error this stays None and every field below serializes as null. It must NOT
-    // degrade to zeros: "0 funded, 0 unverified" reads as a fully-checked corpus holding nothing,
-    // which is a confident lie, whereas null is readable as "could not answer" by the ops check.
-    let counts = counts.ok();
     // verified == genuinely PAID (a confirmed treasury payment). Auto-crawled EXPLORER rows
     // are NOT verified. `indexed_covenants` and `paid_covenants` are exposed alongside so the
     // numbers are unambiguous and nobody reads the big crawled total as "verified".
-    let verified = verified.unwrap_or(0);
-    let liveness = liveness.ok();
-    let deploy_stats = deploy_stats.ok();
     // Constant: Covex holds no server signing key, so there is no mode to read from the
     // environment. Same source of truth as /health and / (oracle_status_json).
     let (oracle_mode, _) = oracle_status_json();
@@ -2308,15 +2362,15 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         "node_sync": node_status::snapshot(),
         "total_covenants": total,
         // CORRECTED 2026-08-06: verified funded, not "we indexed it once with a balance".
-        "active_covenants": counts.map(|c| c.funded),
-        "funded_covenants": counts.map(|c| c.funded),
-        "verified_empty_covenants": counts.map(|c| c.verified_empty),
+        "active_covenants": counts.funded,
+        "funded_covenants": counts.funded,
+        "verified_empty_covenants": counts.verified_empty,
         // Exposed separately and on purpose: an unverified covenant is not counted as funded,
         // so this is how a reader tells "2,032 funded, all checked" from "2,032 funded,
         // 9,583 not yet checked". Reporting unknown as active was the original defect.
-        "unverified_covenants": counts.map(|c| c.unverified),
-        "balance_checked_covenants": counts.map(|c| c.checked()),
-        "liveness_coverage": counts.map(|c| (c.coverage() * 10000.0).round() / 10000.0),
+        "unverified_covenants": counts.unverified,
+        "balance_checked_covenants": counts.checked(),
+        "liveness_coverage": (counts.coverage() * 10000.0).round() / 10000.0,
         "verified_covenants": verified,
         // Unambiguous aliases: verified_covenants means PAID (kept for compatibility);
         // indexed_covenants is the total classified/indexed count.
@@ -2327,15 +2381,15 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         // funded_covenants, not this.
         "active_utxo_covenants": active_utxo,
         "paid_covenants": verified,
-        // Deploy-time snapshot of active rows. Null when that query failed.
+        // Deploy-time snapshot of active rows.
         // Same predicate as /stats summary.tvl_kas and /analytics tvl_kas.
-        "tvl_kas": deploy_stats.as_ref().map(|s| db::round_kas(s.funded_at_deploy_kas)),
-        "funded_at_deploy_kas": deploy_stats.as_ref().map(|s| db::round_kas(s.funded_at_deploy_kas)),
+        "tvl_kas": db::round_kas(deploy_stats.funded_at_deploy_kas),
+        "funded_at_deploy_kas": db::round_kas(deploy_stats.funded_at_deploy_kas),
         // Post-activation mainnet live sum, copied from liveness so this key
-        // cannot grow a second formula. Null when the summary failed.
-        "verified_balance_kas": liveness.as_ref().and_then(|v| v.get("verified_balance_kas").cloned()),
+        // cannot grow a second formula.
+        "verified_balance_kas": liveness["verified_balance_kas"],
         // Freshness of the balance verification itself, so a stopped refresher is visible here
-        // rather than only in the database. null when the summary could not be computed.
+        // rather than only in the database.
         //
         // NETWORK SCOPING: `net`, not None. The 2026-08-08 pass that scoped every figure on this
         // payload to the declared network fixed the line above and missed this one, so the
@@ -2374,7 +2428,10 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         "message": "Indexer active"
     });
     status_cache_store(network, payload.clone());
-    Json(overlay_live_status_fields(payload))
+    (
+        axum::http::StatusCode::OK,
+        Json(overlay_live_status_fields(payload)),
+    )
 }
 
 /// GET /external-crosscheck : what a public third-party covenant index reports, next to our own
@@ -5322,19 +5379,185 @@ fn png_response(bytes: Arc<Vec<u8>>) -> axum::response::Response {
         .into_response()
 }
 
+#[cfg(test)]
+async fn analytics_test_pool(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) -> db::Db {
+    let db = opts
+        .max_connections(1)
+        .connect_with(connection.options([("search_path", "app,public")]))
+        .await
+        .unwrap();
+    sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+        .execute(&db)
+        .await
+        .unwrap();
+    db::apply_test_migrations(&db).await;
+    db
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn cached_index_rechecks_aggregate_dependencies_after_a_partial_outage(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    let cached = json!({"status":"ok","network":"mainnet","total_covenants":12});
+    let read = || cached_status(&db, "mainnet", cached.clone());
+    let (healthy, Json(body)) = read().await;
+    assert_eq!(healthy, axum::http::StatusCode::OK);
+    assert_eq!(body["total_covenants"], 12);
+    sqlx::query("ALTER TABLE covenants RENAME COLUMN current_balance_kas TO unavailable")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (outage, Json(unavailable)) = read().await;
+    sqlx::query("ALTER TABLE covenants RENAME COLUMN unavailable TO current_balance_kas")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(outage, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(unavailable["status"], "unavailable");
+    assert!(unavailable["total_covenants"].is_null());
+    assert_eq!(read().await.0, axum::http::StatusCode::OK);
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn creator_analytics_empty_sums_have_positive_zero(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    sqlx::query(
+        "INSERT INTO covenants (tx_id,address,creator_addr,amount_kaspa,network,is_active)
+         VALUES ('a','a','owner',8.25,'mainnet',1)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (creator, count, deployed) in [("absent", 0, 0.0_f64), ("owner", 1, 8.25_f64)] {
+        let query = HashMap::from([
+            ("creator".to_string(), creator.to_string()),
+            ("network".to_string(), "mainnet".to_string()),
+        ]);
+        let (code, Json(body)) = analytics_handler(Extension(db.clone()), Query(query)).await;
+        assert_eq!(code, axum::http::StatusCode::OK);
+        assert_eq!(body["total_covenants"], count);
+        assert_eq!(body["unverified_covenants"], count);
+        // Numeric equality alone would accept -0.0 in the wire response.
+        for key in [
+            "tvl_kas",
+            "total_value_kas",
+            "value_at_deploy_kas",
+            "average_value_per_covenant",
+        ] {
+            assert_eq!(
+                body[key].as_f64().unwrap().to_bits(),
+                deployed.to_bits(),
+                "{creator} {key}"
+            );
+        }
+        assert_eq!(
+            body["verified_balance_kas"].as_f64().unwrap().to_bits(),
+            0.0_f64.to_bits(),
+            "{creator} verified_balance_kas"
+        );
+    }
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn portfolio_empty_sums_have_positive_zero(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    let Json(body) = address_summary_handler(
+        Extension(db),
+        axum::extract::Path("absent".to_string()),
+        Query(PortfolioQuery {
+            network: Some("mainnet".to_string()),
+            offset: None,
+            portfolio_revision: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(body["total_covenants"], 0);
+    assert_eq!(body["summary_scope"], "page");
+    for key in ["tvl_kas", "value_at_deploy_kas", "verified_balance_kas"] {
+        assert_eq!(
+            body[key].as_f64().unwrap().to_bits(),
+            0.0_f64.to_bits(),
+            "{key}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn creator_analytics_matches_unfiltered_and_all_network_reads(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    sqlx::query(
+        "INSERT INTO covenants (tx_id,address,creator_addr,amount_kaspa,network,is_active)
+         VALUES ('a','a','owner',8.25,'mainnet',1),
+                ('b','b','owner',2.50,'testnet-10',1),
+                ('c','c','other',4.00,'mainnet',1),
+                ('d','d','owner',5.00,'mainnet',0)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let read = |network: Option<&str>| {
+        let mut query = HashMap::from([("creator".to_string(), "owner".to_string())]);
+        if let Some(net) = network {
+            query.insert("network".to_string(), net.to_string());
+        }
+        analytics_handler(Extension(db.clone()), Query(query))
+    };
+    let (main_code, Json(main)) = read(Some("mainnet")).await;
+    assert_eq!(main_code, axum::http::StatusCode::OK);
+    assert_eq!(main["total_covenants"], 1);
+    assert_eq!(main["value_at_deploy_kas"], 8.25);
+    let (default_code, Json(default)) = read(None).await;
+    assert_eq!(default_code, axum::http::StatusCode::OK);
+    assert_eq!(default["total_covenants"], 2);
+    assert_eq!(default["value_at_deploy_kas"], 10.75);
+    let (all_code, Json(all)) = read(Some("all")).await;
+    assert_eq!(all_code, default_code);
+    assert_eq!(all, default);
+}
+
+fn analytics_network(params: &HashMap<String, String>) -> Option<&str> {
+    params
+        .get("network")
+        .map(String::as_str)
+        .filter(|net| *net != "all")
+}
+
 /// GET /stats[?network=] : public platform statistics aggregated live from the
 /// covenants, payments, and events tables. Real data only.
 async fn platform_stats_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
-    let network = params
-        .get("network")
-        .map(|s| s.as_str())
-        .filter(|s| *s != "all");
-    match db::platform_stats(&db, network).await {
-        Ok(v) => Json(v),
-        Err(e) => Json(json!({"error": e.to_string()})),
+) -> IndexRead {
+    match db::platform_stats(&db, analytics_network(&params)).await {
+        // The database helper can return a partial document after a failed
+        // coverage query. Never publish its internal error or partial totals.
+        Ok(v)
+            if v["summary"]["funded_covenants"].is_u64()
+                && v["liveness"]["verified_balance_kas"].is_number()
+                && v["liveness"].get("error").is_none() =>
+        {
+            (axum::http::StatusCode::OK, Json(v))
+        }
+        _ => unavailable_read("Platform statistics are temporarily unavailable."),
     }
 }
 
@@ -5343,15 +5566,15 @@ async fn platform_stats_handler(
 async fn analytics_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
-    let creator = params.get("creator").cloned();
+) -> IndexRead {
+    let network = analytics_network(&params);
+    let unavailable = || unavailable_read("Covenant analytics are temporarily unavailable.");
 
-    if let Some(addr) = &creator {
-        let network_filter = params.get("network").map(|s| s.as_str());
-        let covenants = db::get_covenants_by_creator(&db, addr, network_filter)
-            .await
-            .unwrap_or_default();
-        let total_val: f64 = covenants.iter().map(|c| c.amount_kaspa).sum();
+    let result = if let Some(addr) = params.get("creator") {
+        let Ok(covenants) = db::get_covenants_by_creator(&db, addr, network).await else {
+            return unavailable();
+        };
+        let total_val = sum_display_kas(covenants.iter().map(|c| c.amount_kaspa));
         let count = covenants.len();
         // Liveness by verified balance, not by the archival flag. `is_active` is written at
         // insert and cleared by a 30-day timer; neither consults the chain, so counting it as
@@ -5364,10 +5587,8 @@ async fn analytics_handler(
             .iter()
             .filter(|c| c.funding_state() == db::FundingState::Unverified)
             .count();
-        let verified_val: f64 = covenants
-            .iter()
-            .filter_map(|c| c.verified_balance_kas())
-            .sum();
+        let verified_val =
+            sum_display_kas(covenants.iter().filter_map(|c| c.verified_balance_kas()));
 
         Json(json!({
             "creator": addr,
@@ -5398,26 +5619,19 @@ async fn analytics_handler(
         // Honor ?network (e.g. mainnet-only figures); None aggregates across every indexed
         // network, preserving the historic no-param behavior. All four figures share the same
         // network-scoped basis so they cannot disagree.
-        let network = params
-            .get("network")
-            .map(|s| s.as_str())
-            .filter(|s| *s != "all");
-        let total = db::count_indexed_covenants(&db, network).await.unwrap_or(0);
-        let active_utxo = db::count_active_utxo_covenants(&db, network)
-            .await
-            .unwrap_or(0);
-        // See status_handler: None (null on the wire) rather than zeros, so a database error
-        // cannot masquerade as a fully-checked corpus holding nothing.
-        let counts = db::covenant_liveness_counts(&db, network).await.ok();
-        // verified == genuinely PAID; exposed as paid_covenants too so the label is unambiguous.
-        let verified = db::count_verified_covenants(&db, network)
-            .await
-            .unwrap_or(0);
+        let Ok((total, active_utxo, counts, verified, stats)) = tokio::try_join!(
+            db::count_indexed_covenants(&db, network),
+            db::count_active_utxo_covenants(&db, network),
+            db::covenant_liveness_counts(&db, network),
+            db::count_verified_covenants(&db, network),
+            db::covenant_stats(&db, network),
+        ) else {
+            return unavailable();
+        };
         // Deploy-time sum and verified balance side by side. The first is what was funded when
         // these covenants were created; only the second describes what exists now.
-        let stats = db::covenant_stats(&db, network).await.ok();
-        let tvl = stats.map(|s| s.funded_at_deploy_kas).unwrap_or(0.0);
-        let verified_kas = stats.map(|s| s.verified_balance_kas).unwrap_or(0.0);
+        let tvl = stats.funded_at_deploy_kas;
+        let verified_kas = stats.verified_balance_kas;
         Json(json!({
             "network": network.unwrap_or("all"),
             "total_covenants": total,
@@ -5432,10 +5646,10 @@ async fn analytics_handler(
             // Deploy-time snapshot. Same number as value_at_deploy_kas.
             "tvl_kas": db::round_kas(tvl),
             "verified_balance_kas": db::round_kas(verified_kas),
-            "active_covenants": counts.map(|c| c.funded),
-            "funded_covenants": counts.map(|c| c.funded),
-            "verified_empty_covenants": counts.map(|c| c.verified_empty),
-            "unverified_covenants": counts.map(|c| c.unverified),
+            "active_covenants": counts.funded,
+            "funded_covenants": counts.funded,
+            "verified_empty_covenants": counts.verified_empty,
+            "unverified_covenants": counts.unverified,
             "verified_covenants": verified,
             "paid_covenants": verified,
             // REAL platform-wide count of settled game pots, across every settlement path (oracle
@@ -5445,7 +5659,8 @@ async fn analytics_handler(
             "resolutions": 0i64,
             "platform_note": "Aggregated live across indexed covenants; network-scoped when ?network is set"
         }))
-    }
+    };
+    (axum::http::StatusCode::OK, result)
 }
 
 // ── Marketplace handlers (Phase 18) ─────────────────────────────

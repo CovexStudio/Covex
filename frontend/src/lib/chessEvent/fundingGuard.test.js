@@ -77,6 +77,47 @@ function evidence(row, covenant = indexed(row), last = row) {
 }
 
 describe('legacy chess channel funding guard', () => {
+  it.each([
+    [1, 100_000_000],
+    [1.00000001, 100_000_001],
+    [512.00000005, 51_200_000_005],
+    ['512.00000005', 51_200_000_005],
+    [999.99999999, 99_999_999_999],
+    [1000, 100_000_000_000],
+  ])('checks both seat flows without rounding %j KAS', async (stakeKas, stakeSompi) => {
+    for (const [make, check] of [[tableRow, verifiedChessJoinTarget], [seekingRow, verifiedChessSeat]]) {
+      const row = { ...make(), stakeKas };
+      const { fetcher } = evidence(row, {
+        ...indexed(row), amount_kaspa_at_deploy: stakeKas, current_balance_kas: String(stakeKas),
+      });
+      await expect(check({ row, connectedAddress: JOINER, routeId: TABLE_ID, fetcher }))
+        .resolves.toMatchObject({ stakeSompi });
+    }
+  });
+
+  it.each([
+    1.000000000000001, '1.000000000000001', 0.99999999, 1000.00000001, 1001,
+    true, [1], '0x1', '1e0', Number.POSITIVE_INFINITY,
+  ].map(value => [value]))('refuses invalid deposit %j before querying the index', async (stakeKas) => {
+    const row = { ...tableRow(), stakeKas };
+    const { fetcher, calls } = evidence(row, {
+      ...indexed(row), amount_kaspa_at_deploy: stakeKas, current_balance_kas: stakeKas,
+    });
+    await expect(verifiedChessJoinTarget({ row, connectedAddress: JOINER, routeId: TABLE_ID, fetcher }))
+      .rejects.toThrow(/amount is invalid/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each(['amount_kaspa_at_deploy', 'current_balance_kas'])('requires exact indexed %s', async (field) => {
+    for (const amount of [1.000000001, '0.999999999', '1.000000000000001', '1e0', true, [1], null]) {
+      const row = tableRow();
+      const { fetcher, calls } = evidence(row, { ...indexed(row), [field]: amount });
+      await expect(verifiedChessJoinTarget({ row, connectedAddress: JOINER, routeId: TABLE_ID, fetcher }))
+        .rejects.toThrow(/indexed host amount/);
+      expect(calls).toHaveLength(2);
+    }
+  });
+
   it('returns the indexed channel address after verifying both seat keys and fresh state', async () => {
     const row = tableRow();
     const { fetcher, calls } = evidence(row);
@@ -88,6 +129,28 @@ describe('legacy chess channel funding guard', () => {
       `/api/chess-table/${TABLE_ID}`,
     ]);
     expect(calls.every(({ options }) => options.cache === 'no-store')).toBe(true);
+  });
+
+  it('rejects coerced timeouts and invalid table fees before requesting evidence', async () => {
+    for (const change of [
+      { lockDaa: [864000] }, { lockDaa: '864e3' },
+      { feeBps: null }, { feeBps: 0 }, { feeBps: 200.1 }, { feeBps: [200] },
+    ]) {
+      const row = { ...tableRow(), ...change };
+      const { calls, fetcher } = evidence(row);
+      await expect(verifiedChessJoinTarget({ row, connectedAddress: JOINER, routeId: TABLE_ID, fetcher }))
+        .rejects.toThrow(/timeout|fee/);
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it('refuses a change in fee or deadline while comparing the indexed channel', async () => {
+    const row = { ...tableRow(), feeBps: 200, deadlineDaa: 1000000 };
+    for (const change of [{ feeBps: 201 }, { deadlineDaa: 1000001 }]) {
+      const { fetcher } = evidence(row, indexed(row), { ...row, ...change });
+      await expect(verifiedChessJoinTarget({ row, connectedAddress: JOINER, routeId: TABLE_ID, fetcher }))
+        .rejects.toThrow(/changed during verification/);
+    }
   });
 
   it('refuses an altered public payment address', async () => {

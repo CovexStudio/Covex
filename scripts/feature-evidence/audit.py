@@ -4,7 +4,13 @@ from collections import Counter
 from pathlib import Path
 
 import adapters
+import api_additional
+import api_more
+import api_more_indexed
+import api_creator
+import api_outcomes
 import author
+import bridge_more
 import console_checks
 import event_routes
 import providers
@@ -21,7 +27,10 @@ def policies():
     return dict(studio=studio.contracts(), bookmarks=routes.contracts(), public=public_routes.contracts(),
                 reading=reading.contracts(), console=console_checks.contracts(),
                 author=author.contracts(), surfaces=surfaces.contracts(), events=event_routes.contracts(),
-                providers=providers.contracts(), adapters=adapters.contracts())
+                providers=providers.contracts(), adapters=adapters.contracts(), api=api_outcomes.contracts(),
+                published=api_more.contracts(), indexed=api_more_indexed.contracts(),
+                creator=api_creator.contracts(), additional=api_additional.contracts(),
+                bridge_more=bridge_more.contracts())
 
 
 def inspect_packet(folder, pin, artifact, declarations, approved):

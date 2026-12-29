@@ -157,7 +157,8 @@ def workspace(add):
             'Two independent scratch owners, one expired session and an anonymous visitor. '
             'The first page is 12 bytes, the second is 13. Reopen the prior version after replacing the file. '
             'Compare each recovered byte with the original fixture and preserve the trash copy. '
-            'Start two transfers, interrupt replacement, replay a legacy draft, and check every rejected edit.',
+            'Start two transfers, interrupt replacement, replay a legacy draft and move a reviewed file '
+            'into a new folder. Verify both contents and each refused edit.',
             observer=observer, page='/studio')
 
     check('GET ' + route + 'challenge', 'challenge',
@@ -171,6 +172,23 @@ def workspace(add):
           dict(part=dict(ok=True, next=3), final=dict(ok=True, rev=2),
                disk=first.decode(), manifest=saved, staged=False, staged_save=save),
           dict(rejected=refusal(409, 'bad_offset'), published=False, unchanged=True, staged='<p>', conflicts=conflicts))
+    moved = 'pages/notes.html'
+    original = b'before'
+    home = b'home!!'
+    files = {moved:original, 'index.html':home}
+    stale = refusal(409, 'revision_conflict')
+    changed = refusal(409, 'source_changed')
+    check('POST ' + endpoint + '/rename', 'rename_file',
+          dict(reply={'ok':True, 'rev':4, 'from':'draft.html', 'to':moved,
+                      'size':len(original), 'sha256':digest(original)},
+               same_view=True, rev=4, pending=False, old_file=False,
+               old_preview=409, preview=original.decode(),
+               data={name:base64.b64encode(b).decode() for name,b in files.items()},
+               manifest={name:dict(size=len(b), sha256=digest(b)) for name,b in files.items()}),
+          dict(other=missing, unguarded=refusal(428, 'revision_required'), stale=stale,
+               generation=stale, changed=changed, size=changed, missing=changed,
+               same=refusal(400, 'bad_path'), occupied=refusal(409, 'path_conflict'), repeat=stale),
+          observer='reopen')
     check('GET ' + route + 'projects', 'list_projects',
           dict(ok=True, projects=[dict(cid=key, files=1, rev=2, **meta)]),
           dict(ok=True, projects=[]), 'read-back')

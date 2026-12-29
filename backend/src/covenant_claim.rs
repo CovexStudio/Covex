@@ -1621,6 +1621,17 @@ async fn list_handler(Query(q): Query<ListQuery>) -> Response {
     Json(json!({ "ok": true, "claims": v })).into_response()
 }
 
+// Keep the claim available for recovery during a node outage. A complete
+// read of an empty address is the only empty read worth zero.
+fn claim_read_balance(coins: &mut [Value], node_error: &Value, status: &str) -> Option<Value> {
+    let balance = exact_balance(coins)?;
+    if node_error.is_null() && status != "unavailable" {
+        Some(balance)
+    } else {
+        Some(Value::Null)
+    }
+}
+
 /// Shared body of GET /claims/:key and GET /claims/by-cid/:cid. Resolves the newest live coin
 /// (when the claim has a covenant id) so a moved covenant never leaves the site on a spent hash.
 async fn claim_response(
@@ -1675,7 +1686,8 @@ async fn claim_response(
         Ok(v) => (v, Value::Null),
         Err(e) => (vec![], Value::String(e)),
     };
-    let Some(balance) = exact_balance(&mut coins) else {
+    let status = live.as_ref().map(|l| l.status).unwrap_or("address");
+    let Some(balance) = claim_read_balance(&mut coins, &node_error, status) else {
         return bad(
             StatusCode::SERVICE_UNAVAILABLE,
             "invalid_coins",
@@ -1690,7 +1702,7 @@ async fn claim_response(
         "latest_script_hash": latest_hash,
         "latest_script_hex": live_script_hex(&c, &latest_hash),
         "latest_address": latest_addr,
-        "live_status": live.as_ref().map(|l| l.status).unwrap_or("address"),
+        "live_status": status,
         "coins": coins,
         "balance_sompi": balance,
         "node_error": node_error,
@@ -1855,6 +1867,32 @@ pub fn routes() -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claim_read_balance_distinguishes_empty_from_unavailable() {
+        assert_eq!(
+            claim_read_balance(&mut [], &Value::Null, "address"),
+            Some(json!(0))
+        );
+        assert_eq!(
+            claim_read_balance(&mut [], &json!("node offline"), "address"),
+            Some(Value::Null)
+        );
+        assert_eq!(
+            claim_read_balance(&mut [], &Value::Null, "unavailable"),
+            Some(Value::Null)
+        );
+        let output = json!({"tx_id":"83".repeat(32),"index":3,"value_sompi":9007199254740993_u64});
+        let mut coins = [output.clone()];
+        assert_eq!(
+            claim_read_balance(&mut coins, &Value::Null, "lineage"),
+            Some(json!("9007199254740993"))
+        );
+        assert_eq!(coins[0]["value_sompi"], "9007199254740993");
+        assert!(
+            claim_read_balance(&mut [output.clone(), output], &Value::Null, "lineage").is_none()
+        );
+    }
 
     #[test]
     fn pushes_and_keys() {

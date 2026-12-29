@@ -1113,7 +1113,7 @@ async fn chess_entries(db: &Db, chain: &dyn ChessChain) -> Vec<Value> {
     };
     let mut out = Vec::new();
     for t in &reg.tables {
-        let (_, Json(body)) = ct::list_games(
+        let (status, Json(body)) = ct::list_games(
             db,
             chain,
             t,
@@ -1155,47 +1155,77 @@ async fn chess_entries(db: &Db, chain: &dyn ChessChain) -> Vec<Value> {
                            "finished": pick("ended").into_iter().filter(|g| g["current_coin"]["unspent"] == json!(true)).collect::<Vec<_>>() },
         }));
         if let Some(last) = out.last_mut() {
+            if status != StatusCode::OK || !body["games"].is_array() {
+                last["instances_error"] =
+                    json!("Chess games are temporarily unavailable. Try again shortly.");
+            }
             stamp_template_tvl(last);
         }
     }
     out
 }
 
-/// Sompi locked in waiting and in-play coins the node still shows unspent.
-/// Finished or spent coins do not count. Used as tvl_sompi / tvl_kas on each template.
-fn live_instances_tvl_sompi(instances: &Value) -> u64 {
-    let mut sum = 0u64;
-    for key in ["active", "waiting"] {
-        let Some(arr) = instances.get(key).and_then(Value::as_array) else {
-            continue;
+/// A verified spent output contributes zero. An unavailable observation,
+/// contradictory duplicate or incomplete amount invalidates the subtotal.
+pub(crate) fn locked_sompi<'a>(rows: impl IntoIterator<Item = &'a Value>) -> Option<u64> {
+    let mut total = 0u64;
+    let mut seen = std::collections::HashMap::new();
+    for row in rows {
+        let coin = row.get("current_coin")?;
+        let amount = match coin["unspent"].as_bool()? {
+            false => 0,
+            true => coin["value_sompi"].as_u64().filter(|n| *n != 0)?,
         };
-        for row in arr {
-            let coin = row.get("current_coin").unwrap_or(row);
-            if coin.get("unspent").and_then(Value::as_bool) == Some(false) {
+        // Older rows can lack a reference. A partial reference is never
+        // enough to infer index zero or to merge two different outputs.
+        if coin.get("tx_id").is_some() || coin.get("index").is_some() {
+            let tx = coin["tx_id"].as_str().filter(|id| is_hex32(id))?;
+            let index = u32::try_from(coin["index"].as_u64()?).ok()?;
+            if let Some(prior) = seen.insert((tx.to_ascii_lowercase(), index), amount) {
+                if prior != amount {
+                    return None;
+                }
                 continue;
             }
-            let sompi = coin
-                .get("value_sompi")
-                .and_then(Value::as_u64)
-                .or_else(|| {
-                    coin.get("value_sompi")
-                        .and_then(Value::as_i64)
-                        .and_then(|v| u64::try_from(v).ok())
-                })
-                .unwrap_or(0);
-            sum = sum.saturating_add(sompi);
         }
+        total = total.checked_add(amount)?;
     }
-    sum
+    Some(total)
+}
+
+pub(crate) fn stamp_tvl(row: &mut Value, verified: Option<u64>) {
+    row["tvl_sompi"] = verified.map_or(Value::Null, |n| {
+        if n > 9_007_199_254_740_991 {
+            json!(n.to_string())
+        } else {
+            json!(n)
+        }
+    });
+    // At 2^26 KAS adjacent doubles are more than one sompi apart,
+    // even while the integer sompi amount itself remains safe in JS.
+    const UNIT: u64 = 100_000_000;
+    row["tvl_kas"] = verified.map_or(Value::Null, |n| {
+        if n >= (1 << 26) * UNIT {
+            json!(format!("{}.{:08}", n / UNIT, n % UNIT))
+        } else {
+            json!(n as f64 / UNIT as f64)
+        }
+    });
+}
+
+fn live_instances_tvl_sompi(instances: &Value) -> Option<u64> {
+    let active = instances["active"].as_array()?;
+    let waiting = instances["waiting"].as_array()?;
+    locked_sompi(active.iter().chain(waiting))
 }
 
 fn stamp_template_tvl(s: &mut Value) {
-    let sompi = s
-        .get("instances")
-        .map(live_instances_tvl_sompi)
-        .unwrap_or(0);
-    s["tvl_sompi"] = json!(sompi);
-    s["tvl_kas"] = json!(sompi as f64 / 100_000_000.0);
+    let amount = if s["instances_error"].is_null() {
+        live_instances_tvl_sompi(&s["instances"])
+    } else {
+        None
+    };
+    stamp_tvl(s, amount);
 }
 
 fn create_state_chess(t: &ct::Table) -> Value {
@@ -1238,9 +1268,10 @@ async fn all_templates(
                     s["instances"] =
                         json!({"active": active, "waiting": waiting, "finished": finished})
                 }
-                Err(e) => {
+                Err(_) => {
                     s["instances"] = json!({"active": [], "waiting": [], "finished": []});
-                    s["instances_error"] = json!(format!("Instance storage is unavailable: {e}"));
+                    s["instances_error"] =
+                        json!("Event instances are temporarily unavailable. Try again shortly.");
                 }
             }
             stamp_template_tvl(&mut s);
@@ -1325,56 +1356,72 @@ struct TemplatesListCache {
 static TEMPLATES_LIST_CACHE: std::sync::Mutex<Option<TemplatesListCache>> =
     std::sync::Mutex::new(None);
 
+// Neither public consumer may reuse an outage as a measured total.
+// Also drop a previously good snapshot after a failed direct kind read.
+fn complete_templates(body: &Value) -> bool {
+    body["registry_error"].is_null()
+        && body["templates"].as_array().is_some_and(|templates| {
+            templates
+                .iter()
+                .all(|t| t["instances_error"].is_null() && !t["tvl_sompi"].is_null())
+        })
+}
+
+fn cached_templates(db: &Db) -> Option<Value> {
+    let mut slot = TEMPLATES_LIST_CACHE.lock().ok()?;
+    if db.is_closed() {
+        *slot = None;
+        return None;
+    }
+    let item = slot.as_ref()?;
+    (item.at.elapsed().as_secs() < TEMPLATES_LIST_CACHE_SECS).then(|| item.body.clone())
+}
+
+fn remember_templates(body: &Value, full_list: bool) {
+    if let Ok(mut slot) = TEMPLATES_LIST_CACHE.lock() {
+        if !complete_templates(body) {
+            *slot = None;
+        } else if full_list {
+            *slot = Some(TemplatesListCache {
+                at: std::time::Instant::now(),
+                body: body.clone(),
+            });
+        }
+    }
+}
+
 /// Shared 15s cache of GET /events/templates so listing TVL can reuse the same instance walk.
 pub(crate) async fn cached_template_list(
     db: &Db,
     chain: &dyn ChessChain,
     daa: Option<u64>,
 ) -> Vec<Value> {
-    if let Ok(guard) = TEMPLATES_LIST_CACHE.lock() {
-        if let Some(c) = guard.as_ref() {
-            if c.at.elapsed().as_secs() < TEMPLATES_LIST_CACHE_SECS {
-                return c
-                    .body
-                    .get("templates")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-            }
+    let mut body = if let Some(value) = cached_templates(db) {
+        value
+    } else {
+        let (s, Json(value)) = all_templates(db, chain, None, daa).await;
+        if s != StatusCode::OK {
+            return Vec::new();
         }
-    }
-    let (s, j) = all_templates(db, chain, None, daa).await;
-    if s == StatusCode::OK {
-        if let Ok(mut guard) = TEMPLATES_LIST_CACHE.lock() {
-            *guard = Some(TemplatesListCache {
-                at: std::time::Instant::now(),
-                body: j.0.clone(),
-            });
-        }
-        return j
-            .0
-            .get("templates")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-    }
-    Vec::new()
+        remember_templates(&value, true);
+        value
+    };
+    body["templates"]
+        .as_array_mut()
+        .map(std::mem::take)
+        .unwrap_or_default()
 }
 
 async fn list_handler(
     Extension(db): Extension<Db>,
     Extension(client): Extension<Arc<KaspaRpcClient>>,
 ) -> impl IntoResponse {
-    if let Ok(guard) = TEMPLATES_LIST_CACHE.lock() {
-        if let Some(c) = guard.as_ref() {
-            if c.at.elapsed().as_secs() < TEMPLATES_LIST_CACHE_SECS {
-                return (
-                    StatusCode::OK,
-                    [(header::CACHE_CONTROL, "no-store")],
-                    Json(c.body.clone()),
-                );
-            }
-        }
+    if let Some(body) = cached_templates(&db) {
+        return (
+            StatusCode::OK,
+            [(header::CACHE_CONTROL, "no-store")],
+            Json(body),
+        );
     }
     let daa = client
         .get_block_dag_info()
@@ -1383,12 +1430,7 @@ async fn list_handler(
         .map(|d| d.virtual_daa_score);
     let (s, j) = all_templates(&db, &NodeChain(client), None, daa).await;
     if s == StatusCode::OK {
-        if let Ok(mut guard) = TEMPLATES_LIST_CACHE.lock() {
-            *guard = Some(TemplatesListCache {
-                at: std::time::Instant::now(),
-                body: j.0.clone(),
-            });
-        }
+        remember_templates(&j.0, true);
     }
     (s, [(header::CACHE_CONTROL, "no-store")], j)
 }
@@ -1404,6 +1446,9 @@ async fn one_handler(
         .ok()
         .map(|d| d.virtual_daa_score);
     let (s, j) = all_templates(&db, &NodeChain(client), Some(kind.as_str()), daa).await;
+    if s == StatusCode::OK {
+        remember_templates(&j.0, false);
+    }
     (s, [(header::CACHE_CONTROL, "no-store")], j)
 }
 
@@ -4810,13 +4855,62 @@ mod tvl_tests {
     use super::*;
 
     #[test]
+    fn tvl_kas_keeps_the_last_sompi_near_the_json_integer_limit() {
+        let mut row = json!({});
+        stamp_tvl(&mut row, Some(9_007_199_254_740_991));
+        assert_eq!(row["tvl_sompi"], 9_007_199_254_740_991u64);
+        assert_eq!(row["tvl_kas"], "90071992.54740991");
+    }
+
+    #[test]
+    fn tvl_preserves_unavailable_reads_and_exact_values() {
+        let coin = json!({"current_coin":{"tx_id":"91".repeat(32),"index":3,
+                                        "unspent":true,"value_sompi":9007199254740993_u64}});
+        let mut row = json!({"instances":{"waiting":[],"active":[coin.clone(),coin.clone()]}});
+        stamp_template_tvl(&mut row);
+        assert_eq!(row["tvl_sompi"], "9007199254740993");
+        assert_eq!(row["tvl_kas"], "90071992.54740993");
+        for (field, bad) in [
+            ("unspent", Value::Null),
+            ("value_sompi", Value::Null),
+            ("value_sompi", json!(1)),
+            ("value_sompi", json!(-1)),
+            ("index", Value::Null),
+        ] {
+            let mut changed = row.clone();
+            changed["instances"]["active"][1]["current_coin"][field] = bad;
+            stamp_template_tvl(&mut changed);
+            assert_eq!(changed.get("tvl_sompi"), Some(&Value::Null));
+            assert_eq!(changed.get("tvl_kas"), Some(&Value::Null));
+        }
+        let mut overflow = json!({"instances":{"waiting":[
+            {"current_coin":{"unspent":true,"value_sompi":u64::MAX}}
+        ],"active":[coin]}});
+        stamp_template_tvl(&mut overflow);
+        assert_eq!(overflow.get("tvl_sompi"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn tvl_does_not_infer_empty_from_failed_storage() {
+        for mut row in [
+            json!({"instances":{"waiting":[],"active":[]},"instances_error":"unavailable"}),
+            json!({"instances":{"waiting":[]}}),
+            json!({}),
+        ] {
+            stamp_template_tvl(&mut row);
+            assert_eq!(row.get("tvl_sompi"), Some(&Value::Null));
+            assert_eq!(row.get("tvl_kas"), Some(&Value::Null));
+        }
+    }
+
+    #[test]
     fn live_instances_tvl_sums_unspent_waiting_and_active() {
         let instances = json!({
             "waiting": [{"current_coin": {"value_sompi": 1_010_000_000u64, "unspent": true}}],
             "active": [{"current_coin": {"value_sompi": 200_000_000u64, "unspent": true}}],
             "finished": [{"current_coin": {"value_sompi": 9_990_000_000u64, "unspent": true}}],
         });
-        assert_eq!(live_instances_tvl_sompi(&instances), 1_210_000_000);
+        assert_eq!(live_instances_tvl_sompi(&instances), Some(1_210_000_000));
         let mut row = json!({"instances": instances});
         stamp_template_tvl(&mut row);
         assert_eq!(row["tvl_sompi"], 1_210_000_000);
@@ -4829,7 +4923,7 @@ mod tvl_tests {
             "waiting": [{"current_coin": {"value_sompi": 100_000_000u64, "unspent": false}}],
             "active": [],
         });
-        assert_eq!(live_instances_tvl_sompi(&instances), 0);
+        assert_eq!(live_instances_tvl_sompi(&instances), Some(0));
     }
 }
 

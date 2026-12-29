@@ -18,6 +18,12 @@ python3 -B "$s/event_routes.py" "$build" "$PRIVATE/events"
 python3 -B "$s/adapters.py" "$build" "$PRIVATE/adapters"
 python3 -B "$s/providers.py" "$build" "$PRIVATE/providers"
 CARGO_BUILD_JOBS=1 python3 -B "$s/surfaces.py" "$build" "$PRIVATE/surfaces"
+CARGO_BUILD_JOBS=1 python3 -B "$s/api_outcomes.py" "$build" "$PRIVATE/api"
+CARGO_BUILD_JOBS=1 python3 -B "$s/api_more.py" "$build" "$PRIVATE/published"
+CARGO_BUILD_JOBS=1 python3 -B "$s/api_more_indexed.py" "$build" "$PRIVATE/indexed"
+CARGO_BUILD_JOBS=1 python3 -B "$s/api_creator.py" "$build" "$PRIVATE/creator"
+CARGO_BUILD_JOBS=1 python3 -B "$s/api_additional.py" "$build" "$PRIVATE/additional"
+python3 -B "$s/bridge_more.py" "$build" "$PRIVATE/bridge_more"
 ```
 
 Record each printed scope SHA-256 separately in the trusted execution log. Supply those original digests in the following commands. Recomputing a pin from a packet under review loses the protection against replacement.
@@ -34,12 +40,30 @@ inputs=(
   --packet "$PRIVATE/adapters" "${ADAPTERS_SHA256:?}"
   --packet "$PRIVATE/providers" "${PROVIDERS_SHA256:?}"
   --packet "$PRIVATE/surfaces" "${SURFACES_SHA256:?}"
+  --packet "$PRIVATE/api" "${API_SHA256:?}"
+  --packet "$PRIVATE/published" "${PUBLISHED_SHA256:?}"
+  --packet "$PRIVATE/indexed" "${INDEXED_SHA256:?}"
+  --packet "$PRIVATE/creator" "${CREATOR_SHA256:?}"
+  --packet "$PRIVATE/additional" "${ADDITIONAL_SHA256:?}"
+  --packet "$PRIVATE/bridge_more" "${BRIDGE_MORE_SHA256:?}"
 )
+python3 -B "$s/api_outcomes_test.py" --packet "$PRIVATE/api" "$API_SHA256"
+python3 -B "$s/api_more_test.py" --packet "$PRIVATE/published" "$PUBLISHED_SHA256"
+python3 -B "$s/api_more_indexed_test.py" --packet "$PRIVATE/indexed" "$INDEXED_SHA256"
+python3 -B "$s/api_creator_test.py" --packet "$PRIVATE/creator" "$CREATOR_SHA256"
+python3 -B "$s/api_additional_test.py" --packet "$PRIVATE/additional" "$ADDITIONAL_SHA256"
+python3 -B "$s/bridge_more_test.py" --packet "$PRIVATE/bridge_more" "$BRIDGE_MORE_SHA256" --bundle "$build"
 python3 -B "$s/audit.py" "$build" "$PRIVATE/audit" "${inputs[@]}"
 python3 -B "$s/audit_test.py" "$build" "${inputs[@]}"
 ```
 
-The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep the original ten packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+The indexed, creator and additional API checks use temporary PostgreSQL clusters on private Unix sockets. Run the collectors one at a time as an unprivileged user with only loopback available, PostgreSQL tools on the path and no inherited database settings. The collectors explicitly invoke the dedicated Rust tests and reject missing results. The additional collector checks 22 handlers, database outages, concurrent Chess saves and failed approval storage. It uses existing test signatures. Keep the fixture files and raw outputs private.
+
+The publication checks run the service router against local records. The additional bridge checks run the packaged SDK and source handlers with synthetic dependencies. They do not establish that a real provider was used or that a public page served the candidate.
+
+The audit checks the build manifest, declarations, approved contract sets and every source, test, observation and receipt binding. It validates each packet before removing duplicate evidence. A repeated action requires identical contract and receipt pins. Keep all original packets, including the independent Studio storage control. The combined directory contains the unique catalog, receipt index, receipts, build manifest and `audit.json`. This last file lists every unchecked declaration, totals by kind and all duplicate actions.
+
+The API collector exercises the service in a separate process with disposable fixtures and a closed database pool. It never opens a listening port. Its local receipts cannot stand in for deployment evidence. During live checks, only the explicitly allowed public documents are read. Private operations stop at the public entry page.
 
 ## Wallet interfaces
 

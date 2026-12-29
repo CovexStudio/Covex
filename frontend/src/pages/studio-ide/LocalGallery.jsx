@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { archiveLimit, blankDesign, importDesign, localDesigns, createLocalDesign, projectLink } from '../../lib/platform/studioDraftProject.js';
 import { useWallet } from '../../components/WalletContext.jsx';
@@ -16,6 +16,7 @@ export default function LocalGallery({ empty }) {
   const start=useRef(null);
   const importButton=useRef(null);
   const removeTrigger=useRef(null);
+  const returnFocus=useRef(null);
   const [pending,setPending] = useState(pendingProjects);
   const [saved, setRows] = useState([]);
   const viewer=draftViewer(useWallet());
@@ -40,6 +41,16 @@ export default function LocalGallery({ empty }) {
     return () => { current = false; stop(); window.removeEventListener('focus', update); };
   }, []);
   const mode = requested || fromLink;
+  // Restore focus with the closing render. A later animation frame can undo
+  // the user's next Tab or direct their next Space to a different button.
+  useLayoutEffect(() => {
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (!target || mode || removing) return;
+    const button = target.isConnected ? target : start.current;
+    // The deleted row can be far below the fallback action in a long library.
+    if (button && document.activeElement !== button) button.focus();
+  }, [mode, removing]);
   useEffect(() => {
     if (!mode) return;
     const d = dialog.current;
@@ -68,18 +79,18 @@ export default function LocalGallery({ empty }) {
     } finally { setBusy(false); }
   }
   function cancel() {
+    if (!fromLink) returnFocus.current = (mode === 'new' ? start : importButton).current;
     setMode('');
     setError('');
     if (fromLink && state?.fromHome === true) navigate(-1);
     else if (fromLink) navigate('/studio?pick=1', {replace:true});
-    else requestAnimationFrame(()=>(mode==='new'?start:importButton).current?.focus({preventScroll:true}));
   }
   const first = empty && !rows.length;
   return <>
     <div className={first ? 'library-empty library-gate local-start' : 'local-start local-compact'}>
       <div className="library-empty-copy">
         {first && <h2>Design before funding</h2>}
-        <p>Design your page on the canvas or edit the code. Your work stays in this browser until you export a copy. <Link to="/activity">Manage draft visibility</Link></p>
+        <p>Drafts are saved in this browser. Export a copy to move your project to another device. <Link to="/activity">Manage draft visibility</Link></p>
         <div className="local-actions">
           <button ref={start} type="button" className="open-work" onClick={()=>setMode('new')}>Start blank</button>
           <button ref={importButton} type="button" className="local-secondary" onClick={()=>setMode('import')}>Import project</button>
@@ -104,13 +115,13 @@ export default function LocalGallery({ empty }) {
       </div>)}
     </section>}
     {removing&&rows.some(item=>item.id===removing.id)&&<RemoveLocalDesign item={removing} onCancel={()=>{
+      returnFocus.current = removeTrigger.current;
       select(null);
-      requestAnimationFrame(()=>removeTrigger.current?.focus());
     }} onRemoved={(id,note)=>{
       if(note)setError(note);
       setRows(old=>old.filter(row=>row.id!==id));
+      returnFocus.current = start.current;
       select(null);
-      requestAnimationFrame(()=>start.current?.focus());
     }}/>}
     {mode && <dialog ref={dialog} className="project-dialog local-dialog" aria-label={mode==='new'?'New project':'Import project'}
       onCancel={e=>{ e.preventDefault(); if (!busy) cancel(); }}>

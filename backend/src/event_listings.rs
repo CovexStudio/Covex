@@ -870,21 +870,6 @@ fn instance_vault_hex(row: &Value) -> Option<String> {
     None
 }
 
-fn instance_locked_sompi(row: &Value) -> u64 {
-    let coin = row.get("current_coin").unwrap_or(row);
-    if coin.get("unspent").and_then(Value::as_bool) == Some(false) {
-        return 0;
-    }
-    coin.get("value_sompi")
-        .and_then(Value::as_u64)
-        .or_else(|| {
-            coin.get("value_sompi")
-                .and_then(Value::as_i64)
-                .and_then(|v| u64::try_from(v).ok())
-        })
-        .unwrap_or(0)
-}
-
 fn template_matches_listing_kind(t: &Value, listing_kind: &str) -> bool {
     let tk = t.get("kind").and_then(Value::as_str).unwrap_or("");
     if tk == listing_kind {
@@ -902,7 +887,7 @@ fn template_matches_listing_kind(t: &Value, listing_kind: &str) -> bool {
 /// TVL of one listing: unspent waiting+active instance coins on that listing's vault,
 /// or (when the instance has no vault in ctor) the house listing of the same kind and legacy flag.
 /// Finished or spent coins do not count. Fee-vault balances are not included.
-fn tvl_sompi_for_listing(listing: &Value, templates: &[Value]) -> u64 {
+fn tvl_sompi_for_listing(listing: &Value, templates: &[Value]) -> Option<u64> {
     let kind = listing.get("kind").and_then(Value::as_str).unwrap_or("");
     let vault = listing
         .get("vault_hash_hex")
@@ -917,41 +902,38 @@ fn tvl_sompi_for_listing(listing: &Value, templates: &[Value]) -> u64 {
         .get("house")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let mut sum = 0u64;
+    let mut matched = false;
+    let mut selected = Vec::new();
     for t in templates
         .iter()
         .filter(|t| template_matches_listing_kind(t, kind))
     {
+        matched = true;
+        if !t["instances_error"].is_null() || t.get("tvl_sompi").is_some_and(Value::is_null) {
+            return None;
+        }
         for key in ["active", "waiting"] {
-            let Some(arr) = t
-                .get("instances")
-                .and_then(|i| i.get(key))
-                .and_then(Value::as_array)
-            else {
-                continue;
-            };
-            for row in arr {
-                if let Some(vh) = instance_vault_hex(row) {
-                    if !vault.is_empty() && vh.eq_ignore_ascii_case(&vault) {
-                        sum = sum.saturating_add(instance_locked_sompi(row));
-                    }
-                    continue;
-                }
-                if house
-                    && row.get("legacy").and_then(Value::as_bool).unwrap_or(false) == listing_legacy
-                {
-                    sum = sum.saturating_add(instance_locked_sompi(row));
+            for row in t["instances"][key].as_array()? {
+                let belongs = if let Some(vh) = instance_vault_hex(row) {
+                    !vault.is_empty() && vh.eq_ignore_ascii_case(&vault)
+                } else {
+                    house && row["legacy"].as_bool().unwrap_or(false) == listing_legacy
+                };
+                if belongs {
+                    selected.push(row);
                 }
             }
         }
     }
-    sum
+    if !matched {
+        return None;
+    }
+    crate::event_templates::locked_sompi(selected)
 }
 
 fn stamp_listing_tvl(row: &mut Value, templates: &[Value]) {
-    let sompi = tvl_sompi_for_listing(row, templates);
-    row["tvl_sompi"] = json!(sompi);
-    row["tvl_kas"] = json!(sompi as f64 / 100_000_000.0);
+    let amount = tvl_sompi_for_listing(row, templates);
+    crate::event_templates::stamp_tvl(row, amount);
 }
 
 /// Kinds a third party may publish (event templates with a fee vault field and the games).
@@ -1576,6 +1558,27 @@ mod tests {
     }
 
     #[test]
+    fn listing_tvl_requires_a_complete_read_for_the_matching_kind() {
+        let mut listing = json!({"kind":"chess:11","house":true});
+        let mut good =
+            json!({"kind":"chess","template_hash":"11","instances":{"active":[],"waiting":[]}});
+        let mut bad = good.clone();
+        bad["instances_error"] = json!("unavailable");
+        for templates in [vec![], vec![bad.clone()], vec![good.clone(), bad.clone()]] {
+            stamp_listing_tvl(&mut listing, &templates);
+            assert_eq!(listing.get("tvl_sompi"), Some(&Value::Null));
+            assert_eq!(listing.get("tvl_kas"), Some(&Value::Null));
+        }
+        bad["template_hash"] = json!("22");
+        stamp_listing_tvl(&mut listing, &[good.clone(), bad]);
+        assert_eq!(listing["tvl_sompi"], 0);
+        good["instances"]["active"] =
+            json!([{"current_coin":{"unspent":null,"value_sompi":123_456_789}}]);
+        stamp_listing_tvl(&mut listing, &[good]);
+        assert_eq!(listing.get("tvl_sompi"), Some(&Value::Null));
+    }
+
+    #[test]
     fn listing_tvl_matches_vault_then_house_legacy_fallback() {
         let legacy_vault: Vec<u8> = (0u8..32).collect();
         let templates = vec![json!({
@@ -1596,12 +1599,12 @@ mod tests {
         let open = json!({"kind": "price_event", "vault_hash_hex": "aa".repeat(32), "legacy": false, "house": true});
         let legacy = json!({"kind": "price_event", "vault_hash_hex": hex::encode(&(0u8..32).collect::<Vec<_>>()), "legacy": true, "house": true});
         let third = json!({"kind": "price_event", "vault_hash_hex": "bb".repeat(32), "legacy": false, "house": false});
-        assert_eq!(tvl_sompi_for_listing(&open, &templates), 40_000_000);
+        assert_eq!(tvl_sompi_for_listing(&open, &templates), Some(40_000_000));
         assert_eq!(
             tvl_sompi_for_listing(&legacy, &templates),
-            20_000_000 + 10_000_000
+            Some(20_000_000 + 10_000_000)
         );
-        assert_eq!(tvl_sompi_for_listing(&third, &templates), 0);
+        assert_eq!(tvl_sompi_for_listing(&third, &templates), Some(0));
         let mut stamped = open.clone();
         stamp_listing_tvl(&mut stamped, &templates);
         assert_eq!(stamped["tvl_sompi"], 40_000_000);
@@ -1622,7 +1625,7 @@ mod tests {
             }
         })];
         let listing = json!({"kind": "raffle", "vault_hash_hex": hex::encode(&vault), "legacy": true, "house": true});
-        assert_eq!(tvl_sompi_for_listing(&listing, &templates), 0);
+        assert_eq!(tvl_sompi_for_listing(&listing, &templates), Some(0));
     }
 
     #[test]
@@ -1641,8 +1644,8 @@ mod tests {
         ];
         let a = json!({"kind": "chess:b243b4a07ff494c8e58c340c18000b03f4c8d03fbede88d6a139841ab8cb9b56", "vault_hash_hex": "00".repeat(32), "legacy": false, "house": true});
         let b = json!({"kind": "chess:2d35721e36486497ef6891b5ca9676e8b9f57091b509673106bc4f50c335788a", "vault_hash_hex": "00".repeat(32), "legacy": false, "house": true});
-        assert_eq!(tvl_sompi_for_listing(&a, &templates), 30_000_000);
-        assert_eq!(tvl_sompi_for_listing(&b, &templates), 90_000_000);
+        assert_eq!(tvl_sompi_for_listing(&a, &templates), Some(30_000_000));
+        assert_eq!(tvl_sompi_for_listing(&b, &templates), Some(90_000_000));
     }
 }
 

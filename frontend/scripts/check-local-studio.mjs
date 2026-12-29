@@ -98,6 +98,29 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await shot('studio');
         await expect(page.locator('.studio-ghost')).toHaveCount(0);
         await expect(button('Start blank')).toBeVisible();
+        // A keyboard user can move on as soon as the dialog leaves the DOM.
+        // Exercise that interval before the next animation frame. A delayed
+        // second focus restoration must not steal their new destination.
+        for (const [action, title] of [['Start blank','New project'],['Import project','Import project']]) {
+          await button(action).focus();
+          await page.keyboard.press('Enter');
+          const modal = page.getByRole('dialog',{name:title});
+          await expect(modal).toBeVisible();
+          await button('Open example').evaluate(next => {
+            const modal = document.querySelector('dialog[open]');
+            if (!modal) throw new Error('Expected an open Studio dialog');
+            const observer = new MutationObserver(() => {
+              if (modal.isConnected) return;
+              observer.disconnect();
+              next.focus();
+            });
+            observer.observe(document.body,{childList:true,subtree:true});
+          });
+          await page.keyboard.press('Escape');
+          await expect(modal).toHaveCount(0);
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+          await expect(button('Open example')).toBeFocused();
+        }
         await press(button('Open example'));
         const input=page.getByLabel('Project name',{exact:true});
         await expect(input).toHaveValue(/Nightwalk/);
@@ -180,9 +203,19 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         page.once('dialog',d=>d.accept());
         await press(button('Remove file'));
         await expect(files.getByRole('option',{name:'about.html',exact:true})).toHaveCount(0);
+        const originalName=await input.inputValue();
+        await input.fill('Nightwalk field notes');
+        await filename.fill('keep-my-notes.txt');
+        await press(button('Add file'));
+        await expect(files).toHaveValue('keep-my-notes.txt');
+        await shot('removed-file-new-edits');
         page.once('dialog',d=>d.accept());
         await press(button('Undo replacement'));
         await expect(files.getByRole('option',{name:'about.html',exact:true})).toHaveCount(1);
+        assert.equal(await input.inputValue(),'Nightwalk field notes','Undo must preserve a later project rename');
+        await expect(files.getByRole('option',{name:'keep-my-notes.txt',exact:true})).toHaveCount(1);
+        await input.fill(originalName);
+        await shot('restored-file');
         await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
         const copyId=new URL(page.url()).pathname.split('/').pop();
         const kit='covex:brand-kit:v1:'+copyId;
@@ -206,6 +239,49 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await expect(input).toHaveValue('My local design');
         await checkArt();
         states.push({state:'isolated-copy-edits-and-removal',originalPreserved:true});
+        // Add enough synthetic picker rows to put an existing copy well below
+        // the fold. A deleted opener cannot receive focus again.
+        if (width === 768) {
+          await page.goto(origin+'/studio');
+          const start = button('Start blank');
+          await expect(page.locator('.local-item')).toHaveCount(3);
+          await page.evaluate(()=>new Promise((resolve,reject)=>{
+            const open=indexedDB.open('covex.studio.local',1);
+            open.onerror=()=>reject(open.error);
+            open.onsuccess=()=>{
+              const db=open.result;
+              const tx=db.transaction('index','readwrite');
+              const store=tx.objectStore('index');
+              const read=store.getAll();
+              read.onsuccess=()=>{
+                for(let i=1;i<=24;i++) {
+                  const id='local-'+i.toString(16).padStart(32,'0');
+                  store.add({...read.result[0],id,name:'Layout fixture '+i,modified:Date.now()+i},id);
+                }
+              };
+              tx.onabort=()=>reject(tx.error);
+              tx.oncomplete=()=>{db.close();resolve();};
+            };
+          }));
+          await page.reload();
+          await expect(page.locator('.local-item')).toHaveCount(27);
+          const removeBlank=page.getByRole('button',{name:/^Remove Untitled design/});
+          await removeBlank.scrollIntoViewIfNeeded();
+          await expect(start).not.toBeInViewport();
+          await removeBlank.focus();
+          await page.keyboard.press('Enter');
+          await removal.getByRole('checkbox').check();
+          await button('Remove this copy').press('Enter');
+          await expect(removeBlank).toHaveCount(0);
+          await expect(start).toBeFocused();
+          await expect(start).toBeInViewport({ratio:1});
+          expect(await start.evaluate(el=>{
+            const b=el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+          })).toBe(true);
+          if(reports) await page.screenshot({path:resolve(reports,prefix+'-removed-focus.png')});
+        }
+
         assert.equal(await page.evaluate(async()=>navigator.serviceWorker
           ? (await navigator.serviceWorker.getRegistrations()).length : 0),0);
         assert.deepEqual(unexpected,[]);

@@ -146,3 +146,66 @@ describe('precise timing and authorization of public steps', () => {
     expect(calls).toBe(0);
   });
 });
+
+// Preserve the fallback served by the public step planner. All values and
+// scripts here are fixtures. Only construct a plan and a check-only body.
+describe('public step DAA bounds', () => {
+  const coin = { contract: 'Box', value: '50000000', state_hex: stateHex(1, 1000),
+    txid: '11'.repeat(32), index: 0, covenant_id: '22'.repeat(32), unspent: true };
+  const make = (statements, extra = {}) => 'contract Box(temporal start, int span) { ' +
+    (extra.fields || '') + ' entry expire(int n) { ' + statements + ' } ' + (extra.methods || '') + ' }';
+  function check(source, expected, override = {}) {
+    const contracts = [{ name: 'Other', source: make('require(tx.daa >= 9000);') },
+      { name: 'Box', source, ctor_args: [{value: '1050'}, {data: 15}] }];
+    const plan = keeperPlan({ ...project, record: { contracts } }, { ...rule, ...override }, coin, { daa: '1300' });
+    expect(plan.lock_time).toBe(String(expected));
+    expect(plan.inputs).toHaveLength(1);
+    expect(plan.inputs[0].sig_slots).toEqual([]);
+    expect(plan.outputs).toEqual([{script_public_key_hex:p2pkSpkHex(OWNER),value_sompi:'49900000'}]);
+    expect(BigInt(plan.outputs[0].value_sompi) + BigInt(rule.fee)).toBe(BigInt(coin.value));
+    const body = keylessBody(plan, { checkOnly: true });
+    expect(body.check_only).toBe(true);
+    expect(body.transaction.lockTime).toBe(expected);
+    expect(body.transaction.outputs[0].amount).toBe('49900000');
+  }
+  it.each([
+    ['tx.daa >= 1000', 1000],
+    ['1000 <= tx.daa', 1000],
+    ['tx.daa > 1000', 1001],
+    ['1000 < tx.daa', 1001],
+    ['1000 < tx.daa && tx.daa >= 1100', 1100],
+    ['tx.daa >= start + span * 2', 1080],
+    ['tx.daa >= (start + span) / 3', 355],
+    ['tx.daa >= 499999999999', 499999999999],
+    ['tx.daa > 499999999999', 0],
+    ['tx.daa >= 500000000000', 0],
+    ['tx.daa >= 0 - 1', 0],
+    ['tx.daa > unknown', 0],
+    ['tx.daa >= 400 / 0', 0],
+    ['tx.daa >= 1000 || n == 1', 0],
+    ['tx.daa < 1000', 0],
+    ['1000 >= tx.daa', 0],
+  ])('handles %s', (expr, expected) => check(make('require(' + expr + ');'), expected));
+
+  it('uses the largest direct lower bound and ignores calls and nested conditions', () => {
+    check(make('require(120 < tx.daa && tx.daa >= 130); require(tx.daa > 132); if (n > 1) { require(tx.daa >= 140); }',
+      {methods:'function other() { require(tx.daa >= 150); }'}),133);
+    check(make('require(tx.daa >= 20); require(tx.daa > missing);'),0);
+  });
+  it('resolves decoded fields, constants and literal or state parameters', () => {
+    check(make('require(tx.daa >= deadline + delta);', {fields:'int deadline = 0; int constant delta = span * 3;'}),1045);
+    check(make('require(tx.daa > n);'), 1001, {args:['state.deadline']});
+    check(make('require(tx.daa > n);'), 1201, {args:['1200']});
+    check(make('n = 60; require(tx.daa > n);'), 0, {args:['1200']});
+  });
+  it('honors explicit zero and expressions over the inferred lock', () => {
+    check(make('require(tx.daa > 1100);'), 0, {lock_time:'0'});
+    check(make('require(tx.daa > 1100);'), 1020, {lock_time:'state.deadline + 20'});
+  });
+  it('leaves the default for absent, ambiguous and unrelated entries', () => {
+    check('', 0);
+    check(make('require(tx.daa >= 800);', {methods:'entry expire(int x) { require(tx.daa >= 801); }'}), 0);
+    check(make('// require(tx.daa > 1);\n', {methods:'entry other() { require(tx.daa >= 801); }'}), 0);
+    check(make('if (n == 0) { require(tx.daa >= 1122); }'), 0);
+  });
+});

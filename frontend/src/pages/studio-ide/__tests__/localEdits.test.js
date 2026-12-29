@@ -1,9 +1,37 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CANVAS_FILE, canvasHtml, canvasCss, emptyCanvas, newItem, writeCanvas } from '../ideCanvas.js';
-import { editQueue, protectedRegions, preflightFiles } from '../localEdits.js';
+import { editQueue, protectedRegions, preflightFiles, undoReplacement } from '../localEdits.js';
 import { hasTabEdits, openTabDesign, releaseTabEdits, tabEditQueue } from '../tabEdits.js';
 
 describe('Local design changes',()=>{
+  const before = {name:'North', program:{source:'original', inputs:['one']}, files:{
+    'index.html':{text:'page'}, 'media.png':{bytes:new Uint8Array([0,255])}
+  }};
+  it('restores a removed file without replacing newer design, input or program edits',()=>{
+    const after={...before,files:{'index.html':before.files['index.html']}};
+    const now={name:'South',program:{source:'revised',inputs:['two']}, files:{'index.html':{text:'later'},'memo.txt':{text:'keep'}}};
+    const undo={kind:'file',path:'media.png',before,after};
+    expect(undoReplacement(now,undo)).toEqual({...now,files:{...now.files,'media.png':before.files['media.png']}});
+    expect(Object.keys(now.files)).toEqual(['index.html','memo.txt']);
+    for (const path of ['media.png','MEDIA.png','media.png/sub.txt']) {
+      expect(()=>undoReplacement({...now,files:{...now.files,[path]:{text:'other'}}},undo)).toThrow();
+    }
+    const full=Object.fromEntries(Array.from({length:256},(_,i)=>['file'+i+'.txt',{text:''}]));
+    expect(()=>undoReplacement({...now,files:full},undo)).toThrow(/256/);
+  });
+  it('never rolls over a subsequent edit of the same file, source or project',()=>{
+    const after={...before,program:{source:'copy'},files:{...before.files,'index.html':{text:'canvas'}}};
+    const file={kind:'file',path:'index.html',before,after};
+    const program={kind:'program',before,after};
+    const project={kind:'project',before,after};
+    const renamed={...after,name:'New name'};
+    expect(undoReplacement(renamed,file)).toEqual({...renamed,files:before.files});
+    expect(undoReplacement(renamed,program)).toEqual({...renamed,program:before.program});
+    expect(undoReplacement(after,project)).toEqual(before);
+    expect(()=>undoReplacement({...after,files:{'index.html':{text:'new'}}},file)).toThrow();
+    expect(()=>undoReplacement({...after,program:{source:'new'}},program)).toThrow();
+    expect(()=>undoReplacement(renamed,project)).toThrow();
+  });
   it('reserves generated filenames and checks every output before changing a project',()=>{
     const files={'index.html':{text:''}};
     expect(()=>preflightFiles(files,['COVEX-CANVAS.JSON'])).toThrow(/reserved/i);

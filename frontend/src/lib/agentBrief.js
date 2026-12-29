@@ -18,8 +18,8 @@ export const AGENT_STEPS = Object.freeze([
     text: 'Compile the same source with the same settings. Save the recovery files. Check the network, lock, amount, fee and change before approving funding in your wallet.',
   }),
   Object.freeze({
-    id: 'studio', n: 4, method: 'WEB', path: '/studio', title: 'Design and publish',
-    text: 'Studio opens after the node accepts funding. Design and preview the page. Once the funding output is verified, review the public files and sign the publication record separately.',
+    id: 'studio', n: 4, method: 'WEB', path: '/studio', title: 'Review and publish',
+    text: 'Build opens the funded workspace after the node accepts funding. Verify the funding output, check the page files and review the publication record before signing it separately.',
   }),
   Object.freeze({
     id: 'read', n: 5, method: 'GET', path: '/platform/projects/{project_id}', title: 'Read an event',
@@ -43,14 +43,14 @@ export const SILVERLATEST_NOTE = 'SilverScript v1.0.2 (compiler silverscript-lat
 
 export const ARGENT_NOTE = 'Argent (a test environment that might not be fully finished yet): POST /compile with {"compiler":"argent","source":"<.ag source>"}. argentc writes SilverScript for each actor and the pinned silverc compiles the one you pick. Use the silverscript_source in the answer for every later step.';
 
-export const SITE_DESIGN_NOTE = 'After funding, create the event interface in Studio with HTML, CSS, script and media. Use /site-sdk/v1.js for supported interactions. The interface cannot change the spending rules of the funded output.';
+export const SITE_DESIGN_NOTE = 'Draft a page in Studio without a wallet or funding. Check the layout in the static preview and export the project as JSON. Open copy in Build transfers only the source to Build. Page files and input values stay in the local draft. For an interactive page, use /site-sdk/v1.js for supported requests. Page code cannot change the spending rules of a funded output.';
 
 /** Plain text of the build path. */
 export function agentBrief() {
   const lines = [
     'Covex Studio build path',
     '',
-    'Write or import a covenant, compile it, test it and review funding in Build. After funding, design, preview and publish the interface in Studio.',
+    'You can design a page locally in Studio before committing KAS. Compile and test the covenant in Build. Review funding and publication separately.',
     `API base: ${AGENT_API_BASE}`,
     '',
     'Steps',

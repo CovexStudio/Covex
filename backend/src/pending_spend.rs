@@ -29,9 +29,12 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::io::{self, ErrorKind, Write};
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 pub const MAX_UNSIGNED: usize = 192 * 1024;
@@ -45,7 +48,7 @@ pub const MAX_HOURS: i64 = 168;
 const ID_KEY: &[u8] = b"CovexPartialSpend";
 const HOUR_MS: i64 = 3_600_000;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Entry {
     pub id: String,
     pub unsigned: String,
@@ -53,21 +56,37 @@ pub struct Entry {
     pub created_ms: i64,
     pub updated_ms: i64,
     pub expires_ms: i64,
+    #[serde(skip)]
     pub project_id: String,
+    #[serde(skip)]
     pub signers: Vec<String>,
+    #[serde(skip)]
     pub slots: usize,
 }
 
-#[derive(Default)]
 struct Store {
+    file: PathBuf,
     loaded: bool,
+    revision: Option<[u8; 32]>,
     items: HashMap<String, Entry>,
     writes: HashMap<String, VecDeque<i64>>,
 }
 
+impl Store {
+    fn new(file: PathBuf) -> Self {
+        Self {
+            file,
+            loaded: false,
+            revision: None,
+            items: HashMap::new(),
+            writes: HashMap::new(),
+        }
+    }
+}
+
 fn store() -> &'static Mutex<Store> {
     static S: OnceLock<Mutex<Store>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(Store::default()))
+    S.get_or_init(|| Mutex::new(Store::new(PathBuf::from(dir()).join("spends.json"))))
 }
 
 fn now_ms() -> i64 {
@@ -204,7 +223,9 @@ fn entry_from(id: &str, unsigned: &str, now: i64, hours: i64) -> Result<Entry, S
         sigs: BTreeMap::new(),
         created_ms: now,
         updated_ms: now,
-        expires_ms: now + hours.clamp(1, MAX_HOURS) * HOUR_MS,
+        expires_ms: now
+            .checked_add(hours.clamp(1, MAX_HOURS) * HOUR_MS)
+            .ok_or("The spend's expiry is invalid.")?,
         project_id: u["meta"]["project_id"]
             .as_str()
             .unwrap_or("")
@@ -214,6 +235,18 @@ fn entry_from(id: &str, unsigned: &str, now: i64, hours: i64) -> Result<Entry, S
         signers,
         slots: slots.len(),
     })
+}
+
+// Slot keys are strings throughout the transaction and client. Parsing a
+// number alone would treat "00" and "+0" as independent approvals for "0".
+fn canonical_slot(key: &str, slots: usize) -> Option<usize> {
+    if key.len() > 3
+        || (key.len() > 1 && key.starts_with('0'))
+        || !key.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    key.parse::<usize>().ok().filter(|&n| n < slots)
 }
 
 /// Checks the signatures a sender offers. Returns (index, signature) pairs that verify, and how
@@ -229,11 +262,7 @@ pub fn accept_sigs(
     let mut ok = vec![];
     let mut refused = 0usize;
     for (k, v) in sigs.as_object().into_iter().flatten() {
-        let slot = k
-            .parse::<usize>()
-            .ok()
-            .filter(|_| k.len() <= 3)
-            .and_then(|i| slots.get(i));
+        let slot = canonical_slot(k, slots.len()).and_then(|i| slots.get(i));
         let digest = digests[k].as_str().unwrap_or("");
         match (slot, v.as_str()) {
             (Some(s), Some(sig))
@@ -254,53 +283,176 @@ pub fn accept_sigs(
 
 fn signer_of_slot(unsigned: &str, index: &str) -> Option<String> {
     let (_, slots) = check_unsigned(unsigned).ok()?;
-    let s = slots.get(index.parse::<usize>().ok()?)?;
+    let s = slots.get(canonical_slot(index, slots.len())?)?;
     Some(key_x(&s["signer"].as_str()?.to_ascii_lowercase()))
 }
 
-fn ensure_loaded(s: &mut Store) {
-    if s.loaded {
-        return;
-    }
-    s.loaded = true;
-    if let Ok(b) = std::fs::read(format!("{}/spends.json", dir())) {
-        if let Ok(v) = serde_json::from_slice::<Vec<Value>>(&b) {
-            for r in v {
-                let (Some(id), Some(unsigned)) = (r["id"].as_str(), r["unsigned"].as_str()) else {
-                    continue;
-                };
-                if let Ok(mut e) = entry_from(
-                    id,
-                    unsigned,
-                    r["created_ms"].as_i64().unwrap_or(0),
-                    DEFAULT_HOURS,
-                ) {
-                    e.updated_ms = r["updated_ms"].as_i64().unwrap_or(e.created_ms);
-                    e.expires_ms = r["expires_ms"].as_i64().unwrap_or(0);
-                    for (k, v) in r["sigs"].as_object().into_iter().flatten() {
-                        if let Some(x) = v.as_str() {
-                            e.sigs.insert(k.clone(), x.to_string());
-                        }
-                    }
-                    s.items.insert(id.to_string(), e);
-                }
-            }
-        }
+#[derive(Deserialize)]
+struct StoredEntry {
+    id: String,
+    unsigned: String,
+    sigs: BTreeMap<String, String>,
+    created_ms: i64,
+    updated_ms: Option<i64>,
+    expires_ms: i64,
+}
+
+fn invalid_store() -> io::Error {
+    io::Error::new(ErrorKind::InvalidData, "invalid waiting spend record")
+}
+
+// Only an absent, never-created file is an empty store. Do not follow a
+// dangling link, read a device or replace a missing prior snapshot.
+fn snapshot(s: &Store) -> io::Result<Option<Vec<u8>>> {
+    match std::fs::symlink_metadata(&s.file) {
+        Ok(meta) if meta.is_file() => std::fs::read(&s.file).map(Some),
+        Ok(_) => Err(invalid_store()),
+        Err(err) if err.kind() == ErrorKind::NotFound && s.revision.is_none() => Ok(None),
+        Err(err) => Err(err),
     }
 }
 
-fn persist(s: &Store) -> Result<(), String> {
-    let d = dir();
-    std::fs::create_dir_all(&d).map_err(|e| format!("pending store: {e}"))?;
-    let rows: Vec<Value> = s
+fn ensure_loaded(s: &mut Store) -> io::Result<()> {
+    if s.loaded {
+        return Ok(());
+    }
+    let bytes = snapshot(s)?;
+    let mut items = HashMap::new();
+    if let Some(raw) = &bytes {
+        let rows: Vec<StoredEntry> = serde_json::from_slice(raw).map_err(|_| invalid_store())?;
+        for row in rows {
+            if row.unsigned.len() > MAX_UNSIGNED
+                || partial_id(&row.unsigned) != row.id
+                || row.expires_ms <= row.created_ms
+            {
+                return Err(invalid_store());
+            }
+            let mut e = entry_from(&row.id, &row.unsigned, row.created_ms, DEFAULT_HOURS)
+                .map_err(|_| invalid_store())?;
+            // Older snapshots can contain aliases. Keep their original keys
+            // and values on disk, without converting them into approvals.
+            if row.sigs.is_empty()
+                || row.sigs.iter().any(|(index, sig)| {
+                    index.len() > 3
+                        || !index.parse::<usize>().is_ok_and(|i| i < e.slots)
+                        || low_hex(sig, 128).is_none()
+                })
+            {
+                return Err(invalid_store());
+            }
+            e.updated_ms = row.updated_ms.unwrap_or(e.created_ms);
+            e.expires_ms = row.expires_ms;
+            e.sigs = row.sigs;
+            if items.insert(row.id, e).is_some() {
+                return Err(invalid_store());
+            }
+        }
+    }
+    s.revision = bytes.map(|b| Sha256::digest(b).into());
+    s.items = items;
+    s.loaded = true;
+    Ok(())
+}
+
+// The same mutex protects the read, validation and commit. Stage only the
+// changed record. No uncommitted signatures or retirements enter the map.
+fn publish(s: &mut Store, id: &str, next: Option<&Entry>) -> io::Result<()> {
+    let dir = s.file.parent().ok_or_else(invalid_store)?;
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    let directory = std::fs::File::open(dir)?;
+    let revision: Option<[u8; 32]> = match snapshot(s) {
+        Ok(bytes) => bytes.map(|b| Sha256::digest(b).into()),
+        Err(err) => {
+            s.loaded = false;
+            return Err(err);
+        }
+    };
+    if !s.loaded || revision != s.revision {
+        // A recovered file must be reloaded before it can be written again.
+        s.loaded = false;
+        return Err(invalid_store());
+    }
+    let entries: Vec<_> = s
         .items
         .values()
-        .map(|e| json!({ "id": e.id, "unsigned": e.unsigned, "sigs": e.sigs, "created_ms": e.created_ms, "updated_ms": e.updated_ms, "expires_ms": e.expires_ms }))
+        .filter(|e| e.id != id)
+        .chain(next)
         .collect();
-    let tmp = format!("{d}/spends.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(&rows).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("pending store: {e}"))?;
-    std::fs::rename(&tmp, format!("{d}/spends.json")).map_err(|e| format!("pending store: {e}"))
+    let data = serde_json::to_vec(&entries).map_err(|_| invalid_store())?;
+    replace_snapshot(&s.file, &data)?;
+    s.revision = Some(Sha256::digest(data).into());
+    // A rename has taken effect even if syncing its directory later fails.
+    // Return an unavailable response and reload from disk before any retry.
+    #[cfg(unix)]
+    if let Err(err) = directory.sync_all() {
+        s.loaded = false;
+        return Err(err);
+    }
+    match next {
+        Some(e) => {
+            s.items.insert(id.to_owned(), e.clone());
+        }
+        None => {
+            s.items.remove(id);
+        }
+    }
+    Ok(())
+}
+
+fn replace_snapshot(path: &std::path::Path, data: &[u8]) -> io::Result<()> {
+    let tmp = path.with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = std::fs::File::create_new(&tmp)?;
+    let result = (|| {
+        file.write_all(data)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
+#[derive(Debug)]
+enum Failure {
+    Refused(String),
+    Unavailable(io::Error),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::Refused(message.to_string())
+    }
+}
+
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Self::Unavailable(error)
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Refused(message) => bad(StatusCode::BAD_REQUEST, "refused", message),
+            Self::Unavailable(err) => {
+                tracing::warn!(kind = ?err.kind(), "Waiting spend storage unavailable");
+                bad(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "storage_unavailable",
+                    "Waiting spend storage is unavailable. Check the spend before retrying.",
+                )
+            }
+        }
+    }
 }
 
 fn sweep(s: &mut Store, now: i64) {
@@ -325,15 +477,27 @@ fn admit_write(s: &mut Store, key: &str, now: i64) -> Result<(), String> {
     Ok(())
 }
 
+fn canonical_signatures(e: &Entry) -> impl Iterator<Item = (&String, &String)> {
+    e.sigs
+        .iter()
+        .filter(|(key, _)| canonical_slot(key, e.slots).is_some())
+}
+
 pub fn view(e: &Entry) -> Value {
-    json!({
+    let visible: BTreeMap<_, _> = canonical_signatures(e).collect();
+    let ignored = e.sigs.len() - visible.len();
+    let mut spend = json!({
         "id": e.id,
         "unsigned": e.unsigned,
-        "sigs": e.sigs,
+        "sigs": visible,
         "created_ms": e.created_ms,
         "updated_ms": e.updated_ms,
         "expires_ms": e.expires_ms,
-    })
+    });
+    if ignored > 0 {
+        spend["ignored_signature_count"] = json!(ignored);
+    }
+    spend
 }
 
 pub fn summary(e: &Entry) -> Value {
@@ -347,7 +511,7 @@ pub fn summary(e: &Entry) -> Value {
         "note": meta["note"].as_str().unwrap_or(""),
         "made_by": meta["made_by"].as_str().unwrap_or(""),
         "slots": e.slots,
-        "signed": e.sigs.len(),
+        "signed": canonical_signatures(e).count(),
         "signers": e.signers,
         "created_ms": e.created_ms,
         "updated_ms": e.updated_ms,
@@ -356,7 +520,7 @@ pub fn summary(e: &Entry) -> Value {
     })
 }
 
-// ---- Core operations (pure, used by the handlers and the tests) -----------------------------
+// ---- Core operations (used by the handlers and the tests) -----------------------------------
 
 pub enum Put {
     Created(Entry, usize),
@@ -371,8 +535,8 @@ fn put_inner(
     digests: &Value,
     hours: i64,
     now: i64,
-) -> Result<Put, String> {
-    ensure_loaded(s);
+) -> Result<Put, Failure> {
+    ensure_loaded(s)?;
     sweep(s, now);
     let (ok, refused) = accept_sigs(unsigned, sigs, digests);
     let existing = s.items.contains_key(id);
@@ -385,19 +549,20 @@ fn put_inner(
                 "Put your own signature on the spend first. Covex keeps only spends that a signer has signed.".into()
             });
         }
-    } else if ok.is_empty() && refused == 0 {
-        // Nothing new to add. Joining without signatures is a plain read.
-        let e = s.items.get(id).cloned().expect("exists");
-        return Ok(Put::Joined(e, 0, 0));
+    } else if let Some(e) = s.items.get(id) {
+        // A replay, read-only join or refused-only update is not a write.
+        if ok.iter().all(|(k, v)| e.sigs.get(k) == Some(v)) {
+            return Ok(Put::Joined(e.clone(), 0, refused));
+        }
     }
     let writer = ok
-        .first()
+        .iter()
+        .find(|(k, v)| s.items.get(id).and_then(|e| e.sigs.get(k)) != Some(v))
         .and_then(|(k, _)| signer_of_slot(unsigned, k))
         .unwrap_or_default();
-    if !ok.is_empty() {
-        admit_write(s, &writer, now)?;
-    }
-    if !existing {
+    let mut e = if let Some(current) = s.items.get(id) {
+        current.clone()
+    } else {
         if s.items.len() >= MAX_LIVE {
             return Err("Covex is holding as many waiting spends as it can right now. Share the link or file instead.".into());
         }
@@ -419,9 +584,8 @@ fn put_inner(
         {
             return Err("This key already has as many waiting spends as Covex keeps.".into());
         }
-        s.items.insert(id.to_string(), e);
-    }
-    let e = s.items.get_mut(id).expect("inserted");
+        e
+    };
     let mut added = 0;
     for (k, v) in ok {
         if e.sigs.insert(k, v.clone()).as_deref() != Some(v.as_str()) {
@@ -429,34 +593,40 @@ fn put_inner(
         }
     }
     e.updated_ms = now;
-    let out = e.clone();
+    admit_write(s, &writer, now)?;
+    if let Err(err) = publish(s, id, Some(&e)) {
+        if let Some(q) = s.writes.get_mut(&writer) {
+            q.pop_back();
+            if q.is_empty() {
+                s.writes.remove(&writer);
+            }
+        }
+        return Err(err.into());
+    }
     Ok(if existing {
-        Put::Joined(out, added, refused)
+        Put::Joined(e, added, refused)
     } else {
-        Put::Created(out, refused)
+        Put::Created(e, refused)
     })
 }
 
 /// What a signer signs (text, SHA-256 hash) to close a waiting spend. Computed here, never sent,
 /// and tied to the spend id, so a signature stored with a spend can never be replayed to close it.
 pub fn close_digest(id: &str) -> String {
-    use sha2::{Digest, Sha256};
     hex::encode(Sha256::digest(
         format!("Covex close waiting spend {id}").as_bytes(),
     ))
 }
 
-fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -> Result<(), String> {
-    ensure_loaded(s);
+fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -> Result<(), Failure> {
+    ensure_loaded(s)?;
     sweep(s, now);
     let e = s
         .items
         .get(id)
         .ok_or("This spend is not here, or it has expired.")?;
     let (_, slots) = check_unsigned(&e.unsigned)?;
-    let slot = index
-        .parse::<usize>()
-        .ok()
+    let slot = canonical_slot(index, slots.len())
         .and_then(|i| slots.get(i))
         .ok_or("That is not a slot of this spend.")?;
     if !verify_sig(
@@ -467,7 +637,7 @@ fn retire_inner(s: &mut Store, id: &str, index: &str, sig: &str, now: i64) -> Re
     ) {
         return Err("Only a signer of this spend can close it.".into());
     }
-    s.items.remove(id);
+    publish(s, id, None)?;
     Ok(())
 }
 
@@ -529,7 +699,7 @@ async fn create_handler(Json(b): Json<CreateBody>) -> Response {
     let now = now_ms();
     let res = {
         let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
-        let r = put_inner(
+        put_inner(
             &mut g,
             &id,
             unsigned,
@@ -537,18 +707,12 @@ async fn create_handler(Json(b): Json<CreateBody>) -> Response {
             &b.digests,
             b.hours.unwrap_or(DEFAULT_HOURS),
             now,
-        );
-        if r.is_ok() {
-            if let Err(e) = persist(&g) {
-                tracing::warn!("{e}");
-            }
-        }
-        r
+        )
     };
     match res {
         Ok(Put::Created(e, refused)) => Json(json!({ "ok": true, "created": true, "refused": refused, "spend": view(&e) })).into_response(),
         Ok(Put::Joined(e, added, refused)) => Json(json!({ "ok": true, "created": false, "added": added, "refused": refused, "spend": view(&e) })).into_response(),
-        Err(m) => bad(StatusCode::BAD_REQUEST, "refused", m),
+        Err(err) => err.into_response(),
     }
 }
 
@@ -562,7 +726,9 @@ async fn get_handler(Path(id): Path<String>) -> Response {
     };
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
-    ensure_loaded(&mut g);
+    if let Err(err) = ensure_loaded(&mut g) {
+        return Failure::from(err).into_response();
+    }
     sweep(&mut g, now);
     match g.items.get(&id) {
         Some(e) => Json(json!({ "ok": true, "spend": view(e) })).into_response(),
@@ -592,7 +758,9 @@ async fn sigs_handler(Path(id): Path<String>, Json(b): Json<SigBody>) -> Respons
     };
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
-    ensure_loaded(&mut g);
+    if let Err(err) = ensure_loaded(&mut g) {
+        return Failure::from(err).into_response();
+    }
     sweep(&mut g, now);
     let Some(unsigned) = g.items.get(&id).map(|e| e.unsigned.clone()) else {
         return bad(
@@ -611,9 +779,6 @@ async fn sigs_handler(Path(id): Path<String>, Json(b): Json<SigBody>) -> Respons
         now,
     ) {
         Ok(Put::Joined(e, added, refused)) => {
-            if let Err(err) = persist(&g) {
-                tracing::warn!("{err}");
-            }
             Json(json!({ "ok": true, "added": added, "refused": refused, "spend": view(&e) }))
                 .into_response()
         }
@@ -622,7 +787,7 @@ async fn sigs_handler(Path(id): Path<String>, Json(b): Json<SigBody>) -> Respons
             "internal",
             "Unexpected state.",
         ),
-        Err(m) => bad(StatusCode::BAD_REQUEST, "refused", m),
+        Err(err) => err.into_response(),
     }
 }
 
@@ -643,13 +808,8 @@ async fn retire_handler(Path(id): Path<String>, Json(b): Json<RetireBody>) -> Re
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
     match retire_inner(&mut g, &id, &b.index, &b.sig, now) {
-        Ok(()) => {
-            if let Err(e) = persist(&g) {
-                tracing::warn!("{e}");
-            }
-            Json(json!({ "ok": true })).into_response()
-        }
-        Err(m) => bad(StatusCode::BAD_REQUEST, "refused", m),
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(err) => err.into_response(),
     }
 }
 
@@ -667,7 +827,6 @@ fn list_inner(
     limit: usize,
     now: i64,
 ) -> Vec<Value> {
-    ensure_loaded(s);
     sweep(s, now);
     let mut rows: Vec<&Entry> = s
         .items
@@ -707,6 +866,9 @@ async fn list_handler(Query(q): Query<ListQuery>) -> Response {
     }
     let now = now_ms();
     let mut g = store().lock().unwrap_or_else(|p| p.into_inner());
+    if let Err(err) = ensure_loaded(&mut g) {
+        return Failure::from(err).into_response();
+    }
     let rows = list_inner(
         &mut g,
         signer.as_deref(),
@@ -729,6 +891,21 @@ pub fn routes() -> Router {
 mod tests {
     use super::*;
     use secp256k1::{Keypair, Message, Secp256k1};
+
+    struct Scratch(PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn isolated_store() -> (Scratch, Store) {
+        let dir = std::env::temp_dir().join(format!("covex-pending-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let store = Store::new(dir.join("spends.json"));
+        (Scratch(dir), store)
+    }
 
     fn kp(n: u8) -> Keypair {
         Keypair::from_seckey_slice(&Secp256k1::new(), &[n; 32]).unwrap()
@@ -762,6 +939,331 @@ mod tests {
     }
 
     #[test]
+    fn persistence_refusals_and_replays_leave_approvals_and_quota_unchanged() {
+        let fx: Value = serde_json::from_str(include_str!("pending_spend_fixture.json")).unwrap();
+        let id = fx["partial"]["id"].as_str().unwrap();
+        let u = fx["partial"]["unsigned"].as_str().unwrap();
+        let (_dir, mut s) = isolated_store();
+        put_inner(
+            &mut s,
+            id,
+            u,
+            &fx["partial"]["sigs"],
+            &fx["digests"],
+            3,
+            1000,
+        )
+        .unwrap();
+        let original = view(&s.items[id]);
+        let bytes = std::fs::read(&s.file).unwrap();
+        let quota = s.writes.clone();
+        let refused =
+            put_inner(&mut s, id, u, &json!({"0":"invalid"}), &json!({}), 3, 1100).unwrap();
+        assert!(matches!(refused, Put::Joined(_, 0, 1)));
+        assert!(
+            original == view(&s.items[id]),
+            "rejected signatures changed the record"
+        );
+        for n in 0..=WRITES_PER_HOUR {
+            let replay = put_inner(
+                &mut s,
+                id,
+                u,
+                &fx["partial"]["sigs"],
+                &fx["digests"],
+                3,
+                1200 + n as i64,
+            )
+            .unwrap();
+            assert!(matches!(replay, Put::Joined(_, 0, 0)));
+        }
+        assert!(
+            original == view(&s.items[id]),
+            "duplicate submissions changed the record"
+        );
+        assert!(
+            s.writes == quota,
+            "no-op submissions consumed the write quota"
+        );
+        assert!(std::fs::read(&s.file).unwrap() == bytes);
+    }
+
+    fn put_fixture(s: &mut Store, additional: bool, now: i64) -> Result<Put, Failure> {
+        let fx: Value = serde_json::from_str(include_str!("pending_spend_fixture.json")).unwrap();
+        let (sigs, digests) = if additional {
+            (&fx["seller_sigs"], &fx["seller_digests"])
+        } else {
+            (&fx["partial"]["sigs"], &fx["digests"])
+        };
+        put_inner(
+            s,
+            fx["partial"]["id"].as_str().unwrap(),
+            fx["partial"]["unsigned"].as_str().unwrap(),
+            sigs,
+            digests,
+            3,
+            now,
+        )
+    }
+
+    #[test]
+    fn persistence_slot_aliases_never_select_a_signer_or_authorize_retirement() {
+        let fx: Value = serde_json::from_str(include_str!("pending_spend_fixture.json")).unwrap();
+        let (_dir, mut s) = isolated_store();
+        let Put::Created(first, _) = put_fixture(&mut s, false, 1).unwrap() else {
+            panic!("create")
+        };
+        let original = std::fs::read(&s.file).unwrap();
+        for key in [
+            "00", "000", "+0", "+00", "01", "001", "+1", "+01", " 0", "0 ", "2", "200",
+        ] {
+            assert!(
+                signer_of_slot(&first.unsigned, key).is_none(),
+                "alias selected a signer"
+            );
+            assert!(matches!(retire_inner(&mut s, &first.id, key, "invalid", 2),
+                Err(Failure::Refused(message)) if message == "That is not a slot of this spend."));
+        }
+        let (accepted, refused) = accept_sigs(
+            &first.unsigned,
+            &fx["partial"]["sigs"],
+            &json!({"00": fx["digests"]["0"]}),
+        );
+        assert!(
+            accepted.is_empty() && refused == 1,
+            "an alternate digest key was used"
+        );
+        assert!(std::fs::read(&s.file).unwrap() == original);
+    }
+
+    #[test]
+    fn persistence_slot_aliases_are_refused_even_when_the_signature_and_digest_match() {
+        let fx: Value = serde_json::from_str(include_str!("pending_spend_fixture.json")).unwrap();
+        let id = fx["partial"]["id"].as_str().unwrap();
+        let u = fx["partial"]["unsigned"].as_str().unwrap();
+        let (_dir, mut s) = isolated_store();
+        let mut sigs = json!({});
+        let mut digests = json!({});
+        for (alias, key) in [
+            ("00", "0"),
+            ("000", "0"),
+            ("+0", "0"),
+            ("+00", "0"),
+            ("01", "1"),
+            ("001", "1"),
+            ("+1", "1"),
+            ("+01", "1"),
+        ] {
+            sigs[alias] = fx["seller_sigs"][key].clone();
+            digests[alias] = fx["seller_digests"][key].clone();
+        }
+        assert!(
+            matches!(
+                put_inner(&mut s, id, u, &sigs, &digests, 3, 1),
+                Err(Failure::Refused(_))
+            ),
+            "noncanonical indices created a waiting spend"
+        );
+        assert!(!s.file.exists() && s.items.is_empty() && s.writes.is_empty());
+        put_fixture(&mut s, false, 2).unwrap();
+        let bytes = std::fs::read(&s.file).unwrap();
+        let quota = s.writes.clone();
+        assert!(matches!(
+            put_inner(&mut s, id, u, &sigs, &digests, 3, 3),
+            Ok(Put::Joined(_, 0, 8))
+        ));
+        assert!(s.writes == quota && std::fs::read(&s.file).unwrap() == bytes);
+        sigs["1"] = fx["seller_sigs"]["1"].clone();
+        digests["1"] = fx["seller_digests"]["1"].clone();
+        let Put::Joined(updated, 1, 8) = put_inner(&mut s, id, u, &sigs, &digests, 3, 4).unwrap()
+        else {
+            panic!("only the genuine additional slot should be accepted")
+        };
+        assert!(view(&updated)["sigs"] == fx["seller_sigs"]);
+        assert!(view(&updated).get("ignored_signature_count").is_none());
+        assert_eq!(summary(&updated)["signed"], 2);
+    }
+
+    #[test]
+    fn persistence_slot_aliases_in_legacy_data_are_retained_but_never_promoted() {
+        let fx: Value = serde_json::from_str(include_str!("pending_spend_fixture.json")).unwrap();
+        let (_dir, mut s) = isolated_store();
+        let Put::Created(first, _) = put_fixture(&mut s, false, 1).unwrap() else {
+            panic!("create")
+        };
+        let mut row = view(&first);
+        // Includes a conflicting value under an alternate spelling of slot 0.
+        let ignored = json!({"00":fx["seller_sigs"]["0"], "+0":fx["seller_sigs"]["1"], "01":fx["seller_sigs"]["1"]});
+        row["sigs"] = ignored.clone();
+        let prior = serde_json::to_vec(&json!([row])).unwrap();
+        std::fs::write(&s.file, &prior).unwrap();
+        let mut restored = Store::new(s.file.clone());
+        ensure_loaded(&mut restored).unwrap();
+        let entry = &restored.items[&first.id];
+        assert_eq!(
+            summary(entry)["signed"],
+            0,
+            "legacy aliases became approvals"
+        );
+        let visible = view(entry);
+        assert!(visible["sigs"] == json!({}));
+        assert_eq!(visible["ignored_signature_count"], 3);
+        assert!(visible.get("ignored_signature_indices").is_none());
+        assert!(std::fs::read(&s.file).unwrap() == prior);
+        let Put::Joined(updated, 1, 0) = put_fixture(&mut restored, false, 2).unwrap() else {
+            panic!("the canonical first slot must be newly accepted")
+        };
+        assert!(view(&updated)["sigs"] == fx["partial"]["sigs"]);
+        assert_eq!(summary(&updated)["signed"], 1);
+        let saved: Value = serde_json::from_slice(&std::fs::read(&s.file).unwrap()).unwrap();
+        for (alias, sig) in ignored.as_object().unwrap() {
+            assert!(saved[0]["sigs"][alias] == *sig, "an old entry was lost");
+        }
+        assert!(saved[0].get("ignored_signature_count").is_none());
+        let mut reloaded = Store::new(s.file.clone());
+        ensure_loaded(&mut reloaded).unwrap();
+        let mixed = &reloaded.items[&first.id];
+        assert_eq!(
+            summary(mixed)["signed"],
+            1,
+            "restart promoted an alternate slot"
+        );
+        assert_eq!(view(mixed)["ignored_signature_count"], 3);
+        assert!(view(mixed)["sigs"] == fx["partial"]["sigs"]);
+        let Put::Joined(complete, 1, 0) = put_fixture(&mut reloaded, true, 3).unwrap() else {
+            panic!("second slot required an independently valid canonical approval")
+        };
+        assert_eq!(summary(&complete)["signed"], 2);
+        assert!(view(&complete)["sigs"] == fx["seller_sigs"]);
+        assert_eq!(view(&complete)["ignored_signature_count"], 3);
+    }
+
+    #[test]
+    fn persistence_failed_create_add_and_retirement_recover_without_phantom_state() {
+        let (_dir, mut s) = isolated_store();
+        ensure_loaded(&mut s).unwrap();
+        std::fs::create_dir(&s.file).unwrap();
+        let Err(err) = put_fixture(&mut s, false, 1) else {
+            panic!("failed create reported success")
+        };
+        assert_eq!(
+            err.into_response().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert!(s.items.is_empty() && s.writes.is_empty());
+        std::fs::remove_dir(&s.file).unwrap();
+        let Put::Created(first, _) = put_fixture(&mut s, false, 2).unwrap() else {
+            panic!("phantom create")
+        };
+        let id = &first.id;
+        let original = std::fs::read(&s.file).unwrap();
+        let quota = s.writes.clone();
+        let saved = s.file.with_extension("before");
+        std::fs::rename(&s.file, &saved).unwrap();
+        assert!(matches!(
+            put_fixture(&mut s, true, 3),
+            Err(Failure::Unavailable(_))
+        ));
+        assert!(!s.file.exists(), "missing snapshot was replaced");
+        assert!(
+            ensure_loaded(&mut s).is_err(),
+            "missing prior snapshot was treated as empty"
+        );
+        std::fs::create_dir(&s.file).unwrap();
+        assert!(matches!(
+            put_fixture(&mut s, true, 4),
+            Err(Failure::Unavailable(_))
+        ));
+        assert!(s.writes == quota && view(&s.items[id]) == view(&first));
+        std::fs::remove_dir(&s.file).unwrap();
+        std::fs::rename(&saved, &s.file).unwrap();
+        assert!(std::fs::read(&s.file).unwrap() == original);
+        ensure_loaded(&mut s).unwrap();
+        assert!(view(&s.items[id]) == view(&first));
+        let Put::Joined(second, 1, 0) = put_fixture(&mut s, true, 5).unwrap() else {
+            panic!("retry did not add one approval")
+        };
+        let mut restarted = Store::new(s.file.clone());
+        ensure_loaded(&mut restarted).unwrap();
+        assert!(view(&second) == view(&restarted.items[id]));
+        assert!(matches!(
+            retire_inner(&mut restarted, id, "0", "invalid", 6),
+            Err(Failure::Refused(_))
+        ));
+        assert!(restarted.items.contains_key(id));
+        // The exact persistence step after retire_inner authorizes closure.
+        // Never create a closing signature in this storage regression.
+        std::fs::rename(&s.file, &saved).unwrap();
+        std::fs::create_dir(&s.file).unwrap();
+        assert!(publish(&mut restarted, id, None).is_err());
+        assert!(view(&second) == view(&restarted.items[id]));
+        std::fs::remove_dir(&s.file).unwrap();
+        std::fs::rename(&saved, &s.file).unwrap();
+        ensure_loaded(&mut restarted).unwrap();
+        publish(&mut restarted, id, None).unwrap();
+        let mut after = Store::new(s.file.clone());
+        ensure_loaded(&mut after).unwrap();
+        assert!(after.items.is_empty());
+    }
+
+    #[test]
+    fn persistence_failed_rename_cleans_only_its_staged_file() {
+        let (dir, s) = isolated_store();
+        let abandoned = dir.0.join("spends.json.tmp");
+        std::fs::write(&abandoned, b"prior").unwrap();
+        std::fs::create_dir(&s.file).unwrap();
+        assert!(replace_snapshot(&s.file, b"[]").is_err());
+        assert!(s.file.is_dir());
+        assert_eq!(std::fs::read(&abandoned).unwrap(), b"prior");
+        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn persistence_invalid_or_partial_load_can_retry_without_overwriting_prior_rows() {
+        let (_dir, mut s) = isolated_store();
+        let Put::Created(first, _) = put_fixture(&mut s, false, 1).unwrap() else {
+            panic!("create")
+        };
+        let row = view(&first);
+        let mut invalid_id = row.clone();
+        invalid_id["id"] = json!("a".repeat(64));
+        let mut invalid_index = row.clone();
+        invalid_index["sigs"]["99"] = json!("00".repeat(64));
+        let mut fresh = Store::new(s.file.clone());
+        for malformed in [
+            b"[".to_vec(),
+            json!([row, {}]).to_string().into_bytes(),
+            json!([row, row]).to_string().into_bytes(),
+            json!([invalid_id]).to_string().into_bytes(),
+            json!([invalid_index]).to_string().into_bytes(),
+        ] {
+            std::fs::write(&s.file, &malformed).unwrap();
+            assert!(matches!(
+                put_fixture(&mut fresh, false, 2),
+                Err(Failure::Unavailable(_))
+            ));
+            assert!(!fresh.loaded && fresh.items.is_empty() && fresh.writes.is_empty());
+            assert!(std::fs::read(&s.file).unwrap() == malformed);
+        }
+        let mut legacy = row.clone();
+        legacy.as_object_mut().unwrap().remove("updated_ms");
+        std::fs::write(&s.file, json!([legacy]).to_string()).unwrap();
+        ensure_loaded(&mut fresh).unwrap();
+        assert!(view(&fresh.items[&first.id]) == row);
+
+        // A restored file must supersede an earlier cached snapshot.
+        let restored = b"[]";
+        std::fs::write(&s.file, restored).unwrap();
+        assert!(matches!(
+            put_fixture(&mut fresh, true, 3),
+            Err(Failure::Unavailable(_))
+        ));
+        assert!(std::fs::read(&s.file).unwrap() == restored);
+        ensure_loaded(&mut fresh).unwrap();
+        assert!(fresh.items.is_empty());
+    }
+
+    #[test]
     fn the_id_is_the_keyed_hash_of_the_unsigned_part() {
         let (a, b) = (kp(1), kp(2));
         let u = unsigned(&a, &b, "p");
@@ -774,8 +1276,7 @@ mod tests {
         let (a, b) = (kp(1), kp(2));
         let u = unsigned(&a, &b, "evt");
         let id = partial_id(&u);
-        let mut s = Store::default();
-        s.loaded = true;
+        let (_dir, mut s) = isolated_store();
         let none = put_inner(&mut s, &id, &u, &json!({}), &json!({}), 72, 1000);
         assert!(none.is_err(), "a spend nobody signed is refused");
         let forged = json!({ "0": schnorr_sig(&b, &D) });
@@ -815,8 +1316,7 @@ mod tests {
         let (a, b) = (kp(1), kp(2));
         let u = unsigned(&a, &b, "evt");
         let id = partial_id(&u);
-        let mut s = Store::default();
-        s.loaded = true;
+        let (_dir, mut s) = isolated_store();
         put_inner(
             &mut s,
             &id,
@@ -848,8 +1348,7 @@ mod tests {
         let (a, b) = (kp(1), kp(2));
         let u = unsigned(&a, &b, "evt");
         let id = partial_id(&u);
-        let mut s = Store::default();
-        s.loaded = true;
+        let (_dir, mut s) = isolated_store();
         put_inner(
             &mut s,
             &id,
@@ -901,7 +1400,7 @@ mod tests {
 
     #[test]
     fn a_key_can_only_write_so_often() {
-        let mut s = Store::default();
+        let (_dir, mut s) = isolated_store();
         for _ in 0..WRITES_PER_HOUR {
             assert!(admit_write(&mut s, "k", 5).is_ok());
         }

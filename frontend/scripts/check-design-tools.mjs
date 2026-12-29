@@ -184,6 +184,16 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       const originalStack=await layers();
       const layersTab=page.locator('.cvs-pane-tabs button').first();
       if(await layersTab.count() && !await list.count())await press(layersTab);
+      // Tab navigation is independent of selection, with or without a search.
+      await list.first().press('Enter');
+      assert.equal(await list.first().getAttribute('aria-pressed'),'true');
+      await list.nth(1).focus();
+      assert(await list.nth(1).evaluate(el=>el===document.activeElement));
+      await shot('focus-on-another-layer');
+      await page.keyboard.press('Delete');
+      await page.keyboard.press('Control+x');
+      await page.keyboard.press('Control+d');
+      assert.deepEqual(await layers(),originalStack,'A focused row cannot change another layer');
       await list.first().press('Control+f');
       assert(await search.evaluate(el=>el===document.activeElement));
       await search.fill('no matching layer');

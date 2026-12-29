@@ -8,6 +8,7 @@ use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 
 use crate::db::Db;
@@ -20,8 +21,26 @@ pub fn routes() -> Router {
     Router::new().route("/chess-table/:id", get(get_table).post(save_table))
 }
 
-pub fn admit(id: &str, previous: Option<&Value>, incoming: &Value) -> Result<Value, String> {
+// Inspect numeric tokens before parsing the remaining fields into a Value.
+// An f64 can round a fractional sompi or DAA score to an acceptable integer.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TableNumbers<'a> {
+    #[serde(borrow)]
+    stake_kas: &'a RawValue,
+    #[serde(borrow)]
+    fee_bps: Option<&'a RawValue>,
+    #[serde(borrow)]
+    lock_daa: Option<&'a RawValue>,
+    #[serde(borrow)]
+    deadline_daa: Option<&'a RawValue>,
+}
+
+fn admit_document(id: &str, previous: Option<&Value>, raw: &str) -> Result<Value, String> {
     let id = normalize_id(id)?;
+    let numbers: TableNumbers<'_> = serde_json::from_str(raw)
+        .map_err(|_| "chess table requires a stake and unique numeric fields")?;
+    let incoming: Value = serde_json::from_str(raw).map_err(|_| "invalid chess table")?;
     let row = incoming
         .as_object()
         .ok_or("chess table must be an object")?;
@@ -42,10 +61,9 @@ pub fn admit(id: &str, previous: Option<&Value>, incoming: &Value) -> Result<Val
         return Err("the table owner must be the host".into());
     }
     let host_xonly = required_xonly(row.get("hostXonly"), "hostXonly")?;
-    let stake = required_stake(row.get("stakeKas"))?;
-    let fee_bps = row.get("feeBps").and_then(Value::as_i64).unwrap_or(200);
-    if fee_bps != 200 {
-        return Err("chess table fee must stay 2 percent".into());
+    let stake = required_stake(numbers.stake_kas)?;
+    if row.contains_key("feeBps") && numbers.fee_bps.and_then(|v| exact_units(v, 0)) != Some(200) {
+        return Err("chess table fee must stay at 200 basis points (2 percent)".into());
     }
     let redeem_kind = row
         .get("redeemKind")
@@ -68,8 +86,8 @@ pub fn admit(id: &str, previous: Option<&Value>, incoming: &Value) -> Result<Val
     let host_p2sh = optional_address(row.get("hostP2sh"), "hostP2sh")?;
     let deploy_tx = optional_xonly(row.get("deployTx"), "deployTx")?;
     let redeem_hex = optional_hex(row.get("redeemHex"), "redeemHex", 4096)?;
-    let lock_daa = optional_u64(row.get("lockDaa"), "lockDaa")?;
-    let deadline_daa = optional_u64(row.get("deadlineDaa"), "deadlineDaa")?;
+    let lock_daa = optional_u64(numbers.lock_daa, "lockDaa")?;
+    let deadline_daa = optional_u64(numbers.deadline_daa, "deadlineDaa")?;
     let joiner_funded = row
         .get("joinerFunded")
         .and_then(Value::as_bool)
@@ -297,39 +315,49 @@ fn optional_bounded(
     }
 }
 
-fn optional_u64(value: Option<&Value>, label: &str) -> Result<Option<u64>, String> {
-    match value {
-        None | Some(Value::Null) => Ok(None),
-        Some(v) => {
-            let n = v.as_u64().or_else(|| {
-                v.as_f64()
-                    .filter(|n| n.is_finite() && *n >= 0.0)
-                    .map(|n| n as u64)
-            });
-            match n {
-                Some(n)
-                    if v.as_f64()
-                        .map(|f| (f - n as f64).abs() < 0.001)
-                        .unwrap_or(true) =>
-                {
-                    Ok(Some(n))
-                }
-                _ => Err(format!("chess table {label} is not a whole number")),
-            }
-        }
+// Only numeric JSON is accepted. Scale the original decimal exactly, including
+// exponent notation and insignificant trailing zeroes, with no epsilon or cast.
+fn exact_units(raw: &RawValue, places: i32) -> Option<u64> {
+    let text = raw.get();
+    let (mantissa, power) = match text.split_once(['e', 'E']) {
+        Some((base, exp)) => (base, i32::from(exp.parse::<i16>().ok()?)),
+        None => (text, 0),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    if whole.is_empty()
+        || !whole
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return None;
     }
+    let digits = format!("{whole}{fraction}");
+    let significant = digits.trim_end_matches('0');
+    if significant.is_empty() {
+        return Some(0);
+    }
+    let zeroes = digits.len() - significant.len();
+    let scale = places + power + zeroes as i32 - fraction.len() as i32;
+    let factor = 10_u64.checked_pow(u32::try_from(scale).ok()?)?;
+    significant.parse::<u64>().ok()?.checked_mul(factor)
 }
 
-fn required_stake(value: Option<&Value>) -> Result<f64, String> {
-    let n = value
-        .and_then(Value::as_f64)
-        .filter(|n| n.is_finite())
-        .ok_or("chess stake is invalid")?;
-    let sompi = (n * 100_000_000.0).round();
-    if !(1.0..=1_000.0).contains(&n) || (n * 100_000_000.0 - sompi).abs() > 0.001 {
-        return Err("chess stake must be a whole sompi amount from 1 to 1000 KAS".into());
-    }
-    Ok(n)
+fn optional_u64(value: Option<&RawValue>, label: &str) -> Result<Option<u64>, String> {
+    value
+        .map(|v| {
+            exact_units(v, 0).ok_or_else(|| format!("chess table {label} is not a whole number"))
+        })
+        .transpose()
+}
+
+fn required_stake(value: &RawValue) -> Result<f64, String> {
+    const PER_KAS: u64 = 100_000_000;
+    let sompi = exact_units(value, 8)
+        .filter(|n| (PER_KAS..=1_000 * PER_KAS).contains(n))
+        .ok_or("chess stake must be a whole sompi amount from 1 to 1000 KAS")?;
+    // Keep the original display-number contract. The range is below 2^53 sompi.
+    Ok(sompi as f64 / PER_KAS as f64)
 }
 
 fn moves_of(value: Option<&Value>) -> Result<Vec<Value>, String> {
@@ -423,9 +451,9 @@ async fn get_table(
 async fn save_table(
     Extension(db): Extension<Db>,
     Path(id): Path<String>,
-    Json(incoming): Json<Value>,
+    Json(incoming): Json<Box<RawValue>>,
 ) -> (StatusCode, Json<Value>) {
-    let raw = incoming.to_string();
+    let raw = incoming.get();
     if raw.len() > MAX_BODY {
         return fail(StatusCode::BAD_REQUEST, "Chess table is too large.".into());
     }
@@ -457,19 +485,31 @@ async fn save_table(
             )
         }
     };
-    let next = match admit(&id, previous.as_ref(), &incoming) {
+    let next = match admit_document(&id, previous.as_ref(), raw) {
         Ok(next) => next,
         Err(error) => return fail(StatusCode::BAD_REQUEST, error),
     };
-    let saved = sqlx::query(
+    // FOR UPDATE only locks existing rows. Two creators can both observe
+    // absence. Only the transaction that locked a row may update its owner-bound
+    // document. A competing insert must re-read the winner before trying again.
+    let statement = if previous.is_some() {
+        "UPDATE chess_tables SET document = $2, updated_at = now() WHERE id = $1"
+    } else {
         "INSERT INTO chess_tables (id, document, updated_at)
          VALUES ($1, $2, now())
-         ON CONFLICT (id) DO UPDATE SET document = EXCLUDED.document, updated_at = now()",
-    )
-    .bind(&id)
-    .bind(&next)
-    .execute(&mut *tx)
-    .await;
+         ON CONFLICT (id) DO NOTHING"
+    };
+    let saved = sqlx::query(statement)
+        .bind(&id)
+        .bind(&next)
+        .execute(&mut *tx)
+        .await;
+    if matches!(&saved, Ok(done) if done.rows_affected() != 1) {
+        return fail(
+            StatusCode::CONFLICT,
+            "This chess table changed. Reload it before saving.".into(),
+        );
+    }
     if saved.is_err() || tx.commit().await.is_err() {
         return fail(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -490,6 +530,39 @@ fn fail(status: StatusCode, error: String) -> (StatusCode, Json<Value>) {
 mod tests {
     use super::*;
 
+    fn admit(id: &str, previous: Option<&Value>, value: &Value) -> Result<Value, String> {
+        admit_document(id, previous, &value.to_string())
+    }
+
+    #[test]
+    fn original_decimal_tokens_are_checked_before_float_rounding() {
+        let id = "ab".repeat(32);
+        let mut row = open_seat();
+        row["lockDaa"] = json!(1);
+        for (field, value) in [
+            ("stakeKas", "1.00000000000000000001"),
+            ("stakeKas", "100000001.0000000001e-8"),
+            ("stakeKas", "1e-9999"),
+            ("stakeKas", "true"),
+            ("stakeKas", "\"1\""),
+            ("feeBps", "200.00000000000000000001"),
+            ("lockDaa", "1.0000000000000000001"),
+            ("lockDaa", "18446744073709551616"),
+        ] {
+            let mut input = row.clone();
+            input[field] = json!("TOKEN");
+            let raw = input.to_string().replace("\"TOKEN\"", value);
+            assert!(admit_document(&id, None, &raw).is_err(), "{field} {value}");
+        }
+        let raw = row
+            .to_string()
+            .replace("\"stakeKas\":1", "\"stakeKas\":1000000001e-8");
+        assert_eq!(
+            admit_document(&id, None, &raw).unwrap()["stakeKas"],
+            10.00000001
+        );
+    }
+
     fn open_seat() -> Value {
         json!({
             "hostTx": "ab".repeat(32),
@@ -505,6 +578,76 @@ mod tests {
             "moves": [],
             "ready": {}
         })
+    }
+
+    #[test]
+    fn stake_must_represent_whole_sompi_at_either_limit() {
+        let id = "ab".repeat(32);
+        for stake in [1.0, 1.00000001, 10.00000001, 999.99999999, 1000.0] {
+            let mut row = open_seat();
+            row["stakeKas"] = json!(stake);
+            let saved = admit(&id, None, &row).unwrap();
+            assert_eq!(saved["stakeKas"], stake);
+            assert_eq!(admit(&id, Some(&saved), &row).unwrap(), saved);
+        }
+        for stake in [
+            1.000000000001,
+            999.9999999999999,
+            0.99999999,
+            1000.00000001,
+            0.0,
+        ] {
+            let mut row = open_seat();
+            row["stakeKas"] = json!(stake);
+            assert!(admit(&id, None, &row).is_err(), "{stake}");
+        }
+    }
+
+    #[test]
+    fn only_a_missing_fee_selects_the_default() {
+        let id = "ab".repeat(32);
+        let mut row = open_seat();
+        row.as_object_mut().unwrap().remove("feeBps");
+        assert_eq!(admit(&id, None, &row).unwrap()["feeBps"], 200);
+        for fee in [json!(200.0), json!(200)] {
+            row["feeBps"] = fee;
+            assert_eq!(admit(&id, None, &row).unwrap()["feeBps"], 200);
+        }
+        for fee in [
+            json!(200.5),
+            json!(0),
+            json!("200"),
+            json!(null),
+            json!(false),
+        ] {
+            row["feeBps"] = fee;
+            assert!(admit(&id, None, &row).is_err(), "{}", row["feeBps"]);
+        }
+    }
+
+    #[test]
+    fn optional_daa_distinguishes_zero_from_missing_and_rejects_fractional_scores() {
+        let id = "ab".repeat(32);
+        for name in ["lockDaa", "deadlineDaa"] {
+            let mut row = open_seat();
+            assert_eq!(admit(&id, None, &row).unwrap()[name], Value::Null);
+            row[name] = Value::Null;
+            assert_eq!(admit(&id, None, &row).unwrap()[name], Value::Null);
+            for value in [0_u64, 1, 352_894_001] {
+                row[name] = json!(value);
+                assert_eq!(admit(&id, None, &row).unwrap()[name], value);
+            }
+            for value in [
+                json!(0.000001),
+                json!(352894001.000001),
+                json!(-1),
+                json!("0"),
+                json!(false),
+            ] {
+                row[name] = value;
+                assert!(admit(&id, None, &row).is_err(), "{name} {}", row[name]);
+            }
+        }
     }
 
     #[test]

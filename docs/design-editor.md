@@ -1,6 +1,8 @@
 # Editing a Studio page
 
-Start in [Build](https://covex.studio/build). Write or import a covenant, compile it, test the spending conditions and review funding. Save the original source, constructor values, redeem script and recovery material before you approve a transaction. **Funding commits KAS. Publishing makes an interface public.** Each needs separate review.
+You can draft a page in [Studio](https://covex.studio/studio) without a wallet or funding. Start blank or open the example. Use **Design** for the canvas, **Code** for page files and **Source** for the covenant. The static preview shows the layout without running the page's scripts. Use **Export** in the project header to save a JSON copy of your local project. Keep recovery material separate.
+
+**Open copy in Build** copies only the source. Your page and input values stay in the local draft. Compilation can send source to the compiler. In [Build](https://covex.studio/build), review the constructor values, compile the covenant and test each spending condition. Save your source, constructor values, redeem script and recovery material before approving any transaction. Funding commits KAS. Publishing makes an interface public. Each requires separate review.
 
 After the configured node accepts the funding transaction and Covex identifies its output, Studio opens automatically. If indexing takes longer, you can work on the page while Studio checks the output. To return later, open [Studio](https://covex.studio/studio) in the same browser with the original account. If the submission result is uncertain, check the existing transaction in your wallet before taking another action. Never fund again to reopen the editor.
 
@@ -37,7 +39,7 @@ Generated forms use a single continuing covenant output and deduct a fee. Final 
 
 ## Save and publish
 
-Check save status before leaving. Browser storage can fill up, especially with video files. Use **Export ZIP** to preserve the website separately. **Files** accepts individual files and supported ZIP archives. Inspect imported code before running it. Signing in to save to Covex is separate from transaction approval. If local and saved files differ, keep them separate or save a version before updating.
+Check save status before leaving. Browser storage can fill up, especially with video files. In the funded workspace, use **Export ZIP** to save the website files separately. **Files** accepts individual files and supported ZIP archives. Inspect imported code before running it. Signing in to save to Covex is separate from transaction approval. If local and saved files differ, keep them separate or save a version before updating.
 
 **Publish** checks the supported source, constructor values, current output, site files and connected wallet. A raw script project can open Studio and export a design, but this publisher requires compatible source that reproduces the script. A plain script output also requires a matching creator claim. Check the signed publication, page review and [public source](event-inspection.md) before sharing.
 

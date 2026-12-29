@@ -30,7 +30,7 @@ class ContractTests(unittest.TestCase):
 
     def test_handler_bindings_and_boundaries(self):
         declared = minimum()
-        self.assertEqual(len(self.policies), 34)
+        self.assertEqual(len(self.policies), 35)
         self.assertLessEqual(self.policies.keys(), declared.keys())
         self.assertIn('#[cfg(test)]\nmod api_probe;', (api.SOURCE/'main.rs').read_text())
         for key, rule in self.policies.items():
@@ -168,6 +168,12 @@ class PacketTests(unittest.TestCase):
             ('POST /platform/studio/projects/:cid/file/*path','negative',('conflicts','failed_remove',2),False),
             ('POST /platform/studio/projects/:cid/file/*path','positive',('staged_save','recovery',5,'preview'),200),
             ('POST /platform/studio/projects/:cid/file/*path','positive',('staged_save','writers',1),200),
+            ('POST /platform/studio/projects/:cid/rename','positive',('same_view',),False),
+            ('POST /platform/studio/projects/:cid/rename','positive',('data','pages/notes.html'),''),
+            ('POST /platform/studio/projects/:cid/rename','positive',('old_preview',),200),
+            ('POST /platform/studio/projects/:cid/rename','positive',('old_file',),True),
+            ('POST /platform/studio/projects/:cid/rename','negative',('occupied','status'),200),
+            ('POST /platform/studio/projects/:cid/rename','negative',('repeat','body','error'),'none'),
             ('POST /platform/studio/projects/:cid/snapshot','positive',('same_view',),False),
             ('GET /site-history/:id/stats','positive',('deposited',),'0'),
             ('GET /platform/chat/:id/summary','negative',('failed','status'),200),

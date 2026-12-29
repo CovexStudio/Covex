@@ -11,6 +11,8 @@
 //! digest of its complete bytes, and multipart writes repeat a 32-hex
 //! upload_id plus the byte offset and total. Legacy partial transfers
 //! cannot be resumed. Restart them in an updated Studio client.
+//! Unchanged, independently managed files can move within the same file type
+//! in one guarded revision without uploading bytes.
 
 use axum::{
     extract::{DefaultBodyLimit, Path, Query},
@@ -275,6 +277,16 @@ fn matches_path(path: &str, entry: &Value) -> bool {
 // permits idempotent completion even when the process stopped between renames.
 // Readers and subsequent writers finish the operation before using the draft.
 fn finish_change(dir: &str, project: &mut Value) -> Result<(), ()> {
+    if let Some(marker) = project.as_object_mut().ok_or(())?.remove("pending_rename") {
+        if project.get("pending_file").is_some() {
+            return Err(());
+        }
+        return finish_rename(
+            dir,
+            project,
+            serde_json::from_value(marker).map_err(|_| ())?,
+        );
+    }
     let Some(change) = project.as_object_mut().ok_or(())?.remove("pending_file") else {
         return Ok(());
     };
@@ -864,6 +876,338 @@ fn verified_files(dir: &str, files: &Value) -> bool {
     })
 }
 
+#[derive(Deserialize)]
+struct RenameBody {
+    #[serde(flatten)]
+    guard: Guard,
+    from: String,
+    to: String,
+    size: u64,
+    sha256: String,
+}
+
+impl RenameBody {
+    // Keep recovery for an already journaled operation independent of rules
+    // added to the editor since the rename began.
+    fn valid(&self) -> bool {
+        self.from != self.to
+            && workspace_path(&self.from)
+            && workspace_path(&self.to)
+            && is_hex64(&self.sha256)
+            && self.sha256 == self.sha256.to_ascii_lowercase()
+    }
+
+    fn reviewed(&self, entry: &Value) -> bool {
+        entry["size"] == self.size && entry["sha256"] == self.sha256
+    }
+
+    fn same_type(&self) -> bool {
+        fn extension(name: &str) -> Option<&str> {
+            let (stem, ext) = name.rsplit('/').next()?.rsplit_once('.')?;
+            (!stem.is_empty()).then_some(ext)
+        }
+        matches!((extension(&self.from), extension(&self.to)),
+            (Some(from), Some(to)) if from.eq_ignore_ascii_case(to))
+    }
+
+    fn conflicts(&self, p: &Value) -> bool {
+        // The editor writes these by name. A one-file move cannot safely
+        // update its entry point, canvas, site kit, or paired compiler output.
+        const MANAGED: &[&str] = &[
+            "index.html",
+            "app.js",
+            "style.css",
+            "pages.json",
+            "covex-canvas.json",
+            "covex-data.json",
+            "covex-kit.js",
+            "covex-parts.js",
+            "covex-parts.json",
+            "cover.svg",
+            "covenant.sil",
+        ];
+        let touches =
+            |name: &str| rename_overlap(&self.from, name) || rename_overlap(&self.to, name);
+        let meta = &p["meta"];
+        let selected = [
+            &meta["entry"],
+            &meta["cover"],
+            &meta["coverVideo"],
+            &meta["card"]["video"],
+        ];
+        if studio_output(&self.from).is_some()
+            || studio_output(&self.to).is_some()
+            || MANAGED.iter().any(|name| touches(name))
+            || selected
+                .iter()
+                .filter_map(|v| v.as_str())
+                .any(|name| workspace_path(name) && touches(name))
+        {
+            return true;
+        }
+        let Some(files) = p["files"].as_object() else {
+            return true;
+        };
+        files.keys().any(|name| {
+            rename_overlap(&self.to, name)
+                || studio_output(name).is_some_and(|output| touches(&output))
+        })
+    }
+}
+
+// Match ideLang.js, including absent outputs the next transpilation would write.
+fn studio_output(name: &str) -> Option<String> {
+    let (source, ext) = name.rsplit_once('.')?;
+    let (base, kind) = source.rsplit_once('.')?;
+    (ext.eq_ignore_ascii_case("txt")
+        && ["ts", "tsx", "jsx"]
+            .iter()
+            .any(|s| kind.eq_ignore_ascii_case(s)))
+    .then(|| format!("{base}.js"))
+}
+
+// Paths also need to work on case-insensitive disks. A file cannot
+// become a directory or give an existing folder a second spelling.
+fn rename_overlap(a: &str, b: &str) -> bool {
+    for (left, right) in a.split('/').zip(b.split('/')) {
+        if left != right {
+            return left.eq_ignore_ascii_case(right);
+        }
+    }
+    true // Equal paths, or one is an ancestor of the other.
+}
+
+// An interrupted write can leave a name on disk outside the manifest.
+fn check_rename_case(parent: &std::path::Path, name: &str) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(parent)? {
+        if entry?
+            .file_name()
+            .to_str()
+            .is_some_and(|s| s != name && s.eq_ignore_ascii_case(name))
+        {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+    }
+    Ok(())
+}
+
+// Do not follow a link in either parent chain. Sync newly created directories
+// before the journal can refer to them after a machine restart.
+fn rename_parent(dir: &str, name: &str, create: bool) -> std::io::Result<std::path::PathBuf> {
+    use std::{fs, io::ErrorKind};
+    let mut parent = std::path::Path::new(dir).join("files");
+    if !fs::symlink_metadata(&parent)?.is_dir() {
+        return Err(ErrorKind::NotADirectory.into());
+    }
+    if let Some((folders, _)) = name.rsplit_once('/') {
+        for folder in folders.split('/') {
+            if create {
+                check_rename_case(&parent, folder)?;
+            }
+            let next = parent.join(folder);
+            match fs::symlink_metadata(&next) {
+                Ok(m) if m.is_dir() => {}
+                Ok(_) => return Err(ErrorKind::NotADirectory.into()),
+                Err(e) if create && e.kind() == ErrorKind::NotFound => {
+                    private_dirs(&next)?;
+                    sync_dir(&parent)?;
+                }
+                Err(e) => return Err(e),
+            }
+            parent = next;
+        }
+    }
+    if create {
+        check_rename_case(&parent, name.rsplit('/').next().unwrap_or(name))?;
+    }
+    Ok(parent)
+}
+
+// The manifest is the commit point. Before the revision advances, recovery
+// rolls back the second name. After it advances, recovery retires the first.
+// Either way the committed file must be intact before removing any link.
+fn finish_rename(dir: &str, project: &Value, b: RenameBody) -> Result<(), ()> {
+    let prior = b
+        .guard
+        .expected_rev
+        .filter(|r| (1..MAX_SAFE).contains(r))
+        .ok_or(())?;
+    if !b.valid() || project["view"].as_str() != b.guard.expected_view.as_deref() {
+        return Err(());
+    }
+    let committed = project["rev"] == prior + 1;
+    let (keep, retire) = if committed {
+        (&b.to, &b.from)
+    } else if project["rev"] == prior {
+        (&b.from, &b.to)
+    } else {
+        return Err(());
+    };
+    let entry = project["files"].get(keep).ok_or(())?;
+    if !b.reviewed(entry) || project["files"].get(retire).is_some() {
+        return Err(());
+    }
+    let kept_parent = rename_parent(dir, keep, false).map_err(|_| ())?;
+    let retired_parent = rename_parent(dir, retire, false).map_err(|_| ())?;
+    let kept = format!("{dir}/files/{keep}");
+    let retired = format!("{dir}/files/{retire}");
+    if !matches_path(&kept, entry) {
+        return Err(());
+    }
+    sync_dir(&kept_parent).map_err(|_| ())?;
+    match std::fs::symlink_metadata(&retired) {
+        Ok(other) if other.is_file() => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let selected = std::fs::symlink_metadata(&kept).map_err(|_| ())?;
+                if (selected.dev(), selected.ino()) != (other.dev(), other.ino()) {
+                    return Err(());
+                }
+            }
+            #[cfg(not(unix))]
+            if !matches_path(&retired, entry) {
+                return Err(());
+            }
+            remove_file(&retired).map_err(|_| ())?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(()),
+    }
+    sync_dir(&retired_parent).map_err(|_| ())?;
+    if committed {
+        clear_stage(dir).map_err(|_| ())?;
+    }
+    write_json(&format!("{dir}/project.json"), project).map_err(|_| ())?;
+    prune_empty_parents(dir, retire);
+    Ok(())
+}
+
+async fn rename_file(
+    Path(cid): Path<String>,
+    headers: HeaderMap,
+    Json(b): Json<RenameBody>,
+) -> Response {
+    let address = match session_address(&headers) {
+        Ok(a) => a,
+        Err(r) => return *r,
+    };
+    let cid = hex_clean(&cid);
+    if !is_hex64(&cid) {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_id",
+            "A 64 hex covenant id is needed.",
+        );
+    }
+    if !b.valid() || !b.same_type() {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "bad_path",
+            "Choose a different file name with the same extension and review the saved file.",
+        );
+    }
+    workspace_io(address, move |address| commit_rename(address, cid, b)).await
+}
+
+fn commit_rename(address: String, cid: String, b: RenameBody) -> Response {
+    let d = project_dir(&address, &cid);
+    let Ok(project) = stored_project(&d, &address, &cid) else {
+        return workspace_incomplete();
+    };
+    let Some(mut p) = project else {
+        return bad(
+            StatusCode::NOT_FOUND,
+            "none",
+            "Open the saved workspace first.",
+        );
+    };
+    if let Some(e) = b.guard.error(Some(&p)) {
+        return e;
+    }
+    let Some(rev) = next_revision(&p) else {
+        return workspace_incomplete();
+    };
+    let Some(entry) = p["files"].get(&b.from).filter(|e| b.reviewed(e)).cloned() else {
+        return bad(
+            StatusCode::CONFLICT,
+            "source_changed",
+            "Check the saved file before renaming it.",
+        );
+    };
+    if b.size > crate::platform::file_limit(&b.to) as u64 {
+        return bad(
+            StatusCode::BAD_REQUEST,
+            "too_big",
+            "The file exceeds the size limit for its new type.",
+        );
+    }
+    let source = format!("{d}/files/{}", b.from);
+    let target = format!("{d}/files/{}", b.to);
+    let conflict = || {
+        bad(
+            StatusCode::CONFLICT,
+            "path_conflict",
+            "Choose a free path. Studio files and generated code must stay in place.",
+        )
+    };
+    if b.conflicts(&p) {
+        return conflict();
+    }
+    if rename_parent(&d, &b.from, false).is_err() || !verified_files(&d, &p["files"]) {
+        return workspace_incomplete();
+    }
+    let Ok(parent) = rename_parent(&d, &b.to, true) else {
+        return conflict();
+    };
+    if !matches!(std::fs::symlink_metadata(&target), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return conflict();
+    }
+    let manifest = format!("{d}/project.json");
+    p["pending_rename"] = json!({"from":b.from, "to":b.to, "size":b.size, "sha256":b.sha256,
+        "expected_rev":p["rev"], "expected_view":p["view"]});
+    if write_json(&manifest, &p).is_err() {
+        return store_failure();
+    }
+    // A hard link adds a name atomically without replacing an occupied path,
+    // allocating a second copy, or exposing a partial file to a reader.
+    if let Err(e) = std::fs::hard_link(&source, &target) {
+        let Some(record) = p.as_object_mut() else {
+            return workspace_incomplete();
+        };
+        record.remove("pending_rename");
+        if write_json(&manifest, &p).is_err() {
+            return store_failure();
+        }
+        prune_empty_parents(&d, &b.to);
+        return if e.kind() == std::io::ErrorKind::AlreadyExists {
+            conflict()
+        } else {
+            store_failure()
+        };
+    }
+    if sync_dir(&parent).is_err() || !matches_path(&target, &entry) {
+        return store_failure();
+    }
+    // The final manifest has exactly the original file count and byte total.
+    let Some(files) = p["files"].as_object_mut() else {
+        return workspace_incomplete();
+    };
+    files.remove(&b.from);
+    files.insert(b.to.clone(), entry);
+    p["updated"] = json!(now());
+    p["rev"] = json!(rev);
+    if write_json(&manifest, &p).is_err() || finish_change(&d, &mut p).is_err() {
+        return store_failure();
+    }
+    Json(
+        json!({"ok":true,"view":p["view"],"rev":rev,"from":b.from,"to":b.to,
+        "size":b.size,"sha256":b.sha256}),
+    )
+    .into_response()
+}
+
 // Exactly one bounded, private upload per workspace. A new start cancels
 // the previous transfer. Continuations must identify the same bytes, file,
 // workspace generation, revision and upload. Partial bytes are never served.
@@ -1437,6 +1781,7 @@ pub fn routes() -> Router {
             "/platform/studio/projects/:cid/file/*path",
             post(put_file).layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
+        .route("/platform/studio/projects/:cid/rename", post(rename_file))
         .route("/platform/studio/projects/:cid/snapshot", post(snapshot))
         .route("/platform/studio/projects/:cid/versions", get(versions))
         .route(
@@ -1458,12 +1803,11 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn workspace_metadata_belongs_to_the_authenticated_owner() {
+    async fn isolated_workspace(test: &str, check: impl std::future::Future<Output = ()>) {
         // Isolate both session and workspace stores without changing the environment of
         // any other test. The child exercises the actual handler with no network or signer.
         use std::{env, fs, process::Command};
-        const MARKER: &str = "COVEX_STUDIO_TEST_OWNER_DIR";
+        const MARKER: &str = "COVEX_STUDIO_TEST_DIR";
         if let Ok(name) = env::var(MARKER) {
             assert_eq!(
                 env::current_dir().unwrap().file_name().unwrap(),
@@ -1471,67 +1815,17 @@ mod tests {
             );
             assert_eq!(env::var("COVEX_PLATFORM_DIR").unwrap(), "./data");
             fs::create_dir("data").unwrap();
-            let owner = format!("kaspa:{}", "q".repeat(60));
-            let other = format!("kaspa:{}", "w".repeat(60));
-            let token = "1b".repeat(32);
-            let key = crate::platform::sha256_hex(token.as_bytes());
-            write_json(
-                &sessions_path(),
-                &json!({(key):{"address":owner,"exp":now()+600}}),
-            )
-            .unwrap();
-            let cid = "2c".repeat(32);
-            let dir = project_dir(&owner, &cid);
-            let put = |meta: Value, rev: u64, view: Option<String>| {
-                let mut headers = HeaderMap::new();
-                headers.insert("x-covex-studio", token.parse().unwrap());
-                put_project(
-                    Path(cid.clone()),
-                    headers,
-                    Json(MetaBody {
-                        guard: Guard {
-                            expected_rev: Some(rev),
-                            expected_view: view,
-                        },
-                        meta,
-                    }),
-                )
-            };
-            for meta in [
-                json!({"owner":other}),
-                json!({"owner":owner,"covenant":{"owner":other}}),
-                json!({"owner":other,"covenant":{"owner":owner}}),
-                json!({"covenant":{"owner":123}}),
-            ] {
-                assert_eq!(put(meta, 0, None).await.status(), StatusCode::FORBIDDEN);
-                assert!(!std::path::Path::new(&dir).exists());
-            }
-            assert_eq!(
-                put(json!({"name":"Legacy"}), 0, None).await.status(),
-                StatusCode::OK
-            );
-            let file = format!("{dir}/project.json");
-            let before = read_json(&file).unwrap();
-            let view = before["view"].as_str().unwrap().to_owned();
-            let conflict = json!({"covenant":{"owner":other}});
-            assert_eq!(
-                put(conflict, 1, Some(view.clone())).await.status(),
-                StatusCode::FORBIDDEN
-            );
-            assert_eq!(read_json(&file).unwrap(), before);
-            let matching = json!({"owner":owner,"covenant":{"owner":owner}});
-            assert_eq!(put(matching, 1, Some(view)).await.status(), StatusCode::OK);
-            assert_eq!(read_json(&file).unwrap()["rev"], 2);
-            println!("STUDIO_OWNER_CHECKED");
+            check.await;
+            println!("STUDIO_CHECKED");
             return;
         }
-        let name = format!("covex-studio-owner-{}", uuid::Uuid::new_v4());
+        let name = format!("covex-studio-{}", uuid::Uuid::new_v4());
         let dir = env::temp_dir().join(&name);
         fs::create_dir(&dir).unwrap();
         let output = Command::new(env::current_exe().unwrap())
             .args([
                 "--exact",
-                "studio_ws::tests::workspace_metadata_belongs_to_the_authenticated_owner",
+                &format!("studio_ws::tests::{test}"),
                 "--nocapture",
                 "--test-threads=1",
             ])
@@ -1547,7 +1841,72 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert!(String::from_utf8_lossy(&output.stdout).contains("STUDIO_OWNER_CHECKED"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("STUDIO_CHECKED"));
+    }
+
+    fn studio_session() -> (String, String, String) {
+        let owner = format!("kaspa:{}", "q".repeat(60));
+        let token = "1b".repeat(32);
+        let key = crate::platform::sha256_hex(token.as_bytes());
+        write_json(
+            &sessions_path(),
+            &json!({(key):{"address":owner,"exp":now()+600}}),
+        )
+        .unwrap();
+        (owner, token, "2c".repeat(32))
+    }
+
+    #[tokio::test]
+    async fn workspace_metadata_belongs_to_the_authenticated_owner() {
+        isolated_workspace(
+            "workspace_metadata_belongs_to_the_authenticated_owner",
+            async {
+                let (owner, token, cid) = studio_session();
+                let other = format!("kaspa:{}", "w".repeat(60));
+                let dir = project_dir(&owner, &cid);
+                let put = |meta: Value, rev: u64, view: Option<String>| {
+                    let mut headers = HeaderMap::new();
+                    headers.insert("x-covex-studio", token.parse().unwrap());
+                    put_project(
+                        Path(cid.clone()),
+                        headers,
+                        Json(MetaBody {
+                            guard: Guard {
+                                expected_rev: Some(rev),
+                                expected_view: view,
+                            },
+                            meta,
+                        }),
+                    )
+                };
+                for meta in [
+                    json!({"owner":other}),
+                    json!({"owner":owner,"covenant":{"owner":other}}),
+                    json!({"owner":other,"covenant":{"owner":owner}}),
+                    json!({"covenant":{"owner":123}}),
+                ] {
+                    assert_eq!(put(meta, 0, None).await.status(), StatusCode::FORBIDDEN);
+                    assert!(!std::path::Path::new(&dir).exists());
+                }
+                assert_eq!(
+                    put(json!({"name":"Legacy"}), 0, None).await.status(),
+                    StatusCode::OK
+                );
+                let file = format!("{dir}/project.json");
+                let before = read_json(&file).unwrap();
+                let view = before["view"].as_str().unwrap().to_owned();
+                let conflict = json!({"covenant":{"owner":other}});
+                assert_eq!(
+                    put(conflict, 1, Some(view.clone())).await.status(),
+                    StatusCode::FORBIDDEN
+                );
+                assert_eq!(read_json(&file).unwrap(), before);
+                let matching = json!({"owner":owner,"covenant":{"owner":owner}});
+                assert_eq!(put(matching, 1, Some(view)).await.status(), StatusCode::OK);
+                assert_eq!(read_json(&file).unwrap()["rev"], 2);
+            },
+        )
+        .await;
     }
 
     #[test]
@@ -1581,6 +1940,512 @@ mod tests {
         );
         assert_eq!(next_revision(&json!({"rev":MAX_SAFE-1})), Some(MAX_SAFE));
         assert_eq!(next_revision(&json!({"rev":MAX_SAFE})), None);
+    }
+
+    fn rename_fixture(owner: &str, cid: &str) -> (String, Value, Value) {
+        rename_fixture_from(owner, cid, "old/item.txt", "new/item.txt", b"abc")
+    }
+
+    fn rename_fixture_from(
+        owner: &str,
+        cid: &str,
+        from: &str,
+        to: &str,
+        bytes: &[u8],
+    ) -> (String, Value, Value) {
+        let d = project_dir(owner, cid);
+        let file = std::path::Path::new(&d).join("files").join(from);
+        private_dirs(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, bytes).unwrap();
+        let entry = json!({"size":bytes.len(),"sha256":crate::platform::sha256_hex(bytes)});
+        let view = "3d".repeat(16);
+        let project = json!({"cid":cid,"owner":owner,"view":view,"rev":7,
+            "meta":{"name":"Fixture"},"files":{(from):entry}});
+        let body = json!({"from":from,"to":to,"size":bytes.len(),
+            "sha256":entry["sha256"],"expected_view":view,"expected_rev":7});
+        (d, project, body)
+    }
+
+    async fn rename_response(token: &str, cid: &str, body: &Value) -> (StatusCode, Value) {
+        use axum::{
+            body::{to_bytes, Body},
+            http::Request,
+        };
+        use tower::ServiceExt;
+        let request = Request::post(format!("/platform/studio/projects/{cid}/rename"))
+            .header("x-covex-studio", token)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let reply = routes().oneshot(request).await.unwrap();
+        (
+            reply.status(),
+            serde_json::from_slice(&to_bytes(reply.into_body(), 4096).await.unwrap()).unwrap(),
+        )
+    }
+
+    async fn post_rename(token: &str, cid: &str, body: &Value, expected: StatusCode) -> Value {
+        let (status, data) = rename_response(token, cid, body).await;
+        assert_eq!(status, expected);
+        data
+    }
+
+    async fn assert_rename_rejected(from: &str, to: &str, other: &str, expected: StatusCode) {
+        let (owner, token, _) = studio_session();
+        let cid = crate::platform::sha256_hex(format!("{from}:{to}:{other}").as_bytes());
+        let bytes: &[u8] = if from.ends_with(".bin") {
+            &[0, 0xff, 0x80, 2]
+        } else {
+            b"abc"
+        };
+        let (d, mut project, body) = rename_fixture_from(&owner, &cid, from, to, bytes);
+        project["meta"] = json!({"name":"Fixture","entry":"launch.html","cover":"poster.png",
+            "coverVideo":"assets/hero.mp4","card":{"video":"assets/trailer.webm"}});
+        if !other.is_empty() {
+            let path = std::path::Path::new(&d).join("files").join(other);
+            private_dirs(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"abc").unwrap();
+            project["files"][other] = version()["files"]["app.js"].clone();
+        }
+        let path = format!("{d}/project.json");
+        write_json(&path, &project).unwrap();
+        let (status, reply) = rename_response(&token, &cid, &body).await;
+        assert_eq!(status, expected, "{from} -> {to} with {other}: {reply}");
+        let code = if expected == StatusCode::BAD_REQUEST {
+            "bad_path"
+        } else {
+            "path_conflict"
+        };
+        assert_eq!(reply["error"], code);
+        assert_eq!(read_json(&path).unwrap(), project);
+        assert!(verified_files(&d, &project["files"]));
+        assert!(!std::path::Path::new(&format!("{d}/files/{to}")).is_file());
+    }
+
+    #[tokio::test]
+    async fn rename_cannot_reinterpret_reviewed_bytes() {
+        isolated_workspace("rename_cannot_reinterpret_reviewed_bytes", async {
+            for (from, to) in [
+                ("assets/model.bin", "data.txt"),
+                ("notes.txt", "notes.md"),
+                ("library.mjs", "library.js"),
+                ("notes.txt", ".txt"),
+                ("txt", "notes.txt"),
+            ] {
+                assert_rename_rejected(from, to, "", StatusCode::BAD_REQUEST).await;
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_preserves_editor_owned_files_and_generated_outputs() {
+        isolated_workspace(
+            "rename_preserves_editor_owned_files_and_generated_outputs",
+            async {
+                for (from, to, other) in [
+                    ("notes.txt", "src/home.ts.txt", ""),
+                    ("src/form.JSX.TXT", "form.txt", ""),
+                    ("src/view.tsx.txt", "src/list.tsx.txt", "src/view.js"),
+                    ("src/view.js", "moved.js", "src/view.TSX.txt"),
+                    ("source.js", "src/View.JS", "src/view.jsx.txt"),
+                    ("source.js", "src/view.js/item.js", "src/view.ts.txt"),
+                    ("index.html", "pages/home.html", ""),
+                    ("draft.html", "INDEX.HTML", ""),
+                    ("app.js", "main.js", ""),
+                    ("main.css", "style.css", ""),
+                    ("pages.json", "other.json", ""),
+                    ("content.json", "covex-data.json", ""),
+                    ("covex-canvas.json", "other.json", ""),
+                    ("logic.js", "covex-kit.js", ""),
+                    ("logic.js", "covex-parts.js", ""),
+                    ("records.json", "covex-parts.json", ""),
+                    ("cover.svg", "side.svg", ""),
+                    ("notes.txt", "covenant.sil/notes.txt", ""),
+                    ("Launch.HTML", "next.html", ""),
+                    ("icon.png", "poster.png", ""),
+                    ("assets/hero.mp4", "clip.mp4", ""),
+                    ("clip.webm", "assets/TRAILER.webm", ""),
+                ] {
+                    assert_rename_rejected(from, to, other, StatusCode::CONFLICT).await;
+                }
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_rejects_case_aliases_and_file_directory_collisions() {
+        isolated_workspace(
+            "rename_rejects_case_aliases_and_file_directory_collisions",
+            async {
+                for (from, to, other) in [
+                    ("a.txt", "A.TXT", ""),
+                    ("old/a.txt", "OLD/b.txt", ""),
+                    ("a.txt", "assets/b.txt", "assets/B.TXT"),
+                    ("a.txt", "assets/b.txt", "Assets/c.txt"),
+                    ("a.txt", "item.txt", "Item.txt/child.js"),
+                    ("a.txt", "item.txt/child.txt", "Item.txt"),
+                ] {
+                    assert_rename_rejected(from, to, other, StatusCode::CONFLICT).await;
+                }
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn only_one_concurrent_rename_can_advance_the_reviewed_revision() {
+        isolated_workspace(
+            "only_one_concurrent_rename_can_advance_the_reviewed_revision",
+            async {
+                let (owner, token, cid) = studio_session();
+                let (dir, project, a) = rename_fixture(&owner, &cid);
+                write_json(&format!("{dir}/project.json"), &project).unwrap();
+                let mut b = a.clone();
+                b["to"] = json!("other.txt");
+                let (a, b) = tokio::join!(
+                    rename_response(&token, &cid, &a),
+                    rename_response(&token, &cid, &b)
+                );
+                let (ok, conflict) = if a.0 == StatusCode::OK {
+                    (a, b)
+                } else {
+                    (b, a)
+                };
+                assert_eq!(ok.0, StatusCode::OK);
+                assert_eq!(conflict.0, StatusCode::CONFLICT);
+                assert_eq!(conflict.1["error"], "revision_conflict");
+                let saved = stored_project(&dir, &owner, &cid).unwrap().unwrap();
+                assert_eq!(saved["rev"], 8);
+                assert_eq!(saved["files"].as_object().unwrap().len(), 1);
+                let current = ok.1["to"].as_str().unwrap();
+                for name in ["old/item.txt", "new/item.txt", "other.txt"] {
+                    let path = format!("{dir}/files/{name}");
+                    assert_eq!(std::path::Path::new(&path).exists(), current == name);
+                }
+                assert!(verified_files(&dir, &saved["files"]));
+            },
+        )
+        .await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_recovery_never_retires_an_unrelated_file() {
+        isolated_workspace("rename_recovery_never_retires_an_unrelated_file", async {
+            let (owner, token, cid) = studio_session();
+            let (dir, mut project, body) = rename_fixture(&owner, &cid);
+            let path = format!("{dir}/project.json");
+            write_json(&path, &project).unwrap();
+            let folder = format!("{dir}/files/new");
+            std::os::unix::fs::symlink("old", &folder).unwrap();
+            let mut other = body.clone();
+            other["to"] = json!("new/alias.txt");
+            let failure = post_rename(&token, &cid, &other, StatusCode::CONFLICT).await;
+            assert_eq!(failure["error"], "path_conflict");
+            assert!(!std::path::Path::new(&format!("{dir}/files/old/alias.txt")).exists());
+            std::fs::remove_file(&folder).unwrap();
+            private_dirs(&folder).unwrap();
+            // Same bytes, separate inodes. Neither can be treated as our tentative link.
+            std::fs::write(format!("{folder}/item.txt"), b"abc").unwrap();
+            project["pending_rename"] = body;
+            write_json(&path, &project).unwrap();
+            assert!(stored_project(&dir, &owner, &cid).is_err());
+            assert_eq!(read_json(&path).unwrap(), project);
+            assert_eq!(
+                std::fs::read(format!("{dir}/files/old/item.txt")).unwrap(),
+                b"abc"
+            );
+            assert_eq!(std::fs::read(format!("{folder}/item.txt")).unwrap(), b"abc");
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_at_the_byte_limit_preserves_the_exact_total() {
+        isolated_workspace(
+            "rename_at_the_byte_limit_preserves_the_exact_total",
+            async {
+                use sha2::{Digest, Sha256};
+                use std::io::{Read, Write};
+                let (owner, token, cid) = studio_session();
+                let bytes = [0xff, 0x80, 0x00, 0x01];
+                let (d, mut p, body) =
+                    rename_fixture_from(&owner, &cid, "raw.bin", "assets/data.BIN", &bytes);
+                // Sparse videos exercise real streamed verification without allocating
+                // a full workspace in memory or writing half a gigabyte to disk.
+                let size = ((MAX_TOTAL - bytes.len()) / 2) as u64;
+                let header = b"\0\0\0\x18ftypisom\0\0\0\x01isomiso2";
+                let mut digest = Sha256::new();
+                digest.update(header);
+                let mut tail = std::io::repeat(0).take(size - header.len() as u64);
+                std::io::copy(&mut tail, &mut digest).unwrap();
+                let sha = hex::encode(digest.finalize());
+                for name in ["intro.mp4", "outro.mp4"] {
+                    let mut file = private_file(&format!("{d}/files/{name}")).unwrap();
+                    file.write_all(header).unwrap();
+                    file.set_len(size).unwrap();
+                    p["files"][name] = json!({"size":size,"sha256":sha});
+                }
+                write_json(&format!("{d}/project.json"), &p).unwrap();
+                post_rename(&token, &cid, &body, StatusCode::OK).await;
+                let saved = stored_project(&d, &owner, &cid).unwrap().unwrap();
+                let files = saved["files"].as_object().unwrap();
+                assert_eq!(
+                    files
+                        .values()
+                        .map(|v| v["size"].as_u64().unwrap())
+                        .sum::<u64>(),
+                    MAX_TOTAL as u64
+                );
+                assert_eq!(files["intro.mp4"], p["files"]["intro.mp4"]);
+                assert_eq!(files["outro.mp4"], p["files"]["outro.mp4"]);
+                assert_eq!(files["assets/data.BIN"], p["files"]["raw.bin"]);
+                assert_eq!(
+                    std::fs::read(format!("{d}/files/assets/data.BIN")).unwrap(),
+                    bytes
+                );
+                assert_eq!(saved["rev"], 8);
+                assert!(!files.contains_key("raw.bin"));
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_retains_restorable_binary_versions_under_their_original_paths() {
+        isolated_workspace(
+            "rename_retains_restorable_binary_versions_under_their_original_paths",
+            async {
+                let (owner, token, cid) = studio_session();
+                let bytes = [0xff, 0x80, 0x00, 0x01];
+                let from = "assets/data.bin";
+                let to = "assets/maps/grid.bin";
+                let (d, p, mut body) = rename_fixture_from(&owner, &cid, from, to, &bytes);
+                write_json(&format!("{d}/project.json"), &p).unwrap();
+                let mut headers = HeaderMap::new();
+                headers.insert("x-covex-studio", token.parse().unwrap());
+                for (rev, current, next) in [(7, from, to), (8, to, from)] {
+                    body["expected_rev"] = json!(rev);
+                    body["from"] = json!(current);
+                    body["to"] = json!(next);
+                    let snap = Json(serde_json::from_value(body.clone()).unwrap());
+                    assert_eq!(
+                        snapshot(Path(cid.clone()), headers.clone(), snap)
+                            .await
+                            .status(),
+                        StatusCode::OK
+                    );
+                    post_rename(&token, &cid, &body, StatusCode::OK).await;
+                }
+                for (n, current) in [(1, from), (2, to)] {
+                    let reply = one_version(Path((cid.clone(), n)), headers.clone()).await;
+                    assert_eq!(reply.status(), StatusCode::OK);
+                    let data = axum::body::to_bytes(reply.into_body(), 4096).await.unwrap();
+                    let version = &serde_json::from_slice::<Value>(&data).unwrap()["version"];
+                    assert_eq!(version["rev"], n + 6);
+                    assert_eq!(version["data"], json!({(current): b64(&bytes)}));
+                    assert_eq!(version["files"], json!({(current): p["files"][from]}));
+                }
+                let restored = stored_project(&d, &owner, &cid).unwrap().unwrap();
+                assert_eq!(restored["rev"], 9);
+                assert_eq!(restored["files"], p["files"]);
+                assert_eq!(restored["meta"], p["meta"]);
+                assert_eq!(std::fs::read(format!("{d}/files/{from}")).unwrap(), bytes);
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_is_one_guarded_revision_at_the_file_limit() {
+        isolated_workspace("rename_is_one_guarded_revision_at_the_file_limit", async {
+            let (owner, token, cid) = studio_session();
+            let (dir, mut project, body) = rename_fixture(&owner, &cid);
+            let empty = json!({"size":0,"sha256":crate::platform::sha256_hex(b"")});
+            for n in 1..MAX_FILES {
+                let path = format!("page-{n}.txt");
+                std::fs::write(format!("{dir}/files/{path}"), []).unwrap();
+                project["files"][path] = empty.clone();
+            }
+            write_json(&format!("{dir}/project.json"), &project).unwrap();
+            let out = post_rename(&token, &cid, &body, StatusCode::OK).await;
+            assert_eq!(
+                out,
+                json!({"ok":true,"view":project["view"],"rev":8,"from":"old/item.txt",
+                "to":"new/item.txt","size":3,"sha256":body["sha256"]})
+            );
+            let saved = stored_project(&dir, &owner, &cid).unwrap().unwrap();
+            assert_eq!(saved["files"].as_object().unwrap().len(), MAX_FILES);
+            assert_eq!(
+                saved["files"]["new/item.txt"],
+                project["files"]["old/item.txt"]
+            );
+            assert!(saved["files"].get("old/item.txt").is_none());
+            assert!(saved.get("pending_rename").is_none());
+            assert_eq!(saved["rev"], 8);
+            assert_eq!(saved["meta"], project["meta"]);
+            let files = file_map(&dir, &saved["files"]).unwrap();
+            assert_eq!(files["new/item.txt"], "YWJj");
+            assert_eq!(files.len(), MAX_FILES);
+            assert!(!std::path::Path::new(&format!("{dir}/files/old")).exists());
+            let retry = post_rename(&token, &cid, &body, StatusCode::CONFLICT).await;
+            assert_eq!(retry["error"], "revision_conflict");
+            assert_eq!(stored_project(&dir, &owner, &cid).unwrap().unwrap(), saved);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_refuses_unreviewed_bytes_or_an_occupied_path() {
+        isolated_workspace(
+            "rename_refuses_unreviewed_bytes_or_an_occupied_path",
+            async {
+                let (owner, token, cid) = studio_session();
+                let (dir, project, body) = rename_fixture(&owner, &cid);
+                let path = format!("{dir}/project.json");
+                write_json(&path, &project).unwrap();
+                std::fs::write(format!("{dir}/files/busy.txt"), b"keep").unwrap();
+                private_dirs(format!("{dir}/files/Reserved")).unwrap();
+                for (field, invalid, status, code) in [
+                    (
+                        "expected_view",
+                        json!("ab".repeat(16)),
+                        StatusCode::CONFLICT,
+                        "revision_conflict",
+                    ),
+                    (
+                        "expected_rev",
+                        json!(6),
+                        StatusCode::CONFLICT,
+                        "revision_conflict",
+                    ),
+                    (
+                        "expected_view",
+                        Value::Null,
+                        StatusCode::PRECONDITION_REQUIRED,
+                        "revision_required",
+                    ),
+                    (
+                        "from",
+                        json!("absent.txt"),
+                        StatusCode::CONFLICT,
+                        "source_changed",
+                    ),
+                    ("size", json!(0), StatusCode::CONFLICT, "source_changed"),
+                    (
+                        "sha256",
+                        json!("ab".repeat(32)),
+                        StatusCode::CONFLICT,
+                        "source_changed",
+                    ),
+                    (
+                        "to",
+                        json!("busy.txt"),
+                        StatusCode::CONFLICT,
+                        "path_conflict",
+                    ),
+                    (
+                        "to",
+                        json!("BUSY.txt"),
+                        StatusCode::CONFLICT,
+                        "path_conflict",
+                    ),
+                    (
+                        "to",
+                        json!("reserved/x.txt"),
+                        StatusCode::CONFLICT,
+                        "path_conflict",
+                    ),
+                    (
+                        "to",
+                        json!("old/item.txt"),
+                        StatusCode::BAD_REQUEST,
+                        "bad_path",
+                    ),
+                    (
+                        "to",
+                        json!("a/./bad.txt"),
+                        StatusCode::BAD_REQUEST,
+                        "bad_path",
+                    ),
+                ] {
+                    let mut changed = body.clone();
+                    changed[field] = invalid;
+                    let out = post_rename(&token, &cid, &changed, status).await;
+                    assert_eq!(out["error"], code);
+                    assert_eq!(read_json(&path).unwrap(), project);
+                }
+                post_rename(&"22".repeat(32), &cid, &body, StatusCode::UNAUTHORIZED).await;
+                assert_eq!(
+                    std::fs::read(format!("{dir}/files/busy.txt")).unwrap(),
+                    b"keep"
+                );
+                assert_eq!(
+                    std::fs::read(format!("{dir}/files/old/item.txt")).unwrap(),
+                    b"abc"
+                );
+                std::fs::write(format!("{dir}/files/old/item.txt"), b"bad").unwrap();
+                let out = post_rename(&token, &cid, &body, StatusCode::CONFLICT).await;
+                assert_eq!(out["error"], "workspace_incomplete");
+                assert_eq!(read_json(&path).unwrap(), project);
+                assert!(!std::path::Path::new(&format!("{dir}/files/new/item.txt")).exists());
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rename_recovery_respects_the_manifest_commit_point() {
+        isolated_workspace(
+            "rename_recovery_respects_the_manifest_commit_point",
+            async {
+                let (owner, _, _) = studio_session();
+                // Include pending moves permitted by older clients. A new
+                // request could no longer move plain text into compiled source.
+                for case in 0..8 {
+                    let stage = case % 4;
+                    let to = if case < 4 {
+                        "new/item.txt"
+                    } else {
+                        "new/item.ts.txt"
+                    };
+                    let cid = format!("{case:064x}");
+                    let (d, mut p, body) =
+                        rename_fixture_from(&owner, &cid, "old/item.txt", to, b"abc");
+                    let old = format!("{d}/files/old/item.txt");
+                    let new = format!("{d}/files/{to}");
+                    private_dirs(format!("{d}/files/new")).unwrap();
+                    p["pending_rename"] = body;
+                    if stage >= 1 {
+                        std::fs::hard_link(&old, &new).unwrap();
+                    }
+                    if stage >= 2 {
+                        p["files"] = json!({(to):p["files"]["old/item.txt"]});
+                        p["rev"] = json!(8);
+                    }
+                    if stage == 3 {
+                        std::fs::remove_file(&old).unwrap();
+                    }
+                    write_json(&format!("{d}/project.json"), &p).unwrap();
+                    let (kept, retired) = if stage < 2 {
+                        (&old, &new)
+                    } else {
+                        (&new, &old)
+                    };
+                    for _ in 0..2 {
+                        let project = stored_project(&d, &owner, &cid).unwrap().unwrap();
+                        assert!(project.get("pending_rename").is_none());
+                        assert_eq!(project["files"], p["files"]);
+                        assert_eq!(project["rev"], p["rev"]);
+                        assert_eq!(std::fs::read(kept).unwrap(), b"abc");
+                        assert!(!std::path::Path::new(retired).exists());
+                    }
+                }
+            },
+        )
+        .await;
     }
 
     #[test]

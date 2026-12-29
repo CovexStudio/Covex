@@ -8,6 +8,7 @@ import { hexToBytes, bytesToHex, concat, num8, push, decodeState, encodeState, p
 import { safeUint, uint64 } from '../exactUint.js';
 import { NOW_DAA_MAX_AGE_MS } from '../composer/nowDaa.js';
 import { transactionIdFor } from '../../wallet/core/broadcast.js';
+import { entryDaaLock } from './entryDaaLock.js';
 
 const MAX_EXPR = 160;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,47}$/;
@@ -261,7 +262,7 @@ export function keeperPlan(project, rule, inst, tip) {
   });
   const total = outputs.reduce((sum, o) => sum + BigInt(o.value_sompi), 0n);
   if (total + env.fee !== env.value) throw new Error('The outputs plus the stated network fee must equal the coin value exactly.');
-  const lock = rule.lock_time ? evalExpr(rule.lock_time, env) : 0n;
+  const lock = rule.lock_time ? evalExpr(rule.lock_time, env) : entryDaaLock(project, rule, state);
   if (safeUint(lock) === null) throw new Error('This lock time is outside the supported exact integer range.');
   return {
     tx_version: 1,

@@ -95,6 +95,14 @@ describe('build path', () => {
     expect(text).not.toMatch(/template/i);
     expect(text).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY|mnemonic:|xprv/i);
   });
+  it('distinguishes local editing, the Build source copy and verified publication', () => {
+    const text = agentBrief();
+    expect(text).toMatch(/draft[\s\S]{0,80}without (a wallet or )?funding/i);
+    expect(text).toMatch(/static preview/i);
+    expect(text).toMatch(/only (?:the )?source[\s\S]{0,40}Build/);
+    expect(text).toMatch(/verify the funding output/i);
+    expect(text).not.toMatch(/Studio opens after the node|After funding, (design|create) /);
+  });
   it('the public tree does not ship agent prompt files', () => {
     expect(() => readFileSync(resolve(SRC, '..', 'public', 'llms.txt'), 'utf8')).toThrow();
     expect(() => readFileSync(resolve(SRC, '..', 'public', 'agents.md'), 'utf8')).toThrow();
