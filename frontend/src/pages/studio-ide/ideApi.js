@@ -31,6 +31,7 @@ function writeSession(address, v) {
     const all = JSON.parse(s.getItem(TOKEN_KEY) || '{}');
     if (v) all[address] = v; else delete all[address];
     s.setItem(TOKEN_KEY, JSON.stringify(all));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('covex:studio-session-changed'));
   } catch { return; }
 }
 

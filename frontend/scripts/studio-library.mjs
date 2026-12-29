@@ -10,11 +10,11 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
     if(url.pathname==='/api/platform/projects' && url.searchParams.has('owner') &&
         new URL(page.url()).pathname==='/build')unexpectedReads.push(url.pathname);
   });
-  // Studio is a permanent peer of Build. Eligibility controls access to the
-  // project's contents and actions, never the navigation link.
-  const checkLink = async () => {
-    assert.equal(await studio.count(),1);
-    assert.equal((await studio.textContent()).trim(),'Studio');
+  // A URL, another account's records and compilation alone are not events.
+  const checkLink = async (shown=false) => {
+    await studio.waitFor({state:shown?'attached':'detached'});
+    assert.equal(await studio.count(),shown?1:0);
+    if(shown) assert.equal((await studio.textContent()).trim(),'Studio');
     assert.equal(await studio.locator('svg,img,i').count(),0);
     assert.equal(await page.locator('[data-covex-details-control]').count(),0);
   };
@@ -46,8 +46,8 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   const input=page.getByTestId('build-editor-input');
   await input.fill('OpTrue');
   await page.getByRole('button',{name:'Compile',exact:true}).click();
-  await studio.waitFor();
-  await studio.click();
+  await checkLink();
+  await page.goto(origin+'/studio');
   await picker.getByText('Awaiting funding').waitFor();
   assert.equal(await picker.locator('a[href^="/studio/w/"]').count(),0);
   await shot('compiled');
@@ -56,6 +56,7 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await input.waitFor();
   assert.equal(await input.inputValue(),'OpTrue');
   await data([{...base,project_id:'0'.repeat(32),source:'OpTrue'}]);
+  await checkLink(true);
   await studio.click();
   const project=picker.locator('.studio-project').first();
   await project.getByText('Six rotate').waitFor();

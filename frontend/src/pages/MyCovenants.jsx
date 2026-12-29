@@ -68,6 +68,7 @@ function Library({ address,network }) {
     forgetMine(keyOf(row), undefined, row.unlinked ? '' : address);
     const remaining = localCovenants(globalThis,address);
     setList(remaining);
+    window.dispatchEvent(new Event('covex:source-updated'));
     setNotice(!remaining || remaining.some(r => keyOf(r) === keyOf(row)) ? 'Could not update browser storage.' : 'Removed from this browser.');
   }
   // Match local and remote IDs before deciding if search adds anything.

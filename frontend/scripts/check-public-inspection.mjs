@@ -71,7 +71,8 @@ async function probe(page, path, capture) {
     await expect(title).toHaveText('Studio');
     await expect(title.locator('svg,img,i')).toHaveCount(0);
     await expect(page.locator('.studio-library .library-empty a[href="/build"]')).toBeVisible();
-    await expect(page.locator('nav.site-header a[href="/studio"] :is(svg,img,i)')).toHaveCount(0);
+    await expect(page.locator('nav.site-header a[href="/studio"],.studio-library .studio-example')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Open example',exact:true})).toHaveCount(0);
   } else if (path === '/pricing') {
     await expect(page.locator('[data-price-state]')).toHaveCount(4);
   } else if (path === '/roadmap') {

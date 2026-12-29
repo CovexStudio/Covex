@@ -35,7 +35,6 @@ import AutoLoadSentinel from '../components/AutoLoadSentinel.jsx';
 // Cards the visitor can see in the results; the sentinel pauses after pages that add none.
 const countExplorerCards = () => (typeof document === 'undefined' ? 0 : document.querySelectorAll('#explorer-results a[href^="/covenant/"]').length);
 import CovenantCardSkeleton from '../components/ui/CovenantCardSkeleton';
-import { Button } from '../components/ui/Button';
 import { readCovenantsResponse, formatHoldingKas } from '../lib/explorerResponse';
 import { ACTIVE_PLACEMENT_RANKS, sortExplorerCovenants } from '../lib/explorerSort.js';
 import { applyCreatorPlacement, creatorAddressOf, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
@@ -883,9 +882,7 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
       <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-1">{headline}</p>
       <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5 max-w-xl mx-auto leading-relaxed">{body}</p>
       <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
-        <Button asChild>
-          <Link to="/build">Build a covenant</Link>
-        </Button>
+        <Link to="/build" className="covex-build-link">Build a covenant</Link>
         {secondary}
         <button
           type="button"
@@ -1955,21 +1952,19 @@ export default function Explorer({ exploreOnly = false } = {}) {
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
         <nav aria-label="Build and explore" onClickCapture={rememberShortcut} className="project-shortcuts covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
-          <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
-          <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
+          <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left">
+          <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3">
             Interactive<br />
             Covenants on<br />
             <span className="covex-hook-kaspa text-kaspa-green light:text-teal-700">
               Kaspa
             </span>
           </h1>
-          <p className="lede covex-hook-lede mb-6 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.08s_both]">
+          <p className="lede covex-hook-lede mb-6">
             Write spending rules in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>. Kaspa enforces them.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
-            <Button asChild variant="kaspa" size="lg" className="covex-build-cta h-14 min-h-12 rounded-2xl">
-              <Link to="/build" className="px-8 font-bold">Build a covenant</Link>
-            </Button>
+            <Link to="/build" className="covex-build-link">Build a covenant</Link>
           </div>
           </div>
           <a
@@ -2218,12 +2213,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-1.5">Nothing in this view yet.</p>
                 <p className="relative z-10 text-sm text-gray-300 light:text-slate-600 mb-5">Use Build to create and fund a covenant. Publish its interface in Studio to list an event.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
-                  <Link
-                    to="/build"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-kaspa-green text-black font-bold text-sm shadow-ambient transition-[color,background-color,border-color,box-shadow] duration-200"
-                  >
-                    Build a covenant <ArrowRight size={16} />
-                  </Link>
+                  <Link to="/build" className="covex-build-link">Build a covenant</Link>
                 </div>
               </div>
             )}
@@ -2234,9 +2224,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 <div className="covex-aurora" aria-hidden="true" style={{ top: -20, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 380, height: 200, maxWidth: '90vw', opacity: 0.5 }} />
                 <p className="relative z-10 text-lg font-semibold text-white light:text-slate-900 mb-5">Nothing in this view yet.</p>
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
-                  <Button asChild>
-                    <Link to="/build">Build a covenant</Link>
-                  </Button>
+                  <Link to="/build" className="covex-build-link">Build a covenant</Link>
                 </div>
               </div>
             )}
@@ -2359,15 +2347,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
                     paced request at a time, until the server has no more. */}
                 <AutoLoadSentinel key={showSpentHistory ? 'spent' : 'open'} hasMore={hasMore} loading={loadingMore} onLoad={loadMore} countVisible={countExplorerCards} />
 
-                {/* Below the list, clear of the header. One door into Build: a single
-                    button on the solid list background, no box around it . */}
+                {/* Keep the return to Build outside the event cards. */}
                 {(showSpentHistory || publicEvents.length >= 4) && <div className="explore-build-band mt-8 flex justify-center px-2">
-                  <Link
-                    to="/build"
-                    className="covex-build-door inline-flex w-fit max-w-full items-center justify-center text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#49eacb] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070a]"
-                  >
-                    Build a covenant
-                  </Link>
+                  <Link to="/build" className="covex-build-link">Build a covenant</Link>
                 </div>}
               </div>
             )}

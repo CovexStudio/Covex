@@ -1,6 +1,7 @@
 import { DetailsPlacement } from './components/details/detailsState.js';
 import { DetailsProvider, PageDetails } from './components/details/PageDetails.jsx';
 import { StudioProjectsProvider } from './components/StudioProjects.jsx';
+import { useStudioProjects } from './components/studioProjectContext.js';
 import { useState, useContext, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, NavLink, Navigate, useLocation, useMatch, useParams } from 'react-router-dom';
 import ShortSiteRedirect from './sites/ShortSiteRedirect.jsx';
@@ -359,6 +360,7 @@ function ReadingLight() {
 }
 
 function AppChrome({ reading = false }) {
+  const {eligible:showStudio} = useStudioProjects();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [drawerLearnOpen, setDrawerLearnOpen] = useState(false);
   const location = useLocation();
@@ -528,7 +530,7 @@ function AppChrome({ reading = false }) {
                 <div className="flex items-center gap-1">
                   <Link to="/" className={NL({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
                   <Link to="/build" className={NL({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
-                  <Link to="/studio" className={NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Open the Studio workspace">Studio</Link>
+                  {showStudio && <Link to="/studio" className={NL({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} title="Open the Studio workspace">Studio</Link>}
                   <Link to="/pricing" className={NL({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined}>Pricing</Link>
                   <LearnMenu />
                 </div>
@@ -565,7 +567,7 @@ function AppChrome({ reading = false }) {
                   <div className="cx-drawer-main">
                     <Link to="/" className={NL_MOBILE({ isActive: navSec === 'explore' })} aria-current={navSec === 'explore' ? 'page' : undefined} onClick={homeTop}>Explore</Link>
                     <Link to="/build" className={NL_MOBILE({ isActive: navSec === 'build' })} aria-current={navSec === 'build' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Write, test and fund a covenant" aria-label="Build covenants">Build</Link>
-                    <Link to="/studio" className={NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Open the Studio workspace">Studio</Link>
+                    {showStudio && <Link to="/studio" className={NL_MOBILE({ isActive: navSec === 'studio' })} aria-current={navSec === 'studio' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)} title="Open the Studio workspace">Studio</Link>}
                     <Link to="/pricing" className={NL_MOBILE({ isActive: navSec === 'pricing' })} aria-current={navSec === 'pricing' ? 'page' : undefined} onClick={() => setMobileMenuOpen(false)}>Pricing</Link>
                   </div>
                   <button

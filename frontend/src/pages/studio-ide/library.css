@@ -81,21 +81,12 @@
 .studio-library .project-info :is(h2,.initial-amount) {min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere!important;word-break:break-word!important}
 @media (max-width:520px){.studio-library .library-tools select{flex-basis:100%}}
 
-/* Pair the local actions with the editable project. */
-.studio-library .library-gate { max-width: none; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 64px); align-items: center; }
+/* Keep the first action close to the description on both wide and short screens. */
 .studio-library .library-empty-copy { min-width: 0; }
-.studio-library .studio-example {min-width:0;margin:0;align-self:center}
-.studio-example-stage {position:relative;overflow:hidden;aspect-ratio:8 / 5;border-radius:13px;background:#080e18}
-.studio-example-stage iframe {position:absolute;inset:0;display:block;width:1440px;height:900px;max-width:none;max-height:none;transform-origin:top left;transform:scale(var(--example-scale));border:0}
-.studio-example figcaption {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:12px}
-.studio-example figcaption span {font-weight:550;font-size:16px;line-height:1.45;color:#edf6f6}
-.studio-example figcaption small {display:block;font-weight:400;font-size:14px;color:#a6bbc4}
-.studio-library .studio-example button {min-height:44px;padding-inline:4px;color:#71efda;background:transparent;font-size:15px;font-weight:560}
-.studio-library .studio-example button:hover {text-decoration:underline;text-underline-offset:.25em}
-.studio-library .studio-example [role=alert] {margin-block:12px;color:#ffc6cb;font-size:15px}
+.studio-library .library-gate {max-width:38rem;margin-inline:auto}
+.studio-library .library-gate .library-empty-copy p {max-width:48ch;line-height:1.55}
 @media (max-width: 899px) {
-  .studio-library .library-gate {grid-template-columns:minmax(0,1fr);gap:22px;margin-top:clamp(22px,4.2vh,40px)}
-  .studio-library .studio-example {width:min(100%,620px)}
+  .studio-library .library-gate {margin-top:clamp(22px,4.2vh,40px)}
   .studio-library .library-gate .library-empty-copy p {margin-block:12px 20px}
 }
 /* Keep the project's actions separate, including the import and open dialogs. */
@@ -106,5 +97,5 @@
 .project-dialog > a + a { margin-top: 4px; }
 @media (min-width: 581px) and (max-width: 899px) {
   .ide-picker-root:has(.ide-notice) .studio-library { margin-top: 12px; }
-  .ide-picker-root:has(.ide-notice) .studio-library .library-gate { margin-top: 12px; gap: 16px; }
+  .ide-picker-root:has(.ide-notice) .studio-library .library-gate { margin-top: 12px; }
 }

@@ -98,6 +98,23 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await shot('studio');
         await expect(page.locator('.studio-ghost')).toHaveCount(0);
         await expect(button('Start blank')).toBeVisible();
+        const expectNoExample = async () => {
+          await expect(button('Open example')).toHaveCount(0);
+          await expect(page.locator('.studio-example,iframe[title*="Nightwalk" i]')).toHaveCount(0);
+        };
+        await expectNoExample();
+        await expect(page.locator('.local-item,.site-header a[href="/studio"]')).toHaveCount(0);
+        const importShowcase = async key => {
+          await expectNoExample();
+          await button('Import project').focus();
+          await page.keyboard.press(key);
+          const modal=page.getByRole('dialog',{name:'Import project'});
+          const file=modal.locator('input[type="file"]');
+          await expect(file).toBeFocused();
+          await file.setInputFiles({name:'design.json',mimeType:'application/json',
+            buffer:readFileSync(new URL('../../docs/showcase/nightwalk.studio.json',import.meta.url))});
+          await press(modal.getByRole('button',{name:'Import copy',exact:true}));
+        };
         // A keyboard user can move on as soon as the dialog leaves the DOM.
         // Exercise that interval before the next animation frame. A delayed
         // second focus restoration must not steal their new destination.
@@ -106,7 +123,8 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
           await page.keyboard.press('Enter');
           const modal = page.getByRole('dialog',{name:title});
           await expect(modal).toBeVisible();
-          await button('Open example').evaluate(next => {
+          const nextAction=button(action==='Start blank'?'Import project':'Start blank');
+          await nextAction.evaluate(next => {
             const modal = document.querySelector('dialog[open]');
             if (!modal) throw new Error('Expected an open Studio dialog');
             const observer = new MutationObserver(() => {
@@ -119,9 +137,9 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
           await page.keyboard.press('Escape');
           await expect(modal).toHaveCount(0);
           await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-          await expect(button('Open example')).toBeFocused();
+          await expect(nextAction).toBeFocused();
         }
-        await press(button('Open example'));
+        await importShowcase('Enter');
         const input=page.getByLabel('Project name',{exact:true});
         await expect(input).toHaveValue(/Nightwalk/);
         const first=page.url();
@@ -185,8 +203,7 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await expect(page.getByRole('dialog',{name:'New project'})).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(button('Start blank')).toBeFocused();
-        await button('Open example').focus();
-        await page.keyboard.press('Space');
+        await importShowcase('Space');
         await expect(input).toHaveValue(/Nightwalk/);
         assert.notEqual(page.url(),first);
         await checkArt();

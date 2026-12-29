@@ -97,6 +97,12 @@ describe('home hero doors and CTAs', () => {
     const workspace = read('pages/StudioWorkspace.jsx');
     expect(workspace).toContain('<StudioCanvas');
     expect(workspace).not.toContain('Navigate to="/sandbox"');
+    expect(read('pages/studio-ide/StudioLanding.jsx')).toContain('<IdePicker');
+    expect(read('pages/studio-ide/IdePicker.jsx')).toContain('<LocalGallery');
+    const gallery=read('pages/studio-ide/LocalGallery.jsx');
+    expect(gallery).toContain('Start blank');
+    expect(gallery).toContain('Import project');
+    expect(gallery).not.toMatch(/StudioExample|Nightwalk|Open example/);
     expect(hero).toContain('to="/build"');
     expect(hero).toContain('Build a covenant');
     expect(hero).not.toContain('Start Building');
@@ -170,9 +176,18 @@ describe('home hero doors and CTAs', () => {
     expect(hero).not.toContain('Index every covenant, interact with any of them, or design and verify your own.');
     expect(hero).not.toContain('Non-custodial. Mainnet covenants on Kaspa.');
     expect(hero).toContain('gap-3');
-    expect(hero).toContain('min-h-12');
-    expect(hero).toContain('rounded-2xl');
-    expect(hero).toContain('covex-build-cta');
+    const style=read('styles/covex-ds.css');
+    const action=style.slice(style.indexOf('a.covex-build-link {'),style.indexOf('/* Scroll cue:'));
+    expect(action).toContain('min-block-size: max(48px, 3rem)');
+    expect(action).toContain('border-radius:');
+    expect(action).toContain('inline-size: max-content');
+    // The arrow must reserve intrinsic room or Firefox wraps the label.
+    expect(action).toMatch(/a\.covex-build-link::after\s*\{[^}]*inline-size:\s*1\.25em;[^}]*flex:\s*0 0 1\.25em;/);
+    expect(read('pages/portfolio.css')).toMatch(/\.cv-public \.cv-empty \.covex-build-link\s*\{\s*margin-block-start:\s*16px/);
+    expect(action).toContain('max-inline-size: 100%');
+    expect(action).toContain('focus-visible');
+    expect(action).toContain('prefers-reduced-motion: no-preference');
+    expect(hero).toContain('covex-build-link');
     expect(hero).not.toContain('shimmer'); // owner: a plain button, no sweep or blur behind it
     expect(read('styles/covex-ds.css')).toContain('backdrop-filter: none !important');
     expect(EXPLORER).toContain('max-w-6xl mx-auto');
@@ -184,7 +199,12 @@ describe('home hero doors and CTAs', () => {
     expect(copyPanel).not.toContain('bg-[#12161e]');
     expect(copyPanel).not.toContain('backdrop-blur');
     expect(EXPLORER).not.toContain('shadow-[0_0_40px_28px_#07080c]');
-    expect(hero).toContain('variant="kaspa"');
+    expect(action).toContain('var(--cx-mint');
+    expect(action).not.toMatch(/shimmer|blur\(/);
+    expect(hero).not.toContain('animate-[slide-up');
+    const targets = EXPLORER.match(/<Link to="\/build" className="covex-build-link">Build a covenant<\/Link>/g);
+    expect(targets).toHaveLength(5);
+    expect(read('pages/AddressPortfolio.jsx')).toContain(targets[0]);
     const app = read('App.jsx');
     expect(read('pages/Chess.jsx')).not.toContain('setHostedSite');
     expect(read('pages/TicTacToe.jsx')).not.toContain('setHostedSite');
@@ -196,9 +216,9 @@ describe('home hero doors and CTAs', () => {
     const door = EXPLORER.slice(doorAt - 800, doorAt + 80);
     expect(doorAt).toBeGreaterThan(-1);
     expect(door).toContain('to="/build"');
-    // 2026-11-23: one button, no box around it. The mint fill
-    // and 48px height live in index.css under a.covex-build-door.
-    expect(door).toContain('covex-build-door');
+    expect(door).toContain('covex-build-link');
+    expect(door).toContain('explore-build-band');
+    expect(door).not.toMatch(/glass-panel|btn-shimmer/);
     expect(door).not.toContain('bg-[#12161e]');
     expect(door).not.toContain('bg-[#111111]');
     expect(door).not.toContain('ShieldCheck');

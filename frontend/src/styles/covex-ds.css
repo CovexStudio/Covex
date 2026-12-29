@@ -695,28 +695,77 @@ html .instrument-page .covex-first-screen p.covex-hook-lede {
 }
 html .instrument-page .covex-first-screen p.covex-hook-lede .text-kaspa-green { color: var(--cx-mint); }
 
-/* Actions: the Build your own Covenant button only. Owner: a plain button, no blurred or dark rectangle behind it. */
-html .instrument-page .covex-hero-actions,
-html.dark .instrument-page .covex-hero-actions a.covex-build-cta.btn-kaspa-primary,
-html .instrument-page .covex-hero-actions .covex-build-cta {
-  backdrop-filter: none !important;
-  box-shadow: none !important;
-}
+/* The same Build action appears above the fold and at the end of the list.
+   Keep the focus outline rectangular even where a corner turns into a facet. */
 html .instrument-page .covex-hero-actions {
+  backdrop-filter: none !important;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  animation: cx-hero-rise 0.6s var(--cx-ease) 0.16s both;
+  min-width: 0;
+  max-width: 100%;
 }
-html .instrument-page .covex-hero-actions .covex-build-cta {
-  flex: 1 1 100%;
-  min-width: 9.5rem;
-  width: auto;
-  height: 3.5rem;
-  border-radius: 16px;
-  box-shadow: 0 10px 34px -12px rgba(73, 234, 203, 0.55);
+html:root body a.covex-build-link {
+  --build-fill: var(--cx-mint, #49eacb);
+  backdrop-filter: none !important;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 3vw, 1.5rem);
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-block-size: max(48px, 3rem);
+  box-sizing: border-box;
+  padding: .8rem 1.2rem .8rem 1.35rem;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -.018em;
+  line-height: 1.36;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-decoration: none;
+  /* The dark instrument shell forces white on ordinary text links. */
+  color: #031512 !important;
+  background: transparent;
+  border-radius: 10px 3px 10px 3px;
+  touch-action: manipulation;
+}
+html body a.covex-build-link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--build-fill);
+  border-radius: inherit;
+  clip-path: polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));
+}
+html body a.covex-build-link::after {
+  content: "";
+  display: block;
+  /* Firefox needs the arrow's intrinsic width when sizing the text row. */
+  inline-size: 1.25em;
+  flex: 0 0 1.25em;
+  block-size: 1em;
+  background: currentColor;
+  clip-path: polygon(0 44%,79% 44%,51% 9%,58% 0,100% 50%,58% 100%,51% 91%,79% 56%,0 56%);
+}
+html:root body a.covex-build-link:focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: -6px !important;
+}
+html body a.covex-build-link:active { --build-fill: #37cdb1; }
+@media (hover: hover) {
+  html body a.covex-build-link:hover:not(:active) { --build-fill: #77f2d9; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html body a.covex-build-link::after { transition: transform 150ms ease-out; }
+  html body a.covex-build-link:hover::after { transform: translateX(3px); }
+}
+@media (forced-colors: active) {
+  html body a.covex-build-link { border: 2px solid LinkText; }
+  html body a.covex-build-link::before,html body a.covex-build-link::after { content: none; }
 }
 /* Scroll cue: quiet label, plain mint arrow. */
 html .instrument-page .covex-community-cta { animation: cx-hero-rise 0.7s var(--cx-ease) 0.3s both; }
@@ -740,17 +789,9 @@ html .instrument-page .covex-community-cta-copy {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html .instrument-page .covex-hero-actions,
   html .instrument-page .covex-community-cta { animation: none; }
   html .instrument-page .covex-first-screen .covex-scroll-cue { animation: none; }
 }
-
-/* one action. Full width on phones, natural width from 640px. */
-@media (min-width: 640px) {
-  html .instrument-page .covex-hero-actions { width: auto; flex-wrap: nowrap; }
-  html .instrument-page .covex-hero-actions .covex-build-cta { flex: 0 0 auto; min-width: 12rem; }
-}
-
 
 /* ===== covexx: no decorative dots or bullets, anywhere =====
    Owner request: no status dots, connector dots, window-bar dots or list bullets.
@@ -916,7 +957,6 @@ html body #explorer-results .community-directory svg { color:var(--ed-mint); fle
   html .instrument-page .project-shortcuts.covex-first-screen-inner { gap:.5rem; padding-top:.35rem }
   html .instrument-page .project-shortcuts > .isolate { padding-block:.45rem }
   html .instrument-page .covex-first-screen p.covex-hook-lede { margin-bottom:.875rem }
-  html .instrument-page .covex-hero-actions .covex-build-cta { height:3rem }
   html .instrument-page .covex-first-screen .covex-community-cta { margin:0; gap:.3rem; min-height:44px }
   html .instrument-page .covex-community-cta-copy { max-width:17rem; text-wrap:balance }
   html .instrument-page .covex-community-cta-copy br { display:none }

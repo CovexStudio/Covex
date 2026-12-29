@@ -1,3 +1,4 @@
+import { rememberEdit } from '../../lib/studioPresence.js';
 import { loadDesign } from '../../lib/platform/studioDraftProject.js';
 import { editQueue } from './localEdits.js';
 
@@ -27,6 +28,7 @@ export function hasTabEdits(id) {
 export function releaseTabEdits(id, design) {
   if (pending.get(id)?.design !== design) return false;
   pending.delete(id);
+  rememberEdit(id, false);
   for (const listener of listeners) listener();
   if (!pending.size) globalThis.removeEventListener?.('beforeunload', warnBeforeUnload);
   return true;
@@ -70,7 +72,10 @@ export function tabEditQueue(initial, report, persist) {
       pending.set(id, { design, revision: queue.revision(), state: previous?.state || 'saving' });
       queue.change(next);
       pending.get(id).settled = queue.settled();
-      if (!previous) for (const listener of listeners) listener();
+      if (!previous) {
+        rememberEdit(id, true);
+        for (const listener of listeners) listener();
+      }
     },
     retry() {
       const result = queue.retry();

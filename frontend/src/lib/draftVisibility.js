@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { mainnetAddress, onMainnet, walletOnMainnet } from './personalDisplay.js';
+import { notifyDesignChange } from './studioPresence.js';
 
 const prefix='covex.draft.visibility.v1.';
 const digest=text=>bytesToHex(sha256(new TextEncoder().encode(text)));
@@ -50,6 +51,7 @@ export function setDraftVisibility(kind,id,address,limited,storage){
   if(limited)store.setItem(key,tag);
   else store.removeItem(key);
   if(store.getItem(key)!==(limited?tag:null))throw Error('This browser did not save the setting.');
+  if(kind==='design')notifyDesignChange();
 }
 
 // Trigger a fresh listing after a sibling tab changes a setting. A wallet

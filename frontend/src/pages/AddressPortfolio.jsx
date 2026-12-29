@@ -288,7 +288,7 @@ function AddressView({ network, addr, own }) {
         <div className="cv-empty" data-testid="address-empty">
           <h3 data-title-plain>{offset ? 'No more covenants' : 'No covenants yet.'}</h3>
           <p>Only covenants indexed for this creator address appear here.</p>
-          <Link className="cv-primary" to="/sandbox">Build a covenant</Link>
+          <Link to="/build" className="covex-build-link">Build a covenant</Link>
         </div>
       ) : !matches.length ? (
         <div className="cv-empty" role="status"><h3 data-title-plain>No matches</h3>

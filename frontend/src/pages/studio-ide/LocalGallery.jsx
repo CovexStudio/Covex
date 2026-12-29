@@ -4,9 +4,9 @@ import { archiveLimit, blankDesign, importDesign, localDesigns, createLocalDesig
 import { useWallet } from '../../components/WalletContext.jsx';
 import { draftList, draftViewer, useDraftVisibility } from '../../lib/draftVisibility.js';
 import { pendingProjects, watchTabEdits } from './tabEdits.js';
+import { watchDesignChange } from '../../lib/studioPresence.js';
 import RemoveLocalDesign from './RemoveLocalDesign.jsx';
 import './localStudio.css';
-import StudioExample from './StudioExample.jsx';
 
 export default function LocalGallery({ empty }) {
   const navigate = useNavigate();
@@ -36,9 +36,9 @@ export default function LocalGallery({ empty }) {
     const update = () => localDesigns().then(all => { if (current) setRows(all); })
       .catch(() => { if (current) setError('Project storage is unavailable. Check your browser settings.'); });
     update();
-    window.addEventListener('focus', update);
+    const unsubscribe = watchDesignChange(update);
     const stop=watchTabEdits(()=>{setPending(pendingProjects());update();});
-    return () => { current = false; stop(); window.removeEventListener('focus', update); };
+    return () => { current = false; stop(); unsubscribe(); };
   }, []);
   const mode = requested || fromLink;
   // Restore focus with the closing render. A later animation frame can undo
@@ -89,16 +89,14 @@ export default function LocalGallery({ empty }) {
   return <>
     <div className={first ? 'library-empty library-gate local-start' : 'local-start local-compact'}>
       <div className="library-empty-copy">
-        {first && <h2>Design before funding</h2>}
-        <p>Design your page on the canvas or edit the code. Your work stays in this browser until you export a copy.</p>
+        {first && <h2>Design your event page</h2>}
+        <p>Use the canvas or edit the code. Projects are saved in this browser. Export a copy to use another device.</p>
         <div className="local-actions">
           <button ref={start} type="button" className="open-work" onClick={()=>setMode('new')}>Start blank</button>
           <button ref={importButton} type="button" className="local-secondary" onClick={()=>setMode('import')}>Import project</button>
-          {!first && <StudioExample compact />}
           <Link to="/build">Open Build</Link>
         </div>
       </div>
-      {first && <StudioExample />}
     </div>
     {!mode && error && <p role="alert">{error}</p>}
     {!mode && !error && !listed && <p role="alert">Cannot read draft visibility settings. Check your browser storage.</p>}

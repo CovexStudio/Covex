@@ -1,6 +1,7 @@
 // Device-local design projects never double as on-chain identifiers. No account,
 // compile result, submission, origin permission or publication travels in the file.
 import { encodeSource, decodeSource, sourceLabel } from '../sourceProject.js';
+import { notifyDesignChange } from '../studioPresence.js';
 import { checkedFlow } from './studioDraftScenes.js';
 import { checkedInputs } from './studioDraftInputs.js';
 import { sha256Hex } from './codec.js';
@@ -180,7 +181,7 @@ export function saveDesign(id, revision, design) {
     current.put({...info,design,review:prior?.review},id);
     tx.objectStore('index').put(info,id);
     done(info);
-  });
+  }).then(info => revision === 0 ? notifyDesignChange(info) : info);
 }
 
 export async function createLocalDesign(design) {
@@ -213,5 +214,5 @@ export function removeDesign(id, revision, reviewId) {
     tx.objectStore('index').delete(id);
     current.delete(id);
     done(id);
-  });
+  }).then(notifyDesignChange);
 }
