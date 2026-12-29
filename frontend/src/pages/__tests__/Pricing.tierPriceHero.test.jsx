@@ -65,6 +65,22 @@ describe('TierPriceHero: the card states the euro price, the KAS figure at the r
     expect(text(html)).toContain('one payment, 30 days');
   });
 
+  it('describes the actual duration if it changes and omits the monthly claim when unknown', () => {
+    const tier = cardTier(EUR_BODY, 'PRO', 'PRO');
+    for (const period of ['1 day', '14 days', '90 days', null]) {
+      const copy = text(hero(tier, period));
+      expect(copy).not.toContain('per month');
+      expect(copy).toContain('EUR 20');
+      if (period) expect(copy).toContain('one payment, ' + period);
+    }
+  });
+
+  it.each([['1 day','per day'],['7 days','per week'],['365 days','per year']])('prices a period of %s using the served duration', (period, label) => {
+    const copy = text(hero(cardTier(EUR_BODY, 'PRO', 'PRO'), period));
+    expect(copy).toContain('EUR 20 ' + label);
+    expect(copy).toContain('one payment, ' + period);
+  });
+
   it('EUR with no list price served: no struck figure at all', () => {
     const html = hero(cardTier(EUR_BODY, 'MAX', 'MAX'));
     // NOT toContain('<s'): that substring also matches every <span>, so it can never pass.

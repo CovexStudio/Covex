@@ -11,7 +11,14 @@ describe('Plan comparison on first paint', () => {
   const cards = html.split(/data-cx-tier="/).slice(1);
   it('keeps all plans visible while waiting for the quote', () => {
     expect(cards).toHaveLength(4);
-    for (const card of cards) expect(card.split('</button>')[0]).toMatch(/<button[^>]*disabled/);
+    const [free, ...paid] = cards.map(card => card.split('</button>')[0]);
+    expect(free).toContain('Start building');
+    // The enabled control also carries disabled:opacity-50 in its class list.
+    // Require React's actual boolean attribute in the opening tag.
+    const disabled = /<button\b[^>]*\sdisabled=""/;
+    expect(free).toMatch(/<button\b/);
+    expect(free).not.toMatch(disabled);
+    for (const card of paid) expect(card).toMatch(disabled);
   });
   it.each([['Free', Eye], ['Builder', Terminal], ['PRO', Star], ['MAX', Crown]])(
     'gives %s one name, the correct decorative glyph and one storage allowance',

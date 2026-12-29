@@ -18,6 +18,53 @@ describe('scoped chain observations', () => {
     vi.useRealTimers();
   });
   const flush = async (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  it('lets the first bounded read establish reachability when online detection is wrong', async () => {
+    stop();
+    calls = [];
+    host.navigator = {onLine: false};
+    stop = watchObservedRead(read, v => reports.push(v), {interval:300,timeout:500,page,host});
+    await flush();
+    expect(calls).toHaveLength(1);
+    calls[0].reject(new Error('not reachable'));
+    await flush();
+    expect(reports.at(-1)).toEqual({status:'unavailable'});
+    await flush(300);
+    calls[1].resolve('current');
+    await flush();
+    expect(reports.at(-1)).toEqual({status:'ok',value:'current'});
+    host.dispatchEvent(new Event('offline'));
+    expect(reports.at(-1)).toEqual({status:'unavailable'});
+    await flush(1000);
+    expect(calls).toHaveLength(2);
+  });
+  it('does not resume a suspended observation while the host is offline', async () => {
+    await flush();
+    host.dispatchEvent(new Event('offline'));
+    host.dispatchEvent(new Event('pageshow'));
+    page.dispatchEvent(new Event('visibilitychange'));
+    await flush(1500);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].signal.aborted).toBe(true);
+    calls[0].resolve('superseded');
+    host.dispatchEvent(new Event('online'));
+    host.dispatchEvent(new Event('pageshow'));
+    await flush();
+    expect(calls).toHaveLength(2);
+    calls[1].resolve('fresh');
+    await flush();
+    expect(reports.filter(v => v.status === 'ok')).toEqual([{ status:'ok', value:'fresh' }]);
+  });
+  it.each([-10, 500, 30000])('rejects a reply after a suspended wall clock jump of %i ms', async jump => {
+    await flush();
+    vi.setSystemTime(Date.now()+jump);
+    calls[0].resolve('expired');
+    await flush();
+    expect(reports).toEqual([{ status:'unavailable' }]);
+    await flush(300);
+    calls[1].resolve('fresh');
+    await flush();
+    expect(reports.at(-1)).toEqual({ status:'ok', value:'fresh' });
+  });
   it('never overlaps one observation and leaves no timer after cancellation', async () => {
     await flush();
     host.dispatchEvent(new Event('online'));

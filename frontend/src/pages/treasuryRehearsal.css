@@ -1,0 +1,35 @@
+.activity-center.treasury-rehearsal { max-width:790px; padding-block-end:6rem; }
+.treasury-rehearsal section { border-top:1px solid var(--ac-border); padding-block:22px; }
+.treasury-rehearsal :is(h1,h2) { text-wrap:balance; }
+.treasury-rehearsal :is(h2,summary) { color:var(--ac-ink); }
+.treasury-rehearsal p.tr-intro { max-width:58ch; font-size:1rem; }
+.treasury-rehearsal :is(details,table) { margin-top:14px; }
+.activity-center.treasury-rehearsal summary { align-content:center; padding:10px 0; font:550 .9375rem/1.6 Inter,system-ui,sans-serif; }
+.treasury-rehearsal .tr-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.treasury-rehearsal button.tr-action { background:var(--ac-accent); color:#071616; font-weight:650; }
+.light .treasury-rehearsal button.tr-action { color:white; }
+.treasury-rehearsal .tr-balances {
+  display:flex; flex-wrap:wrap; gap:12px 30px; margin-block:14px; padding:16px;
+  background:var(--ac-surface); border:1px solid var(--ac-border); border-radius:14px;
+}
+.treasury-rehearsal .tr-balances div { flex:1 1 88px; }
+.treasury-rehearsal dt { color:var(--ac-muted); font-size:.875rem; }
+.treasury-rehearsal dd { margin:0; font-size:1.55rem; font-weight:600; font-variant-numeric:tabular-nums; }
+.treasury-rehearsal .tr-notice { margin-block:14px; border-left:3px solid var(--ac-warn); padding:8px 14px; color:var(--ac-warn); }
+.treasury-rehearsal .tr-notice p { margin-bottom:0; }
+.treasury-rehearsal .tr-file { display:grid; gap:6px; }
+.treasury-rehearsal input[type=file] { min-height:48px; min-width:0; width:100%; }
+.treasury-rehearsal input::file-selector-button { cursor:pointer; padding:8px 12px; min-height:44px; margin-right:12px; border-radius:10px; color:var(--ac-accent); background:var(--ac-surface); border:1px solid var(--ac-border); }
+.treasury-rehearsal table { width:100%; table-layout:fixed; font-size:.875rem; text-align:left; }
+.treasury-rehearsal :is(th,td) { vertical-align:top; border-top:1px solid var(--ac-border); padding:10px 6px; }
+.treasury-rehearsal :is(th,td):first-child { width:4rem; }
+.treasury-rehearsal small { display:block; color:var(--ac-muted); }
+.treasury-rehearsal code { overflow-wrap:anywhere; font-size:.875rem; }
+.treasury-rehearsal p code { display:inline; padding:0; color:inherit; }
+.treasury-rehearsal .tr-command { display:block; padding:14px; background:var(--ac-surface); border-radius:10px; user-select:all; }
+@media (max-width:460px) {
+  .treasury-rehearsal .tr-actions button { width:100%; justify-content:center; }
+  .treasury-rehearsal .tr-balances { display:grid; gap:6px; }
+  .treasury-rehearsal .tr-balances div { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+  .treasury-rehearsal dd { font-size:1.125rem; }
+}

@@ -290,6 +290,14 @@ const COVERAGE = [
     },
   },
   {
+    file: 'components/SiteUpdateNotice.jsx',
+    mode: 'ssr',
+    note: 'Reload is offered only after a stale controller is detected in this document.',
+    load: () => import('../components/SiteUpdateNotice.jsx'),
+    element: (m) => e(m.default),
+    check: (html) => expect(html).toBe(''),
+  },
+  {
     file: 'components/ErrorBoundary.jsx',
     mode: 'ssr',
     load: () => import('../components/ErrorBoundary.jsx'),

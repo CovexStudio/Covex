@@ -5,11 +5,11 @@
 //!
 //! Design notes:
 //!  - The token walk is keyed on the OPCODE BYTE, never on a v0.15.0 enum name, so
-//! it stays correct across the covenant-era opcode renames/additions (KIP-16/17/20):
+//!    it stays correct across the covenant-era opcode renames/additions (KIP-16/17/20):
 //!    a byte that reads as `OpUnknown178` today renders as `OpTxVersion` once the
 //!    `toccata` flag is set, with no change to the parsing.
 //!  - The push-data walk replicates kaspa-txscript 0.15.0's consensus tokenizer
-//! exactly: `OpData1..=OpData75` carry a fixed N data bytes; `OpPushData1/2/4`
+//!    exactly: `OpData1..=OpData75` carry a fixed N data bytes; `OpPushData1/2/4`
 //!    carry a little-endian length prefix (1/2/4 bytes) then that many data bytes;
 //!    every other opcode is a single byte. The test `matches_consensus_tokenizer`
 //!    cross-checks every token (opcode value + pushed data) against the crate's own
@@ -25,19 +25,19 @@
 //!    v2.0.1 node binary; only bytes the KIPs assign a concrete value are mapped, and
 //!    anything uncertain is left as `OpUnknown*` rather than mislabeled.
 //!  - Activation tags follow production kaspad 2.0.1 (rusty-kaspa tag v2.0.1) after
-//! Toccata DAA 474165565, with covenants enabled:
+//!    Toccata DAA 474165565, with covenants enabled:
 //!      * The 7 KIP-10 introspection opcodes (OpTxInputCount 0xb3, OpTxOutputCount 0xb4,
 //!        OpTxInputIndex 0xb9, OpTxInputAmount 0xbe, OpTxInputSpk 0xbf,
-//! OpTxOutputAmount 0xc2, OpTxOutputSpk 0xc3) carry `kip: "KIP-10"` and
-//! `mainnet_live: true`.
+//!        OpTxOutputAmount 0xc2, OpTxOutputSpk 0xc3) carry `kip: "KIP-10"` and
+//!        `mainnet_live: true`.
 //!      * Every other named covenant-era byte (KIP-16 OpZkPrecompile 0xa6, the rest of
 //!        KIP-17 including OpBlake3 and OpCheckSigFromStack, and KIP-20 covenant ids)
-//! also carries `mainnet_live: true`. The v2.0.1 engine executes them when
-//! covenants are enabled. Names were checked against that tag's opcode list:
+//!        also carries `mainnet_live: true`. The v2.0.1 engine executes them when
+//!        covenants are enabled. Names were checked against that tag's opcode list:
 //!        0xd7 is OpCheckSigFromStack, 0xd9 is OpBlake3.
 //! * Disabled after Toccata, and flagged `disabled`: OpLeft, OpRight, Op2Mul,
-//!        Op2Div, OpLShift, OpRShift. OpCat, OpSubstr, OpInvert, OpAnd, OpOr, OpXor,
-//!        OpMul, OpDiv, and OpMod execute.
+//!   Op2Div, OpLShift, OpRShift. OpCat, OpSubstr, OpInvert, OpAnd, OpOr, OpXor,
+//!   OpMul, OpDiv, and OpMod execute.
 //!      * Bytes the engine rejects as InvalidOpcode stay `reserved_unknown`
 //!        (0xca and 0xdb through 0xff). OpVerIf and OpVerNotIf stay always illegal.
 //!
@@ -239,6 +239,7 @@ fn legacy_name(byte: u8) -> Option<&'static str> {
 }
 
 /// Second names rusty-kaspa gives the same byte. An alias is not another opcode.
+#[cfg(test)]
 fn opcode_alias(byte: u8) -> Option<&'static str> {
     Some(match byte {
         0x00 => "Op0",
@@ -752,7 +753,10 @@ mod tests {
         let dis = disassemble(&[0x80, 0x65, 0x95], false);
         assert!(dis.tokens[0].disabled, "OpLeft should be flagged disabled");
         assert!(dis.tokens[1].illegal, "OpVerIf should be flagged illegal");
-        assert!(!dis.tokens[2].disabled, "OpMul executes when covenants are enabled");
+        assert!(
+            !dis.tokens[2].disabled,
+            "OpMul executes when covenants are enabled"
+        );
     }
 
     #[test]
@@ -772,21 +776,33 @@ mod tests {
     }
 }
 
-
 /// Admission policy for new scripts. Skip pushed bytes, including constructor
 /// state and nested scripts. This does not substitute for witness execution.
 pub fn validate_redeem(script: &[u8]) -> Result<(), String> {
-    validate_script(script, false)
+    validate_script(script, Admission::Historical)
+}
+
+/// Keep historical disassembly independent of new compilation and funding.
+/// These checks mirror the released byte policy in frontend/src/lib/opcodePolicy.js.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Admission {
+    Historical,
+    Compile,
+    Fund,
+}
+
+pub fn validate_new_redeem(script: &[u8]) -> Result<(), String> {
+    validate_script(script, Admission::Compile)
 }
 
 /// Only the funding boundary rejects incomplete control flow and unconditional
 /// failures. The editor and disassembler must preserve individual fragments.
 /// This check cannot decide whether a conditional path has a valid witness.
 pub fn validate_deployable_redeem(script: &[u8]) -> Result<(), String> {
-    validate_script(script, true)
+    validate_script(script, Admission::Fund)
 }
 
-fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
+fn validate_script(script: &[u8], admission: Admission) -> Result<(), String> {
     if script.is_empty() {
         return Err("A redeem script cannot be empty.".into());
     }
@@ -794,6 +810,11 @@ fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
     let mut branches = Vec::new();
     while at < script.len() {
         let op = script[at];
+        if op == 0xa6 && admission != Admission::Historical {
+            return Err(format!(
+                "OpZkPrecompile (0xa6) at byte {at} is for historical inspection only. Remove the proof instruction before creating a new lock."
+            ));
+        }
         if is_disabled_byte(op) || is_always_illegal_byte(op) || is_unknown_byte(op) {
             let reason = if is_disabled_byte(op) {
                 "disabled"
@@ -807,9 +828,10 @@ fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
                 opcode_name(op, true)
             ));
         }
-        let (data, next) = crate::covenant_builder::script_op_at(script, at)
-            .ok_or_else(|| format!("Incomplete data push at byte {at}. Check the length and data."))?;
-        if funding {
+        let (data, next) = crate::covenant_builder::script_op_at(script, at).ok_or_else(|| {
+            format!("Incomplete data push at byte {at}. Check the length and data.")
+        })?;
+        if admission == Admission::Fund {
             match op {
                 0x63 | 0x64 => branches.push(at),
                 0x67 | 0x68 if branches.is_empty() => {
@@ -831,10 +853,11 @@ fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
             }
             // Kaspa treats empty, zero and negative zero as false.
             if next == script.len() && branches.is_empty() {
-                let false_push = op == 0 || data.is_some_and(|bytes| match bytes.split_last() {
-                    None => true,
-                    Some((last, rest)) => last & 0x7f == 0 && rest.iter().all(|&b| b == 0),
-                });
+                let false_push = op == 0
+                    || data.is_some_and(|bytes| match bytes.split_last() {
+                        None => true,
+                        Some((last, rest)) => last & 0x7f == 0 && rest.iter().all(|&b| b == 0),
+                    });
                 if false_push {
                     return Err(format!(
                         "The final push at byte {at} is always false. End the script with the condition that authorizes the spend."
@@ -845,26 +868,38 @@ fn validate_script(script: &[u8], funding: bool) -> Result<(), String> {
         at = next;
     }
     if let Some(at) = branches.last() {
-        return Err(format!("The branch at byte {at} is missing OpEndIf. Close it before funding."));
+        return Err(format!(
+            "The branch at byte {at} is missing OpEndIf. Close it before funding."
+        ));
     }
     Ok(())
 }
 
 #[test]
 fn impossible_funding_paths_fail_without_rejecting_conditional_exits() {
-    for hex in ["00", "0180", "020000", "4c00", "6a", "8951", "5163", "6768", "51636868"] {
+    for hex in [
+        "00", "0180", "020000", "4c00", "6a", "8951", "5163", "6768", "51636868",
+    ] {
         let script = hex::decode(hex).unwrap();
         validate_redeem(&script).unwrap();
         assert!(validate_deployable_redeem(&script).is_err(), "{hex}");
     }
-    for hex in ["00636a6851", "516351676a68", "51016a758b", "026368", "020100", "0181"] {
+    for hex in [
+        "00636a6851",
+        "516351676a68",
+        "51016a758b",
+        "026368",
+        "020100",
+        "0181",
+    ] {
         validate_deployable_redeem(&hex::decode(hex).unwrap()).unwrap();
     }
 }
 
 #[test]
 fn admission_matches_every_atlas_row_and_skips_push_data() {
-    let atlas: serde_json::Value = serde_json::from_str(include_str!("../../docs/covenant-lab/covenant-atlas.json")).unwrap();
+    let atlas: serde_json::Value =
+        serde_json::from_str(include_str!("../../docs/covenant-lab/covenant-atlas.json")).unwrap();
     let rows = atlas["opcodes"]["table"].as_array().unwrap();
     assert_eq!(rows.len(), 256);
     for (byte, row) in rows.iter().enumerate() {
@@ -875,7 +910,29 @@ fn admission_matches_every_atlas_row_and_skips_push_data() {
             76..=78 => op.resize(1 + (1 << (byte - 76)), 0),
             _ => {}
         }
-        assert_eq!(validate_redeem(&op).is_ok(), row["engine_executable"], "byte {byte}");
+        assert_eq!(
+            validate_redeem(&op).is_ok(),
+            row["engine_executable"],
+            "byte {byte}"
+        );
     }
     assert!(validate_redeem(&[0x4e, 255, 255, 255, 255]).is_err());
+}
+
+#[test]
+fn op2_forbids_new_locks_without_reinterpreting_history_or_pushed_data() {
+    for op in [0xa6, 0xdb, 0xdc, 0xdd, 0xe0, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5] {
+        let skipped = [0x00, 0x63, op, 0x68, 0x51];
+        assert!(!disassemble(&skipped, true).tokens.is_empty());
+        for raw in [&[op][..], &skipped[..]] {
+            assert!(validate_new_redeem(raw).is_err());
+            let error = validate_deployable_redeem(raw).expect_err("no new lock");
+            assert!(error.contains(&format!("0x{op:02x}")));
+        }
+        for width in [&[1][..], &[0x4c, 1], &[0x4d, 1, 0], &[0x4e, 1, 0, 0, 0]] {
+            let script = [width, &[op, 0x75, 0x51]].concat();
+            validate_new_redeem(&script).unwrap();
+            validate_deployable_redeem(&script).unwrap();
+        }
+    }
 }

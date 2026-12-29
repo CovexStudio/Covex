@@ -35,7 +35,7 @@ export default function ChessReplay({ origin, row, flip }) {
   return <details className="ev-chess" onToggle={e => expand(e.currentTarget.open)}>
     <summary>Review boards ({history.length} seen)</summary>
     {open && <>
-      <p>Read-only positions observed in this tab. The game board above stays live.</p>
+      <p>Positions recorded in this tab. Reviewing a move leaves the game board unchanged.</p>
       <div>
         <button type="button" disabled={!previous} onClick={() => pick(pointKey(previous))}>Earlier</button>
         <span aria-live="polite">Ply {current.ply}</span>

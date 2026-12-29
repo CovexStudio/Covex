@@ -1,3 +1,4 @@
+import { explorePageKey } from './explorePageKey.js';
 // A raffle ticket spend consumes the previous P2SH and locks a larger coin at a
 // new script hash. Explore and the hall still name the original deploy tx, so
 // they must follow that hop or the event looks spent.
@@ -28,7 +29,9 @@ function outputAddress(output) {
 }
 
 function txIdOf(row) {
-  return String(row?.transaction_id || row?.transactionId || row?.tx_id || '').toLowerCase();
+  const ids = [row?.transaction_id, row?.transactionId, row?.tx_id].filter(v => v != null);
+  const id = typeof ids[0] === 'string' ? ids[0].toLowerCase() : '';
+  return ids.every(v => typeof v === 'string' && v.toLowerCase() === id) ? id : '';
 }
 
 /** Data pushes of a signature script, in order. */
@@ -90,14 +93,21 @@ export function pickContinuationOutput(tx, originTxId) {
   let candidate = null;
   for (const [index, output] of tx.outputs.entries()) {
     const address = outputAddress(output);
-    const raw = output?.script_public_key ?? output?.scriptPublicKey?.scriptPublicKey ?? output?.scriptHex;
-    const script = typeof raw === 'string' ? raw.toLowerCase().replace(/^0000/, '') : '';
-    if (!address.startsWith('kaspa:p') && !script.startsWith('aa20')) continue;
+    const scripts = [output?.script_public_key, output?.scriptPublicKey?.scriptPublicKey, output?.scriptHex]
+      .filter(v => v != null).map(v => typeof v === 'string' ? v.toLowerCase().replace(/^0000/, '') : '');
+    const addresses = [output?.script_public_key_address, output?.scriptPublicKeyAddress, output?.address];
+    if (!addresses.some(a => typeof a === 'string' && a.startsWith('kaspa:p')) &&
+        !scripts.some(s => s.startsWith('aa20'))) continue;
     const amountSompi = uint64(output?.amount ?? output?.value);
     const expected = p2shScript(address);
-    if (candidate || !expected || !amountSompi || (raw != null && script !== expected) ||
+    // A row may carry both RPC and explorer field names. Disagreement
+    // invalidates this observation, even if one spelling looks correct.
+    if (candidate || !expected || !amountSompi || scripts.some(s => s !== expected) ||
+        addresses.some(a => a != null && a !== address) ||
+        [output.amount, output.value].some(v => v != null && uint64(v) !== amountSompi) ||
         (output.index !== undefined && safeUint(output.index) !== index) ||
-        (output.script_public_key_version !== undefined && safeUint(output.script_public_key_version) !== 0)) return null;
+        [output.script_public_key_version, output.scriptPublicKey?.version]
+          .some(v => v !== undefined && safeUint(v) !== 0)) return null;
     candidate = { txId, index, address, amountSompi };
   }
   return candidate;
@@ -142,15 +152,15 @@ export async function followLiveP2sh({
 }
 
 export function followKeyOf(row) {
-  return String(row?.tx_id || row?.id || '').split(':')[0].toLowerCase();
+  return explorePageKey(row?.tx_id || row?.id, row?.outpoint_index)?.key;
 }
 
 /** Prefer the continuation coin so a ticket spend is not labelled SPENT/Settled. */
 export function liveReadingWithFollow(covenant, liveBalances, follows) {
   const id = followKeyOf(covenant);
-  const hop = follows && follows[id];
+  const hop = id && follows?.[id];
   const sompi = safeUint(hop?.amountSompi ?? lockedSompiFromKas(String(hop?.kas)));
-  if (sompi && pagePoint(covenant?.tx_id || covenant?.id, covenant?.outpoint_index)?.index === 0) {
+  if (sompi) {
     return { status: 'ok', sompi, kas: sompi / 1e8 };
   }
   const addr = covenant && covenant.address;

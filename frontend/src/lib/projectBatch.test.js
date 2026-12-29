@@ -13,6 +13,7 @@ import {findBatchCoins,planProjectBatch,exportProjectBatch,readBatchProject} fro
 import {openPartial,signMine} from './platform/cosign.js';
 import {cosignBody,inspectCosign} from './platform/cosignReview.js';
 import {previewSignPskt} from '../wallet/ext/signPskt.js';
+import {sampleObservation} from './partialRecovery.fixture.js';
 import {reviewPartial} from './partialRecovery.js';
 
 const network='mainnet'; // local wire format only
@@ -42,7 +43,8 @@ function setup(first=project('vault'),second=project('savings')){
     return Response.json(rows.filter(x=>x.address===who));
   };
   const lookup=()=>findBatchCoins(config,{fetchImpl});
-  const evidence=id=>JSON.stringify({network,spendId:id,coins:rows.map(({outpoint,utxoEntry:c})=>({
+  const evidence=id=>JSON.stringify({network,spendId:id,observation:sampleObservation(),coins:rows.map(({outpoint,utxoEntry:c})=>({
+    unspent:true,blockDaaScore:c.blockDaaScore,
     txid:outpoint.transactionId,index:outpoint.index,amountSompi:c.amount,version:0,
     scriptHex:c.scriptPublicKey.scriptPublicKey,isCoinbase:false,covenantId:null}))});
   return {config,rows,fetchImpl,lookup,evidence};
@@ -178,7 +180,7 @@ function wire(plan,body,index){
   }),n(tx.outputs.length,2),...tx.outputs.flatMap(o=>[n(o.amount,8),n(0,2),data(o.scriptPublicKey.scriptPublicKey),n(0,1)]),n(index,2)]);
 }
 function replay(buffer,ok){
-  const run=spawnSync(exe,['replay2',Buffer.from(buffer).toString('hex')],{timeout:5000,stdio:'pipe',env:{}});
+  const run=spawnSync(exe,['replay2-stdin'],{input:Buffer.from(buffer),timeout:5000,stdio:'pipe',env:{}});
   expect(run.status).toBe(ok?0:1);
   if(!ok)expect(String(run.stderr)).toMatch(/^(VerifyError|EvalFalse|EqualVerify|NumEqualVerify|NullFail|CheckSigVerify|CheckMultiSigVerify|InvalidStackOperation|UnsatisfiedLockTime|InvalidSignature)/);
 }

@@ -8,7 +8,7 @@ import { useWallet } from '../components/WalletContext';
 import { extractSpec, summarize } from '../lib/covenantSpec/extract.js';
 import { challenge, eventRecord, getClaim, saveSite, siteDigest } from '../lib/claim/claimApi.js';
 import { controlOf, daaFromUtc, daaLine, kasLine, readoutFace, utcOfDaa } from '../lib/claim/callForm.js';
-import { claimEvidence, claimRouteMatches, EVIDENCE_LIFETIME } from '../lib/designEvidence.js';
+import { claimEvidence, claimRouteMatches, EVIDENCE_LIFETIME, previewScript } from '../lib/designEvidence.js';
 import { liveRedeemFor } from '../lib/claim/liveRedeem.js';
 import { addressOfXonly, bytesToHex, decodeState, fieldLabel, plainText, readableText, siteModel, typeLabel } from '../lib/claim/claimModel.js';
 import ClaimCallPanel from './ClaimCallPanel.jsx';
@@ -239,6 +239,29 @@ function EditPanel({ claim, model, address, signMessage, onSaved }) {
   );
 }
 
+// A missing claim does not establish anything about the underlying covenant.
+function ClaimNotice({ error, retry }) {
+  const absent = error === 'not_claimed';
+  const action = 'cs-btn ' + (absent ? 'cs-btn-solid' : 'cs-btn-ghost cs-btn-sm');
+  return (
+    <section className="cs-panel" role={error && !absent ? 'alert' : 'status'}>
+      {error ? <>
+        <p className="cs-label">{absent ? 'Not claimed' : 'Claim unavailable'}</p>
+        <p className="cs-panel-lede">{absent
+          ? 'No claim was found for this covenant on Covex. If it is yours, you can prove it and publish an interface.'
+          : error}</p>
+        <div className="cl-row">
+          {absent
+            ? <Link className={action} style={{ minHeight: 44 }} to="/claim">Claim a covenant</Link>
+            : <button type="button" className={action} style={{ minHeight: 44 }} onClick={retry}>Try again</button>}
+        </div>
+      </> : <p className="cl-pending">
+        <span className="cl-spin" aria-hidden="true" />Reading the claim and its coin
+      </p>}
+    </section>
+  );
+}
+
 export default function ClaimedSite() {
   const { hash } = useParams();
   // Navigation must detach the old claim, including any late network result.
@@ -260,21 +283,22 @@ function ClaimView({ hash }) {
     reading.current = job;
     const timeout = setTimeout(() => {
       job.abort();
-      setError('The claim took too long to load. Try again.');
+      setError('The claim took too long to load. Its status is unknown.');
     }, 20000);
     job.signal.addEventListener('abort', () => clearTimeout(timeout), { once:true });
     getClaim(hash, {signal:job.signal}).then(d => {
       if (job.signal.aborted) return;
       if (d.notFound) setError('not_claimed');
-      else if (!claimRouteMatches(hash,d)) setError('Covex could not match this page to a claim.');
-      else {
+      else if (!claimRouteMatches(hash,d) || previewScript(d.claim.redeem_hex)?.hash !== d.claim.script_hash) {
+        setError('Covex could not match this page to a claim.');
+      } else {
         const now = Date.now();
         setStamp({receivedAt:now, now});
         setData(d);
         setError('');
       }
     }).catch(() => {
-      if (!job.signal.aborted) setError('The claim could not be loaded. Try again.');
+      if (!job.signal.aborted) setError('The claim could not be loaded. Its status is unknown.');
     }).finally(() => clearTimeout(timeout));
   }, [hash]);
   useEffect(() => {
@@ -286,6 +310,15 @@ function ClaimView({ hash }) {
       reading.current?.abort();
     };
   }, [load]);
+  function retry(event) {
+    // Removing the retry control must not return focus to the covered page
+    // or briefly expose a previously loaded claim while checking again.
+    event.currentTarget.closest('[role="dialog"]')?.focus({ preventScroll: true });
+    setData(null);
+    setStamp(null);
+    setError('');
+    load();
+  }
   function afterSend() {
     clearTimeout(refresh.current);
     refresh.current = setTimeout(load, 5000);
@@ -359,11 +392,7 @@ function ClaimView({ hash }) {
     return (
       <div className="cs-site cx-site" data-theme={theme || undefined} style={{ '--cs-accent': accent }}>
         {top}
-        <main className="cl-wrap"><section className="cs-panel" role={error ? 'alert' : 'status'}>
-          {error === 'not_claimed' ? (<><p className="cs-label">Not claimed</p><p className="cs-panel-lede">Nobody has claimed this covenant on Covex yet. If it is yours, prove it and its interface appears here.</p><div className="cl-row"><Link className="cs-btn cs-btn-solid" to="/claim">Claim a covenant</Link></div></>)
-            : error ? (<><p className="cs-label">Could not load</p><p className="cs-panel-lede">{error}</p><button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={load}>Try again</button></>)
-              : (<p className="cl-pending"><span className="cl-spin" aria-hidden="true" />Reading the claim and its coin</p>)}
-        </section></main>
+        <main className="cl-wrap"><ClaimNotice error={error} retry={retry} /></main>
       </div>
     );
   }

@@ -74,7 +74,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import { preview } from 'vite';
 import { classifyRequest, FATAL_VERDICTS } from '../e2e/fixtures/moneyGuard.js';
-import { STUB_COVENANT, STUB_CUSTOM_UI_COVENANT, stubBackend, stubWalletExtension } from '../e2e/fixtures/apiStubs.js';
+import { STUB_COVENANT, STUB_CUSTOM_UI_COVENANT, stubBackend } from '../e2e/fixtures/apiStubs.js';
 import { readRouterRoutes } from './asset-graph-routes.mjs';
 import {
   SELF,
@@ -600,7 +600,6 @@ async function fetchDocument(spec, ctx) {
 
 async function measurePage(browser, spec, ctx) {
   const { target, baseUrl, selves, pageTimeoutMs, expectWasm, probe, candidate } = ctx;
-  const readOnly = target === 'production';
   const device = spec.device === 'mobile' ? devices['Pixel 7'] : devices['Desktop Chrome'];
   const context = await browser.newContext({
     ...device,
@@ -663,6 +662,32 @@ async function measurePage(browser, spec, ctx) {
       if (consoleMessages.samples.length < 5) consoleMessages.samples.push(text.replace(/https?:\/\/[^\s"']+/g, '<url>').slice(0, 160));
     }
   });
+  // A fast document replacement can finish before the first evaluate()
+  // reads its token. Partition requests on the committed top-level
+  // navigation, before any destination code can run. Hash changes and
+  // history.replaceState have no document request and stay together.
+  const replacedDocuments = [];
+  let activeDocument = null, nextDocument = null;
+  page.on('framenavigated', frame => {
+    if (frame !== page.mainFrame() || !nextDocument) return;
+    if (activeDocument) {
+      const earlier = requests.filter(r => r !== nextDocument);
+      replacedDocuments.push({
+        url: activeDocument.url,
+        distinct_requests: sortedUnique(earlier.map(r => `${r.method} ${r.type} ${r.url}`)),
+        request_count: earlier.length,
+        probe_violation_count: records.filter(r => r.kind === 'csp').length,
+        websocket_count: websockets.length,
+        browser_reported_hashes: sortedUnique([...consoleHashes]),
+      });
+      requests.splice(0, requests.length, nextDocument);
+      records.length = 0;
+      websockets.length = 0;
+      consoleHashes.clear();
+    }
+    activeDocument = nextDocument;
+    nextDocument = null;
+  });
   page.on('request', (req) => {
     lastRequestAt = Date.now();
     let frame = null;
@@ -671,7 +696,9 @@ async function measurePage(browser, spec, ctx) {
     } catch {
       frame = null;
     }
-    requests.push({ url: req.url(), type: req.resourceType(), method: req.method(), frame: frame ? frameTagOf(frame) : 'worker' });
+    const row = { url: req.url(), type: req.resourceType(), method: req.method(), frame: frame ? frameTagOf(frame) : 'worker' };
+    requests.push(row);
+    if (row.frame === 'top' && row.type === 'document' && req.isNavigationRequest()) nextDocument = row;
   });
 
   await page.route('**/*', async (route) => {
@@ -685,7 +712,7 @@ async function measurePage(browser, spec, ctx) {
     }
     const tag = frame ? frameTagOf(frame) : 'worker';
     const type = req.resourceType();
-    const verdict = classifyRequest(url, req.method(), { allowOrigins: [baseUrl], readOnly });
+    const verdict = classifyRequest(url, req.method(), { allowOrigins: [baseUrl] });
     if (FATAL_VERDICTS.has(verdict.verdict)) {
       // A write the page attempted in read-only mode is BLOCKED and recorded: the attempt is a
       // fact about the page (a covenant page posts its redeem script to the decoder), the
@@ -703,7 +730,7 @@ async function measurePage(browser, spec, ctx) {
         return;
       }
       try {
-        const res = await route.fetch();
+        const res = await route.fetch({maxRedirects: 0});
         const headers = { ...res.headers() };
         delete headers['content-encoding'];
         delete headers['content-length'];
@@ -738,9 +765,9 @@ async function measurePage(browser, spec, ctx) {
     // frame is never rendered.
     let requestPath = '';
     try { requestPath = new URL(url).pathname; } catch { requestPath = ''; }
-    if (type === 'document' && requestPath === '/creator-frame.html') {
+    if (verdict.verdict === "allow" && type === "document" && requestPath === '/creator-frame.html') {
       try {
-        const res = await route.fetch();
+        const res = await route.fetch({maxRedirects: 0});
         const headers = { ...res.headers() };
         delete headers['content-encoding'];
         delete headers['content-length'];
@@ -774,15 +801,15 @@ async function measurePage(browser, spec, ctx) {
       else await route.abort('blockedbyclient');
       return;
     }
-    // production: live chain hosts are never fanned out onto; other reads may load.
+    // Record off-origin attempts but never let the census contact those services.
     if (verdict.verdict === 'live-node') await route.abort('blockedbyclient');
     else await route.continue();
   });
   if (target === 'local') {
     // Registered AFTER the recorder so they run FIRST (Playwright runs the last-registered
     // handler first): the stubbed backend answers /api before the recorder ever sees it.
-    await stubBackend(page);
-    await stubWalletExtension(page);
+    await stubBackend(page, baseUrl);
+    // Use a blank profile. No extension, wallet account or provider is installed.
   }
   await page.routeWebSocket('**/*', (ws) => {
     let tag = 'top';
@@ -830,14 +857,8 @@ async function measurePage(browser, spec, ctx) {
       if (nowDoc === null) sawUnreadable = true;
       if (nowDoc && settlingDoc && nowDoc !== settlingDoc) {
         settlingDoc = nowDoc;
-        // Everything recorded so far belongs to the document that was just replaced. A frame
-        // it mounted, a request it made, a socket it opened: none of it is this page's policy
-        // surface, and leaving it in the log made /tool measure two different ways depending on
-        // whether the abandoned shell had mounted its frame before the redirect fired.
-        records.length = 0;
-        requests.length = 0;
-        websockets.length = 0;
-        consoleHashes.clear();
+        // The navigation listener has already separated the two documents.
+        // Keep requests made by the destination before this polling tick.
         await page.waitForLoadState('load', { timeout: 4000 }).catch(() => {});
         await page.waitForFunction(() => window.__agIdle === true, null, { timeout: 4000 }).catch(() => {});
         loadAt = Date.now();
@@ -857,21 +878,26 @@ async function measurePage(browser, spec, ctx) {
         await sleep(500);
         continue;
       }
-      if (sinceReq > 1500 && sinceMut > 1000) break;
+      // A mounted DAG frame schedules its first relay check four seconds
+      // later. A quiet shell can settle before that, while a busy shell
+      // observes the fetch. Wait for the real top-level request in both
+      // cases. Keep the existing document cap and post-request quiet period.
+      if (sinceReq > 1500 && sinceMut > 1000) {
+        const probing = await page.evaluate(() => !!document.querySelector('iframe.dag-frame'))
+          .catch(() => true);
+        if (!probing || requests.some(r => r.frame === 'top' && r.type === 'fetch' &&
+          r.method === 'GET' && r.url.startsWith(new URL('/dag/?', baseUrl).href))) break;
+      }
       await sleep(250);
     }
     // FINAL RECONCILIATION. The per-tick check can miss a replacement whose whole transition
     // happened while the token was unreadable, which is what a loaded machine produces. Read it
     // once more here: if the document is not the one that was settled, or the token was ever
-    // unreadable, drop what the abandoned document recorded and settle the new one before the
+    // unreadable, settle the new document again without erasing its requests before the
     // census. Without this, /tool measured a DAG frame and a font request on a static page that
     // can contain neither, on some runs and not others.
     const finalDoc = await page.evaluate(() => window.__agDocId).catch(() => null);
     if (finalDoc && settlingDoc && (finalDoc !== settlingDoc || sawUnreadable)) {
-      records.length = 0;
-      requests.length = 0;
-      websockets.length = 0;
-      consoleHashes.clear();
       await page.waitForLoadState('load', { timeout: 4000 }).catch(() => {});
       await page.waitForFunction(() => window.__agIdle === true, null, { timeout: 4000 }).catch(() => {});
       await sleep(1200);
@@ -898,6 +924,7 @@ async function measurePage(browser, spec, ctx) {
     result.elapsedMs = Date.now() - t0;
     await context.close().catch(() => {});
   }
+  result.replacedDocuments = replacedDocuments;
   result.records = records;
   result.requests = requests;
   result.websockets = websockets;
@@ -1074,6 +1101,7 @@ function buildPageRecord(spec, m, selves, baseUrl) {
     elapsed_ms: m.elapsedMs,
     settle_ms: m.settleMs || null,
     request_count: m.requests.length,
+    replaced_documents: m.replacedDocuments || [],
     distinct_requests: [...seenUrls.keys()].sort(byteOrder).slice(0, 400),
     child_frame_requests: Object.fromEntries(Object.keys(childFrameRequests).sort(byteOrder).map((k) => [k, sortedUnique([...childFrameRequests[k]])])),
     data_blocks: sortedUniqueObjects(dataBlocks),

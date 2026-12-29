@@ -71,3 +71,18 @@ export function registerDrawerOpener(entry) {
     if (!drawerOpeners.length && typeof window !== 'undefined') window.removeEventListener('covex:open-wallet-drawer', dispatchDrawerOpen);
   };
 }
+
+// Help on mobile may open on a recovery, source or co-signing route. Only
+// public event paths belong on the clipboard, never a query or a fragment.
+export function mobileEventUrl(location) {
+  const path = location?.pathname;
+  if (typeof path !== 'string' || !location.origin) return '';
+  const covenant = /^\/covenant\/[a-f0-9]{64}\/?$/i;
+  const event = /^\/(?:covenant\/e|(?:studio\/)?c)\/[a-f0-9]{64}(?:\/[a-f0-9]{64})?\/?$/i;
+  const game = /^\/(?:studio\/)?c\/(?:raffle\/[a-f0-9]{64}|chess\/[a-f0-9]{64}\/[a-f0-9]{64})\/?$/i;
+  if (![covenant,event,game].some(rule=>rule.test(path))) return '';
+  try {
+    const origin = new URL(location.origin);
+    return origin.origin === location.origin && /^https?:$/.test(origin.protocol) ? origin.origin + path : '';
+  } catch { return ''; }
+}

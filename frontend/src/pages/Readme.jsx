@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 import IntentPaths from '../components/IntentPaths.jsx';
 
@@ -26,7 +27,7 @@ const A = 'text-kaspa-green underline-offset-4 hover:underline light:text-teal-7
 
 function H2({ id, children }) {
   return (
-    <h2 id={id} className="scroll-mt-28 mt-14 max-w-3xl h-page text-white light:text-slate-900">
+    <h2 id={id} data-focus-fragment="" tabIndex={-1} className="scroll-mt-28 mt-14 max-w-3xl h-page text-white light:text-slate-900">
       {children}
     </h2>
   );
@@ -51,7 +52,7 @@ const RESULT_ROWS = [
 
 export default function Readme() {
   return (
-    <div className="cx-readme relative pb-24">
+    <div data-covex-document="readme" className="cx-readme relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">How Covex works</p>
@@ -67,7 +68,7 @@ export default function Readme() {
           <Link to="/roadmap" className={A + " mt-3 inline-flex min-h-11 items-center"}>What’s next for Covex</Link>
         </header>
 
-        <div className="mt-8 max-w-[40rem]">
+        <div className="doc-entry mt-8 max-w-[40rem]">
           <p className="mb-3 text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Start here</p>
           <IntentPaths />
         </div>
@@ -92,7 +93,7 @@ export default function Readme() {
           <section>
             <H2 id="path">From code to publication</H2>
             <p className={P}>
-              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
+              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to draft the interface locally without a wallet or return to a funded project.
             </p>
             <ol className="cx-tiles mt-6">
               {PATH_STEPS.map(([t, d]) => (
@@ -174,7 +175,8 @@ export default function Readme() {
               A price, countdown or score can help explain an event. Only the evidence checked by the script affects a spend. For eligible events, choose Remix to inspect the code and create your own local draft.
             </p>
             <p className={P}>
-              Players can chat inside an event. Messages are sent on Kaspa and sealed so only the people in the chat can read them.
+              Some events offer chat on Kaspa. Each message costs a network fee. Anyone can read open messages.
+              Direct messages are encrypted, but the event interface sees the text you type.
             </p>
           </section>
 

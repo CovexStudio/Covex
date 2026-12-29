@@ -1,3 +1,4 @@
+import { opcodeReadiness } from './opcodePolicy.js';
 // A project contains public conditions. Signers, answers and witness material never enter it.
 import { schnorr } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
@@ -6,7 +7,7 @@ import { hexToBytes as bytes, bytesToHex as hex } from '@noble/hashes/utils';
 import { memberInputToXonly } from './multiparty/kaspaAddress.js';
 import { scriptNumberLE, lockTimeNumberLE, redeemMultisig } from './composer/redeem.js';
 import { kaspaScriptArtifact, normalizeScriptHex, walkOpcodes } from './kaspaScript.js';
-import { resolveKaspaScript, opcodeLabel, opcodeFamily } from './opcodeScript.js';
+import { resolveKaspaScript, decodeKaspaScript, opcodeLabel, opcodeFamily } from './opcodeScript.js';
 import { opcodeReference, FAILS_WHEN_RUN } from './opcodeReference.js';
 import { previewSignPskt } from '../wallet/ext/signPskt.js';
 import atlas from '../generated/covenant-atlas.json';
@@ -14,7 +15,7 @@ import atlas from '../generated/covenant-atlas.json';
 export const palette = atlas.opcodes.table.map(row => {
   const name = opcodeLabel(row);
   return { ...row, name, family:opcodeFamily(row.byte), ...opcodeReference(name,row.byte,row.class),
-    usable:row.engine_executable && !FAILS_WHEN_RUN.has(name) };
+    usable:row.engine_executable && opcodeReadiness(row.byte,'author').allowed && !FAILS_WHEN_RUN.has(name) };
 });
 export const blocks = {
   approve:'One signature', quorum:'Multiple signatures', time:'After a DAA score', delay:'Relative delay',
@@ -342,7 +343,7 @@ function portable(p){
   // Preserve unknown raw bytes, even if execution is unsupported. Never save witness values.
   if(p.raw.trim()){
     const raw=normalizeScriptHex(p.raw);
-    const resolved=resolveKaspaScript(p.raw);
+    const resolved=decodeKaspaScript(p.raw);
     guard(resolved.ok||even(raw),'Use complete raw bytes to keep an opaque script.');
     return {format:'raw',bytes:resolved.ok?resolved.hex:raw};
   }
@@ -350,13 +351,43 @@ function portable(p){
   const c=compileProject(p,p.network);
   return {format:'compiled',bytes:c.redeem,commitment:c.lock,paths:c.paths.map(({stack,controls,lock,sequence})=>({stack,controls,lock,sequence}))};
 }
+const maxProjectBytes=160000;
+const utf8Size=text=>new TextEncoder().encode(text).length;
 export function exportProject(p){
   const data={project:p,artifact:portable(p)};
-  return JSON.stringify({...data,checksum:hash(new TextEncoder().encode(canonical(data)))},null,2);
+  const document={...data,checksum:hash(new TextEncoder().encode(canonical(data)))};
+  const pretty=JSON.stringify(document,null,2);
+  if(utf8Size(pretty)<=maxProjectBytes)return pretty;
+  // Keep the same checksum and order when whitespace alone exceeds the limit.
+  const compact=JSON.stringify(document);
+  guard(utf8Size(compact)<=maxProjectBytes,'This project exceeds 160 KB. Keep a copy of the original and reduce its size before exporting.');
+  return compact;
+}
+
+// JSON.parse checks grammar, but silently keeps the last duplicate property
+// and rounds fractional numbers. Inspect the tokens before trusting its result.
+// v1 only permits numeric literals for the schema and the 1 to 4 quorum threshold.
+function readProjectDocument(source) {
+  let obj;
+  try { obj=JSON.parse(source); } catch { throw Error('Check the project JSON syntax. Keep your original file.'); }
+  const fields=[];
+  const tokens=/"(?:\\.|[^"\\])*"\s*:?|[{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  for(const [token] of source.matchAll(tokens)){
+    if(token==='{'||token==='['){
+      guard(fields.length<12,'Reduce nested structures in the project.');
+      fields.push(new Set());
+    } else if(token==='}'||token===']')fields.pop();
+    else if(token.endsWith(':')){
+      const key=JSON.parse(token.slice(0,-1));
+      guard(!fields.at(-1).has(key),'Remove duplicate project fields before importing.');
+      fields.at(-1).add(key);
+    } else if(token[0]!=='"')guard(/^[1-4]$/.test(token),'Check the project version and whole-number thresholds.');
+  }
+  return obj;
 }
 export function importProject(source,network){
-  guard(typeof source==='string' && source.length<160000,'Select a project smaller than 160 KB.');
-  const obj=JSON.parse(source);
+  guard(typeof source==='string' && source.length<=maxProjectBytes && utf8Size(source)<=maxProjectBytes,'Select a project up to 160 KB.');
+  const obj=readProjectDocument(source);
   fields(obj,['project','artifact','checksum']);
   validateProject(obj.project,network);
   const rebuilt=JSON.parse(exportProject(obj.project));

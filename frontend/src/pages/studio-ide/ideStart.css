@@ -47,7 +47,12 @@
 .ide-picker-root .source-unavailable{max-width:48ch;margin:12vh auto;padding:24px;color:var(--ide-dim);line-height:1.55}
 .ide-picker-root .source-unavailable h1{font-size:21px;color:var(--ide-text,#edf3f7);font-weight:600;margin-bottom:12px}
 .ide-picker-root .source-unavailable a{display:inline-flex;align-items:center;color:var(--ide-accent,#49eacb);min-height:44px}
-.ide-picker-root .ide-picker-stage #build-desk{padding-block:10px calc(28px + env(safe-area-inset-bottom))!important;max-width:none;width:100%;margin:0 auto}
+.ide-picker-root .ide-picker-stage #build-desk{padding-bottom:calc(28px + env(safe-area-inset-bottom))!important;max-width:none;width:100%;margin:0 auto}
+.ide-picker-root .ide-picker-stage #build-desk:not([data-expanded=true]){padding-top:10px!important}
+.ide-picker-root .ide-picker-stage #build-desk[data-expanded=true] {
+  padding-top:calc(12px + env(safe-area-inset-top,0px));
+  padding-inline:calc(12px + env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-right,0px));
+}
 .ide-picker-root #build-desk .source-row{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;color:var(--desk-ink);padding-block:0 6px}
 .ide-picker-root #build-desk .source-row input{min-width:0;width:clamp(170px,32vw,460px);max-width:100%;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;font-weight:580;font-size:16px;min-height:40px}
 .ide-picker-root #build-desk .source-row input:hover{border-color:var(--desk-rule)}

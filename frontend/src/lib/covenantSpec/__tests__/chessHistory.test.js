@@ -53,6 +53,8 @@ describe('Historical board evidence', () => {
     const id = n => String(n).repeat(64);
     const cid = id(6);
     const contract = { verified:true, table:{name:'Sample clock'}, contract:'ChessMux', template_hash:id(4),
+      source_sha256:id(7),source_url:'/covenant-src/v/'+id(7)+'.sil',compiled_template_hash:id(4),
+      checks:[{ok:true,want:id(7),got:id(7)},{ok:true,want:id(4),got:id(4)}],
       prefix_hex:'6b',state_len:65,suffix_hex:'6c040102030487',state_fields:['board'],
       abi:{route:{dispatch_tag:'01020304',params:[]}} };
     const redeem = board => '6b40'+board+contract.suffix_hex;

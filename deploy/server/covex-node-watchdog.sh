@@ -52,6 +52,7 @@
 #   covex-node-watchdog.sh                # probe, update state, notify if the rules below say so
 #   covex-node-watchdog.sh --no-notify    # probe and report; never contacts anybody
 #   covex-node-watchdog.sh --explain      # as above, plus the full evidence it reasoned from
+#   covex-node-watchdog.sh --ack <incident-id> <primary|backup>
 #   covex-node-watchdog.sh --status       # print the current persisted state and exit
 #
 # EXIT CODES
@@ -67,6 +68,7 @@ BACKEND_UNIT=${COVEX_WD_BACKEND_UNIT:-covex-backend.service}
 EXTRA_UNITS=${COVEX_WD_EXTRA_UNITS:-}
 STATE_DIR=${COVEX_WD_STATE:-/var/lib/covex-node-watchdog}
 NOTIFY=${COVEX_WD_NOTIFY:-/usr/local/sbin/covex-notify.sh}
+BACKUP_NOTIFY=${COVEX_WD_BACKUP_NOTIFY:-}
 FIXTURE=${COVEX_WD_FIXTURE_DIR:-}
 
 # ---- thresholds, and why they are these numbers -------------------------------------------------
@@ -104,6 +106,16 @@ IBD_MAX_S=${COVEX_WD_IBD_MAX_S:-21600}
 # payment confirmed half an hour late is still noticed the same day.
 MAX_BEHIND_DAA=${COVEX_WD_MAX_BEHIND_DAA:-20000}
 
+# Serialize a human acknowledgment with the timer's atomic state updates.
+# Only the incident ID and on-call role are recorded.
+ACK=0
+if [ "${1:-}" = "--ack" ]; then
+  [ "$#" -eq 3 ] || exit 64
+  ACK=1
+  ACK_ID=$2
+  ACK_ROLE=$3
+  shift 3
+fi
 DO_NOTIFY=1
 EXPLAIN=0
 for a in "$@"; do
@@ -118,6 +130,31 @@ done
 
 mkdir -p "$STATE_DIR" 2>/dev/null || { echo "covex-node-watchdog: cannot create $STATE_DIR" >&2; exit 2; }
 chmod 700 "$STATE_DIR" 2>/dev/null || true
+exec 9>"$STATE_DIR/probe.lock" || exit 2
+flock -w 30 9 || exit 2
+if [ "$ACK" = 1 ]; then
+  python3 - "$STATE_DIR/state.json" "$ACK_ID" "$ACK_ROLE" <<'PY'
+import json, os, sys, tempfile, time
+path, identity, role = sys.argv[1:]
+if not os.path.isfile(path): sys.exit(1)
+with open(path) as src:
+    state = json.load(src)
+incident = state.get("incident", {})
+if not identity or incident.get("id") != identity or role not in ("primary", "backup"):
+    sys.exit(1)
+if incident.get("acknowledged") or incident.get("restored"):
+    sys.exit(1)
+incident.update(role=role, acknowledged=int(time.time()))
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+with os.fdopen(fd, "w") as out:
+    json.dump(state, out, indent=1)
+    out.flush()
+    os.fsync(out.fileno())
+os.replace(tmp, path)
+print("Acknowledged", identity, role)
+PY
+  exit "$?"
+fi
 WORK=$(mktemp -d) || { echo "covex-node-watchdog: mktemp -d failed" >&2; exit 2; }
 trap 'rm -rf "$WORK"' EXIT
 
@@ -209,7 +246,7 @@ for line in read("units.txt").splitlines():
 
 # ---- 2. did the endpoint answer -------------------------------------------------------------------
 code = read("status.code").strip()
-ev("status http", code or "(nothing)")
+ev("status http", code if re.fullmatch(r"[0-9]{3}",code) else "unreachable")
 
 # ---- 3. can we read kaspad's journal at all -------------------------------------------------------
 # Done before any verdict that would depend on the journal, because "I cannot see" outranks
@@ -225,7 +262,7 @@ if down:
 elif code.startswith("CURL_RC=") or code != "200":
     verdict = "NO_ANSWER"
     reason  = "the units are running but the health endpoint did not answer with 200"
-    detail  = ["%s -> %s" % (env.get("STATUS_URL", "/status"), code or "(no response at all)")]
+    detail  = ["Local status probe failed"]
 else:
     raw = read("status.json")
     try:
@@ -236,10 +273,11 @@ else:
         # stops the whole file becoming vacuous the day the endpoint changes shape.
         verdict = "CANNOT_VERIFY"
         reason  = "the health endpoint answered 200 but not with JSON this check understands"
-        detail  = ["parse error: %s" % e, "first 200 bytes: %r" % raw[:200]]
+        detail  = ["Invalid status response"]
         d = None
     if d is not None:
-        ns = (d.get("node_sync") or {}).get("mainnet")
+        sync = d.get("node_sync")
+        ns = sync.get("mainnet") if isinstance(sync, dict) else None
         # Every field this check reasons from must EXIST. Missing means the contract changed and
         # the check is now blind; blind is CANNOT_VERIFY, never OK.
         missing = [k for k in ("status", "node_connected") if k not in d]
@@ -247,31 +285,57 @@ else:
             missing.append("node_sync.mainnet")
         else:
             missing += ["node_sync.mainnet." + k for k in ("stalled", "connected", "tip_unchanged_secs", "behind_daa") if k not in ns]
+            if not all(type(value) is bool for value in (d.get("node_connected"), ns.get("connected"), ns.get("stalled"))):
+                missing.append("boolean connection and stall fields")
+            if not all(type(ns.get(k)) is int for k in ("tip_unchanged_secs", "behind_daa", "last_ok_age_secs")):
+                missing.append("integer age and backlog fields")
+            # Keep historical frozen-tip evidence usable for the IBD check.
+            # Only a complete current observation can announce a recovery.
+            if ns.get("stalled") is False:
+                if not all(type(v) is bool for v in (d.get("submit_ready"), ns.get("submit_ready"),
+                                                     ns.get("chain_ready"))):
+                    missing.append("aggregate and mainnet readiness fields")
+                if not all(type(ns.get(k)) is int for k in ("tip_daa", "scanned_daa", "scanned_unchanged_secs")):
+                    missing.append("mainnet scan progress")
         if missing:
             verdict = "CANNOT_VERIFY"
             reason  = "the health endpoint no longer reports the fields this check reads"
             detail  = ["missing: " + ", ".join(missing)]
         else:
-            ev("status.status", d.get("status"))
+            stall = ns.get("stall_reason")
+            if stall not in ("", "disconnected", "node_tip_frozen", "indexer_frozen"):
+                stall = "unspecified"
+            ev("status.status", "ok" if d.get("status") == "ok" else "unexpected")
             ev("node_connected", d.get("node_connected"))
             ev("mainnet.connected", ns.get("connected"))
             ev("mainnet.stalled", ns.get("stalled"))
-            ev("mainnet.stall_reason", ns.get("stall_reason"))
-            ev("mainnet.tip_unchanged_secs", ns.get("tip_unchanged_secs"))
-            ev("mainnet.behind_daa", ns.get("behind_daa"))
-            ev("active_covenants", d.get("active_covenants"))
+            ev("mainnet.stall_reason", stall)
+            ev("mainnet.tip_unchanged_secs", ns["tip_unchanged_secs"])
+            ev("mainnet.behind_daa", ns["behind_daa"])
+            ev("mainnet.last_ok_age_secs", ns["last_ok_age_secs"])
+            ev("mainnet.submit_ready", ns.get("submit_ready") is True)
 
             problems = []
             if d.get("status") != "ok":
-                problems.append("status=%r" % d.get("status"))
-            if d.get("node_connected") is not True:
-                problems.append("node_connected=%r: chain reads are down, so nothing can be confirmed on chain" % d.get("node_connected"))
-            if ns.get("connected") is False:
-                problems.append("the mainnet node connection is down: %s" % (ns.get("last_error") or "no reason given"))
-            try:
-                behind = int(ns.get("behind_daa") or 0)
-            except (TypeError, ValueError):
-                behind = 0
+                problems.append("health status is not ok")
+            if not d["node_connected"] or not ns["connected"]:
+                problems.append("the mainnet node connection is down")
+            if not 0 <= ns["last_ok_age_secs"] < 180:
+                problems.append("the latest node observation is stale")
+            if not ns["stalled"]:
+                # Match the backend's chain guard. Do not recover from
+                # conflicting status fields or an out-of-date scanner.
+                gap = ns["tip_daa"] - ns["scanned_daa"]
+                if (d.get("network") != "mainnet" or not d["submit_ready"] or not ns["submit_ready"]
+                        or not ns["chain_ready"] or ns.get("submit_policy") != "covex.chain-observation.v1"
+                        or ns.get("last_error") != "" or stall or not 0 <= ns["tip_unchanged_secs"] <= 600):
+                    problems.append("waiting for verified chain advancement before submission")
+                if (ns["scanned_daa"] <= 0 or not 0 <= gap == ns["behind_daa"] <= 20000
+                        or ns["scanned_unchanged_secs"] < 0 or (gap > 2000 and ns["scanned_unchanged_secs"] > 300)):
+                    problems.append("mainnet scan is stale or inconsistent")
+            if stall == "indexer_frozen":
+                problems.append("the mainnet indexer stopped making progress")
+            behind = ns["behind_daa"]
             if behind > MAX_BEHIND_DAA:
                 problems.append("the indexer is %d DAA behind the node (limit %d): payments are being confirmed late" % (behind, MAX_BEHIND_DAA))
 
@@ -309,7 +373,7 @@ else:
                         reason  = "the tip is frozen and kaspad is doing no chain work: this is a real stall"
                         detail  = ["tip unchanged for %ss" % stall_secs,
                                    "0 blocks and 0 headers processed in the last %ds" % IBD_WORK_S,
-                                   "stall_reason from the backend: %s" % ns.get("stall_reason")]
+                                   "stall_reason from the backend: %s" % stall]
                     elif marks:
                         verdict = "CATCHING_UP"
                         reason  = "the tip is frozen because kaspad is doing an initial block download, which is correct"
@@ -358,6 +422,21 @@ else:
     st.pop("progress_changed_at", None)
 
 bad = verdict in ("UNIT_DOWN", "NO_ANSWER", "UNHEALTHY", "CANNOT_VERIFY")
+incident = st.get("incident", {})
+if (bad and (not incident or incident.get("restored"))) or (not incident and st.get("notified_count")):
+    import uuid
+    incident = {"id": "covex-node-" + uuid.uuid4().hex[:16], "opened": now,
+                "backup_delivered": 0}
+    st["incident"] = incident
+# Debounce belongs to each failure class. Delivery and acknowledgment belong
+# to the whole incident, even across a single different failure or a sync.
+delivered = bool(incident.get("primary_delivered") or incident.get("backup_delivered")
+                 or st.get("notified_count"))
+recovered = verdict == "OK" and bool(incident) and not incident.get("restored")
+if recovered and not delivered:
+    # A transient fault that never paged is over. Do not reuse its ID.
+    incident["restored"] = now
+
 prev_verdict = st.get("verdict")
 if bad:
     st["consecutive_bad"] = int(st.get("consecutive_bad") or 0) + 1 if prev_verdict == verdict else 1
@@ -380,7 +459,7 @@ json.dump({"state": st, "verdict": verdict, "reason": reason, "detail": detail,
            "last_notify": int(st.get("last_notify") or 0),
            "bad_since": int(st.get("bad_since") or 0),
            "consecutive_bad": int(st.get("consecutive_bad") or 0),
-           "recovered": (not bad) and int(st.get("notified_count") or 0) > 0},
+           "recovered": bool(recovered and delivered)},
           sys.stdout)
 PY
 prc=$?
@@ -434,11 +513,24 @@ elif [ "$BAD" = "True" ] && [ "$CONSEC" -ge "$FAIL_THRESHOLD" ]; then
   fi
 fi
 
-commit_state() { # commit_state <notified_count> <last_notify>
-  python3 - "$WORK/verdict.json" "$STATE_DIR/state.json" "$1" "$2" <<'PY'
+commit_state() { # commit_state <notified_count> <last_notify> [restored]
+  python3 - "$WORK/verdict.json" "$STATE_DIR/state.json" "$1" "$2" "$notify_kind" "${primary_ok:-}" "${backup_ok:-}" "${3:-}" <<'PY'
 import json, os, sys, tempfile
+kind, primary, backup, completed = sys.argv[5:]
 src, dst, ncount, lastn = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 st = json.load(open(src))["state"]
+if "incident" in st and kind:
+    incident = st["incident"]
+    stamp = int(st["last_run"])
+    if kind == "recovery":
+        if completed == "restored":
+            incident["restored"] = stamp
+    elif primary == "0":
+        incident.setdefault("primary_failed", stamp)
+    elif primary == "1":
+        incident.setdefault("primary_delivered", stamp)
+    if backup == "1" and kind != "recovery":
+        incident["backup_delivered"] = incident.get("backup_delivered") or stamp
 st["notified_count"] = ncount
 st["last_notify"] = lastn
 # Atomic: the box can lose power mid-write during a RAM rescale, and a truncated state file on the
@@ -452,7 +544,9 @@ PY
 }
 
 if [ "$should_notify" -eq 1 ] && [ "$DO_NOTIFY" -eq 1 ]; then
+  incident_id=$(jget state.incident.id) || exit 2
   {
+    echo "Incident $incident_id"
     if [ "$notify_kind" = "recovery" ]; then
       echo "The Covex money path is healthy again."
     else
@@ -481,26 +575,42 @@ for k,v in d["evidence"]: print("  %-38s %s" % (k, v))' "$WORK/verdict.json"
     SUBJ="covex money path $VERDICT"
   fi
 
-  if [ ! -x "$NOTIFY" ]; then
-    echo "covex-node-watchdog: CANNOT NOTIFY - $NOTIFY is not executable. The verdict above reached nobody." >&2
+  primary_ok=0
+  backup_ok=0
+  if [ -x "$NOTIFY" ] && "$NOTIFY" --subject "$SUBJ" --body-file "$WORK/notify-body.txt" --fingerprint "covex-money-path"; then
+    primary_ok=1
+  fi
+  # The independent destination receives only the short controlled summary.
+  # A primary failure remains visible to systemd even if the backup works.
+  if [ "$primary_ok" = 0 ] || { [ "$notify_kind" = recovery ] && [ "$(jget state.incident.backup_delivered)" -gt 0 ]; }; then
+    if [ "$notify_kind" = recovery ]; then
+      backup_subject="covex node RECOVERED $incident_id"
+    else
+      backup_subject="covex node DELIVERY FAILED $incident_id"
+    fi
+    printf '%s\nCondition %s. Verify local status and acknowledge the incident.\n' "$backup_subject" "$VERDICT" > "$WORK/backup.txt"
+    if [ -n "$BACKUP_NOTIFY" ] && [ "$BACKUP_NOTIFY" != "$NOTIFY" ] && [ -x "$BACKUP_NOTIFY" ] &&
+      "$BACKUP_NOTIFY" --subject "$backup_subject" --body-file "$WORK/backup.txt" --fingerprint "covex-node-backup"; then
+      backup_ok=1
+    fi
+  fi
+  if [ "$notify_kind" = recovery ] && [ "$(jget state.incident.backup_delivered)" -gt 0 ] && [ "$backup_ok" = 0 ]; then
+    commit_state "$NOTIFIED" "$LAST_NOTIFY" || exit 2
+    echo "covex-node-watchdog: recovery could not reach prior backup, retrying" >&2
     exit 4
   fi
-  if "$NOTIFY" --subject "$SUBJ" --body-file "$WORK/notify-body.txt" --fingerprint "covex-money-path"; then
-    if [ "$notify_kind" = "recovery" ]; then commit_state 0 0
-    else commit_state $(( NOTIFIED + 1 )) "$NOW"; fi
-    echo "covex-node-watchdog: notified ($notify_kind)"
+  if [ "$primary_ok" = 1 ] || [ "$backup_ok" = 1 ]; then
+    if [ "$notify_kind" = recovery ]; then commit_state 0 0 restored || exit 2
+    else commit_state $(( NOTIFIED + 1 )) "$NOW" || exit 2; fi
+    echo "covex-node-watchdog: notified ($notify_kind) $incident_id"
   else
-    nrc=$?
-    # State is NOT advanced, so the next run tries again rather than believing it already told
-    # someone. Exit 4 makes "the watchdog could not reach a human" visible to systemd and to
-    # covex-selfcheck.sh, instead of being a line in a log nobody reads.
-    commit_state "$NOTIFIED" "$LAST_NOTIFY"
-    echo "covex-node-watchdog: NOTIFICATION FAILED (covex-notify exit $nrc). Nobody has been told." >&2
-    exit 4
+    commit_state "$NOTIFIED" "$LAST_NOTIFY" || exit 2
+    echo "covex-node-watchdog: NOTIFICATION FAILED. Nobody has been told. Retrying." >&2
   fi
+  [ "$primary_ok" = 1 ] || exit 4
 else
   [ "$should_notify" -eq 1 ] && echo "covex-node-watchdog: --no-notify, so nothing was sent"
-  commit_state "$NOTIFIED" "$LAST_NOTIFY"
+  commit_state "$NOTIFIED" "$LAST_NOTIFY" || exit 2
 fi
 
 case "$VERDICT" in

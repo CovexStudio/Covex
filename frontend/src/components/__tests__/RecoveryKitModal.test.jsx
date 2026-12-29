@@ -125,3 +125,18 @@ describe('RecoveryKitModal', () => {
     expect(html).not.toContain('Download recovery kit');
   });
 });
+
+it('carries a proven nonzero origin in a recovery link from a legacy record', () => {
+  const tx = 'ab'.repeat(32);
+  const covenant = {...COVENANT,network:'mainnet',tx_id:tx,outpoint_index:7};
+  const html = renderModal({open:true,onClose:()=>{},covenant});
+  expect(html).toContain('/recover?id='+tx+'%3A7');
+});
+
+it('does not preselect a claim when the saved index contradicts the supplied outpoint', () => {
+  const html = renderModal({open:true,onClose:()=>{},covenant:{
+    ...COVENANT, network:'mainnet', tx_id:'a'.repeat(64)+':7', outpoint_index:0,
+  }});
+  expect(html).toContain('href="/recover"');
+  expect(html).not.toContain('/recover?id=');
+});

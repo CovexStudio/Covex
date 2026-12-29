@@ -1,3 +1,4 @@
+import { explorePageKey } from './explorePageKey.js';
 import { uint64 } from './exactUint.js';
 import { readRoomProgram } from './covenantProfile.js';
 import { pagePoint, p2shScript, samePoint } from './pageOutpoint.js';
@@ -36,19 +37,41 @@ export function checkedPageLock(row) {
 // A source ID is routing data. Resolve all other fields from that specific
 // record. Never fill a successor's missing fields from its predecessor.
 export function pageSourceFor({ txid, reference, page, linked, followed, armed, suppliedRedeem, signerXonly, branch }) {
-  const exact = reference && String(reference).includes(':') ? pagePoint(reference) : null;
-  const linkedId = linked && String(linked.tx_id || '').split(':')[0].toLowerCase();
-  const followedId = followed && String(followed.tx_id || '').split(':')[0].toLowerCase();
-  let selected = page;
-  if (txid === linkedId) selected = linked;
-  if (txid === followedId) selected = followed;
-  if (armed) selected = { tx_id: armed.txId, address: armed.p2sh, redeem_script_hex: armed.redeemHex, redeem_kind: armed.kind };
-  const out = checkedPageLock(selected);
-  if (out.txid !== txid || (reference && !pagePoint(reference)) || (exact && !samePoint(out, exact)) ||
-      (txid === linkedId && (!samePoint(out, pointOfLock(linked)) || out.address !== linked.address)) ||
-      (suppliedRedeem && out.redeemHex !== suppliedRedeem)) {
-    throw new Error('The selected output changed. Refresh this page before continuing.');
+  const request = explorePageKey(reference === undefined ? txid : reference);
+  const mismatch = () => new Error('The selected output changed. Refresh this page before continuing.');
+  if (!request || request.hash !== txid) throw mismatch();
+  const sources = [page, linked, followed];
+  if (armed) sources.push({
+    tx_id:armed.txId, address:armed.p2sh, redeem_script_hex:armed.redeemHex, redeem_kind:armed.kind,
+  });
+  // A bare request can name only one recorded output. For an explicit
+  // request, ignore siblings but require all records of that coin to agree.
+  let out;
+  let amount;
+  let qualified = request.explicit || reference === undefined;
+  for (const row of sources) {
+    if (!row) continue;
+    const id = explorePageKey(row.tx_id);
+    if (!id) {
+      if (String(row.tx_id || '').trim().toLowerCase().startsWith(txid)) throw mismatch();
+      continue;
+    }
+    if (id.hash !== txid) continue;
+    const point = explorePageKey(row.tx_id, row.outpoint_index);
+    if (!point) throw mismatch();
+    if (request.explicit && point.key !== request.key) continue;
+    if (!id.explicit || point.key === point.hash) qualified = true;
+    const candidate = checkedPageLock(row);
+    if (out && (!samePoint(out, candidate) || out.address !== candidate.address ||
+        out.redeemHex !== candidate.redeemHex || out.kind !== candidate.kind)) throw mismatch();
+    if (candidate.amountSompi !== undefined) {
+      if (amount !== undefined && amount !== candidate.amountSompi) throw mismatch();
+      amount = candidate.amountSompi;
+    }
+    out = candidate;
   }
+  if (!qualified || !out || out.txid !== txid || (suppliedRedeem && out.redeemHex !== suppliedRedeem)) throw mismatch();
+  if (amount !== undefined) out.amountSompi = amount;
   try {
     assertSignerForBranch(out.redeemHex, out.kind, branch, signerXonly);
   } catch {

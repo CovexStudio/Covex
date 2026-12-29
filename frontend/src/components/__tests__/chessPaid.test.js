@@ -3,7 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 vi.mock('../WalletContext', () => ({ useWallet: () => ({}) }));
-import { ChessGameView, findSpendingTx } from '../ChessGamePage.jsx';
+import { ChessGameView } from '../ChessGamePage.jsx';
+import { findSpendingTx } from '../../lib/chessGameReads.js';
 
 describe('finished chess games', () => {
   function render(unspent, error = '') {

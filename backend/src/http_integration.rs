@@ -72,12 +72,16 @@ struct TestSigner {
 
 impl TestSigner {
     fn new(secret_byte: u8) -> Self {
+        Self::for_network(secret_byte, "testnet-12")
+    }
+
+    fn for_network(secret_byte: u8, network: &str) -> Self {
         let sk = [secret_byte; 32];
         let keypair = secp256k1::Keypair::from_seckey_slice(secp256k1::SECP256K1, &sk)
             .expect("valid secret key");
         let xonly = keypair.x_only_public_key().0.serialize();
         let address = kaspa_addresses::Address::new(
-            kaspa_addresses::Prefix::Testnet,
+            crate::covenant_builder::prefix_for_network(network),
             kaspa_addresses::Version::PubKey,
             &xonly,
         )
@@ -220,7 +224,7 @@ fn harness_test_signer_matches_backend_verify() {
 // ─────────────────────────── money-path seed helpers ───────────────────────────
 
 /// Seed a confirmed paid account through the real DB path so the paywall reads it
-/// exactly as production would. BUILDER grants 1 deployment, PRO grants 2, MAX grants 3.
+/// exactly as production would. Paid tiers share the same deployment grant.
 async fn seed_paid_account(db: &db::Db, address: &str, tier: &str) {
     crate::db::upgrade_account(db, address, tier, "test-payment-tx", "testnet-12")
         .await
@@ -391,7 +395,8 @@ async fn auth_session_reports_the_bounded_tier_and_still_honours_the_purchased_c
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let addr = "kaspatest:qlapsedmax";
+    let customer = TestSigner::new(0x71);
+    let addr = customer.address.as_str();
     seed_paid_account(&db, addr, "MAX").await;
     expire_paid_account(&db, addr).await;
     let app = test_app(&db);
@@ -484,7 +489,8 @@ async fn paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
     let app = test_app(&db);
-    let paid = "kaspatest:qpaidstatusactive";
+    let customer = TestSigner::new(0x72);
+    let paid = customer.address.as_str();
     seed_paid_account(&db, paid, "BUILDER").await;
 
     // ACTIVE: the tier, the date it ends, and how long is left.
@@ -537,7 +543,10 @@ async fn paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
     // FREE: a wallet that never paid. Same null tier, DIFFERENT status.
     let (_s, free) = get_json(
         &app,
-        "/paid-status?address=kaspatest:qneverpaid&network=testnet-12",
+        &format!(
+            "/paid-status?address={}&network=testnet-12",
+            TestSigner::new(0x73).address
+        ),
         "203.0.113.35",
     )
     .await;
@@ -556,6 +565,20 @@ async fn paid_status_serves_the_expiry_and_separates_lapsed_free_and_unavailable
     );
     assert!(unavailable["error"].is_string());
 
+    // Malformed or cross-network input cannot return a free tier, a receipt
+    // or an arbitrary value reflected into the public response.
+    for query in [
+        "address=kaspatest:qneverpaid&network=testnet-12".to_string(),
+        format!("address={paid}&network=mainnet"),
+        format!("address={paid}&network=other"),
+    ] {
+        let (_, other) = get_json(&app, &format!("/paid-status?{query}"), "203.0.113.237").await;
+        assert_eq!(other["status"], "unavailable");
+        assert!(other["address"].is_null());
+        assert!(other["network"].is_null());
+        assert!(other["renewal"].is_null());
+    }
+
     // The three null-tier answers are distinguishable pairwise, which is the whole finding.
     assert_ne!(lapsed["status"], free["status"]);
     assert_ne!(lapsed["status"], unavailable["status"]);
@@ -569,7 +592,7 @@ async fn paywall_exhausted_credits_refuses(
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
     let addr = "kaspatest:qexhausted";
-    seed_paid_account(&db, addr, "BUILDER").await; // max_deployments = 1
+    seed_paid_account(&db, addr, "BUILDER").await;
     exhaust_deploys(&db, addr).await;
     let app = test_app(&db);
     let (status, body) = post_json(
@@ -582,7 +605,10 @@ async fn paywall_exhausted_credits_refuses(
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["deployments_exhausted"], true);
     assert!(body["token"].is_null());
-    assert_eq!(body["tier"], "FREE");
+    // Exhausting credits does not change the paid visibility window.
+    assert_eq!(body["tier"], "BUILDER");
+    assert_eq!(body["tier_status"], "active");
+    assert!(body["tier_expires_at"].as_i64().is_some_and(|t| t > 0));
 }
 
 // (4) Consume a token once (success + credit spent); replaying the SAME token is rejected;
@@ -595,7 +621,7 @@ async fn paywall_consume_once_then_replay_and_expired_are_rejected(
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
     let addr = "kaspatest:qconsumepro";
-    seed_paid_account(&db, addr, "PRO").await; // max_deployments = 2
+    seed_paid_account(&db, addr, "PRO").await;
     let app = test_app(&db);
     let ip = "203.0.113.14";
 
@@ -663,6 +689,199 @@ async fn paywall_consume_once_then_replay_and_expired_are_rejected(
         used_before, used_after,
         "expired consume must not spend a credit"
     );
+}
+
+// The request and the blocker use two connections to the same ephemeral
+// database. Observe an actual wait before releasing the lock.
+async fn wait_for_blocked_request(lock: &mut sqlx::PgConnection) {
+    use std::time::Duration;
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted
+                 AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+            )
+            .fetch_one(&mut *lock)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("request must reach the held database lock");
+}
+
+async fn short_lived_token(db: &db::Db, address: &str, token: &str) -> i64 {
+    seed_paid_account(db, address, "BUILDER").await;
+    sqlx::query_scalar(
+        "INSERT INTO auth_tokens
+             (token, address, network, tier, used_for_deploy, created_at, expires_at)
+         VALUES ($1, $2, 'testnet-12', 'BUILDER', 0,
+                 floor(extract(epoch from now()))::bigint,
+                 floor(extract(epoch from now()))::bigint + 2)
+         RETURNING expires_at",
+    )
+    .bind(token)
+    .bind(address)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn wait_through_expiry(conn: &mut sqlx::PgConnection, expiry: i64) {
+    sqlx::query(
+        "SELECT pg_sleep(GREATEST(0, $1::bigint - extract(epoch FROM clock_timestamp()))::float8)",
+    )
+    .bind(expiry)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    let expired: bool =
+        sqlx::query_scalar("SELECT extract(epoch FROM clock_timestamp()) >= $1::bigint")
+            .bind(expiry)
+            .fetch_one(conn)
+            .await
+            .unwrap();
+    assert!(expired);
+}
+
+async fn assert_no_debit(db: &db::Db, address: &str) {
+    let used: i16 = sqlx::query_scalar("SELECT used_for_deploy FROM auth_tokens WHERE address=$1")
+        .bind(address)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(used, 0, "expired token cannot be marked used");
+    assert_eq!(deployments_used(db, address).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_expiry_during_account_lock_rolls_back_both_rows(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    use sqlx::Connection;
+    let db = test_pool(pool_opts, conn_opts.clone()).await;
+    let app = test_app(&db);
+    let addr = "kaspatest:qheldaccount";
+    let token = "local-account-lock";
+    let mut blocker = sqlx::PgConnection::connect_with(&conn_opts).await.unwrap();
+    let expiry = short_lived_token(&db, addr, token).await;
+    let mut lock = blocker.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM app.accounts WHERE address=$1 FOR UPDATE")
+        .bind(addr)
+        .fetch_one(&mut *lock)
+        .await
+        .unwrap();
+    let ((status, body), ()) = tokio::join!(
+        post_json(
+            &app,
+            "/auth-session/consume",
+            "203.0.113.201",
+            json!({"token":token})
+        ),
+        async {
+            wait_for_blocked_request(&mut lock).await;
+            wait_through_expiry(&mut lock, expiry).await;
+            lock.commit().await.unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["consumed"], false);
+    assert_no_debit(&db, addr).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_expiry_while_waiting_for_pool_refuses_validation_and_debit(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let addr = "kaspatest:qheldpool";
+    let token = "local-pool-wait";
+    let expiry = short_lived_token(&db, addr, token).await;
+    let mut held = db.acquire().await.unwrap();
+    // Both operations must begin before the only connection is released.
+    let (valid, debit, ()) = tokio::join!(
+        biased;
+        db::validate_auth_token(&db, token, addr, "testnet-12"),
+        db::consume_auth_token(&db, token, addr, "testnet-12"),
+        async {
+            wait_through_expiry(&mut held, expiry).await;
+            drop(held);
+        }
+    );
+    assert_eq!((valid.unwrap(), debit.unwrap()), (None, None));
+    assert_no_debit(&db, addr).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn paid_status_renewal_committed_between_reads_is_active(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    use sqlx::Connection;
+    let db = test_pool(pool_opts, conn_opts.clone()).await;
+    let app = test_app(&db);
+    let addr = kaspa_addresses::Address::new(
+        kaspa_addresses::Prefix::Testnet,
+        kaspa_addresses::Version::PubKey,
+        &[255; 32],
+    )
+    .to_string();
+    seed_paid_account(&db, &addr, "BUILDER").await;
+    expire_paid_account(&db, &addr).await;
+    let mut blocker = sqlx::PgConnection::connect_with(&conn_opts).await.unwrap();
+    let mut lock = blocker.begin().await.unwrap();
+    sqlx::query("LOCK TABLE app.payments IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+    let expires: i64 = sqlx::query_scalar(
+        "UPDATE app.accounts SET tier='PRO', paid_at=floor(extract(epoch FROM now()))::bigint,
+         expires_at=floor(extract(epoch FROM now()))::bigint + $1 WHERE address=$2 RETURNING expires_at",
+    )
+    .bind(db::PAID_TIER_VALIDITY_SECS)
+    .bind(&addr)
+    .fetch_one(&mut *lock)
+    .await
+    .unwrap();
+    let uri = format!("/paid-status?address={addr}&network=testnet-12");
+    let ((status, body), ()) = tokio::join!(get_json(&app, &uri, "203.0.113.202"), async {
+        wait_for_blocked_request(&mut lock).await;
+        lock.commit().await.unwrap();
+    });
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "active");
+    assert_eq!(body["highest_tier"], "PRO");
+    assert_eq!(body["expires_at"], expires);
+    assert!(body["lapsed_tier"].is_null());
+}
+
+#[sqlx::test(migrations = false)]
+async fn paywall_unavailable_token_read_is_distinct_from_unknown_token(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    db.close().await;
+    let (status, body) = post_json(
+        &app,
+        "/auth-session/consume",
+        "203.0.113.203",
+        json!({"token":"local-outage"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["consumed"], false);
+    assert_eq!(body["status"], "unavailable");
+    assert!(body["error"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(body.get("deployments_remaining").is_none());
+    assert!(!body.to_string().contains("local-outage"));
 }
 
 // (5) Consuming an unknown token is rejected.
@@ -931,12 +1150,16 @@ fn claim_redeem(seed: u8) -> Vec<u8> {
 /// handler's hash check passes and the test exercises the AUTHORIZATION path, not the hash path.
 async fn seed_claimable_covenant(db: &db::Db, tx_id: &str, redeem: &[u8]) {
     let lock = hex::encode(crate::covenant_builder::p2sh_script_pubkey(redeem).script());
+    let address = crate::covenant_builder::p2sh_address(redeem, kaspa_addresses::Prefix::Testnet)
+        .unwrap()
+        .to_string();
     sqlx::query(
-        "INSERT INTO covenants (tx_id, address, script_hex, network, creator_addr, amount_kaspa)
-         VALUES ($1, 'kaspatest:qclaimcovenant', $2, 'testnet-12', '', 1.0)",
+        "INSERT INTO covenants (tx_id, address, script_hex, network, creator_addr, amount_kaspa, deploy_amount_sompi)
+         VALUES ($1, $3, $2, 'testnet-12', '', 1.0, 100000000)",
     )
     .bind(tx_id)
     .bind(lock)
+    .bind(address)
     .execute(db)
     .await
     .expect("seed claimable covenant");
@@ -949,8 +1172,8 @@ async fn seed_p2sh_record(db: &db::Db, tx_id: &str, owner: &str, spent: Option<&
         "INSERT INTO p2sh_covenants
          (tx_id, network, p2sh_address, redeem_script_hex, redeem_kind, amount_sompi,
           outpoint_index, owner_addr, spent_tx_id, created_at)
-         VALUES ($1, 'testnet-12', 'kaspatest:qclaimcovenant', '00', 'singlesig', 100000000,
-                 0, $2, $3, extract(epoch from now())::bigint)",
+         SELECT tx_id, network, address, '00', 'singlesig', 100000000,
+                0, $2, $3, extract(epoch from now())::bigint FROM covenants WHERE tx_id = $1",
     )
     .bind(tx_id)
     .bind(owner)
@@ -965,7 +1188,7 @@ async fn p2sh_record(db: &db::Db, tx_id: &str) -> (String, Option<String>, Strin
     sqlx::query_as(
         "SELECT owner_addr, spent_tx_id, redeem_script_hex FROM p2sh_covenants WHERE tx_id = $1",
     )
-    .bind(tx_id)
+    .bind(db::p2sh_key_for(tx_id))
     .fetch_one(db)
     .await
     .expect("read p2sh record")
@@ -1121,6 +1344,14 @@ async fn claim_signed_by_the_recorded_owner_succeeds(
     seed_claimable_covenant(&db, tx_id, &redeem).await;
     let owner = TestSigner::new(0x32);
     seed_p2sh_record(&db, tx_id, &owner.address, None).await;
+    // A pre-migration deploy with a matching, independently recorded P2SH amount.
+    // Reclassifying the script must not truncate that amount or reset its output.
+    sqlx::query("UPDATE covenants SET amount_kaspa = 1.00000005, deploy_amount_sompi = NULL")
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE p2sh_covenants SET redeem_script_hex = $1, amount_sompi = 100000005, outpoint_index = 7")
+        .bind(hex::encode(&redeem)).execute(&db).await.unwrap();
     let app = test_app(&db);
     let ip = "203.0.113.32";
     let (sig, nonce) = signed_challenge(&app, &owner, tx_id, ip).await;
@@ -1146,6 +1377,76 @@ async fn claim_signed_by_the_recorded_owner_succeeds(
     assert_eq!(stored_owner, owner.address);
     assert_eq!(spent, None, "a claim never invents a spend either");
     assert_eq!(redeem_hex, hex::encode(&redeem));
+    let row = db::try_get_p2sh_covenant(&db, tx_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        row.redeem_kind, "non-standard",
+        "the authorized update was applied"
+    );
+    assert_eq!((row.amount_sompi, row.outpoint_index), (100000005, 7));
+}
+
+#[sqlx::test(migrations = false)]
+async fn claim_precision_historical_network_keeps_the_original_record(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    let id = "3".repeat(64);
+    let redeem = claim_redeem(0x10);
+    let address = crate::covenant_builder::p2sh_address(&redeem, kaspa_addresses::Prefix::Mainnet)
+        .unwrap()
+        .to_string();
+    let owner = TestSigner::new(0x45);
+    seed_claimable_covenant(&db, &id, &redeem).await;
+    db::insert_p2sh_covenant(
+        &db,
+        &id,
+        "mainnet-1",
+        &address,
+        &hex::encode(&redeem),
+        "unknown",
+        100_000_000,
+        7,
+        &owner.address,
+    )
+    .await
+    .unwrap();
+    for (network, valid, ip) in [
+        ("mainnet-fake", false, "203.0.113.69"),
+        ("mainnet", true, "203.0.113.70"),
+    ] {
+        sqlx::query("UPDATE covenants SET network=$1, address=$2")
+            .bind(network)
+            .bind(&address)
+            .execute(&db)
+            .await
+            .unwrap();
+        let (sig, nonce) = signed_challenge(&app, &owner, &id, ip).await;
+        let (_, body) = post_json(
+            &app,
+            "/covenant/p2sh/claim",
+            ip,
+            json!({
+                "covenant_id": id,
+                "redeem_script_hex": hex::encode(&redeem),
+                "signer_address": owner.address,
+                "signature": sig,
+                "nonce": nonce,
+            }),
+        )
+        .await;
+        assert_eq!(body["ok"], valid, "{body}");
+        let record = db::try_get_p2sh_covenant(&db, &id).await.unwrap().unwrap();
+        assert_eq!(record.network, "mainnet-1");
+        assert_eq!(
+            (record.amount_sompi, record.outpoint_index),
+            (100_000_000, 7)
+        );
+    }
 }
 
 // (16) A claim against a SPENT record is refused even with a perfectly valid signature, and the
@@ -1195,6 +1496,251 @@ async fn claim_on_a_spent_record_is_refused_even_when_signed(
     assert_eq!(redeem_hex, "00");
 }
 
+#[sqlx::test(migrations = false)]
+async fn claim_precision_legacy_float_and_cached_balance_cannot_authorize_a_new_record(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let tx_id = format!("{}:3", "7".repeat(64));
+    let redeem = claim_redeem(0x0a);
+    let lock = crate::covenant_builder::p2sh_script_pubkey(&redeem);
+    let address = crate::covenant_builder::p2sh_address(&redeem, kaspa_addresses::Prefix::Mainnet)
+        .unwrap()
+        .to_string();
+    sqlx::query(
+        "INSERT INTO covenants (tx_id, address, script_hex, network, creator_addr, amount_kaspa,
+          current_balance_kas, balance_checked_at, description)
+         VALUES ($1, $2, $3, 'mainnet', '', 1.00000005, 2.0, extract(epoch from now())::bigint, 'unchanged')",
+    )
+    .bind(&tx_id)
+    .bind(address)
+    .bind(hex::encode(lock.script()))
+    .execute(&db)
+    .await
+    .unwrap();
+    let (status, body) = post_json(
+        &test_app(&db),
+        "/covenant/p2sh/claim",
+        "203.0.113.51",
+        json!({
+            "covenant_id": tx_id,
+            "redeem_script_hex": hex::encode(&redeem),
+            "amount_sompi": "100000005",
+            "description": "changed"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let recorded: Option<i64> = sqlx::query_scalar("SELECT amount_sompi FROM p2sh_covenants")
+        .fetch_optional(&db)
+        .await
+        .unwrap();
+    assert_eq!(
+        recorded, None,
+        "no spend evidence may be inferred from display data"
+    );
+    assert_eq!(body["ok"], false, "unexpected body: {body}");
+    assert!(body["error"].as_str().unwrap().contains("exact"));
+    let description: String =
+        sqlx::query_scalar("SELECT description FROM covenants WHERE tx_id = $1")
+            .bind(&tx_id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(description, "unchanged");
+}
+
+#[sqlx::test(migrations = false)]
+async fn claim_precision_alias_uses_the_canonical_output_and_exact_integer_on_both_mainnet_names(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    let redeem = claim_redeem(0x0b);
+    let address = crate::covenant_builder::p2sh_address(&redeem, kaspa_addresses::Prefix::Mainnet)
+        .unwrap()
+        .to_string();
+    for (network, txid, alias, amount) in [
+        ("mainnet", "1".repeat(64), "a".repeat(64), 100_000_005i64),
+        (
+            "mainnet-1",
+            "2".repeat(64),
+            "b".repeat(64),
+            9_007_199_254_740_993,
+        ),
+    ] {
+        let id = format!("{txid}:7");
+        seed_claimable_covenant(&db, &id, &redeem).await;
+        sqlx::query(
+            "UPDATE covenants SET network = $1, address = $2, genesis_covenant_id = $3,
+             deploy_amount_sompi = $4, amount_kaspa = $4::bigint / 100000000.0,
+             current_balance_kas = 33.0 WHERE tx_id = $5",
+        )
+        .bind(network)
+        .bind(&address)
+        .bind(&alias)
+        .bind(amount)
+        .bind(&id)
+        .execute(&db)
+        .await
+        .unwrap();
+        let (_, body) = post_json(
+            &app,
+            "/covenant/p2sh/claim",
+            "203.0.113.52",
+            json!({
+                "covenant_id": alias,
+                "redeem_script_hex": hex::encode(&redeem),
+                "amount_sompi": "999",
+                "description": "verified public copy"
+            }),
+        )
+        .await;
+        assert_eq!(body["ok"], true, "{body}");
+        assert_eq!(body["amount_sompi"], amount.to_string());
+        assert_eq!(body["outpoint_index"], 7);
+        let row = db::try_get_p2sh_covenant(&db, &txid)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.network, network);
+        assert_eq!(row.outpoint_index, 7);
+        assert_eq!(row.amount_sompi, amount as u64);
+        assert!(db::try_get_p2sh_covenant(&db, &alias)
+            .await
+            .unwrap()
+            .is_none());
+        let cov = db::get_covenant_by_txid(&db, &id).await.unwrap().unwrap();
+        assert_eq!(cov.description, "verified public copy");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn claim_precision_unreadable_record_stops_claim_and_both_spend_paths(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    let id = format!("{}:0", "6".repeat(64));
+    let redeem = claim_redeem(0x0c);
+    seed_claimable_covenant(&db, &id, &redeem).await;
+    sqlx::query("ALTER TABLE p2sh_covenants RENAME TO unavailable_for_this_test")
+        .execute(&db)
+        .await
+        .unwrap();
+    for (path, field) in [
+        ("claim", "ok"),
+        ("spend", "success"),
+        ("prepare-spend", "success"),
+    ] {
+        let (status, body) = post_json(
+            &app,
+            &format!("/covenant/p2sh/{path}"),
+            "203.0.113.53",
+            json!({
+                "network": "testnet-12",
+                "covenant_id": id,
+                "deploy_tx_id": db::p2sh_key_for(&id),
+                "redeem_script_hex": hex::encode(&redeem),
+                "destination_addr": "kaspatest:unreachable"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(body[field], false, "{path}: {body}");
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("recovery record could not be read"),
+            "{path}: {body}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn claim_precision_signed_reclaim_refuses_conflicting_funding_evidence(
+    pool_opts: sqlx::postgres::PgPoolOptions,
+    conn_opts: sqlx::postgres::PgConnectOptions,
+) {
+    let db = test_pool(pool_opts, conn_opts).await;
+    let app = test_app(&db);
+    let id = "8".repeat(64);
+    let requested = format!("{id}:0");
+    let redeem = claim_redeem(0x0d);
+    let owner = TestSigner::new(0x33);
+    seed_claimable_covenant(&db, &id, &redeem).await;
+    seed_p2sh_record(&db, &id, &owner.address, None).await;
+    let cov = db::get_covenant_by_txid(&db, &id).await.unwrap().unwrap();
+    let script = hex::encode(&redeem);
+    for (n, conflict) in ["index", "amount", "network", "script", "address"]
+        .iter()
+        .enumerate()
+    {
+        let index = if *conflict == "index" { 7i64 } else { 0 };
+        let amount = if *conflict == "amount" {
+            100000001i64
+        } else {
+            100000000
+        };
+        let network = if *conflict == "network" {
+            "mainnet"
+        } else {
+            "testnet-12"
+        };
+        let stored = if *conflict == "script" {
+            "00"
+        } else {
+            script.as_str()
+        };
+        let address = if *conflict == "address" {
+            "other"
+        } else {
+            cov.address.as_str()
+        };
+        sqlx::query(
+            "UPDATE p2sh_covenants SET outpoint_index = $1, amount_sompi = $2, network = $3,
+             redeem_script_hex = $4, p2sh_address = $5 WHERE tx_id = $6",
+        )
+        .bind(index)
+        .bind(amount)
+        .bind(network)
+        .bind(stored)
+        .bind(address)
+        .bind(&id)
+        .execute(&db)
+        .await
+        .unwrap();
+        let ip = format!("203.0.113.{}", 54 + n);
+        let (sig, nonce) = signed_challenge(&app, &owner, &requested, &ip).await;
+        let (_, body) = post_json(
+            &app,
+            "/covenant/p2sh/claim",
+            &ip,
+            json!({
+                "covenant_id": requested, "redeem_script_hex": script,
+                "signer_address": owner.address, "signature": sig, "nonce": nonce
+            }),
+        )
+        .await;
+        assert_eq!(body["ok"], false, "{conflict}: {body}");
+        assert!(
+            body["error"].as_str().unwrap().contains("conflicts"),
+            "{conflict}: {body}"
+        );
+        let row = db::try_get_p2sh_covenant(&db, &id).await.unwrap().unwrap();
+        assert_eq!(row.redeem_kind, "singlesig");
+        assert_eq!(row.network, network);
+        assert_eq!(row.amount_sompi, amount as u64);
+        assert_eq!(row.outpoint_index, index as u32);
+        assert_eq!(row.redeem_script_hex, stored);
+        assert_eq!(row.p2sh_address, address);
+    }
+}
+
 // (17) A FIRST claim, with no record held, still works unsigned. The hash match is weak proof
 //      (it shows only that the caller knows a preimage of a public commitment) but there is
 //      nothing to overwrite, and without it an elsewhere-created covenant could never be made
@@ -1205,7 +1751,7 @@ async fn a_first_claim_with_no_existing_record_still_works(
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let tx_id = "claimfirst000001";
+    let tx_id = "claimfirst000001:0";
     let redeem = claim_redeem(0x05);
     seed_claimable_covenant(&db, tx_id, &redeem).await;
     let app = test_app(&db);
@@ -1276,7 +1822,7 @@ async fn a_re_claim_of_a_record_with_no_recorded_owner_is_refused(
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let tx_id = "claimnoowner0001";
+    let tx_id = "claimnoowner0001:0";
     let redeem = claim_redeem(0x08);
     // seed_claimable_covenant writes creator_addr = '' - an indexer-discovered covenant.
     seed_claimable_covenant(&db, tx_id, &redeem).await;
@@ -1331,7 +1877,7 @@ async fn a_re_claim_of_a_record_with_no_recorded_owner_is_refused(
     );
     let kind: String =
         sqlx::query_scalar("SELECT redeem_kind FROM p2sh_covenants WHERE tx_id = $1")
-            .bind(tx_id)
+            .bind(db::p2sh_key_for(tx_id))
             .fetch_one(&db)
             .await
             .expect("read redeem_kind");
@@ -1359,18 +1905,14 @@ async fn a_first_claim_does_not_reactivate_or_recategorize_a_hidden_covenant(
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let tx_id = "claimhidden00001";
+    let tx_id = "claimhidden00001:0";
     let redeem = claim_redeem(0x09);
-    let lock = hex::encode(crate::covenant_builder::p2sh_script_pubkey(&redeem).script());
+    seed_claimable_covenant(&db, tx_id, &redeem).await;
     sqlx::query(
-        "INSERT INTO covenants
-         (tx_id, address, script_hex, network, creator_addr, amount_kaspa, is_active, reorged,
-          category, description)
-         VALUES ($1, 'kaspatest:qclaimcovenant', $2, 'testnet-12', '', 1.0, 0, 1,
-                 'Reorged Out', 'hidden by a reorg')",
+        "UPDATE covenants SET is_active = 0, reorged = 1, category = 'Reorged Out',
+           description = 'hidden by a reorg' WHERE tx_id = $1",
     )
     .bind(tx_id)
-    .bind(lock)
     .execute(&db)
     .await
     .expect("seed hidden covenant");
@@ -1828,7 +2370,7 @@ async fn an_honest_claim_records_the_kind_the_script_actually_is(
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let tx_id = "f1honestclaim";
+    let tx_id = "f1honestclaim:0";
     let redeem = oracle_escrow_redeem();
     seed_claimable_covenant(&db, tx_id, &redeem).await;
 
@@ -1874,7 +2416,7 @@ async fn a_claim_that_omits_the_kind_still_records_the_script_kind(
     conn_opts: sqlx::postgres::PgConnectOptions,
 ) {
     let db = test_pool(pool_opts, conn_opts).await;
-    let tx_id = "f1omittedkind";
+    let tx_id = "f1omittedkind:0";
     let redeem = oracle_escrow_redeem();
     seed_claimable_covenant(&db, tx_id, &redeem).await;
 
@@ -2347,7 +2889,8 @@ async fn paid_status_carries_a_renewal_object_that_tracks_the_window(
     let db = test_pool(pool_opts, conn_opts).await;
     let app = test_app(&db);
     let ip = "203.0.113.41";
-    let addr = "kaspatest:qrenewalwire";
+    let customer = TestSigner::new(0x74);
+    let addr = customer.address.as_str();
 
     // Never paid: not due, and the reason says why.
     let (s, free) = get_json(
@@ -2425,7 +2968,7 @@ async fn a_wallet_can_turn_its_own_prompt_off_with_a_signature_and_nothing_else_
     let db = test_pool(pool_opts, conn_opts).await;
     let app = test_app(&db);
     let ip = "203.0.113.43";
-    let signer = TestSigner::new(0x51);
+    let signer = TestSigner::for_network(0x51, &crate::covenant_builder::default_network());
     let addr = signer.address.clone();
     // The handler writes on the product default network; seed the row there.
     crate::db::upgrade_account(

@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { keepScrollOnNextNavigation } from '../lib/scrollToTop.js';
+import PreviousResearchFiles from './PreviousResearchFiles.jsx';
 import roadmap from '../lib/roadmap.json';
 
 import './roadmap.css';
@@ -175,10 +176,15 @@ export default function Roadmap() {
             <p className={copy}>
               Today, you can write SilverScript in <Link to="/build" className={link}>Build</Link>,
               inspect the native script or work visually with supported rules in <Link to="/design" className={link}>Logic Studio</Link>.
-              On Kaspa mainnet, the covenant restricts how its funds can be spent. Once funded, you can design its page in <Link to="/studio" className={link}>Studio</Link> with HTML, CSS and JavaScript.
+              On Kaspa mainnet, the covenant restricts how its funds can be spent.
             </p>
             <p className={copy}>
-              We’re bringing the rules and the page into one local project. The aim is to let you simulate a payment, a refusal and a missed deadline
+              In <Link to="/studio" className={link}>Studio</Link>, start with a blank page or use your own HTML, CSS and JavaScript.
+              The local preview shows the layout with scripts off. Rehearse participant actions with simulated responses,
+              then export the project to open on another device. Funding and publishing come later.
+            </p>
+            <p className={copy}>
+              We want creators to be able to simulate a payment, a refusal and a missed deadline
               from each person’s point of view, then export the project and reopen it on another device before locking any KAS.
             </p>
           </section>
@@ -216,7 +222,7 @@ export default function Roadmap() {
               Before anyone signs, the wallet would need to verify that the proposed payment matches the proven result.
             </p>
             <p id="mainnet" tabIndex={-1} data-focus-fragment="" className={copy + ' scroll-mt-28'}>
-              Kaspa’s <a className={link} href={roadmap.sources.prototype}>vProgs prototype</a> is research.
+              The <a className={link} href={roadmap.sources.prototype}>Kaspa prototype</a> we reviewed on <ReviewDate /> is research.
               A proof alone cannot settle a payment on mainnet. Covex would need compatible network rules, a way to verify proofs within transaction limits
               and a tested recovery path if the service producing proofs disappears.
             </p>
@@ -235,6 +241,7 @@ export default function Roadmap() {
               Longer term, participants should be able to reconstruct the same public record from different sources,
               choose where a proof runs and see which private inputs a provider would receive before sharing them.
             </p>
+            <PreviousResearchFiles />
             <Review />
           </section>
         </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { platformKas } from '../CreatorEventCard.jsx';
+import { platformKas } from '../platformKas.js';
 
 describe('card KAS figure matches the event page', () => {
   it('keeps up to 3 decimals below 100 KAS, rounded on whole sompi', () => {
@@ -18,6 +18,12 @@ describe('card KAS figure matches the event page', () => {
   it('uses 1 decimal from 100 and whole KAS from 1000', () => {
     expect(platformKas(15055000000)).toBe('150.6 KAS');
     expect(platformKas(123456700000)).toBe('1,235 KAS');
+  });
+  it('rounds compact estimates from exact sompi and withholds unsafe reads',()=>{
+    expect(platformKas('9007199349999999')).toBe('90,071,993 KAS');
+    expect(platformKas('9007199350000000')).toBe('90,071,994 KAS');
+    for (const unsafe of [-1,0.5,NaN,null,Number.MAX_SAFE_INTEGER+1,'1e8','18446744073709551616'])
+      expect(platformKas(unsafe)).toBe('Balance unavailable');
   });
   it('a failed coin read is retried and falls back to the last good read', () => {
     const src = readFileSync(fileURLToPath(new URL('../../lib/platform/useCreatorEvents.js', import.meta.url)), 'utf8');

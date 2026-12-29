@@ -1,5 +1,7 @@
 // Offline adapter for Co-sign JSON files. No provider, storage, network or
 // private signing inputs. Trust in a coin record must come from outside the file.
+import { readSpendJson } from './spendJson.js';
+import { assertOpcodeOperation } from './opcodePolicy.js';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, p2shSpkHex, push } from './platform/codec.js';
 import { readPushes } from './platform/covenantKit.js';
@@ -11,6 +13,7 @@ import { callFeeMass, tightCallFee } from './claim/claimCall.js';
 import { storageMass, MAX_STORAGE_MASS } from './storageMass.js';
 
 export const FILE_LIMIT = 512 * 1024;
+export const OBSERVATION_MS = 15 * 60 * 1000;
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const exact = n => typeof n === 'string' && /^(?:0|[1-9]\d{0,15})$/.test(n) && Number.isSafeInteger(Number(n));
@@ -22,7 +25,7 @@ const check = (condition, message) => { if (!condition) throw new Error(message)
 
 function file(text) {
   check(typeof text === 'string' && text.length <= FILE_LIMIT, 'Choose a JSON file of at most 512 KiB.');
-  try { return JSON.parse(text); }
+  try { return readSpendJson(text,FILE_LIMIT); }
   catch { throw new Error('Unreadable file. Choose an original JSON export.'); }
 }
 
@@ -58,6 +61,7 @@ function checkWitness(input, slots) {
   const redeem = items.pop()?.data;
   check(redeem?.length && '0000' + p2shSpkHex(redeem) === input.utxo.scriptPublicKey,
     'The redeem script does not match the previous output lock.');
+  assertOpcodeOperation(bytesToHex(redeem), {network:'mainnet',operation:'recover'});
   const places = new Set(slots.map(s => s.offset));
   for (const item of items) {
     if (item.op === 65 && places.delete(item.at + 1)) continue;
@@ -126,6 +130,7 @@ function verifyCoins(read, evidence) {
     check(fields(o, ['value','scriptPublicKey','covenant']) && amount(o.value) &&
       typeof o.scriptPublicKey === 'string' && o.scriptPublicKey.startsWith('0000'), 'Unsupported output amount or script version.');
     const scriptHex = o.scriptPublicKey.slice(4);
+    assertOpcodeOperation(scriptHex, {network:'mainnet',operation:'construct'});
     const address = addressFromScriptHex(scriptHex);
     check(address, 'An output cannot be decoded into a standard Kaspa address.');
     const c = o.covenant;
@@ -180,20 +185,68 @@ function join(read, incoming) {
   return verifyFile(toPortable(next));
 }
 
+// The online planner only cross-checks its own intended inputs and amounts.
+// This surface has no signature requests, merges or final transaction export.
+export function inspectPartialStructure(spendText, evidenceText) {
+  return verifyCoins(verifyFile(file(spendText)),file(evidenceText));
+}
+
+// The offline checker cannot discover the current UTXO set. Require a recent
+// independent observation for every outpoint and recheck time at each action.
+function checkSnapshot(read, evidence) {
+  const {observation, coins, ...rest} = evidence ?? {};
+  check(fields(observation,['schema','tipHash','tipDaaScore','observedAtMs','synced']) &&
+    observation.schema === 'covex.unspent.v1' && observation.synced === true &&
+    hash(observation.tipHash) && !/^0+$/.test(observation.tipHash) &&
+    exact(observation.tipDaaScore) && observation.tipDaaScore !== '0' &&
+    Number.isSafeInteger(observation.observedAtMs) && observation.observedAtMs > 0,
+    'Obtain a current independent unspent record from a synchronized mainnet node.');
+  const byPoint = new Map(read.u.tx.inputs.map(i=>[point(i.transactionId,i.index),i.utxo.blockDaaScore]));
+  check(Array.isArray(coins) && coins.length === byPoint.size, 'Obtain current evidence for every input.');
+  const observedScores = new Map();
+  const rows = coins.map(row=>{
+    check(record(row) && row.unspent === true, 'An input is spent or its status is missing. Check the original outpoint and any successor.');
+    const {unspent, blockDaaScore, ...coin} = row;
+    const planned = byPoint.get(point(coin.txid,coin.index));
+    // Some original plans omit the previous score by writing zero. Require a
+    // real score from the independent source and compare known plan scores.
+    check(exact(blockDaaScore) && blockDaaScore !== '0' && BigInt(blockDaaScore) <= BigInt(observation.tipDaaScore) &&
+      (planned === '0' || planned === blockDaaScore), 'An outpoint or DAA score differs from the independent observation.');
+    observedScores.set(point(coin.txid,coin.index),blockDaaScore);
+    return coin;
+  });
+  const overview = verifyCoins(read,{...rest,coins:rows});
+  for (const input of overview.inputs) input.blockDaaScore = observedScores.get(input.point);
+  const expiresAt = observation.observedAtMs + OBSERVATION_MS;
+  let previous = observation.observedAtMs;
+  let stale = false;
+  function assertCurrent() {
+    const current = Date.now();
+    stale ||= !Number.isSafeInteger(current) || current < previous || current >= expiresAt;
+    previous = current;
+    check(!stale,'The independent check expired or the clock changed. Save your copy and obtain a fresh unspent record.');
+  }
+  assertCurrent();
+  return { ...overview, observation:Object.freeze({...observation,expiresAt}), assertCurrent };
+}
+
 export function reviewPartial(spendText, evidenceText) {
   const read = verifyFile(file(spendText));
-  const evidence = file(evidenceText);
-  const overview = verifyCoins(read, evidence);
+  const overview = checkSnapshot(read, file(evidenceText));
   const signers = [...new Set(read.missing.map(s => s.signer))];
   return {
     ...overview, id:read.id, contracts:read.u.plan_inputs, signers,
     slots:read.slots.map(({ input, signer, signed, optional }) => ({ input, signer, signed, optional:!!optional })),
     counts:read.counts.map(c => ({ ...c })), needed:read.stillNeeded,
     merge(text) {
+      overview.assertCurrent();
       const updated = join(read, file(text));
-      return reviewPartial(JSON.stringify(toPortable(updated)), evidenceText);
+      const merged = reviewPartial(JSON.stringify(toPortable(updated)), evidenceText);
+      overview.assertCurrent();
+      return merged;
     },
     request(signer) {
+      overview.assertCurrent();
       check(!read.complete && read.missing.some(s => s.signer === signer), 'Select a participant still needed for this spend.');
       // The same public key may also occur on a different input whose
       // threshold has already been met. Ask only for outstanding inputs.
@@ -201,6 +254,7 @@ export function reviewPartial(spendText, evidenceText) {
     },
     partial() { return toPortable(read); },
     checkBody() {
+      overview.assertCurrent();
       check(read.complete, 'Additional signatures are required before assembly.');
       const body = finalBody(read, { checkOnly:true });
       // Never pass a source-address hint from untrusted metadata.
@@ -208,6 +262,7 @@ export function reviewPartial(spendText, evidenceText) {
       if (read.u.tx.inputs.length > read.u.plan_inputs) {
         body.source_addresses = read.u.tx.inputs.map((i,n) => isContractInput(read.u,n) ? '' : addressFromScriptHex(i.utxo.scriptPublicKey.slice(4)));
       }
+      overview.assertCurrent();
       return body;
     },
   };

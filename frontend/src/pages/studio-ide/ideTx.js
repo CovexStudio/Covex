@@ -178,10 +178,10 @@ export function planFee(plan, walletXonly) {
   return { inSum, outSum, fee: fee0, left: inSum - outSum - fee0, needsWallet: inSum - outSum < fee0, signs: clean.inputs.some((i) => i.sig_slots.length) };
 }
 
-export async function sendBody(body, checkOnly, signal) {
+export async function sendBody(body, checkOnly, signal, accountAddress) {
   const payload = { ...body };
   if (checkOnly) payload.check_only = true; else delete payload.check_only;
-  const reply = await submitCovenantSpend(payload, { signal });
+  const reply = await submitCovenantSpend(payload, { signal, accountAddress });
   return { ok: true, reply, txid: checkOnly ? null : reply.txid, refused: false,
     message: checkOnly ? 'Engine check passed. Nothing was sent.' : 'Accepted by the node. Awaiting confirmation.' };
 }

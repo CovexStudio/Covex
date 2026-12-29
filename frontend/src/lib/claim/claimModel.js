@@ -5,6 +5,8 @@ import { blake2b } from '@noble/hashes/blake2b';
 import { schnorr } from '@noble/curves/secp256k1';
 import { ADDRESS_VERSION, decodeKaspaAddress, encodeKaspaAddress } from '../multiparty/kaspaAddress.js';
 import { humanName } from '../covenantSpec/extract.js';
+import { exactKasFromSompi } from '../deployQuote.js';
+import { uint64 } from '../exactUint.js';
 
 export const hexToBytes = (h) => {
   const s = String(h || '').trim().replace(/^0x/i, '').toLowerCase();
@@ -54,7 +56,8 @@ export function addressOfXonly(xonlyHex) {
 export function parseClaimInput(raw) {
   const t = String(raw || '').trim();
   if (!t) return { kind: 'empty' };
-  if (/^kaspa(test)?:/i.test(t)) {
+  if (/^kaspatest:/i.test(t)) return { kind: 'bad', error: 'Use a Kaspa mainnet covenant address.' };
+  if (/^kaspa:/i.test(t)) {
     try {
       const d = decodeKaspaAddress(t.toLowerCase());
       if (d.version === ADDRESS_VERSION.SCRIPT_HASH) return { kind: 'address', address: t.toLowerCase(), hash: bytesToHex(d.payload) };
@@ -64,8 +67,8 @@ export function parseClaimInput(raw) {
     }
   }
   const h = t.replace(/^0x/i, '').toLowerCase();
-  const op = h.match(/^([0-9a-f]{64}):(\d{1,5})$/);
-  if (op) return { kind: 'outpoint', tx: op[1], index: Number(op[2]) };
+  const op = h.match(/^([0-9a-f]{64}):(\d{1,10})$/);
+  if (op && Number(op[2]) <= 0xffffffff) return { kind: 'outpoint', tx: op[1], index: Number(op[2]) };
   if (/^[0-9a-f]{64}$/.test(h)) return { kind: 'hex64', hex: h };
   if (/^([0-9a-f]{2}){20,}$/.test(h)) return { kind: 'redeem', redeem: h, hash: scriptHashOf(h) };
   return { kind: 'bad', error: 'Paste a covenant address (kaspa:p...), a transaction id, a covenant id, or the redeem script hex.' };
@@ -154,6 +157,7 @@ export function ctorArgsFrom(params, values) {
     if (p.type === 'int') {
       if (!/^-?\d+$/.test(String(v))) throw new Error(`${fieldLabel(p.name)} must be a whole number.`);
       const n = Number(v);
+      if (!Number.isSafeInteger(n)) throw new Error(fieldLabel(p.name) + ' cannot be represented exactly by the compiler request.');
       out.push({ kind: 'int', value: n, data: n });
     } else if (p.type === 'bool') {
       const b = v === true || v === 'true' || v === '1';
@@ -207,8 +211,9 @@ export const humanize = (name) => {
 export const fieldLabel = (name) => { const base = String(name || '').replace(/^init_/, ''); return FIELD_LABELS[base] || cap(humanize(name)); };
 export const middle = (s, a = 10, b = 6) => { const t = String(s || ''); return t.length > a + b + 3 ? `${t.slice(0, a)}...${t.slice(-b)}` : t; };
 export const kasOf = (sompi) => {
-  const n = Number(sompi || 0) / 1e8;
-  return `${n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 4 : 2 })} KAS`;
+  const n = uint64(sompi);
+  if (n === null) return 'Unknown';
+  return exactKasFromSompi(n).replace(/\.?0+$/, '') + ' KAS';
 };
 export const noDashText = (t) => plainText(t || '');
 

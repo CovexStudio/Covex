@@ -2,12 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { schnorr } from '@noble/curves/secp256k1';
 import { encodeKaspaAddress } from '../multiparty/kaspaAddress.js';
 import { outputScriptForAddress } from './spendSighash.js';
-import { blake2b256, emptyBoard, termsFrom, filledCount } from '../luckyKaspian.js';
+import { blake2b256, emptyBoard, termsFrom, filledCount, buyBoard } from '../luckyKaspian.js';
 import { kitAddress, publicKit } from '../luckyPlan.js';
 import { buyPublishedRaffleTicket, walkRaffleLive } from '../rafflePageBuy.js';
 import { signPsktWithKey } from '../../wallet/ext/signPskt.js';
 import { broadcastTransaction, transactionIdFor } from '../../wallet/core/broadcast.js';
 import { createPendingChain } from '../../wallet/core/pendingChain.js';
+import { importDrawRecords, privateFile } from '../ticketRecovery.js';
 import { createPendingOutputs } from './pendingOutputs.js';
 
 function setup(n = 0) {
@@ -22,6 +23,8 @@ function setup(n = 0) {
   const posts = [];
   const config = {
     kind:'raffle_lucky', originTxId, originAddress: board.address, publishedKit:kit, payerAddress,
+    protect: vi.fn(async () => true),
+    readDaa: async () => ({ state:'live', nowDaa:565768304, network:'mainnet', fetchedAtMs:Date.now() }),
     fetchUtxos: async address => {
       if (address === payerAddress) return [{txid:(100+n).toString(16).repeat(32),index:1,scriptHex,amountSompi:'600000000'}];
       if (address === board.address) return [{txid:originTxId,index:0,scriptHex:board.scriptHex,amountSompi:'200000000'}];
@@ -149,5 +152,200 @@ describe('indexed changes after several accepted spends', () => {
     expect(board.next(first,0,'52')).toBeNull();
     // Being unable to see the child is not evidence that the first spend failed.
     expect(() => chain.assertAvailable([{transactionId:first,index:0}])).toThrow('already in use');
+  });
+});
+
+describe('published raffle entry, recovery and last-seat competition', () => {
+  it('secures an importable private reveal before signing and keeps it out of the public kit and wire', async () => {
+    const {config, posts} = setup(10);
+    const result = await buyPublishedRaffleTicket(config);
+    expect(config.protect).toHaveBeenCalledOnce();
+    expect(config.protect.mock.invocationCallOrder[0]).toBeLessThan(config.signTransactionInputs.mock.invocationCallOrder[0]);
+    const [backup, quote] = config.protect.mock.calls[0];
+    expect(quote.ticket).toBe(100000000n);
+    expect(quote.debit).toBe(quote.ticket + quote.fee);
+    expect(backup.seat).toBe(1);
+    expect(backup.family).toBe('covex.lucky-kaspian.kit.v1');
+    expect(importDrawRecords(privateFile([backup]),backup.family,result.nextKit)).toHaveLength(1);
+    expect(JSON.stringify({ result, posts }).includes(backup.reveal)).toBe(false);
+  });
+
+  it.each(['declined','missing','displaced','expired','no score'])('does not open a wallet after %s backup or changed eligibility', async cause => {
+    const {config, posts} = setup(11);
+    const before = config.fetchUtxos;
+    if (cause === 'missing') delete config.protect;
+    if (cause === 'declined') config.protect = async () => false;
+    if (cause === 'displaced') {
+      let spent=false;
+      config.fetchUtxos = a => spent && a === config.originAddress ? [] : before(a);
+      config.protect = async () => { spent=true; return true; };
+    }
+    if (cause === 'expired') config.readDaa = async () => ({ state:'live', network:'mainnet', nowDaa:565768305, fetchedAtMs:Date.now() });
+    if (cause === 'no score') config.readDaa = async () => null;
+    await expect(buyPublishedRaffleTicket(config)).rejects.toThrow();
+    expect(config.signTransactionInputs).not.toHaveBeenCalled();
+    expect(posts).toHaveLength(0);
+  });
+
+  it('credits just the accepted actor for the final seat while the competing board changes', async () => {
+    const alice = setup(12), bob = setup(13);
+    const base=kitAddress(alice.config.publishedKit);
+    let b=base.board;
+    for(let i=0;i<49;i++) b=buyBoard(b,base.terms.creator,blake2b256('seat '+i));
+    const kit=publicKit(base.terms,b);
+    const board=kitAddress(kit);
+    for(const {config} of [alice,bob]) {
+      const read=config.fetchUtxos;
+      Object.assign(config,{publishedKit:kit,originAddress:board.address,originTxId:alice.config.originTxId,
+        fetchUtxos:async addr=>addr===board.address ? [{txid:config.originTxId,index:0,scriptHex:board.scriptHex,amountSompi:String(board.value)}] : read(addr)});
+    }
+    let release;
+    alice.config.protect=()=>new Promise(resolve=>{release=resolve;});
+    const first=buyPublishedRaffleTicket(alice.config);
+    await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+    await expect(buyPublishedRaffleTicket(bob.config)).rejects.toThrow('already awaiting approval');
+    release(true);
+    const accepted=await first;
+    expect(filledCount(kitAddress(accepted.nextKit).board)).toBe(50);
+    const fill=await walkRaffleLive({...bob.config, viewerAddress:bob.config.payerAddress});
+    expect(fill.view.open).toBe(0);
+    expect(fill.view.yours).toHaveLength(0);
+    await expect(buyPublishedRaffleTicket(bob.config)).rejects.toThrow('full');
+    expect(bob.config.signTransactionInputs).not.toHaveBeenCalled();
+    expect(alice.posts).toHaveLength(1);
+    expect(bob.posts).toHaveLength(0);
+  });
+});
+
+describe('D2b output-specific continuation evidence',()=>{
+  it('preserves independent siblings and clears moved continuations in every tab',async()=>{
+    const store=new Map();
+    const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+    const locks={request:(_,options,work)=>work({})};
+    const tab=()=>createPendingChain({storage,locks,requireDurable:true});
+    const chain=tab(), board=createPendingOutputs({chain}), other=createPendingOutputs({chain:tab()});
+    const id=n=>String(n).padStart(64,'0');
+    const output={amount:'1000',scriptPublicKey:{version:0,scriptPublicKey:'51'}};
+    const spend=(n,index=0)=>({inputs:[{previousOutpoint:{transactionId:id(n),index}}],outputs:[output]});
+    await chain.submit(id(1),{...spend(0),outputs:[output,output]},async()=>true);
+    for(const index of [0,1]){
+      await chain.submit(id(index+2),spend(1,index),async()=>true);
+      board.remember({txid:id(1),index,scriptHex:'51',amount:1000n},id(index+2),0,'51',1000,{index});
+    }
+    expect(board.merge('51',[]).map(c=>c.txid)).toEqual([id(2),id(3)]);
+    const parent={txid:id(1),index:0,scriptHex:'51',amountSompi:'1000'};
+    expect(()=>other.merge('51',[{...parent,isSpent:true}])).toThrow('changed');
+    expect(board.next(id(1),0,'51')).toBeNull();
+    expect(board.next(id(1),1,'51').txid).toBe(id(3));
+    expect(board.merge('51',[]).map(c=>c.txid)).toEqual([id(3)]);
+    expect(()=>other.merge('51',[{...parent,reorged:true}])).toThrow('changed');
+    expect(board.next(id(1),1,'51')).toBeNull();
+    expect(board.merge('51',[])).toEqual([]);
+  });
+});
+
+describe('independent clients competing for one remaining raffle seat', () => {
+  it.each([0,1])('credits only client %i and never retries the other signed request', async winner => {
+    // Each client has its own pending-output and reservation modules. A tab
+    // lock shared by both would stop the second request before this race.
+    const host = kitAddress(setup(19).config.publishedKit);
+    let initial = host.board;
+    for (let i=0; i<49; i++) initial=buyBoard(initial,host.terms.creator,blake2b256('filled '+i));
+    const kit = publicKit(host.terms,initial);
+    const board = kitAddress(kit);
+    const originTxId = 'c0'.repeat(32);
+    const attempts = [];
+    const clients = [];
+    const unspent = new Map([[originTxId+':0',board.value]]);
+    const gates = [Promise.withResolvers(),Promise.withResolvers()];
+    let accepted;
+    for (const actor of [0,1]) {
+      vi.resetModules();
+      const {buyPublishedRaffleTicket:buy, walkRaffleLive:walk} = await import('../rafflePageBuy.js');
+      const {broadcastTransaction:relay} = await import('../../wallet/core/broadcast.js');
+      const {config} = setup(20 + actor);
+      const read=config.fetchUtxos;
+      const [coin] = await read(config.payerAddress);
+      const key = coin.txid+':'+coin.index;
+      unspent.set(key,BigInt(coin.amountSompi));
+      Object.assign(config, {
+        publishedKit:kit, originAddress:board.address, originTxId,
+        fetchUtxos:address => address === board.address ?
+          [{txid:originTxId,index:0,scriptHex:board.scriptHex,amountSompi:String(board.value)}] : read(address),
+        broadcastTransaction:(tx,opts) => relay(tx,{...opts,fetchImpl:async () => {
+          attempts.push({actor,tx});
+          await gates[actor].promise;
+          const spent=tx.transaction.inputs.map(({previousOutpoint:p})=>p.transactionId+':'+p.index);
+          if (!spent.every(point=>unspent.has(point))) return Response.json({error:'already spent'}, {status:400});
+          const id=transactionIdFor(tx);
+          spent.forEach(point=>unspent.delete(point));
+          tx.transaction.outputs.forEach((out,index)=>unspent.set(id+':'+index,BigInt(out.amount)));
+          accepted={actor,id,tx};
+          return Response.json({transactionId:accepted.id});
+        }}),
+      });
+      clients.push({buy,walk,config,key,coin});
+    }
+
+    const requests=clients.map(({config,buy})=>buy(config));
+    const outcomes=Promise.allSettled(requests);
+    const loser=1-winner;
+    try {
+      await vi.waitFor(()=>expect(attempts).toHaveLength(2),{timeout:4000});
+      gates[winner].resolve();
+      await requests[winner];
+    } finally {
+      gates[0].resolve();
+      gates[1].resolve();
+    }
+    const replies=await outcomes;
+    expect(accepted.actor).toBe(winner);
+    expect(replies[loser]).toMatchObject({
+      status:'rejected', reason:{code:'coin_moved', nodeVerdict:true, nodeText:'already spent'},
+    });
+    const advice=replies[loser].reason.message;
+    expect(advice).toMatch(/check your transaction history and refresh your balance/i);
+    expect(advice).not.toMatch(/nothing was taken|sign again|try again|someone entered/i);
+    expect(replies[winner]).toMatchObject({status:'fulfilled',value:{id:accepted.id}});
+    const nextKit=replies[winner].value.nextKit;
+    const final=kitAddress(nextKit);
+    expect(final.value-board.value).toBe(100_000_000n);
+    const initialSpendable=600_000_000n;
+    for (const {actor,tx:{transaction}} of attempts) {
+      expect(transaction.inputs[0].previousOutpoint).toEqual({transactionId:originTxId,index:0});
+      expect(transaction.inputs).toHaveLength(2);
+      expect(transaction.outputs).toHaveLength(2);
+      const {config,coin}=clients[actor];
+      expect(transaction.inputs[1].previousOutpoint).toEqual({transactionId:coin.txid,index:coin.index});
+      expect(transaction.outputs[1].scriptPublicKey.scriptPublicKey).toBe(coin.scriptHex);
+      const [backup,quote]=config.protect.mock.calls[0];
+      const restore=()=>importDrawRecords(privateFile([backup]),backup.family,nextKit);
+      if (actor===winner) expect(restore()).toHaveLength(1);
+      else expect(restore).toThrow('No matching backup');
+      expect(BigInt(transaction.outputs[0].amount)).toBe(final.value);
+      expect(BigInt(transaction.outputs[1].amount)+quote.debit).toBe(initialSpendable);
+      expect(quote.debit).toBe(100_000_000n+quote.fee);
+      expect(quote.fee).toBeGreaterThan(0n);
+    }
+    expect(accepted.tx.transaction.outputs[0].scriptPublicKey.scriptPublicKey).toBe(final.scriptHex);
+    const winnerChange=BigInt(accepted.tx.transaction.outputs[1].amount);
+    const fee=clients[winner].config.protect.mock.calls[0][1].fee;
+    // The losing funding coin remains intact. Only the winning fee is charged.
+    expect(unspent).toEqual(new Map([[clients[loser].key,initialSpendable],
+      [accepted.id+':0',final.value],[accepted.id+':1',winnerChange]]));
+    const remaining=[...unspent.values()].reduce((sum,value)=>sum+value,0n);
+    expect(board.value+2n*initialSpendable).toBe(remaining+fee);
+    for (const [actor,{walk,config,buy}] of clients.entries()) {
+      const current={...config,originTxId:accepted.id,originAddress:final.address,publishedKit:nextKit,
+        fetchUtxos:async address=>address===final.address ?
+          [{txid:accepted.id,index:0,scriptHex:final.scriptHex,amountSompi:String(final.value)}] : []};
+      const next = await walk({...current,viewerAddress:config.payerAddress});
+      expect(next.view.open).toBe(0);
+      expect(next.view.yours).toEqual(actor===winner ? [50] : []);
+      await expect(buy(current)).rejects.toThrow('full');
+      expect(config.signTransactionInputs).toHaveBeenCalledOnce();
+      expect(config.protect).toHaveBeenCalledOnce();
+    }
+    expect(attempts).toHaveLength(2);
   });
 });

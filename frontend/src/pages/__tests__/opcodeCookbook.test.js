@@ -73,6 +73,35 @@ describe('opcode cookbook', () => {
     expect(SRC).toContain('<OpcodeProbes row={row} />');
   });
 
+  it('distinguishes the reference node from historical inspection in Covex', () => {
+    const matrix = JSON.parse(readFileSync(new URL('../../../../docs/opcode-capabilities.json', import.meta.url), 'utf8'));
+    const available = matrix.instructions.filter(row => row.canSucceedWhenReached).length;
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OpcodeCookbook)));
+    const text = part => part.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const hero = text(html.match(/<header class="lx-hero">[\s\S]*?<\/header>/)[0]);
+    const legend = text(html.match(/<div class="lx-legend">[\s\S]*?<\/div>/)[0]);
+    expect(available).toBe(205);
+    expect(hero).toContain(available + ' can run in Rusty Kaspa v' + matrix.network.node);
+    expect(hero).toContain('The node count includes 0xa6. Covex keeps that byte for historical inspection only.');
+    expect(legend).toContain('Historical inspection only 1');
+    expect(legend).toContain('Does not run 46');
+    expect(legend).toContain('Fails if run 5');
+    expect(html).toMatch(/id="op-OpZkPrecompile"[^>]*data-compiles="no"[^>]*data-status="off"/);
+  });
+
+  it('counts each byte once in the legend and distinguishes rendered rows from all Build emissions', () => {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OpcodeCookbook)));
+    const legend = html.match(/<div class="lx-legend">[\s\S]*?<\/div>/)[0];
+    const counts = [...legend.matchAll(/(\d+)<\/span>/g)].map(match => Number(match[1]));
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(256);
+    expect(legend).toContain('Build rule 81');
+    expect(html).toMatch(/id="op-OpReturn"[^>]*data-compiles="yes"[^>]*data-status="warn"/);
+    expect(html).toContain('82</p><p class="lx-stat-label">emitted by Build rules');
+    const visible = (html.match(/class="lx-op-hit"/g) || []).length;
+    expect(visible).toBeLessThan(256);
+    expect(html).toContain(visible + ' of 256 shown');
+  });
+
   it('lists every opcode Kaspa names', () => {
     const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(OpcodeCookbook)));
     const count = Number(html.match(/data-opcode-count="(\d+)"/)?.[1]);

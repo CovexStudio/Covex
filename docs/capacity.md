@@ -1,5 +1,22 @@
 # Covex performance and read capacity
 
+## Compare release reads
+
+Use two isolated instances of the same PostgreSQL fixture from `scripts/capacity-seed.sql`. Pin the binaries independently, give each instance an equal, disjoint set of CPUs and use the same release of the driver on both. Exercise only loopback with fresh connections. Keep unrelated work off the machine. Preserve failed trials, including partial windows and any pressure observations.
+
+For 30 minutes, schedule a burst of 20 reads each second with the default `request` sequence from `scripts/capacity-benchmark.py`. Measure from the scheduled time. Validate each response and record timeouts separately. Keep every failure, with no retries. The 36,000 requests per build include 720 list reads, 720 feed reads and 17,280 reads each for detail and actions.
+
+Record each run as JSON matching the fixture in [the comparison tests](../scripts/capacity/test_compare_reads.py). Use `stats` from the benchmark for the total, each route and each of 30 successive one-minute windows. Report timings for successful reads in milliseconds. Include both Linux pressure stall counters in microseconds per window, the observed CPU set, process memory, open descriptors, available memory and the sampled peak listen queue. A zero sampled queue cannot rule out a brief backlog.
+
+From the repository root, compare the retained reports against executable SHA-256 values taken from the reviewed inventories.
+
+```sh
+python3 -IB scripts/capacity/compare_reads.py "$BASELINE_REPORT" "$CANDIDATE_REPORT" \
+  --baseline-sha "$BASELINE_API_SHA256" --candidate-sha "$CANDIDATE_API_SHA256"
+```
+
+Archive the output beside the raw reports. Exit 1 identifies reads that failed or exceeded the 10% p95 regression limit, including regressions confined to one route. Exit 2 means the evidence could not be validated. Either stops promotion. Inspect failed minutes, pressure, queues and the affected query before repeating the comparison. The checker reconciles summaries. Review the underlying logs, timing and isolation separately. Run writes, compiler concurrency and restart checks separately.
+
 ## Initial load and freshness
 
 The homepage loads discovery cards directly. Secondary pages, play controls and event execution load when needed. A link can begin loading its route on pointer, keyboard or touch intent. The static route builder adds matching module hints for direct visits. Fragment navigation follows the mounted page, so a delayed download does not consume the scroll retry window.

@@ -92,7 +92,7 @@ function Review({prepared,wallet,edit}) {
       }
       if(!body?.check_only) throw new Error('Complete the required signatures first.');
       if(send)commit('Submitting to Kaspa. Keep this page open.');
-      const out=await submitCovenantSpend({...body,check_only:!send},{signal});
+      const out=await submitCovenantSpend({...body,check_only:!send},{signal,accountAddress:wallet.address});
       if(send)return {txid:out.txid,message:'Node accepted. Confirmation pending.'};
       mark(true);
       return {message:'The engine accepted this transaction. It has not been submitted.'};

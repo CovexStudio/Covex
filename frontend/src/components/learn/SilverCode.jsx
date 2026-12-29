@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import CodeViewport from '../CodeViewport.jsx';
 import { copyToClipboard } from '../../lib/copy.js';
 import { Check, Copy } from '../../lib/icons.js';
 
@@ -54,7 +55,7 @@ export default function SilverCode({ source, label = 'SilverScript', className =
           <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="lx-code-body"><code>{highlightSilver(source)}</code></pre>
+      <CodeViewport label={label} className="lx-code-body"><code>{highlightSilver(source)}</code></CodeViewport>
     </div>
   );
 }

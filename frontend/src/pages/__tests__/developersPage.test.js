@@ -46,3 +46,23 @@ describe('developer API page', () => {
     expect(SRC).not.toContain('run(status, {}, source, { follow: true })');
   });
 });
+
+describe('wallet calls in the developer reference',()=>{
+  it('documents callable extension methods without an unavailable external SDK',async()=>{
+    expect(SRC).not.toContain('wallet.covex.studio/sdk.js');
+    expect(SRC).not.toContain('installCovexWallet');
+    expect(SRC).toContain('window.covex');
+    const {WALLET_ACTIONS,WALLET_PROVIDER_METHODS}=await import('../../lib/developerApi.js');
+    const {createCovexProvider}=await import('../../wallet/ext/providerShape.js');
+    const extension=createCovexProvider(()=>{throw Error('Documentation must never invoke a wallet');});
+    expect(Object.keys(WALLET_ACTIONS).sort()).toEqual([...WALLET_PROVIDER_METHODS].sort());
+    expect(WALLET_PROVIDER_METHODS.map(key=>WALLET_ACTIONS[key].method)).toEqual([
+      'requestAccounts','getBalance','signMessage','sendKaspa','signPskt','getReceiveAddress',
+    ]);
+    for(const {method,description} of Object.values(WALLET_ACTIONS)){
+      expect(typeof extension[method]).toBe('function');
+      expect(description.length).toBeGreaterThan(20);
+    }
+    expect(SRC).toContain('WALLET_ACTIONS');
+  });
+});

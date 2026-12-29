@@ -55,7 +55,11 @@ pub struct Seen {
 
 /// The "coin" events between two readings: a coin that is new or changed is live, one that is
 /// gone is spent. Pure, so tests drive it without a node.
-pub fn coin_changes(before: &BTreeMap<String, Seen>, now: &BTreeMap<String, Seen>, rows: &HashMap<String, Value>) -> Vec<Value> {
+pub fn coin_changes(
+    before: &BTreeMap<String, Seen>,
+    now: &BTreeMap<String, Seen>,
+    rows: &HashMap<String, Value>,
+) -> Vec<Value> {
     let mut out = vec![];
     for (cid, s) in now {
         if before.get(cid) != Some(s) {
@@ -77,22 +81,47 @@ fn event_rows(pid: &str) -> HashMap<String, Value> {
     let mut rows: Vec<Value> = crate::platform::coin_rows_of(pid);
     rows.sort_by_key(|c| std::cmp::Reverse(c["seen_at"].as_i64().unwrap_or(0)));
     rows.truncate(MAX_COINS);
-    rows.into_iter().filter_map(|c| c["covenant_id"].as_str().map(|k| (k.to_string(), c.clone()))).collect()
+    rows.into_iter()
+        .filter_map(|c| {
+            c["covenant_id"]
+                .as_str()
+                .map(|k| (k.to_string(), c.clone()))
+        })
+        .collect()
 }
 
-async fn read_live(client: &Arc<KaspaRpcClient>, rows: &HashMap<String, Value>) -> Option<BTreeMap<String, Seen>> {
+async fn read_live(
+    client: &Arc<KaspaRpcClient>,
+    rows: &HashMap<String, Value>,
+) -> Option<BTreeMap<String, Seen>> {
     use crate::platform::PlatformChain;
     let chain = crate::platform::NodeReader(client.clone());
-    let mut addrs: Vec<String> = rows.values().filter_map(|c| c["address"].as_str().map(String::from)).collect();
+    let mut addrs: Vec<String> = rows
+        .values()
+        .filter_map(|c| c["address"].as_str().map(String::from))
+        .collect();
     addrs.sort();
     addrs.dedup();
     addrs.truncate(MAX_ADDRESSES);
     let mut live = BTreeMap::new();
     for a in addrs {
         let utxos = chain.utxos(&a).await.ok()?;
-        for (cid, c) in rows.iter().filter(|(_, c)| c["address"].as_str() == Some(a.as_str())) {
-            if let Some(u) = utxos.iter().find(|u| Some(u.tx_id.as_str()) == c["txid"].as_str() && Some(u.index as u64) == c["index"].as_u64()) {
-                live.insert(cid.clone(), Seen { txid: u.tx_id.clone(), index: u.index as u64, value: u.amount });
+        for (cid, c) in rows
+            .iter()
+            .filter(|(_, c)| c["address"].as_str() == Some(a.as_str()))
+        {
+            if let Some(u) = utxos.iter().find(|u| {
+                Some(u.tx_id.as_str()) == c["txid"].as_str()
+                    && Some(u.index as u64) == c["index"].as_u64()
+            }) {
+                live.insert(
+                    cid.clone(),
+                    Seen {
+                        txid: u.tx_id.clone(),
+                        index: u.index as u64,
+                        value: u.amount,
+                    },
+                );
             }
         }
     }
@@ -115,7 +144,9 @@ async fn watch(pid: String, client: Arc<KaspaRpcClient>, tx: broadcast::Sender<S
             idle = 0;
         }
         if client.is_connected() {
-            if let Ok(Ok(d)) = tokio::time::timeout(Duration::from_secs(5), client.get_block_dag_info()).await {
+            if let Ok(Ok(d)) =
+                tokio::time::timeout(Duration::from_secs(5), client.get_block_dag_info()).await
+            {
                 if d.virtual_daa_score != last_tip {
                     last_tip = d.virtual_daa_score;
                     let _ = tx.send(json!({ "type": "tip", "data": { "daa": last_tip.to_string(), "at": chrono::Utc::now().timestamp_millis() } }).to_string());
@@ -134,7 +165,10 @@ async fn watch(pid: String, client: Arc<KaspaRpcClient>, tx: broadcast::Sender<S
         tokio::time::sleep(TICK).await;
     }
     if let Ok(mut w) = watchers().lock() {
-        if w.get(&pid).map(|s| s.receiver_count() == 0).unwrap_or(false) {
+        if w.get(&pid)
+            .map(|s| s.receiver_count() == 0)
+            .unwrap_or(false)
+        {
             w.remove(&pid);
         }
     }
@@ -195,25 +229,44 @@ pub fn take_slot(ip: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-async fn handler(ws: WebSocketUpgrade, Path(id): Path<String>, headers: HeaderMap, Extension(client): Extension<Arc<KaspaRpcClient>>) -> Response {
+async fn handler(
+    ws: WebSocketUpgrade,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
+) -> Response {
     let id = id.trim().to_ascii_lowercase();
-    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || !crate::platform::project_exists(&id) {
+    if id.len() != 64
+        || !id.bytes().all(|b| b.is_ascii_hexdigit())
+        || !crate::platform::project_exists(&id)
+    {
         return (StatusCode::NOT_FOUND, "No event with this id.").into_response();
     }
-    let ip = headers.get("x-real-ip").and_then(|v| v.to_str().ok()).unwrap_or("local").to_string();
+    let ip = headers
+        .get("x-real-ip")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("local")
+        .to_string();
     if let Err(e) = take_slot(&ip) {
         return (StatusCode::TOO_MANY_REQUESTS, e).into_response();
     }
     let slot = Slot(ip);
     let Some(rx) = subscribe(&id, &client) else {
         drop(slot);
-        return (StatusCode::SERVICE_UNAVAILABLE, "Live updates are busy. The page reads the chain itself.").into_response();
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Live updates are busy. The page reads the chain itself.",
+        )
+            .into_response();
     };
-    ws.max_message_size(4096).on_upgrade(move |socket| run(socket, rx, slot, id))
+    ws.max_message_size(4096)
+        .on_upgrade(move |socket| run(socket, rx, slot, id))
 }
 
 async fn run(mut socket: WebSocket, mut rx: broadcast::Receiver<String>, _slot: Slot, id: String) {
-    let hello = json!({ "type": "hello", "data": { "event": id, "every_ms": TICK.as_millis() as u64 } }).to_string();
+    let hello =
+        json!({ "type": "hello", "data": { "event": id, "every_ms": TICK.as_millis() as u64 } })
+            .to_string();
     if socket.send(Message::Text(hello)).await.is_err() {
         return;
     }
@@ -244,7 +297,13 @@ pub fn routes() -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn s(t: &str, v: u64) -> Seen { Seen { txid: t.into(), index: 0, value: v } }
+    fn s(t: &str, v: u64) -> Seen {
+        Seen {
+            txid: t.into(),
+            index: 0,
+            value: v,
+        }
+    }
     #[test]
     fn coin_changes_reports_new_moved_and_spent() {
         let mut a = BTreeMap::new();
@@ -255,21 +314,35 @@ mod tests {
         b.insert("c2".to_string(), s("t3", 9));
         b.insert("c4".to_string(), s("t4", 1));
         let mut rows = HashMap::new();
-        rows.insert("c2".to_string(), json!({ "contract": "Pot", "state_hex": "01" }));
+        rows.insert(
+            "c2".to_string(),
+            json!({ "contract": "Pool", "state_hex": "01" }),
+        );
         let out = coin_changes(&a, &b, &rows);
         assert_eq!(out.len(), 2);
-        assert!(out.iter().any(|e| e["covenant_id"] == "c2" && e["txid"] == "t3" && e["unspent"] == true && e["contract"] == "Pot" && e["value"] == "9"));
-        assert!(out.iter().any(|e| e["covenant_id"] == "c4" && e["unspent"] == true));
+        assert!(out.iter().any(|e| e["covenant_id"] == "c2"
+            && e["txid"] == "t3"
+            && e["unspent"] == true
+            && e["contract"] == "Pool"
+            && e["value"] == "9"));
+        assert!(out
+            .iter()
+            .any(|e| e["covenant_id"] == "c4" && e["unspent"] == true));
         b.remove("c1");
         let out = coin_changes(&a, &b, &rows);
-        assert!(out.iter().any(|e| e["covenant_id"] == "c1" && e["unspent"] == false));
+        assert!(out
+            .iter()
+            .any(|e| e["covenant_id"] == "c1" && e["unspent"] == false));
         assert!(coin_changes(&b, &b, &rows).is_empty());
     }
     #[test]
     fn slots_are_capped_per_address_and_freed() {
         let ip = "203.0.113.9";
         let mut held = vec![];
-        for _ in 0..MAX_PER_IP { take_slot(ip).unwrap(); held.push(Slot(ip.into())); }
+        for _ in 0..MAX_PER_IP {
+            take_slot(ip).unwrap();
+            held.push(Slot(ip.into()));
+        }
         assert!(take_slot(ip).is_err());
         held.pop();
         assert!(take_slot(ip).is_ok());

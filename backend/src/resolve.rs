@@ -302,7 +302,8 @@ const DOTK_REGISTRY_ID: &str = "ee2128c03dfac7f6d74734bb3c879bd999434c47a55945b8
 const DOTK_TIMEOUT: Duration = Duration::from_secs(5);
 
 const DOTK_NOT_A_NAME: &str = "That is not a .k name. A name is 1 to 32 letters, digits, or hyphens, and it cannot start or end with a hyphen.";
-const DOTK_BAD_PARENT: &str = "That is not a .k name. The parent under a label cannot be k, and it must be a name.";
+const DOTK_BAD_PARENT: &str =
+    "That is not a .k name. The parent under a label cannot be k, and it must be a name.";
 const DOTK_BAD_LABEL: &str = "That is not a .k name. Each part of the label is a name, none of them is k, and the label is at most 64 bytes.";
 
 /// A parsed.k query. `label` is None for a bare name such as `alice.k`.
@@ -350,7 +351,9 @@ fn valid_dotk_label(label: &str) -> bool {
     if label.is_empty() || label.len() > 64 {
         return false;
     }
-    label.split('.').all(|seg| valid_dotk_name(seg) && seg != "k")
+    label
+        .split('.')
+        .all(|seg| valid_dotk_name(seg) && seg != "k")
 }
 
 /// Parse a.k name or subname. `Ok(None)` means this is not a.k attempt.
@@ -493,11 +496,7 @@ fn payee_from_opaque(opaque: &str) -> Result<String, OwnerFault> {
 }
 
 async fn fetch_dotk_name(parent: &str) -> Result<serde_json::Value, String> {
-    let url = format!(
-        "{}/v1/names/{}",
-        dotk_api_base(),
-        encode_segment(parent)
-    );
+    let url = format!("{}/v1/names/{}", dotk_api_base(), encode_segment(parent));
     let client = reqwest::Client::builder()
         .timeout(DOTK_TIMEOUT)
         .build()
@@ -523,10 +522,16 @@ async fn fetch_dotk_name(parent: &str) -> Result<serde_json::Value, String> {
         if code == "not_found" {
             return Err("not_found".to_string());
         }
-        return Err(format!("The name service returned status {}", status.as_u16()));
+        return Err(format!(
+            "The name service returned status {}",
+            status.as_u16()
+        ));
     }
     if !status.is_success() {
-        return Err(format!("The name service returned status {}", status.as_u16()));
+        return Err(format!(
+            "The name service returned status {}",
+            status.as_u16()
+        ));
     }
     Ok(body)
 }
@@ -540,7 +545,9 @@ fn registry_ok(body: &serde_json::Value) -> Result<(), String> {
         return Err("The name service answered without a registry id.".to_string());
     }
     if id.to_ascii_lowercase() != DOTK_REGISTRY_ID {
-        return Err("The name service named a different registry. Nothing was resolved.".to_string());
+        return Err(
+            "The name service named a different registry. Nothing was resolved.".to_string(),
+        );
     }
     Ok(())
 }
@@ -585,7 +592,10 @@ async fn resolve_dotk(query: &DotkQuery) -> (Option<DotkHit>, Option<String>) {
     if answered != query.parent {
         return dotk_miss("The name service answered for a different name.");
     }
-    let scheme = body.get("ownerType").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
+    let scheme = body
+        .get("ownerType")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(u64::MAX);
     if scheme > u64::from(u8::MAX) {
         return dotk_miss("The name service did not name an address.");
     }
@@ -639,7 +649,9 @@ async fn resolve_dotk(query: &DotkQuery) -> (Option<DotkHit>, Option<String>) {
     };
     let records = match card.get("records").and_then(|v| v.as_object()) {
         Some(map) => map,
-        None => return dotk_miss("The parent's card could not be read, so this label has no payee."),
+        None => {
+            return dotk_miss("The parent's card could not be read, so this label has no payee.")
+        }
     };
     let key = format!("sub:{label}");
     let value = match records.get(&key) {
@@ -883,8 +895,14 @@ mod tests {
         assert_eq!(parse_dotk("-a.k").unwrap_err(), DOTK_NOT_A_NAME);
         assert_eq!(parse_dotk("a-.k").unwrap_err(), DOTK_NOT_A_NAME);
         assert!(parse_dotk(".k").unwrap().is_none());
-        assert_eq!(parse_dotk(&format!("{}.k", "a".repeat(33))).unwrap_err(), DOTK_NOT_A_NAME);
-        assert_eq!(parse_dotk(&format!("{}.alice.k", "b".repeat(65))).unwrap_err(), DOTK_BAD_LABEL);
+        assert_eq!(
+            parse_dotk(&format!("{}.k", "a".repeat(33))).unwrap_err(),
+            DOTK_NOT_A_NAME
+        );
+        assert_eq!(
+            parse_dotk(&format!("{}.alice.k", "b".repeat(65))).unwrap_err(),
+            DOTK_BAD_LABEL
+        );
     }
 
     #[test]

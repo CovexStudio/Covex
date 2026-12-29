@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { runChecks, contrastRatio, parseColor, contrastPairs, budget, bytesText } from '../ideChecks.js';
-import { searchFiles, replaceText, searchPattern } from '../ideSearch.js';
+import { canUndoBatch, replacementBatch, replacementFor, searchFiles, replaceText, searchPattern } from '../ideSearch.js';
+import IdeSearch from '../IdeSearch.jsx';
 import { writeZip, crc32 } from '../ideZip.js';
 import { kindOf, assetList, snippetFor, clampCrop, fitSize, ratioOf, freePath, derivedPath, clock } from '../ideAssets.js';
 import { readZip, LIMITS, fileLimit } from '../../../lib/platform/bundle.js';
@@ -81,6 +82,77 @@ describe('site checks', () => {
 });
 
 describe('find and replace across files', () => {
+  it('renders the isolated search panel without a browser', () => {
+    const markup = renderToStaticMarkup(createElement(IdeSearch, {files:{}}));
+    expect(markup).toContain('aria-label="Find in files"');
+    expect(markup).toContain('aria-label="Only in files"');
+  });
+  it('previews and prepares the same replacement beyond 2000 hits, then protects newer edits during undo', () => {
+    const files = {'a.txt':T('step A\n'.repeat(2001)), 'b.txt':T('step B'), 'other.txt':T('ignored')};
+    const q = '^step (.)$', rep = 'move $1', opts = {regex:true};
+    const { count, capped, results } = searchFiles(files,q,opts,2000,200);
+    expect(count).toBe(2002);
+    expect(capped).toBe(true);
+    expect(results.map(r => r.hits.length)).toEqual([200,1]);
+    const batch = replacementBatch(files,results,q,rep,opts);
+    expect(batch[0].after).toBe('move A\n'.repeat(2001));
+    expect(batch[1].after).toBe('move B');
+    expect(replacementFor(results[1].hits[0].match,rep,opts)).toBe(batch[1].after);
+    const applied = Object.fromEntries(batch.map(r=>[r.path,T(r.after)]));
+    expect(canUndoBatch(applied,batch)).toBe(true);
+    expect(canUndoBatch({...applied,'b.txt':T('changed')},batch)).toBe(false);
+    expect(canUndoBatch({'a.txt':applied['a.txt']},batch)).toBe(false);
+    expect(() => replacementBatch({...files,'b.txt':T('step C')},results,q,rep,opts)).toThrow(/changed/);
+    expect(files['b.txt'].text).toBe('step B');
+  });
+  it('rejects oversize replacements before any write, even across a batch', () => {
+    const files = {'a.txt':T('x'), 'b.txt':T('x'.repeat(4097))};
+    const {results} = searchFiles(files, 'x');
+    expect(() => replacementBatch(files,results,'x','y'.repeat(4096),{})).toThrow(/size limit/);
+    expect(files['a.txt'].text).toBe('x');
+  });
+  it('keeps comma-separated folder and filename filters scoped to the intended paths', () => {
+    const files = {'code/one.js':T('x'), 'mobile/code/one.js':T('x'), 'site.css':T('x'), 'site.css.map':T('x')};
+    const {results} = searchFiles(files,'x',{include:'*.css, code/'});
+    expect(results.map(row=>row.path)).toEqual(['code/one.js','site.css']);
+  });
+  it('uses the same line anchors and coordinates for search and replacement with mixed line endings', () => {
+    const text = 'step A\r\nstep B\nstep C\rstep D';
+    const pattern = '^step (.)$';
+    const opts = { regex:true };
+    const { count, results } = searchFiles({'steps.txt':T(text)}, pattern, opts);
+    expect(count).toBe(4);
+    expect(results[0].hits.map(h => [h.line,h.col,h.start,h.end])).toEqual([[1,1,0,6],[2,1,8,14],[3,1,15,21],[4,1,22,28]]);
+    expect(replaceText(text, pattern, '$1 done', opts)).toEqual({text:'A done\r\nB done\nC done\rD done', n:count});
+  });
+  it('skips empty regex matches consistently, even beside nonempty matches', () => {
+    const opts = {regex:true};
+    expect(replaceText('ab\nab','(?=a)|b','X',opts)).toEqual({text:'aX\naX',n:2});
+    expect(replaceText('ab','^','X',opts)).toEqual({text:'ab',n:0});
+  });
+  it('caps samples, never the number of matches or the list of affected files', () => {
+    const files = {'z.css':T('x'), 'a.css':T('xxx'), 'ignored.css.map':T('x')};
+    const opts = {include:'*.css'};
+    const found = searchFiles(files,'x',opts,2);
+    expect(found.count).toBe(4);
+    expect(found.capped).toBe(true);
+    expect(found.results.map(r=>[r.path,r.count])).toEqual([['a.css',3],['z.css',1]]);
+    expect(found.results.flatMap(r=>r.hits)).toHaveLength(2);
+    expect(searchFiles(files,'x',opts,4).capped).toBe(false);
+  });
+  it('only yields a sample to a later file if that file has a match', () => {
+    const files = {'a.txt':T('xxx'), 'b.txt':T('y')};
+    const exact = searchFiles(files,'x',{},3);
+    expect(exact.capped).toBe(false);
+    expect(exact.results[0].hits).toHaveLength(3);
+    const extra = searchFiles({...files, 'c.txt':T('x')},'x',{},3);
+    expect(extra.results.map(result => result.hits.length)).toEqual([2,1]);
+  });
+  it('expands regex captures once and preserves literal replacements', () => {
+    expect(replaceText('a+b','a+b','$1 $$ $&')).toEqual({text:'$1 $$ $&',n:1});
+    expect(replaceText('ab','(?<word>a)(b)','$$ $<word> $& $2 $3',{regex:true})).toEqual({text:'$ a ab b $3',n:1});
+    expect(replaceText('[$&]','\\[(.+)\\]','$1',{regex:true})).toEqual({text:'$&',n:1});
+  });
   const files = { 'a.js': T('let price = 1;\nprice += 2;\n'), 'b.css': T('.Price { color: red }'), 'img.png': { bytes: new Uint8Array(2) } };
   it('finds matches with line and column, case and whole word', () => {
     const r = searchFiles(files, 'price');

@@ -1,3 +1,4 @@
+import { explorePageKey, exploreRowId } from './explorePageKey.js';
 // Event order on Explore and the market list.
 //
 // A live paid window on the creating wallet ranks MAX first, then PRO, then
@@ -7,7 +8,10 @@
 // Covenant rows identify the creator as creator_addr. The covenant's own
 // address is never a creator.
 
-import { PLACEMENT_RANK, tierRankOf } from './explorerSort.js';
+import { eligiblePaidStatus } from './paidStatus.js';
+import { readSpendJson } from './spendJson.js';
+import { uint64 } from './exactUint.js';
+import { activePlacementRank, PLACEMENT_RANK, tierRankOf } from './explorerSort.js';
 import { EMPTY_MARK } from '../siteRules.js';
 
 const TIER_RANK = { MAX: PLACEMENT_RANK.MAX, PRO: PLACEMENT_RANK.PRO, BUILDER: PLACEMENT_RANK.BUILDER };
@@ -43,20 +47,44 @@ export function studioMarketTvlKas(m) {
   return (Number(yes || 0) + Number(no || 0)) / 1e8;
 }
 
-// Active paid window only. A lapsed, free, or unreadable status confers nothing.
-export function placementFromPaidStatus(body, nowSeconds = Math.floor(Date.now() / 1000)) {
-  if (!body || body.status !== 'active') return null;
-  const tier = String(body.highest_tier || '').toUpperCase();
+// A transport outage leaves Explore's last checked window alone. An answer
+// that fails validation actively clears it. Keep the creator on the result
+// so later stamping can check the identity against the actual row too.
+export async function readPlacementStatus(response, address) {
+  if (!response?.ok) return null;
+  try {
+    const body = readSpendJson(await response.text());
+    if (eligiblePaidStatus(body, address)) return body;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+  }
+  return { status: 'unavailable' };
+}
+
+const placementFields = new Set(['status', 'highest_tier', 'expires_at']);
+
+// Active paid window only. Callers supplying the full response instead of a
+// checked projection must also supply the address it was requested for.
+export function placementFromPaidStatus(body, nowSeconds = Math.floor(Date.now() / 1000), address) {
+  if (body?.status !== 'active' || typeof body.highest_tier !== 'string') return null;
+  if (Object.keys(body).some(key => !placementFields.has(key)) && !eligiblePaidStatus(body, address)) return null;
+  const tier = body.highest_tier.toUpperCase();
   const rank = TIER_RANK[tier];
-  const expiry = Number(body.expires_at);
+  const expiry = body.expires_at;
   if (!rank || !Number.isSafeInteger(expiry) || expiry < nowSeconds) return null;
   return { placement_rank: rank, placement_expires_at: expiry, creator_tier: tier };
 }
 
 export function withCreatorPlacement(market, paidBody, nowSeconds = Math.floor(Date.now() / 1000)) {
-  const placed = placementFromPaidStatus(paidBody, nowSeconds);
-  if (!market || !placed) return market;
-  return { ...market, ...placed };
+  if (!market) return market;
+  const addr = creatorAddressOf(market);
+  const placed = addr && placementFromPaidStatus(paidBody, nowSeconds, addr);
+  if (placed) return { ...market, ...placed };
+  return withoutPlacement(market);
+}
+
+function withoutPlacement(row) {
+  return { ...row, placement_rank: undefined, placement_expires_at: undefined, creator_tier: undefined };
 }
 
 export async function attachCreatorPlacements(markets, fetchPaidStatus, nowSeconds = Math.floor(Date.now() / 1000)) {
@@ -83,7 +111,7 @@ export async function lookupCreatorPlacements(addresses, fetchPaidStatus, nowSec
     try {
       const body = await fetchPaidStatus(addr);
       if (!body) return;
-      out[addr] = placementFromPaidStatus(body, nowSeconds);
+      out[addr] = placementFromPaidStatus(body, nowSeconds, addr);
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
     }
@@ -91,18 +119,17 @@ export async function lookupCreatorPlacements(addresses, fetchPaidStatus, nowSec
   return out;
 }
 
+// Keep the answered key after expiry, but clear both rank and badge.
+export function currentCreatorPlacements(checked, nowSeconds) {
+  return Object.fromEntries(Object.entries(checked).map(([addr, placed]) =>
+    [addr, activePlacementRank(placed, nowSeconds) ? placed : null]));
+}
+
 export function applyCreatorPlacement(row, byAddress) {
   const addr = creatorAddressOf(row);
   if (!row || !addr || !byAddress || !Object.prototype.hasOwnProperty.call(byAddress, addr)) return row;
   const placed = byAddress[addr];
-  if (!placed) {
-    return {
-      ...row,
-      placement_rank: undefined,
-      placement_expires_at: undefined,
-      creator_tier: undefined,
-    };
-  }
+  if (!placed) return withoutPlacement(row);
   return { ...row, ...placed };
 }
 
@@ -122,8 +149,9 @@ export function exploreRowKey(row) {
   if (row.kind === 'creator_event') return `event:${row.project?.id || ''}`;
   if (row.kind === 'standing') return `standing:${row.id || ''}`;
   if (row.kind === 'market') return `market:${row.market?.id || row.id || ''}`;
-  const tx = String(row.covenant?.tx_id || row.tx_id || '').split(':')[0].toLowerCase();
-  const live = String(row.catalogLiveTx || row.covenant?.live_tx_id || '').split(':')[0].toLowerCase();
+  const tx = exploreRowId(row.covenant || row);
+  if (!tx) return '';
+  const live = explorePageKey(row.catalogLiveTx || row.covenant?.live_tx_id)?.key;
   return `cov:${live || tx}`;
 }
 
@@ -213,8 +241,18 @@ export function sortPublicEvents(rows, tvlOf = studioMarketTvlKas, nowSeconds = 
     .sort((a, b) => {
       const rank = rankOf(a.m) - rankOf(b.m);
       if (rank) return rank;
-      const tvl = Number(valueOf(b.m) || 0) - Number(valueOf(a.m) || 0);
-      if (tvl) return tvl;
+      // Directory rows carry exact integer sompi. A failed read confers
+      // no priority, even if a previous estimate remains visible.
+      const exact = row => row.kind === 'creator_event' &&
+        (row.coinsUnread || row.snapshot?.problem || row.sompi != null);
+      if (exact(a.m) && exact(b.m)) {
+        const amount = row => row.coinsUnread || row.snapshot?.problem ? 0n : uint64(row.sompi) ?? 0n;
+        const left = amount(a.m), right = amount(b.m);
+        if (left !== right) return left > right ? -1 : 1;
+      } else {
+        const tvl = Number(valueOf(b.m) || 0) - Number(valueOf(a.m) || 0);
+        if (tvl) return tvl;
+      }
       const time = timeOf(b.m) - timeOf(a.m);
       if (time) return time;
       return a.index - b.index;
@@ -223,7 +261,8 @@ export function sortPublicEvents(rows, tvlOf = studioMarketTvlKas, nowSeconds = 
 }
 
 export function sortStudioEventMarkets(rows, nowSeconds = Math.floor(Date.now() / 1000)) {
-  return sortPublicEvents(rows, studioMarketTvlKas, nowSeconds);
+  return sortPublicEvents(rows, studioMarketTvlKas, nowSeconds)
+    .map(row => row?.creator_tier && !activePlacementRank(row, nowSeconds) ? withoutPlacement(row) : row);
 }
 
 // Locked KAS for one event. A Kaspa spot quote is not a card field.

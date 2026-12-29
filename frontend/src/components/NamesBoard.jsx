@@ -9,6 +9,8 @@ import {
   postedTiersFromGenesis,
   venueLine,
 } from '../lib/dotkVenue.js';
+import { VENUE_SOMPI } from '../lib/dotkVenue.js';
+import { kasText as displayKas } from '../lib/covenantGames.js';
 import {
   accountFromAddress,
   createRegistrar,
@@ -897,7 +899,7 @@ export default function NamesBoard({
         <div className="nb-panel nb-copy">
           <p className="nb-lede">A .k name is a coin on Kaspa. Registering one creates it, transferring it moves it, and releasing it destroys it and frees the name.</p>
           <p>When two people race for the same name, one transaction is accepted and the other is rejected the way a double spend is. Uniqueness is settled by consensus.</p>
-          <p>A registration is two transactions. The commit reserves the name. The reveal publishes it, pays the destfund the posted tier, and leaves the deed. This board adds one extra 1 KAS output on the reveal, after those protocol seats, for the wallet that published this page.</p>
+          <p>A registration is two transactions. The commit reserves the name. The reveal publishes it, pays the destfund the posted tier, and leaves the deed. This board adds a separate {displayKas(VENUE_SOMPI)} output on the reveal, after those protocol seats, for the wallet that published this page.</p>
           <p>Look up first. Inscribe only a free name. Your wallet opens on the same click as Inscribe. The page lock spend is a separate OpcodeActionBar control.</p>
         </div>
       ) : null}

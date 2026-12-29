@@ -47,7 +47,7 @@ it('imports and inspects every byte without enabling refused instructions or rew
     expect(decodeSource(encodeSource(file),'mainnet').source).toBe(hex);
     expect(disassemble(hex).map(r=>r.hex)).toEqual([hex]);
     expect(inspectSource(hex,'script',0).bytes).toBe(hex);
-    expect(kaspaScriptArtifact(file.source).ok).toBe(!!row.fragment);
+    expect(kaspaScriptArtifact(file.source).ok).toBe(!!row.fragment && row.byte!==0xa6);
     if (!row.fragment) expect(inspectSource(hex,'script',0).note).toContain('Unsupported Kaspa opcode');
   }
 });

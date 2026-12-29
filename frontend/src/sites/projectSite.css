@@ -1,5 +1,11 @@
 /* Creator project page (/p/:key). Covex chrome, trust bar, and the sealed frame. */
 .ps-page { min-height: 70vh; padding: 0 0 48px; color: var(--cs-text, #e6edf3); }
+.ps-page.ps-unavailable { min-height: auto; }
+.ps-unavailable .ps-wrap { max-width: 44rem; padding-block: clamp(32px, 7vh, 80px); }
+.ps-unavailable .cvx-id-copy { min-width: 52px; min-height: 44px; font-size: 14px; }
+.ps-unavailable details { margin-block: 12px; }
+.ps-unavailable summary { color: var(--cs-accent, #49eacb); }
+.ps-unavailable summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .ps-wrap { max-width: 1100px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
 .ps-trust { position: sticky; top: var(--cs-top, 0px); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; background: rgba(12, 16, 22, 0.96); border-bottom: 1px solid rgba(255, 255, 255, 0.08); box-sizing: border-box; }
 .ps-trust-main { display: flex; flex-direction: column; min-width: 0; }
@@ -127,3 +133,12 @@ body[data-ev-theme] .ps-sheet-back .ps-sheet-x { color: #eaf2f7; border-color: #
 @media (max-height: 450px) {
   .ps-sheet-back .ps-sheet-actions { position: static; }
 }
+
+.ps-chat-review { overflow-wrap: anywhere; overscroll-behavior: contain; }
+.ps-chat-review blockquote { margin: 0; border-inline-start: 2px solid #49eacb; padding-inline-start: 14px; white-space: pre-wrap; unicode-bidi: plaintext; }
+.ps-chat-review dl { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.ps-chat-review dt { color: #b7c3cf; font-size: .9rem; }
+.ps-chat-review dd { margin: 0 0 8px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ps-chat-review .ps-sheet-actions button { min-width: 0; height: auto; white-space: normal; }
+/* A long recipient or message must never slide underneath approval. */
+.ps-sheet-back .ps-chat-review .ps-sheet-actions { position: static; }

@@ -130,7 +130,13 @@ describe('Funding a compiled covenant requires explicit approval and a matching 
     expect(f.lookup()).toEqual(res.receipt);
     const freshPlan = setup().args.plan;
     expect(()=>assertFundingOpen(freshPlan,f.args.address,f.args.storage)).toThrow(/already has a submission/);
-    expect(Object.keys(f.lookup()).sort()).toEqual(['amount','binding','txid']);
+    // Persist only the public identifiers and reviewed totals, never the wallet payload.
+    const { plan } = f.args;
+    expect(f.lookup()).toStrictEqual({
+      amount: String(plan.amountSompi), binding: plan.covenantId, txid: f.calls[0].id,
+      feeSompi: String(plan.feeSompi), changeSompi: String(plan.changeSompi),
+      debitSompi: String(plan.amountSompi + plan.feeSompi), platformSompi:'0',
+    });
   });
   it('losing a cross-tab review lock never calls the signer',async()=>{
     const f=setup();
@@ -162,6 +168,64 @@ describe('durable Studio transition', () => {
     expect(interruptedHandoff(wallet,storage)).toBe('');
     expect(listMine(storage)).toHaveLength(1);
     expect(f.calls).toHaveLength(2);
+  });
+  it.each(['plain', 'bound', 'logic', 'raw'])('%s keeps recovery data when workspace storage fails after acceptance', async kind => {
+    const { acceptWorkspace, fundingWorkspace, retainedWorkspace } = await import('./genesisWorkspace.js');
+    const { listMine } = await import('./platform/myCovenants.js');
+    const compile = kind === 'bound' ? bound : plain;
+    const f = setup(compile);
+    const { address, storage, sign } = f.args;
+    let { plan } = f.args;
+    let workspace;
+    if (kind === 'logic') {
+      const { example, simulationKeys, exportProject } = await import('./logicProject.js');
+      const { buildProjectFunding } = await import('./logicFunding.js');
+      const { schnorrXonlyHexFromAddress } = await import('./multiparty/kaspaAddress.js');
+      const project = example('vault', 'mainnet');
+      const keys = simulationKeys().pub;
+      const xonly = schnorrXonlyHexFromAddress(address);
+      for (const actor of project.actors) actor.publicKey = actor.id === 'a' ? xonly : keys[actor.id];
+      plan = buildProjectFunding({ project, network:'mainnet', coins:plan.coins, xonly, amount:'1' });
+      expect(plan.exits).toHaveLength(project.paths.length);
+      workspace = fundingWorkspace({
+        result:{ script_hex:plan.redeemHex, language:'script', contract_name:project.name },
+        source:plan.redeemHex, logicProject:exportProject(project),
+      });
+    } else {
+      workspace = kind === 'raw'
+        ? fundingWorkspace({ result:{ script_hex:plan.redeemHex, language:'script' }, source:plan.redeemHex })
+        : fundingWorkspace({ result:compile, source:'contract ' + compile.contract_name + '() {}' });
+    }
+    const write = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === 'covex:my-covenants') throw new Error('Storage temporarily unavailable');
+      write(key, value);
+    };
+    const { stage, receipt, opened } = await f.run({ workspace, plan });
+    expect(stage).toBe('submitted');
+    expect(opened).toBeUndefined();
+    const hash = plan.scriptHash;
+    expect(fundingReceipt(address, hash, storage)).toEqual(receipt);
+    expect(retainedWorkspace(receipt, address, hash, storage)).toMatchObject({
+      submission:'unresolved', artifact:workspace.artifact, source:workspace.source, index:0, txid:receipt.txid,
+    });
+    expect(listMine(storage)).toHaveLength(0);
+    await expect(f.run({ workspace, plan })).rejects.toThrow(/submission/);
+    const output = { index:0, amount:receipt.amount, script_public_key:plan.p2shHex, covenant_id:receipt.binding || null };
+    const lookup = (outputs) => checkGenesis(receipt, plan.p2shHex, { fetchImpl:async () =>
+      Response.json({ transaction_id:receipt.txid, is_accepted:true, outputs }) });
+    await expect(lookup([output, output])).rejects.toThrow(/expected first coin/);
+    await expect(lookup([output])).resolves.toBe(true);
+    storage.setItem = write;
+    const open = () => acceptWorkspace({ receipt, hash, owner:address, confirmed:true }, storage);
+    const first = open();
+    expect(first.entry.submission).toBe('confirmed');
+    expect(open().path).toBe(first.path);
+    expect(listMine(storage)).toHaveLength(1);
+    expect(retainedWorkspace(receipt, address, hash, storage)).toBeNull();
+    expect(fundingReceipt(address, hash, storage)).toEqual(receipt);
+    expect(sign).toHaveBeenCalledOnce();
+    expect(f.calls).toEqual([{id:receipt.txid,check:true},{id:receipt.txid,check:false}]);
   });
   it.each(['feeSompi','changeSompi','p2shHex','scriptHash','txJsonString'])('rejects changed %s before asking the wallet', async field=>{
     const f=setup();

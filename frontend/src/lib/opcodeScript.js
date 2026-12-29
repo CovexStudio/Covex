@@ -1,3 +1,4 @@
+import { assertOpcodeOperation, opcodeReadiness } from './opcodePolicy.js';
 // Every engine-executable Kaspa opcode as a redeem-script fragment.
 // A fragment is the opcode byte plus the data that push opcodes consume,
 // so stacking fragments cannot swallow the next opcode as data.
@@ -97,6 +98,7 @@ export function isRawRedeemHex(source) {
  */
 export function writeOpcode(code, row, lane) {
   const text = String(code || '');
+  if (!opcodeReadiness(row?.byte,'author').allowed) return text;
   const trimmed = text.trim();
   if (lane === 'script' && trimmed && isRawRedeemHex(trimmed)) {
     return hexScript(trimmed) + fragmentHex(row);
@@ -106,7 +108,9 @@ export function writeOpcode(code, row, lane) {
 }
 
 export function assembleOpcodes(rows) {
-  return rows.map((row) => fragmentHex(row)).join('');
+  const hex = rows.map((row) => fragmentHex(row)).join('');
+  if (hex) assertOpcodeOperation(hex,{network:'mainnet',operation:'assemble'});
+  return hex;
 }
 
 export { walkOpcodes };
@@ -291,14 +295,15 @@ function concatBytes(parts) {
  * A buffer that is already even hex is returned unchanged.
  * This is not a SilverScript compile and it does not fund the address.
  */
-export function resolveKaspaScript(source) {
+// Read-only decoding is also used to reopen old archives. Re-applying
+// policy here would make a previously named instruction impossible to export.
+export function decodeKaspaScript(source) {
   const raw = String(source ?? '').replace(/\r\n?/g, '\n');
   if (!raw.trim()) return { ok: false, error: 'Write an opcode or redeem hex.' };
   if (isRawRedeemHex(raw)) {
     const hex = normalizeScriptHex(raw);
     // Keep an incomplete push editable. Artifact construction checks it again.
-    const error = scriptDefect(hex, { editing: true });
-    return error ? { ok: false, error } : { ok: true, hex };
+    return {ok:true,hex};
   }
   // Recognize comments and separators outside strings. Removing them before
   // tokenizing would alter literal bytes and therefore the resulting lock.
@@ -355,6 +360,13 @@ export function resolveKaspaScript(source) {
 }
 
 const SCRIPT_TOKEN = /:[a-fA-F0-9]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][\w]*/g;
+
+export function resolveKaspaScript(source) {
+  const decoded = decodeKaspaScript(source);
+  if (!decoded.ok) return decoded;
+  const error = scriptDefect(decoded.hex, { editing: true });
+  return error ? {ok:false,error} : decoded;
+}
 
 /** Colour a Kaspa script without dropping a character. */
 export function highlightKaspaScript(source, { families = false } = {}) {

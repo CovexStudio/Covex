@@ -1,0 +1,3203 @@
+{
+  "schema": "covex.protocol.review.v1",
+  "reviewed_utc": "2026-12-26",
+  "policy_input": false,
+  "columns": [
+    "name",
+    "alias",
+    "length",
+    "body_sha256"
+  ],
+  "released": {
+    "revision": "2607c4629fe3eddad4e957247c6955358fc96e04",
+    "files": {
+      "Cargo.lock": "49cba7d811f0ca791b14c616ae4133f46177a31f081091cf0a70be2a8d9c4bbf",
+      "consensus/core/src/config/bps.rs": "83d237e2160d7ccb6d4400bc0cf32e4409ae67aef751559344bc533e2b625957",
+      "consensus/core/src/config/constants.rs": "e7994573e3cd7fa8e558ef12dd7366beb1a1ef2579a7093fe6666c793a5ea5e1",
+      "consensus/core/src/config/genesis.rs": "5a2b4e7954eb3ab3fab018d3805ec881e370f666ec6c5c8f337e0458abe1a445",
+      "consensus/core/src/config/mod.rs": "f3ed9fba4e18e5f2063b0415d0838b2057c2513e149671aeb8af6972bf2e0ef2",
+      "consensus/core/src/config/params.rs": "dde48b628f602de112eb999285901257347f74f7c3811caa8e8eb016e2ded233",
+      "consensus/core/src/constants.rs": "e972b0582b2e40566cb0fc1140da7cd7de88d681104a0b6b63d7a5b2e06d3a2e",
+      "consensus/core/src/mass/mod.rs": "044a6922ac8b3638ef720e90228323c578cad3a7236537513da8a9a423452718",
+      "consensus/core/src/mass/units.rs": "5880e8edea9d193989cad7bb6d1497f05f504b8748713b2aefb78fc327e31098",
+      "crypto/txscript/Cargo.toml": "8383690ebfd1b2b0f68987928535ab067c3e6990febe855aa3b8d3c947d66035",
+      "crypto/txscript/errors/src/lib.rs": "1d434bcc1ca98adc36976d2f00e59a7e52d09e42027a0a798c2e033279da4824",
+      "crypto/txscript/src/caches.rs": "5c58f384984ef7bc50686420b05c7add2fc59aececbf2754068d306eca68c492",
+      "crypto/txscript/src/covenants.rs": "152ff055a603aa50cc24fdf8a8ae281b944892e1c0a55631425652cd54c08ec0",
+      "crypto/txscript/src/data_stack.rs": "1ca3024dc0eb1d7eb431d9e643cf1191d55f88daa0b7846bcf0077a502f5ea58",
+      "crypto/txscript/src/engine_context.rs": "b971b9541219b8710ab401aada415c2380a3273bbf2e26ef41f00bb580063c42",
+      "crypto/txscript/src/error.rs": "b925159e0f46b6a37516ad7f2008e01889d74faacb5c38c284fe69b3b509ac87",
+      "crypto/txscript/src/hex.rs": "5c3455c5ce4204f5cd75e57c90a8f68059f4f669cef908271dd58cb0ffca5f29",
+      "crypto/txscript/src/lib.rs": "365a6f05b7cfe747f6003774591f02c6dfeec9f91456931d2226edf04012ae41",
+      "crypto/txscript/src/opcodes/macros.rs": "ab52f4a7e7b14a3c0a2487ef999c53bf771f1a7dd9f1b91d5848ebe343d9e822",
+      "crypto/txscript/src/opcodes/mod.rs": "d69e5a00dbc0a27f07c244bc986eeb22069492b6f8151aa2847447ad4ed00ad4",
+      "crypto/txscript/src/result.rs": "a1a06e78223b006901c47ae512dcb8839aba8df3bdb4607b68a0aec85a6dbcbc",
+      "crypto/txscript/src/runtime_resource_meter.rs": "e20be933cb5f49eabe2de9ccaa1fefbd9d5af3a7cf2c256c3fdbd0eab8875e6c",
+      "crypto/txscript/src/script_builder.rs": "dd07e2666c3e65249229e33e9f825c9f0da30825f8235bdd6079c6178297fe7b",
+      "crypto/txscript/src/script_class.rs": "7199dfe439441e3c25cabc25b73d0afe065122828ea2bb864257a4cb49bd9b66",
+      "crypto/txscript/src/seq_commit_accessor.rs": "06da1e6a7f484a361486aa26d8d254cba865f9d0e56745a6a420370706d46051",
+      "crypto/txscript/src/standard.rs": "4b7f6132bc927c8daffdfd9d704cd55c338f9e15498c3a9ec39f79f0074ae765",
+      "crypto/txscript/src/standard/multisig.rs": "d838d42ccc5de8d440969636bc3c868e27302d24a6c159041906603e198030fa",
+      "crypto/txscript/src/wasm/builder.rs": "aa36bbf57a0d0cde829cf45d4a477af3c61c0b09ead827f7c60b841c367edc01",
+      "crypto/txscript/src/wasm/mod.rs": "d775719b7609c625d8a52377a1681966e447255e3d374b1b697827c50b10ea5d",
+      "crypto/txscript/src/wasm/opcodes.rs": "d2cf0c3e73d90582819f8d4f55710cf955bdd87135b870cde53c6f3645655158",
+      "crypto/txscript/src/zk_precompiles/error.rs": "385f715a521ec6a891e61217091cd99d30414672306132a6b9429489e1780929",
+      "crypto/txscript/src/zk_precompiles/fields/error.rs": "497ece8e0fa8ce7abfae3c40bc1acafb3182348b680e339a420fe33d03f9840e",
+      "crypto/txscript/src/zk_precompiles/fields/mod.rs": "c36b7a9e1d21a6ccfa8c8f6168500d87f836c8dd85e508bc72c3678ce3119e8c",
+      "crypto/txscript/src/zk_precompiles/groth16/error.rs": "c06ef0594a4e40ff0a4b63ac0919d8306607f9df2929d6b4d5247a3f20e1425b",
+      "crypto/txscript/src/zk_precompiles/groth16/mod.rs": "cb9fa14115d445c727cb8639ba384bde37d9a01f6c6f7fd1c92f77861f8a388d",
+      "crypto/txscript/src/zk_precompiles/mod.rs": "0b74a7c6b9b8a3ce7445bc5cb64da9a3843a3e23a709ac20c1ebda78dc86dc27",
+      "crypto/txscript/src/zk_precompiles/risc0/error.rs": "aa0d5f72f68a29bc966869302eca6b395fec41c45b884277bedc193dc92384b2",
+      "crypto/txscript/src/zk_precompiles/risc0/merkle.rs": "dc7b00116661f3723470266a071d3c045fb4cc490124ee44bccd33e10148b5d6",
+      "crypto/txscript/src/zk_precompiles/risc0/mod.rs": "4799257eb82f191e9f6cf630f20f9f433a0650656e86177de8970a7a08f2c4a0",
+      "crypto/txscript/src/zk_precompiles/risc0/rcpt.rs": "2a3966a3c5423fca6d096545fd0ddf42f4b6a5a9939257c4e95eda26951ab8bd",
+      "crypto/txscript/src/zk_precompiles/risc0/receipt_claim.rs": "2f5206ca6f15e93ef0f36e368da12f04497a73800c62fc4da6bc49c71c9df188",
+      "crypto/txscript/src/zk_precompiles/tags.rs": "b16cefed563716e3c11c2c1982944398d6ca666ac8f7e559a7ad4b3f1fe6a0c5",
+      "crypto/txscript/src/zk_precompiles/tests/helpers.rs": "a7699a54dd1270eb71b2acaf088d13d468ed29ec7e429d526eb297cf9d7ba7b2",
+      "crypto/txscript/src/zk_precompiles/tests/mod.rs": "147e6eef1b392a5fcfc36519a91ba136b534308ca58058a1b09979cc760c7376",
+      "crypto/txscript/test-data/script_tests.json": "be49304b40f56e83240f73be088626aa8e441a0b319372239bb5fe4911dc99aa"
+    },
+    "slots": {
+      "00": [
+        "OpFalse",
+        "Op0",
+        "1",
+        "f0ef892a0d8b8018e398dde58b90aaf517b5fbce383f0f2920244fbc33dd36f2"
+      ],
+      "01": [
+        "OpData1",
+        null,
+        "2",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "02": [
+        "OpData2",
+        null,
+        "3",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "03": [
+        "OpData3",
+        null,
+        "4",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "04": [
+        "OpData4",
+        null,
+        "5",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "05": [
+        "OpData5",
+        null,
+        "6",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "06": [
+        "OpData6",
+        null,
+        "7",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "07": [
+        "OpData7",
+        null,
+        "8",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "08": [
+        "OpData8",
+        null,
+        "9",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "09": [
+        "OpData9",
+        null,
+        "10",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0A": [
+        "OpData10",
+        null,
+        "11",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0B": [
+        "OpData11",
+        null,
+        "12",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0C": [
+        "OpData12",
+        null,
+        "13",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0D": [
+        "OpData13",
+        null,
+        "14",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0E": [
+        "OpData14",
+        null,
+        "15",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0F": [
+        "OpData15",
+        null,
+        "16",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "10": [
+        "OpData16",
+        null,
+        "17",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "11": [
+        "OpData17",
+        null,
+        "18",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "12": [
+        "OpData18",
+        null,
+        "19",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "13": [
+        "OpData19",
+        null,
+        "20",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "14": [
+        "OpData20",
+        null,
+        "21",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "15": [
+        "OpData21",
+        null,
+        "22",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "16": [
+        "OpData22",
+        null,
+        "23",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "17": [
+        "OpData23",
+        null,
+        "24",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "18": [
+        "OpData24",
+        null,
+        "25",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "19": [
+        "OpData25",
+        null,
+        "26",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1A": [
+        "OpData26",
+        null,
+        "27",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1B": [
+        "OpData27",
+        null,
+        "28",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1C": [
+        "OpData28",
+        null,
+        "29",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1D": [
+        "OpData29",
+        null,
+        "30",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1E": [
+        "OpData30",
+        null,
+        "31",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1F": [
+        "OpData31",
+        null,
+        "32",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "20": [
+        "OpData32",
+        null,
+        "33",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "21": [
+        "OpData33",
+        null,
+        "34",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "22": [
+        "OpData34",
+        null,
+        "35",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "23": [
+        "OpData35",
+        null,
+        "36",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "24": [
+        "OpData36",
+        null,
+        "37",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "25": [
+        "OpData37",
+        null,
+        "38",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "26": [
+        "OpData38",
+        null,
+        "39",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "27": [
+        "OpData39",
+        null,
+        "40",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "28": [
+        "OpData40",
+        null,
+        "41",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "29": [
+        "OpData41",
+        null,
+        "42",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2A": [
+        "OpData42",
+        null,
+        "43",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2B": [
+        "OpData43",
+        null,
+        "44",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2C": [
+        "OpData44",
+        null,
+        "45",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2D": [
+        "OpData45",
+        null,
+        "46",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2E": [
+        "OpData46",
+        null,
+        "47",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2F": [
+        "OpData47",
+        null,
+        "48",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "30": [
+        "OpData48",
+        null,
+        "49",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "31": [
+        "OpData49",
+        null,
+        "50",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "32": [
+        "OpData50",
+        null,
+        "51",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "33": [
+        "OpData51",
+        null,
+        "52",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "34": [
+        "OpData52",
+        null,
+        "53",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "35": [
+        "OpData53",
+        null,
+        "54",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "36": [
+        "OpData54",
+        null,
+        "55",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "37": [
+        "OpData55",
+        null,
+        "56",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "38": [
+        "OpData56",
+        null,
+        "57",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "39": [
+        "OpData57",
+        null,
+        "58",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3A": [
+        "OpData58",
+        null,
+        "59",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3B": [
+        "OpData59",
+        null,
+        "60",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3C": [
+        "OpData60",
+        null,
+        "61",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3D": [
+        "OpData61",
+        null,
+        "62",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3E": [
+        "OpData62",
+        null,
+        "63",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3F": [
+        "OpData63",
+        null,
+        "64",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "40": [
+        "OpData64",
+        null,
+        "65",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "41": [
+        "OpData65",
+        null,
+        "66",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "42": [
+        "OpData66",
+        null,
+        "67",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "43": [
+        "OpData67",
+        null,
+        "68",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "44": [
+        "OpData68",
+        null,
+        "69",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "45": [
+        "OpData69",
+        null,
+        "70",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "46": [
+        "OpData70",
+        null,
+        "71",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "47": [
+        "OpData71",
+        null,
+        "72",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "48": [
+        "OpData72",
+        null,
+        "73",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "49": [
+        "OpData73",
+        null,
+        "74",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4A": [
+        "OpData74",
+        null,
+        "75",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4B": [
+        "OpData75",
+        null,
+        "76",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4C": [
+        "OpPushData1",
+        null,
+        "u8",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4D": [
+        "OpPushData2",
+        null,
+        "u16",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4E": [
+        "OpPushData4",
+        null,
+        "u32",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4F": [
+        "Op1Negate",
+        null,
+        "1",
+        "5291768cf024e86e9612b8c24acbb68a045bcbcce289ea93452f2c51af6fcefc"
+      ],
+      "50": [
+        "OpReserved",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "51": [
+        "OpTrue",
+        "Op1",
+        "1",
+        "281748cfb6c008fe2d094a237f45c3d220cadc1e56126e44809899d87c4e6acb"
+      ],
+      "52": [
+        "Op2",
+        null,
+        "1",
+        "796c4508864876b42ffe762bf8faa0a7b356d9c6ad738301afbfcb4a3c9bc7d6"
+      ],
+      "53": [
+        "Op3",
+        null,
+        "1",
+        "e06e227ef056e7259bb7cc2a34b12ed68784d4fdf82f351961e3b1f0ac004096"
+      ],
+      "54": [
+        "Op4",
+        null,
+        "1",
+        "d18acd058765a86099e084cde13a5a562d1638aad7da38b15e50cce083f75e96"
+      ],
+      "55": [
+        "Op5",
+        null,
+        "1",
+        "127854691cb63d4fd635e88b2d9347ea0cd4ea87c6b94338bddaf7c6886a7f2d"
+      ],
+      "56": [
+        "Op6",
+        null,
+        "1",
+        "a5f5cf3ba731e356cf434981ec0de40b12e5bcd08922f6d50b74dd77fb90c02b"
+      ],
+      "57": [
+        "Op7",
+        null,
+        "1",
+        "2fb6f89fa58aa30505394f9a8691d84b6a03afc69030d0c8da02c3a5d7595676"
+      ],
+      "58": [
+        "Op8",
+        null,
+        "1",
+        "18d1545ba4c16bb8f0e75feae143484e28b18bb196c0dbbd6037c33bb112ab6c"
+      ],
+      "59": [
+        "Op9",
+        null,
+        "1",
+        "311adbe9076f209864ff2a438d637837f1b20bbf0853430b56edc76e3b0202d3"
+      ],
+      "5A": [
+        "Op10",
+        null,
+        "1",
+        "a6bbb1e76145d6ee36ba2ea6046dd70526cbbe470e0df235524b3aa99565e337"
+      ],
+      "5B": [
+        "Op11",
+        null,
+        "1",
+        "5d110f1630ebd422bf4f9aea1c4c88e2f53d1a2eacd931a6f80aba757a6d5250"
+      ],
+      "5C": [
+        "Op12",
+        null,
+        "1",
+        "9174f67181bb1701e65cfb1a7dbd84bb51a5f33c5dbfcf8199e07e95acafbff4"
+      ],
+      "5D": [
+        "Op13",
+        null,
+        "1",
+        "403ba4ede60dfbbebc6805097cd9edf36c448fb83b76f3eb815e79f419d46d07"
+      ],
+      "5E": [
+        "Op14",
+        null,
+        "1",
+        "be7267b85e0822dd198a28ca0739ab0e30331be7430eaa7abca5ea246a684f9b"
+      ],
+      "5F": [
+        "Op15",
+        null,
+        "1",
+        "a65be747e00adbb2310afbf05d3cb4ea8c3f354ecf0f28bb061bd79057c1d4aa"
+      ],
+      "60": [
+        "Op16",
+        null,
+        "1",
+        "e85719d36759fb7900ab5978e34dc919e70a76bce8a3043b5495c62f6f784e9a"
+      ],
+      "61": [
+        "OpNop",
+        null,
+        "1",
+        "b76f49853aa4f12f9a28e268ea706d0a3503fddf588867ff551008dd67167615"
+      ],
+      "62": [
+        "OpVer",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "63": [
+        "OpIf",
+        null,
+        "1",
+        "78f8095ce21a79093c2734e2cb3800711e50c0c32933436187e8b7c34b62096a"
+      ],
+      "64": [
+        "OpNotIf",
+        null,
+        "1",
+        "92ec4debcd8a9713b919c530e3c268c2b2d59b76e1e97ef4153e2550a7e1cef1"
+      ],
+      "65": [
+        "OpVerIf",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "66": [
+        "OpVerNotIf",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "67": [
+        "OpElse",
+        null,
+        "1",
+        "d436c9faa15df2103f27302259a144cee9ff0e81a071b2479d1c65c3f966d88a"
+      ],
+      "68": [
+        "OpEndIf",
+        null,
+        "1",
+        "0c920aac28bb069f68c5208502c45664e6f7a9fa5f89f8bc92db4ac0caeb5140"
+      ],
+      "69": [
+        "OpVerify",
+        null,
+        "1",
+        "afa3ec6f5b1cacde9987407cbfc196ba2c87711e0586b9525cfd76ed3bff974c"
+      ],
+      "6A": [
+        "OpReturn",
+        null,
+        "1",
+        "3a7193dcb77c3dbcea5fa176299f28fe8ebabe1d426ea0b58057bd4633f7ffcd"
+      ],
+      "6B": [
+        "OpToAltStack",
+        null,
+        "1",
+        "e815cb92a41525cef28661b8228e93409126942ad4e50a0c90c153596165dc5c"
+      ],
+      "6C": [
+        "OpFromAltStack",
+        null,
+        "1",
+        "e7e730326b5bd4f0606137d5dcd2a00cdef3d363bc977de0c3d9d688b640407d"
+      ],
+      "6D": [
+        "Op2Drop",
+        null,
+        "1",
+        "2946c2c1edad47aaf5101748fae376c649ecd559898183e74dbaa89bf6d74d6e"
+      ],
+      "6E": [
+        "Op2Dup",
+        null,
+        "1",
+        "c0121780231c04de45af472670f9e5305dff8e56fe48fae7a7ac8e9b47935409"
+      ],
+      "6F": [
+        "Op3Dup",
+        null,
+        "1",
+        "49e909a5e2566cb9d44c8e4c782c2e96b5489e0f67dde8b044d4991fc8780cc4"
+      ],
+      "70": [
+        "Op2Over",
+        null,
+        "1",
+        "2f591af51188412ef9f91055db6055e803fc8ae1ec0e2d95b96078dfc87b138c"
+      ],
+      "71": [
+        "Op2Rot",
+        null,
+        "1",
+        "69d8364c892f853b8ddc8e9b90eee3d41c9cb6b3ed7bc473c5a18ffc1ca3c65d"
+      ],
+      "72": [
+        "Op2Swap",
+        null,
+        "1",
+        "36e7c163e662ebc5de84f449ca245fc8cb7e3f746c9af8b89f1ffb13fba7ec62"
+      ],
+      "73": [
+        "OpIfDup",
+        null,
+        "1",
+        "5cad7bf3b36b24011f81ce969dea0ae2ba94c6a8c1092b1938951de04de42973"
+      ],
+      "74": [
+        "OpDepth",
+        null,
+        "1",
+        "7e4e18c84dc013e953fe755a9a354eff33c440e3ece730efb2238863071400a1"
+      ],
+      "75": [
+        "OpDrop",
+        null,
+        "1",
+        "6b58883773468d34614e8d55d7500e3670473ae6f8ef2cd889fc0bfa2973f6ba"
+      ],
+      "76": [
+        "OpDup",
+        null,
+        "1",
+        "22e0d066b5b31118a76d2e237bae06f73435c4f348238219d39ffe389c153da3"
+      ],
+      "77": [
+        "OpNip",
+        null,
+        "1",
+        "39a3c3faececd496379883f5b3dc3d2a7b5603f19462e932104ff000dab9103f"
+      ],
+      "78": [
+        "OpOver",
+        null,
+        "1",
+        "8e12f6163311945f9676c4eeee47afe1995882a2e0cafba40d5e82ae91063cb4"
+      ],
+      "79": [
+        "OpPick",
+        null,
+        "1",
+        "5bb228c8cd99e55b33b13cc254a2b40656012e47128cf73125416cdd953cd021"
+      ],
+      "7A": [
+        "OpRoll",
+        null,
+        "1",
+        "29d4521eb6ea080f351453f69d38e43a72b92299554f8aa24ecd1d4f6d4d360d"
+      ],
+      "7B": [
+        "OpRot",
+        null,
+        "1",
+        "da3741cff61e8f69ef6c2b5b9bf197c311aba9758ec59eb7d2610b4e9420046d"
+      ],
+      "7C": [
+        "OpSwap",
+        null,
+        "1",
+        "b11dc3b28f128891ebe83d47e43363a52dbfd9692094afd6dea3c4a6005693f6"
+      ],
+      "7D": [
+        "OpTuck",
+        null,
+        "1",
+        "af566c1bc923f3104d9a438a25a4b98aa3552fa205dec87fe84ce9708b8ee6bc"
+      ],
+      "7E": [
+        "OpCat",
+        null,
+        "1",
+        "185a06aa71548a348f96a297be9a6f6f6d5e9ac6cbc4665f094dbf825303dcdc"
+      ],
+      "7F": [
+        "OpSubstr",
+        null,
+        "1",
+        "be39791410411b54cf868ffedc0bcc562b3558937dd40cd51635db5288f4f9c8"
+      ],
+      "80": [
+        "OpLeft",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "81": [
+        "OpRight",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "82": [
+        "OpSize",
+        null,
+        "1",
+        "8b8d5ddda334ead3def3e4d54f004266e3706ae31c31e8b4a1fbddeb011d9d1f"
+      ],
+      "83": [
+        "OpInvert",
+        null,
+        "1",
+        "08392dc2b93c7a78c8531827ea0058855b6559094c9607a82045755a955642f5"
+      ],
+      "84": [
+        "OpAnd",
+        null,
+        "1",
+        "e972ed400d299967d05dbf53ede1eee142f6222853584387a9f59cd3d91eecff"
+      ],
+      "85": [
+        "OpOr",
+        null,
+        "1",
+        "0912c4a21d3612b87da9f99f31fcae0a2070667a2b76acc25423104292bae347"
+      ],
+      "86": [
+        "OpXor",
+        null,
+        "1",
+        "124d053857b2008a994a99d18f4db240529c1b02c9ac09f5542e3922f9ab9cba"
+      ],
+      "87": [
+        "OpEqual",
+        null,
+        "1",
+        "227a1a21749ee207d7d7d0503151ca86e3f729ee42923c9a1382aa69e4c95a42"
+      ],
+      "88": [
+        "OpEqualVerify",
+        null,
+        "1",
+        "88db4b048fd14b12acb464a661908c25447a745e2d4e0b91dc20f2b658ff3f5e"
+      ],
+      "89": [
+        "OpReserved1",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "8A": [
+        "OpReserved2",
+        null,
+        "1",
+        "a14e685255a11f5c1a09600a725f49f240fc5540fe8aa9abfb33f9bb8b1bccd1"
+      ],
+      "8B": [
+        "Op1Add",
+        null,
+        "1",
+        "b4b9419cb9579fc4b7672c1bdea4b1d7dc96d61dfe73a228cd60f777693ba816"
+      ],
+      "8C": [
+        "Op1Sub",
+        null,
+        "1",
+        "02a22d92e69e222af8a01311abe45d029914fbdf6ab8a2ab20a3acc0a642fefd"
+      ],
+      "8D": [
+        "Op2Mul",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "8E": [
+        "Op2Div",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "8F": [
+        "OpNegate",
+        null,
+        "1",
+        "3b5d6dbe7aa5435b12727cd07db4a8c74fec8cdc0cabfe1be766b7878dbc06a5"
+      ],
+      "90": [
+        "OpAbs",
+        null,
+        "1",
+        "c7fd8f17b83e3d057931ac7644a2f8cada36b205964eb9a7fa050ba0eed8a668"
+      ],
+      "91": [
+        "OpNot",
+        null,
+        "1",
+        "7562f90eee7f55fdce77bc50639091854fab0ad2797d81126a284d679e4958a6"
+      ],
+      "92": [
+        "Op0NotEqual",
+        null,
+        "1",
+        "2b1b0ad8edb2641ca4e2fd91fe8755285fceb42649ac468c6f57806fdbc2e755"
+      ],
+      "93": [
+        "OpAdd",
+        null,
+        "1",
+        "3ebbf3cff45cca6167fb6fc3bb9a35a0af98cd1c39614baf9e3a2d22c4168c61"
+      ],
+      "94": [
+        "OpSub",
+        null,
+        "1",
+        "e9fbdb995d48148ef9871e26285c2a8d362e3a05d4ef232595bd5c100cbacd85"
+      ],
+      "95": [
+        "OpMul",
+        null,
+        "1",
+        "a29237b3e8cef4e2feb55236523b9d49af92e394ac949fdc8f2abf2d37a7ef73"
+      ],
+      "96": [
+        "OpDiv",
+        null,
+        "1",
+        "8b223bf540d8cafb1c33d37f020ef47d10dc6c5c143e21f452a2d8c63460df6a"
+      ],
+      "97": [
+        "OpMod",
+        null,
+        "1",
+        "c5f434d56e13a5d32953c78cdbf4e80e8895a4a7f1645a5d24c71a919808644a"
+      ],
+      "98": [
+        "OpLShift",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "99": [
+        "OpRShift",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "9A": [
+        "OpBoolAnd",
+        null,
+        "1",
+        "fd9a7f6b16eb85f10d200b21081478073b437f9e6d3e911d838e1a90ac9e5351"
+      ],
+      "9B": [
+        "OpBoolOr",
+        null,
+        "1",
+        "aee950e1a1b35da850eb64987ceefae6ba7b350443ce91b08cb0789aab4e3ca0"
+      ],
+      "9C": [
+        "OpNumEqual",
+        null,
+        "1",
+        "4c025d6558136987cb8e17b8c1d75125a04b5da8444dbf4a7b52febd32b4eb38"
+      ],
+      "9D": [
+        "OpNumEqualVerify",
+        null,
+        "1",
+        "cab83780f902b6ead10c23bdb7bd001c27a2f42fa4c48ec9fffa8465217a1bcc"
+      ],
+      "9E": [
+        "OpNumNotEqual",
+        null,
+        "1",
+        "6b1c3d516c9022d3e63ed541a93590357a7968ac46789ad9954457c73b8f00ae"
+      ],
+      "9F": [
+        "OpLessThan",
+        null,
+        "1",
+        "56e660ae618ae4ed6c52f1de6a24bcd8bea5823a2689b8f8780d764e2f6704f0"
+      ],
+      "A0": [
+        "OpGreaterThan",
+        null,
+        "1",
+        "f79be1a6a5188cf9cbc2ff89bddac8b0cd791622e07a8de0e313490f3b6f8ba2"
+      ],
+      "A1": [
+        "OpLessThanOrEqual",
+        null,
+        "1",
+        "3bf359091241e5a81e8ba65f86727d1c77ab1d396ca60decf303feb67e1aa4d8"
+      ],
+      "A2": [
+        "OpGreaterThanOrEqual",
+        null,
+        "1",
+        "e6ec2a620d003e775c98b5be74d5c239ab428dd542c8f4a9de306ea5338f17ab"
+      ],
+      "A3": [
+        "OpMin",
+        null,
+        "1",
+        "688240e803698babe6e12e4b7bb6db55645b9a058dfcb8ebbd365b600b1a2368"
+      ],
+      "A4": [
+        "OpMax",
+        null,
+        "1",
+        "f12b4a7258b227caa12eeee282ecd38c841ae3edb98acfcddc21a68972586448"
+      ],
+      "A5": [
+        "OpWithin",
+        null,
+        "1",
+        "8fa6bd92112031e97ab7c8dd100fe04066cfce048d1853d7f301fe343e7e4ebd"
+      ],
+      "A6": [
+        "OpZkPrecompile",
+        null,
+        "1",
+        "dd52c2b05a3f757a28d008118829e7463c71a0e3c27bafd336bfeab1bc2ac431"
+      ],
+      "A7": [
+        "OpBlake2bWithKey",
+        null,
+        "1",
+        "bba9e72822f79a79d0d617dd2ee05e00022521f7a811032dcf5ff5c02c90fb6d"
+      ],
+      "A8": [
+        "OpSHA256",
+        null,
+        "1",
+        "91e605d5a774fac4a2235d32107fede6cca292ba68ff225b53f874f8c35ce53e"
+      ],
+      "A9": [
+        "OpCheckMultiSigECDSA",
+        null,
+        "1",
+        "067db3c9a639f6a28c5deef53525d1c939b06dbd6860712ecdd784cd35791552"
+      ],
+      "AA": [
+        "OpBlake2b",
+        null,
+        "1",
+        "5716dd249ecb8f5b00457302d0732dfd957a5b28bb927de9d0f4d896f8fe245c"
+      ],
+      "AB": [
+        "OpCheckSigECDSA",
+        null,
+        "1",
+        "4bb15af342f2beee4e328d2589a475a37afb211e18f0e9713d3054fc9c052203"
+      ],
+      "AC": [
+        "OpCheckSig",
+        null,
+        "1",
+        "b9fd5f14861f03e466358e7a8b20f3cf80f369153c800d64728831b62991315f"
+      ],
+      "AD": [
+        "OpCheckSigVerify",
+        null,
+        "1",
+        "4a63c1b8792fbfa210b62b60394fb6006cafa4ad68a17c106e60670f0513865b"
+      ],
+      "AE": [
+        "OpCheckMultiSig",
+        null,
+        "1",
+        "3044caab0e049f8b414fa96eb22e9a25a0eff2d67c8e738e32a27bc2032240ab"
+      ],
+      "AF": [
+        "OpCheckMultiSigVerify",
+        null,
+        "1",
+        "724021a497bbdbd495c21e161727e0870c0feca840146ad36ee205880b1780e9"
+      ],
+      "B0": [
+        "OpCheckLockTimeVerify",
+        null,
+        "1",
+        "ba58e358bc0b5de4773a55a8984fd9bfcced64b42396241f283bbcc7955bd361"
+      ],
+      "B1": [
+        "OpCheckSequenceVerify",
+        null,
+        "1",
+        "d1da2fd9d53b4a2ddf93a8aac324e094e57c6caba17d0b71e22abfa21c5c5dd3"
+      ],
+      "B2": [
+        "OpTxVersion",
+        null,
+        "1",
+        "16006f85a4501b2ea5167de5a88aebfc2c194746fc9a20a05533ab43c2ea1118"
+      ],
+      "B3": [
+        "OpTxInputCount",
+        null,
+        "1",
+        "70d63de8a2e3b868db3523535b25bff799bf7ab16a8923d4672cb5d9af0d51df"
+      ],
+      "B4": [
+        "OpTxOutputCount",
+        null,
+        "1",
+        "276beb284c9608d3ce45bfb11c2e2f8c3f8a6e6b74eb3ba53702a6097c5c2da1"
+      ],
+      "B5": [
+        "OpTxLockTime",
+        null,
+        "1",
+        "8c7291a6c0e754255afb7802432367a157a33523e2a1792923cc112488071dcc"
+      ],
+      "B6": [
+        "OpTxSubnetId",
+        null,
+        "1",
+        "5082fa80cb85be792297188e2384f1833a1b625a6a76aff1a3ed65dbdbe59ff5"
+      ],
+      "B7": [
+        "OpTxGas",
+        null,
+        "1",
+        "1df2089f45f87385e20bb9cf7f0c9a193384f78515105ef1cd54eed9b239c2d4"
+      ],
+      "B8": [
+        "OpTxPayloadSubstr",
+        null,
+        "1",
+        "3ca69dd1bd97b2311851305a1a3558ed47b350c306657735063b5f894d3754f3"
+      ],
+      "B9": [
+        "OpTxInputIndex",
+        null,
+        "1",
+        "b0f35a1d5283c0f80db596a8ceb871ed778717d7fd5ac268892552bc4d17ab92"
+      ],
+      "BA": [
+        "OpOutpointTxId",
+        null,
+        "1",
+        "ebca44e9ff9fcdcb70e2dd493f927fe9db95c3e0f98a0de56df479c84b471455"
+      ],
+      "BB": [
+        "OpOutpointIndex",
+        null,
+        "1",
+        "b0424bce5f3b2fd6043c2af64535dce636b6639d89dba6e2968f5f617c38f726"
+      ],
+      "BC": [
+        "OpTxInputScriptSigSubstr",
+        null,
+        "1",
+        "e7e0af3cf61f24c0e52ddeb575790296a930baf6dea03c27b46a2bb57930c74b"
+      ],
+      "BD": [
+        "OpTxInputSeq",
+        null,
+        "1",
+        "4232364f52c1428f6c827343d7cbb1151e614f6497b1678e600dba3b7c10d548"
+      ],
+      "BE": [
+        "OpTxInputAmount",
+        null,
+        "1",
+        "a6468f840f80b9da79523644a1b67753c1f1cdfe0da2c60747bebb49a31f3419"
+      ],
+      "BF": [
+        "OpTxInputSpk",
+        null,
+        "1",
+        "6b577eb1604299aabfd178f6e26c408bb99c7297900e1f4b78f375755bec2e56"
+      ],
+      "C0": [
+        "OpTxInputDaaScore",
+        null,
+        "1",
+        "8b94880a91e9d6d64549767c17e0482dd430f0a59cb2bdf97952f21bf4afbe41"
+      ],
+      "C1": [
+        "OpTxInputIsCoinbase",
+        null,
+        "1",
+        "62dc9267ddba3d5ab62e4f582887d0ff81dd21c518b074fe42fd2bdb7980bd17"
+      ],
+      "C2": [
+        "OpTxOutputAmount",
+        null,
+        "1",
+        "f7d35c2332c6b153489557ae49c3a7b11f5f9832e33c19b455c54b1e2927b4e3"
+      ],
+      "C3": [
+        "OpTxOutputSpk",
+        null,
+        "1",
+        "800f69ba9ea4437359efef729fef87f05b49a3e21100f96caee0f88cceaefa60"
+      ],
+      "C4": [
+        "OpTxPayloadLen",
+        null,
+        "1",
+        "d3548b13f683513687330b8d2de6007fb81cc53d76f588c0848bfa3ab8686b07"
+      ],
+      "C5": [
+        "OpTxInputSpkLen",
+        null,
+        "1",
+        "bc374d0b2068dd1d364e11bf09bfa679a1ee0b69bb019163b04c0490af9b4742"
+      ],
+      "C6": [
+        "OpTxInputSpkSubstr",
+        null,
+        "1",
+        "07db19007532f3c9353d188a5e02e0f9d9a638e985951ab056118fca9109584b"
+      ],
+      "C7": [
+        "OpTxOutputSpkLen",
+        null,
+        "1",
+        "50e1caf8042d5670610decd12d7b6bb7b42f5cb8cf444c174bee4114ad21b1b5"
+      ],
+      "C8": [
+        "OpTxOutputSpkSubstr",
+        null,
+        "1",
+        "22f0025a71fcab1ebccb4f8dbe8b62e61e57b98a1af600bf8249510baaa2f93e"
+      ],
+      "C9": [
+        "OpTxInputScriptSigLen",
+        null,
+        "1",
+        "de94b19057b804c11d97d02725932e342d4346cd9c603d916ab8cbc00075f12d"
+      ],
+      "CA": [
+        "OpUnknown202",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "CB": [
+        "OpAuthOutputCount",
+        null,
+        "1",
+        "80b81f51d6deb7f66ec8132cd39a690c1b5dbaa338b76f5795871636d88118b8"
+      ],
+      "CC": [
+        "OpAuthOutputIdx",
+        null,
+        "1",
+        "ad29e9b5c60eff8265d6901f3575b59c68b5fa882743c270b8c9b4dc13c24438"
+      ],
+      "CD": [
+        "OpNum2Bin",
+        null,
+        "1",
+        "90312b9a096629ab9d996cfb647cbf8594652d718c84631df86b529b66cb764e"
+      ],
+      "CE": [
+        "OpBin2Num",
+        null,
+        "1",
+        "b489fc1f5c2382007f61e4d152830f7c0ad1ffc3524ea5510b953602b0a08ea6"
+      ],
+      "CF": [
+        "OpInputCovenantId",
+        null,
+        "1",
+        "a8e2b0cf27d209c4fdd9b5d06b4b67ff399f25b683df58f885e8e58e2b779f52"
+      ],
+      "D0": [
+        "OpCovInputCount",
+        null,
+        "1",
+        "57b77eb13e812db559a234b695ab5dd524a15161ec4198c7e0780866d21badf1"
+      ],
+      "D1": [
+        "OpCovInputIdx",
+        null,
+        "1",
+        "be75e7165bed54d71dc1f402e52df89de67568f2bff2ddc81abac5d9e7f09edf"
+      ],
+      "D2": [
+        "OpCovOutputCount",
+        null,
+        "1",
+        "db38e0fd46ce0aeeed64a8c134b9bd80c0955fc6584bdb5d1ec298c212b36c6f"
+      ],
+      "D3": [
+        "OpCovOutputIdx",
+        null,
+        "1",
+        "d062b0a8625dafa2ec2b391e6cd8693616a0ff2e55e19940ff7645e3e54b38ad"
+      ],
+      "D4": [
+        "OpChainblockSeqCommit",
+        null,
+        "1",
+        "ed4371a3d9198da150bfc573f2272cb5db6849fecc6bf9584b0782f23774dde5"
+      ],
+      "D5": [
+        "OpOutputCovenantId",
+        null,
+        "1",
+        "3f5e6b1adbed24fe09f5c53b10f0e237eba54b5ce2bf5b93b7dddb5a15bc5b0f"
+      ],
+      "D6": [
+        "OpOutputAuthorizingInput",
+        null,
+        "1",
+        "58a814a17b13fce190a32bf7eddc36967dd17805d143c5c161cbd6d14cb17de2"
+      ],
+      "D7": [
+        "OpCheckSigFromStack",
+        null,
+        "1",
+        "df3ad45f2fb8657bba4e905ec7e6af8b93c31d8134d5bf3a2955429d1a6451ed"
+      ],
+      "D8": [
+        "OpCheckSigFromStackECDSA",
+        null,
+        "1",
+        "4673ede1099eee09a7d46d68abe3d7048af7a708ed48e3caae21f89df64f67fc"
+      ],
+      "D9": [
+        "OpBlake3",
+        null,
+        "1",
+        "a0e49b1637e84ba47e88e19a1fc59426f75e61ab836ceed62212367990f87b97"
+      ],
+      "DA": [
+        "OpBlake3WithKey",
+        null,
+        "1",
+        "5cfc313bc31f461bb61fa2f5f3749ee8a520198c8442410022953feac95bf49c"
+      ],
+      "DB": [
+        "OpUnknown219",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "DC": [
+        "OpUnknown220",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "DD": [
+        "OpUnknown221",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "DE": [
+        "OpUnknown222",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "DF": [
+        "OpUnknown223",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E0": [
+        "OpUnknown224",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E1": [
+        "OpUnknown225",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E2": [
+        "OpUnknown226",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E3": [
+        "OpUnknown227",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E4": [
+        "OpUnknown228",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E5": [
+        "OpUnknown229",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E6": [
+        "OpUnknown230",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E7": [
+        "OpUnknown231",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E8": [
+        "OpUnknown232",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E9": [
+        "OpUnknown233",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EA": [
+        "OpUnknown234",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EB": [
+        "OpUnknown235",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EC": [
+        "OpUnknown236",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "ED": [
+        "OpUnknown237",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EE": [
+        "OpUnknown238",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EF": [
+        "OpUnknown239",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F0": [
+        "OpUnknown240",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F1": [
+        "OpUnknown241",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F2": [
+        "OpUnknown242",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F3": [
+        "OpUnknown243",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F4": [
+        "OpUnknown244",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F5": [
+        "OpUnknown245",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F6": [
+        "OpUnknown246",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F7": [
+        "OpUnknown247",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F8": [
+        "OpUnknown248",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F9": [
+        "OpUnknown249",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FA": [
+        "OpSmallInteger",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FB": [
+        "OpPubKeys",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FC": [
+        "OpUnknown252",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FD": [
+        "OpPubKeyHash",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FE": [
+        "OpPubKey",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FF": [
+        "OpInvalidOpCode",
+        null,
+        "1",
+        "d4f289e6698589949d783d89034df0d53828ff0da2c444394372fb6d1a1973f5"
+      ]
+    },
+    "pq_mainnet": [
+      "no pq parameter"
+    ]
+  },
+  "branch": {
+    "revision": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",
+    "files": {
+      "Cargo.lock": "3f0ddd4b02b1df21abe3f473874d78dcdea1ff8e0ebad0e6b2fac2349a7312bd",
+      "consensus/core/src/config/bps.rs": "83d237e2160d7ccb6d4400bc0cf32e4409ae67aef751559344bc533e2b625957",
+      "consensus/core/src/config/constants.rs": "e7994573e3cd7fa8e558ef12dd7366beb1a1ef2579a7093fe6666c793a5ea5e1",
+      "consensus/core/src/config/genesis.rs": "9f760979907dffc0d980a9c9037cf7fd15393c5719b8e99da4a905fee28d6499",
+      "consensus/core/src/config/mod.rs": "f3ed9fba4e18e5f2063b0415d0838b2057c2513e149671aeb8af6972bf2e0ef2",
+      "consensus/core/src/config/params.rs": "bbd522e0a926a2cee34aec22cfcdbcc401ed93f790d5ecba08d2843848b15bab",
+      "consensus/core/src/constants.rs": "0b078f0cdcc03c769847f2e1358cc1df9f26ae818434bfc6d9ea6baf66143041",
+      "consensus/core/src/mass/mod.rs": "044a6922ac8b3638ef720e90228323c578cad3a7236537513da8a9a423452718",
+      "consensus/core/src/mass/units.rs": "5880e8edea9d193989cad7bb6d1497f05f504b8748713b2aefb78fc327e31098",
+      "crypto/field-tower/src/coefficients.rs": "b3eb99f72de9227c229954a0466bbca6c721183957c243c3bda01550d3780705",
+      "crypto/field-tower/src/lib.rs": "ab894b52c04b36eec738e6c3c9f41d046f58ff1fb65f9a0dc1e044f0315f1afa",
+      "crypto/field-tower/src/residues.rs": "22362eefb49f8a2a8e64ba1e74b27f30ca59e2e5c898320675aebcbe31475a5e",
+      "crypto/txscript/Cargo.toml": "e87aabca789448d5624030d1b7584b54e8679403d8626acc35bc0ea93da04e56",
+      "crypto/txscript/build.rs": "613115eb5f7269cd368f356cad91458ea8c0d52734cab45c133266e9aea95ea6",
+      "crypto/txscript/errors/src/lib.rs": "4820b9974349ec9f360d0a8af45c50cdd4a55c847575d98fb597585c4be4c633",
+      "crypto/txscript/src/caches.rs": "5c58f384984ef7bc50686420b05c7add2fc59aececbf2754068d306eca68c492",
+      "crypto/txscript/src/covenants.rs": "152ff055a603aa50cc24fdf8a8ae281b944892e1c0a55631425652cd54c08ec0",
+      "crypto/txscript/src/data_stack.rs": "1ca3024dc0eb1d7eb431d9e643cf1191d55f88daa0b7846bcf0077a502f5ea58",
+      "crypto/txscript/src/engine_context.rs": "e35db16d6b69c7d1ba4e5a550a6843921c85d6944952395c945a4466d9425337",
+      "crypto/txscript/src/error.rs": "b925159e0f46b6a37516ad7f2008e01889d74faacb5c38c284fe69b3b509ac87",
+      "crypto/txscript/src/field.rs": "8f6e7306cf834b0201beba6d1c8b6b616f5fb9a7cb05e2d7c1f8fed0c9e1f176",
+      "crypto/txscript/src/field/pricing.rs": "97eaf86e078b344150f0da24c35807ee46303fc2b3ff0c767695dc07a13e4abf",
+      "crypto/txscript/src/hex.rs": "5c3455c5ce4204f5cd75e57c90a8f68059f4f669cef908271dd58cb0ffca5f29",
+      "crypto/txscript/src/lib.rs": "867d545f5f5fc34b5bd841b3250cd4c337cdaa442e7161e7a3ac057660217995",
+      "crypto/txscript/src/opcodes/macros.rs": "ab52f4a7e7b14a3c0a2487ef999c53bf771f1a7dd9f1b91d5848ebe343d9e822",
+      "crypto/txscript/src/opcodes/mod.rs": "6b0d07414a159e290b6dcd7c384b22bf8b6e82ed289a11dcf34e6b0686206bdb",
+      "crypto/txscript/src/opcodes/sphincs_plus.rs": "cbc9aa4345ca23ca8d14099cc61f70025c128bc5e7c5e0d6b99f124d70cd76ee",
+      "crypto/txscript/src/opcodes/wots_c.rs": "b01f24fe3d6b0e3498e2ff7683c6cfdb25d8a0487ab2cb33e7394c2a888781e6",
+      "crypto/txscript/src/opcodes/wots_c_params.rs": "0f33f49d01bbee426fe5869b6d92cfd1c71fdef7349c1c042fb070c0ca756187",
+      "crypto/txscript/src/result.rs": "a1a06e78223b006901c47ae512dcb8839aba8df3bdb4607b68a0aec85a6dbcbc",
+      "crypto/txscript/src/runtime_resource_meter.rs": "e20be933cb5f49eabe2de9ccaa1fefbd9d5af3a7cf2c256c3fdbd0eab8875e6c",
+      "crypto/txscript/src/script_builder.rs": "dd07e2666c3e65249229e33e9f825c9f0da30825f8235bdd6079c6178297fe7b",
+      "crypto/txscript/src/script_class.rs": "7199dfe439441e3c25cabc25b73d0afe065122828ea2bb864257a4cb49bd9b66",
+      "crypto/txscript/src/seq_commit_accessor.rs": "06da1e6a7f484a361486aa26d8d254cba865f9d0e56745a6a420370706d46051",
+      "crypto/txscript/src/standard.rs": "4b7f6132bc927c8daffdfd9d704cd55c338f9e15498c3a9ec39f79f0074ae765",
+      "crypto/txscript/src/standard/multisig.rs": "d838d42ccc5de8d440969636bc3c868e27302d24a6c159041906603e198030fa",
+      "crypto/txscript/src/wasm/builder.rs": "aa36bbf57a0d0cde829cf45d4a477af3c61c0b09ead827f7c60b841c367edc01",
+      "crypto/txscript/src/wasm/mod.rs": "d775719b7609c625d8a52377a1681966e447255e3d374b1b697827c50b10ea5d",
+      "crypto/txscript/src/wasm/opcodes.rs": "e47b6f29191b3cce3df6d8b03fab98b39b19539d4edb282edda44b21f2c10604",
+      "crypto/txscript/src/zk_precompiles/error.rs": "385f715a521ec6a891e61217091cd99d30414672306132a6b9429489e1780929",
+      "crypto/txscript/src/zk_precompiles/fields/error.rs": "497ece8e0fa8ce7abfae3c40bc1acafb3182348b680e339a420fe33d03f9840e",
+      "crypto/txscript/src/zk_precompiles/fields/mod.rs": "c36b7a9e1d21a6ccfa8c8f6168500d87f836c8dd85e508bc72c3678ce3119e8c",
+      "crypto/txscript/src/zk_precompiles/groth16/error.rs": "c06ef0594a4e40ff0a4b63ac0919d8306607f9df2929d6b4d5247a3f20e1425b",
+      "crypto/txscript/src/zk_precompiles/groth16/mod.rs": "cb9fa14115d445c727cb8639ba384bde37d9a01f6c6f7fd1c92f77861f8a388d",
+      "crypto/txscript/src/zk_precompiles/mod.rs": "0b74a7c6b9b8a3ce7445bc5cb64da9a3843a3e23a709ac20c1ebda78dc86dc27",
+      "crypto/txscript/src/zk_precompiles/risc0/error.rs": "aa0d5f72f68a29bc966869302eca6b395fec41c45b884277bedc193dc92384b2",
+      "crypto/txscript/src/zk_precompiles/risc0/merkle.rs": "dc7b00116661f3723470266a071d3c045fb4cc490124ee44bccd33e10148b5d6",
+      "crypto/txscript/src/zk_precompiles/risc0/mod.rs": "4799257eb82f191e9f6cf630f20f9f433a0650656e86177de8970a7a08f2c4a0",
+      "crypto/txscript/src/zk_precompiles/risc0/rcpt.rs": "2a3966a3c5423fca6d096545fd0ddf42f4b6a5a9939257c4e95eda26951ab8bd",
+      "crypto/txscript/src/zk_precompiles/risc0/receipt_claim.rs": "2f5206ca6f15e93ef0f36e368da12f04497a73800c62fc4da6bc49c71c9df188",
+      "crypto/txscript/src/zk_precompiles/tags.rs": "b16cefed563716e3c11c2c1982944398d6ca666ac8f7e559a7ad4b3f1fe6a0c5",
+      "crypto/txscript/src/zk_precompiles/tests/helpers.rs": "a7699a54dd1270eb71b2acaf088d13d468ed29ec7e429d526eb297cf9d7ba7b2",
+      "crypto/txscript/src/zk_precompiles/tests/mod.rs": "147e6eef1b392a5fcfc36519a91ba136b534308ca58058a1b09979cc760c7376",
+      "crypto/txscript/test-data/script_tests.json": "9cdeb4c5e5e45cd3be57088a894a78b6287b281494decf324d2aabe1f55be83f",
+      "crypto/txscript/test-data/script_tests_pq.json": "0f568939f4eeef06140b69ae7ea631e723cdb06ba81aca417bae5fca69676fa0"
+    },
+    "slots": {
+      "00": [
+        "OpFalse",
+        "Op0",
+        "1",
+        "f0ef892a0d8b8018e398dde58b90aaf517b5fbce383f0f2920244fbc33dd36f2"
+      ],
+      "01": [
+        "OpData1",
+        null,
+        "2",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "02": [
+        "OpData2",
+        null,
+        "3",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "03": [
+        "OpData3",
+        null,
+        "4",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "04": [
+        "OpData4",
+        null,
+        "5",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "05": [
+        "OpData5",
+        null,
+        "6",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "06": [
+        "OpData6",
+        null,
+        "7",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "07": [
+        "OpData7",
+        null,
+        "8",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "08": [
+        "OpData8",
+        null,
+        "9",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "09": [
+        "OpData9",
+        null,
+        "10",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0A": [
+        "OpData10",
+        null,
+        "11",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0B": [
+        "OpData11",
+        null,
+        "12",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0C": [
+        "OpData12",
+        null,
+        "13",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0D": [
+        "OpData13",
+        null,
+        "14",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0E": [
+        "OpData14",
+        null,
+        "15",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "0F": [
+        "OpData15",
+        null,
+        "16",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "10": [
+        "OpData16",
+        null,
+        "17",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "11": [
+        "OpData17",
+        null,
+        "18",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "12": [
+        "OpData18",
+        null,
+        "19",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "13": [
+        "OpData19",
+        null,
+        "20",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "14": [
+        "OpData20",
+        null,
+        "21",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "15": [
+        "OpData21",
+        null,
+        "22",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "16": [
+        "OpData22",
+        null,
+        "23",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "17": [
+        "OpData23",
+        null,
+        "24",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "18": [
+        "OpData24",
+        null,
+        "25",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "19": [
+        "OpData25",
+        null,
+        "26",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1A": [
+        "OpData26",
+        null,
+        "27",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1B": [
+        "OpData27",
+        null,
+        "28",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1C": [
+        "OpData28",
+        null,
+        "29",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1D": [
+        "OpData29",
+        null,
+        "30",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1E": [
+        "OpData30",
+        null,
+        "31",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "1F": [
+        "OpData31",
+        null,
+        "32",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "20": [
+        "OpData32",
+        null,
+        "33",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "21": [
+        "OpData33",
+        null,
+        "34",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "22": [
+        "OpData34",
+        null,
+        "35",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "23": [
+        "OpData35",
+        null,
+        "36",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "24": [
+        "OpData36",
+        null,
+        "37",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "25": [
+        "OpData37",
+        null,
+        "38",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "26": [
+        "OpData38",
+        null,
+        "39",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "27": [
+        "OpData39",
+        null,
+        "40",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "28": [
+        "OpData40",
+        null,
+        "41",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "29": [
+        "OpData41",
+        null,
+        "42",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2A": [
+        "OpData42",
+        null,
+        "43",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2B": [
+        "OpData43",
+        null,
+        "44",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2C": [
+        "OpData44",
+        null,
+        "45",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2D": [
+        "OpData45",
+        null,
+        "46",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2E": [
+        "OpData46",
+        null,
+        "47",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "2F": [
+        "OpData47",
+        null,
+        "48",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "30": [
+        "OpData48",
+        null,
+        "49",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "31": [
+        "OpData49",
+        null,
+        "50",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "32": [
+        "OpData50",
+        null,
+        "51",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "33": [
+        "OpData51",
+        null,
+        "52",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "34": [
+        "OpData52",
+        null,
+        "53",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "35": [
+        "OpData53",
+        null,
+        "54",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "36": [
+        "OpData54",
+        null,
+        "55",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "37": [
+        "OpData55",
+        null,
+        "56",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "38": [
+        "OpData56",
+        null,
+        "57",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "39": [
+        "OpData57",
+        null,
+        "58",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3A": [
+        "OpData58",
+        null,
+        "59",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3B": [
+        "OpData59",
+        null,
+        "60",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3C": [
+        "OpData60",
+        null,
+        "61",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3D": [
+        "OpData61",
+        null,
+        "62",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3E": [
+        "OpData62",
+        null,
+        "63",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "3F": [
+        "OpData63",
+        null,
+        "64",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "40": [
+        "OpData64",
+        null,
+        "65",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "41": [
+        "OpData65",
+        null,
+        "66",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "42": [
+        "OpData66",
+        null,
+        "67",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "43": [
+        "OpData67",
+        null,
+        "68",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "44": [
+        "OpData68",
+        null,
+        "69",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "45": [
+        "OpData69",
+        null,
+        "70",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "46": [
+        "OpData70",
+        null,
+        "71",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "47": [
+        "OpData71",
+        null,
+        "72",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "48": [
+        "OpData72",
+        null,
+        "73",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "49": [
+        "OpData73",
+        null,
+        "74",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4A": [
+        "OpData74",
+        null,
+        "75",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4B": [
+        "OpData75",
+        null,
+        "76",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4C": [
+        "OpPushData1",
+        null,
+        "u8",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4D": [
+        "OpPushData2",
+        null,
+        "u16",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4E": [
+        "OpPushData4",
+        null,
+        "u32",
+        "9215f1e7c74c2df0b5f61050739dc20fe74f34376bdc670d1ca8419605b02031"
+      ],
+      "4F": [
+        "Op1Negate",
+        null,
+        "1",
+        "5291768cf024e86e9612b8c24acbb68a045bcbcce289ea93452f2c51af6fcefc"
+      ],
+      "50": [
+        "OpReserved",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "51": [
+        "OpTrue",
+        "Op1",
+        "1",
+        "281748cfb6c008fe2d094a237f45c3d220cadc1e56126e44809899d87c4e6acb"
+      ],
+      "52": [
+        "Op2",
+        null,
+        "1",
+        "796c4508864876b42ffe762bf8faa0a7b356d9c6ad738301afbfcb4a3c9bc7d6"
+      ],
+      "53": [
+        "Op3",
+        null,
+        "1",
+        "e06e227ef056e7259bb7cc2a34b12ed68784d4fdf82f351961e3b1f0ac004096"
+      ],
+      "54": [
+        "Op4",
+        null,
+        "1",
+        "d18acd058765a86099e084cde13a5a562d1638aad7da38b15e50cce083f75e96"
+      ],
+      "55": [
+        "Op5",
+        null,
+        "1",
+        "127854691cb63d4fd635e88b2d9347ea0cd4ea87c6b94338bddaf7c6886a7f2d"
+      ],
+      "56": [
+        "Op6",
+        null,
+        "1",
+        "a5f5cf3ba731e356cf434981ec0de40b12e5bcd08922f6d50b74dd77fb90c02b"
+      ],
+      "57": [
+        "Op7",
+        null,
+        "1",
+        "2fb6f89fa58aa30505394f9a8691d84b6a03afc69030d0c8da02c3a5d7595676"
+      ],
+      "58": [
+        "Op8",
+        null,
+        "1",
+        "18d1545ba4c16bb8f0e75feae143484e28b18bb196c0dbbd6037c33bb112ab6c"
+      ],
+      "59": [
+        "Op9",
+        null,
+        "1",
+        "311adbe9076f209864ff2a438d637837f1b20bbf0853430b56edc76e3b0202d3"
+      ],
+      "5A": [
+        "Op10",
+        null,
+        "1",
+        "a6bbb1e76145d6ee36ba2ea6046dd70526cbbe470e0df235524b3aa99565e337"
+      ],
+      "5B": [
+        "Op11",
+        null,
+        "1",
+        "5d110f1630ebd422bf4f9aea1c4c88e2f53d1a2eacd931a6f80aba757a6d5250"
+      ],
+      "5C": [
+        "Op12",
+        null,
+        "1",
+        "9174f67181bb1701e65cfb1a7dbd84bb51a5f33c5dbfcf8199e07e95acafbff4"
+      ],
+      "5D": [
+        "Op13",
+        null,
+        "1",
+        "403ba4ede60dfbbebc6805097cd9edf36c448fb83b76f3eb815e79f419d46d07"
+      ],
+      "5E": [
+        "Op14",
+        null,
+        "1",
+        "be7267b85e0822dd198a28ca0739ab0e30331be7430eaa7abca5ea246a684f9b"
+      ],
+      "5F": [
+        "Op15",
+        null,
+        "1",
+        "a65be747e00adbb2310afbf05d3cb4ea8c3f354ecf0f28bb061bd79057c1d4aa"
+      ],
+      "60": [
+        "Op16",
+        null,
+        "1",
+        "e85719d36759fb7900ab5978e34dc919e70a76bce8a3043b5495c62f6f784e9a"
+      ],
+      "61": [
+        "OpNop",
+        null,
+        "1",
+        "b76f49853aa4f12f9a28e268ea706d0a3503fddf588867ff551008dd67167615"
+      ],
+      "62": [
+        "OpVer",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "63": [
+        "OpIf",
+        null,
+        "1",
+        "78f8095ce21a79093c2734e2cb3800711e50c0c32933436187e8b7c34b62096a"
+      ],
+      "64": [
+        "OpNotIf",
+        null,
+        "1",
+        "92ec4debcd8a9713b919c530e3c268c2b2d59b76e1e97ef4153e2550a7e1cef1"
+      ],
+      "65": [
+        "OpVerIf",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "66": [
+        "OpVerNotIf",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "67": [
+        "OpElse",
+        null,
+        "1",
+        "d436c9faa15df2103f27302259a144cee9ff0e81a071b2479d1c65c3f966d88a"
+      ],
+      "68": [
+        "OpEndIf",
+        null,
+        "1",
+        "0c920aac28bb069f68c5208502c45664e6f7a9fa5f89f8bc92db4ac0caeb5140"
+      ],
+      "69": [
+        "OpVerify",
+        null,
+        "1",
+        "afa3ec6f5b1cacde9987407cbfc196ba2c87711e0586b9525cfd76ed3bff974c"
+      ],
+      "6A": [
+        "OpReturn",
+        null,
+        "1",
+        "3a7193dcb77c3dbcea5fa176299f28fe8ebabe1d426ea0b58057bd4633f7ffcd"
+      ],
+      "6B": [
+        "OpToAltStack",
+        null,
+        "1",
+        "e815cb92a41525cef28661b8228e93409126942ad4e50a0c90c153596165dc5c"
+      ],
+      "6C": [
+        "OpFromAltStack",
+        null,
+        "1",
+        "e7e730326b5bd4f0606137d5dcd2a00cdef3d363bc977de0c3d9d688b640407d"
+      ],
+      "6D": [
+        "Op2Drop",
+        null,
+        "1",
+        "2946c2c1edad47aaf5101748fae376c649ecd559898183e74dbaa89bf6d74d6e"
+      ],
+      "6E": [
+        "Op2Dup",
+        null,
+        "1",
+        "c0121780231c04de45af472670f9e5305dff8e56fe48fae7a7ac8e9b47935409"
+      ],
+      "6F": [
+        "Op3Dup",
+        null,
+        "1",
+        "49e909a5e2566cb9d44c8e4c782c2e96b5489e0f67dde8b044d4991fc8780cc4"
+      ],
+      "70": [
+        "Op2Over",
+        null,
+        "1",
+        "2f591af51188412ef9f91055db6055e803fc8ae1ec0e2d95b96078dfc87b138c"
+      ],
+      "71": [
+        "Op2Rot",
+        null,
+        "1",
+        "69d8364c892f853b8ddc8e9b90eee3d41c9cb6b3ed7bc473c5a18ffc1ca3c65d"
+      ],
+      "72": [
+        "Op2Swap",
+        null,
+        "1",
+        "36e7c163e662ebc5de84f449ca245fc8cb7e3f746c9af8b89f1ffb13fba7ec62"
+      ],
+      "73": [
+        "OpIfDup",
+        null,
+        "1",
+        "5cad7bf3b36b24011f81ce969dea0ae2ba94c6a8c1092b1938951de04de42973"
+      ],
+      "74": [
+        "OpDepth",
+        null,
+        "1",
+        "7e4e18c84dc013e953fe755a9a354eff33c440e3ece730efb2238863071400a1"
+      ],
+      "75": [
+        "OpDrop",
+        null,
+        "1",
+        "6b58883773468d34614e8d55d7500e3670473ae6f8ef2cd889fc0bfa2973f6ba"
+      ],
+      "76": [
+        "OpDup",
+        null,
+        "1",
+        "22e0d066b5b31118a76d2e237bae06f73435c4f348238219d39ffe389c153da3"
+      ],
+      "77": [
+        "OpNip",
+        null,
+        "1",
+        "39a3c3faececd496379883f5b3dc3d2a7b5603f19462e932104ff000dab9103f"
+      ],
+      "78": [
+        "OpOver",
+        null,
+        "1",
+        "8e12f6163311945f9676c4eeee47afe1995882a2e0cafba40d5e82ae91063cb4"
+      ],
+      "79": [
+        "OpPick",
+        null,
+        "1",
+        "5bb228c8cd99e55b33b13cc254a2b40656012e47128cf73125416cdd953cd021"
+      ],
+      "7A": [
+        "OpRoll",
+        null,
+        "1",
+        "29d4521eb6ea080f351453f69d38e43a72b92299554f8aa24ecd1d4f6d4d360d"
+      ],
+      "7B": [
+        "OpRot",
+        null,
+        "1",
+        "da3741cff61e8f69ef6c2b5b9bf197c311aba9758ec59eb7d2610b4e9420046d"
+      ],
+      "7C": [
+        "OpSwap",
+        null,
+        "1",
+        "b11dc3b28f128891ebe83d47e43363a52dbfd9692094afd6dea3c4a6005693f6"
+      ],
+      "7D": [
+        "OpTuck",
+        null,
+        "1",
+        "af566c1bc923f3104d9a438a25a4b98aa3552fa205dec87fe84ce9708b8ee6bc"
+      ],
+      "7E": [
+        "OpCat",
+        null,
+        "1",
+        "185a06aa71548a348f96a297be9a6f6f6d5e9ac6cbc4665f094dbf825303dcdc"
+      ],
+      "7F": [
+        "OpSubstr",
+        null,
+        "1",
+        "be39791410411b54cf868ffedc0bcc562b3558937dd40cd51635db5288f4f9c8"
+      ],
+      "80": [
+        "OpLeft",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "81": [
+        "OpRight",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "82": [
+        "OpSize",
+        null,
+        "1",
+        "8b8d5ddda334ead3def3e4d54f004266e3706ae31c31e8b4a1fbddeb011d9d1f"
+      ],
+      "83": [
+        "OpInvert",
+        null,
+        "1",
+        "08392dc2b93c7a78c8531827ea0058855b6559094c9607a82045755a955642f5"
+      ],
+      "84": [
+        "OpAnd",
+        null,
+        "1",
+        "e972ed400d299967d05dbf53ede1eee142f6222853584387a9f59cd3d91eecff"
+      ],
+      "85": [
+        "OpOr",
+        null,
+        "1",
+        "0912c4a21d3612b87da9f99f31fcae0a2070667a2b76acc25423104292bae347"
+      ],
+      "86": [
+        "OpXor",
+        null,
+        "1",
+        "124d053857b2008a994a99d18f4db240529c1b02c9ac09f5542e3922f9ab9cba"
+      ],
+      "87": [
+        "OpEqual",
+        null,
+        "1",
+        "227a1a21749ee207d7d7d0503151ca86e3f729ee42923c9a1382aa69e4c95a42"
+      ],
+      "88": [
+        "OpEqualVerify",
+        null,
+        "1",
+        "88db4b048fd14b12acb464a661908c25447a745e2d4e0b91dc20f2b658ff3f5e"
+      ],
+      "89": [
+        "OpReserved1",
+        null,
+        "1",
+        "cf0ccf4e6882c81e3a721bc353adae1f0c42bedb644b13f8e0a3ccf92b9c4b70"
+      ],
+      "8A": [
+        "OpReserved2",
+        null,
+        "1",
+        "a14e685255a11f5c1a09600a725f49f240fc5540fe8aa9abfb33f9bb8b1bccd1"
+      ],
+      "8B": [
+        "Op1Add",
+        null,
+        "1",
+        "b4b9419cb9579fc4b7672c1bdea4b1d7dc96d61dfe73a228cd60f777693ba816"
+      ],
+      "8C": [
+        "Op1Sub",
+        null,
+        "1",
+        "02a22d92e69e222af8a01311abe45d029914fbdf6ab8a2ab20a3acc0a642fefd"
+      ],
+      "8D": [
+        "Op2Mul",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "8E": [
+        "Op2Div",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "8F": [
+        "OpNegate",
+        null,
+        "1",
+        "3b5d6dbe7aa5435b12727cd07db4a8c74fec8cdc0cabfe1be766b7878dbc06a5"
+      ],
+      "90": [
+        "OpAbs",
+        null,
+        "1",
+        "c7fd8f17b83e3d057931ac7644a2f8cada36b205964eb9a7fa050ba0eed8a668"
+      ],
+      "91": [
+        "OpNot",
+        null,
+        "1",
+        "7562f90eee7f55fdce77bc50639091854fab0ad2797d81126a284d679e4958a6"
+      ],
+      "92": [
+        "Op0NotEqual",
+        null,
+        "1",
+        "2b1b0ad8edb2641ca4e2fd91fe8755285fceb42649ac468c6f57806fdbc2e755"
+      ],
+      "93": [
+        "OpAdd",
+        null,
+        "1",
+        "3ebbf3cff45cca6167fb6fc3bb9a35a0af98cd1c39614baf9e3a2d22c4168c61"
+      ],
+      "94": [
+        "OpSub",
+        null,
+        "1",
+        "e9fbdb995d48148ef9871e26285c2a8d362e3a05d4ef232595bd5c100cbacd85"
+      ],
+      "95": [
+        "OpMul",
+        null,
+        "1",
+        "a29237b3e8cef4e2feb55236523b9d49af92e394ac949fdc8f2abf2d37a7ef73"
+      ],
+      "96": [
+        "OpDiv",
+        null,
+        "1",
+        "8b223bf540d8cafb1c33d37f020ef47d10dc6c5c143e21f452a2d8c63460df6a"
+      ],
+      "97": [
+        "OpMod",
+        null,
+        "1",
+        "c5f434d56e13a5d32953c78cdbf4e80e8895a4a7f1645a5d24c71a919808644a"
+      ],
+      "98": [
+        "OpLShift",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "99": [
+        "OpRShift",
+        null,
+        "1",
+        "edd7dc294fc60ebd139bd4f7d32ffbab5dd86cd63bea90515e4b41265cf9e5b5"
+      ],
+      "9A": [
+        "OpBoolAnd",
+        null,
+        "1",
+        "fd9a7f6b16eb85f10d200b21081478073b437f9e6d3e911d838e1a90ac9e5351"
+      ],
+      "9B": [
+        "OpBoolOr",
+        null,
+        "1",
+        "aee950e1a1b35da850eb64987ceefae6ba7b350443ce91b08cb0789aab4e3ca0"
+      ],
+      "9C": [
+        "OpNumEqual",
+        null,
+        "1",
+        "4c025d6558136987cb8e17b8c1d75125a04b5da8444dbf4a7b52febd32b4eb38"
+      ],
+      "9D": [
+        "OpNumEqualVerify",
+        null,
+        "1",
+        "cab83780f902b6ead10c23bdb7bd001c27a2f42fa4c48ec9fffa8465217a1bcc"
+      ],
+      "9E": [
+        "OpNumNotEqual",
+        null,
+        "1",
+        "6b1c3d516c9022d3e63ed541a93590357a7968ac46789ad9954457c73b8f00ae"
+      ],
+      "9F": [
+        "OpLessThan",
+        null,
+        "1",
+        "56e660ae618ae4ed6c52f1de6a24bcd8bea5823a2689b8f8780d764e2f6704f0"
+      ],
+      "A0": [
+        "OpGreaterThan",
+        null,
+        "1",
+        "f79be1a6a5188cf9cbc2ff89bddac8b0cd791622e07a8de0e313490f3b6f8ba2"
+      ],
+      "A1": [
+        "OpLessThanOrEqual",
+        null,
+        "1",
+        "3bf359091241e5a81e8ba65f86727d1c77ab1d396ca60decf303feb67e1aa4d8"
+      ],
+      "A2": [
+        "OpGreaterThanOrEqual",
+        null,
+        "1",
+        "e6ec2a620d003e775c98b5be74d5c239ab428dd542c8f4a9de306ea5338f17ab"
+      ],
+      "A3": [
+        "OpMin",
+        null,
+        "1",
+        "688240e803698babe6e12e4b7bb6db55645b9a058dfcb8ebbd365b600b1a2368"
+      ],
+      "A4": [
+        "OpMax",
+        null,
+        "1",
+        "f12b4a7258b227caa12eeee282ecd38c841ae3edb98acfcddc21a68972586448"
+      ],
+      "A5": [
+        "OpWithin",
+        null,
+        "1",
+        "8fa6bd92112031e97ab7c8dd100fe04066cfce048d1853d7f301fe343e7e4ebd"
+      ],
+      "A6": [
+        "OpZkPrecompile",
+        null,
+        "1",
+        "dd52c2b05a3f757a28d008118829e7463c71a0e3c27bafd336bfeab1bc2ac431"
+      ],
+      "A7": [
+        "OpBlake2bWithKey",
+        null,
+        "1",
+        "bba9e72822f79a79d0d617dd2ee05e00022521f7a811032dcf5ff5c02c90fb6d"
+      ],
+      "A8": [
+        "OpSHA256",
+        null,
+        "1",
+        "91e605d5a774fac4a2235d32107fede6cca292ba68ff225b53f874f8c35ce53e"
+      ],
+      "A9": [
+        "OpCheckMultiSigECDSA",
+        null,
+        "1",
+        "067db3c9a639f6a28c5deef53525d1c939b06dbd6860712ecdd784cd35791552"
+      ],
+      "AA": [
+        "OpBlake2b",
+        null,
+        "1",
+        "5716dd249ecb8f5b00457302d0732dfd957a5b28bb927de9d0f4d896f8fe245c"
+      ],
+      "AB": [
+        "OpCheckSigECDSA",
+        null,
+        "1",
+        "4bb15af342f2beee4e328d2589a475a37afb211e18f0e9713d3054fc9c052203"
+      ],
+      "AC": [
+        "OpCheckSig",
+        null,
+        "1",
+        "b9fd5f14861f03e466358e7a8b20f3cf80f369153c800d64728831b62991315f"
+      ],
+      "AD": [
+        "OpCheckSigVerify",
+        null,
+        "1",
+        "4a63c1b8792fbfa210b62b60394fb6006cafa4ad68a17c106e60670f0513865b"
+      ],
+      "AE": [
+        "OpCheckMultiSig",
+        null,
+        "1",
+        "3044caab0e049f8b414fa96eb22e9a25a0eff2d67c8e738e32a27bc2032240ab"
+      ],
+      "AF": [
+        "OpCheckMultiSigVerify",
+        null,
+        "1",
+        "724021a497bbdbd495c21e161727e0870c0feca840146ad36ee205880b1780e9"
+      ],
+      "B0": [
+        "OpCheckLockTimeVerify",
+        null,
+        "1",
+        "ba58e358bc0b5de4773a55a8984fd9bfcced64b42396241f283bbcc7955bd361"
+      ],
+      "B1": [
+        "OpCheckSequenceVerify",
+        null,
+        "1",
+        "d1da2fd9d53b4a2ddf93a8aac324e094e57c6caba17d0b71e22abfa21c5c5dd3"
+      ],
+      "B2": [
+        "OpTxVersion",
+        null,
+        "1",
+        "16006f85a4501b2ea5167de5a88aebfc2c194746fc9a20a05533ab43c2ea1118"
+      ],
+      "B3": [
+        "OpTxInputCount",
+        null,
+        "1",
+        "70d63de8a2e3b868db3523535b25bff799bf7ab16a8923d4672cb5d9af0d51df"
+      ],
+      "B4": [
+        "OpTxOutputCount",
+        null,
+        "1",
+        "276beb284c9608d3ce45bfb11c2e2f8c3f8a6e6b74eb3ba53702a6097c5c2da1"
+      ],
+      "B5": [
+        "OpTxLockTime",
+        null,
+        "1",
+        "8c7291a6c0e754255afb7802432367a157a33523e2a1792923cc112488071dcc"
+      ],
+      "B6": [
+        "OpTxSubnetId",
+        null,
+        "1",
+        "5082fa80cb85be792297188e2384f1833a1b625a6a76aff1a3ed65dbdbe59ff5"
+      ],
+      "B7": [
+        "OpTxGas",
+        null,
+        "1",
+        "1df2089f45f87385e20bb9cf7f0c9a193384f78515105ef1cd54eed9b239c2d4"
+      ],
+      "B8": [
+        "OpTxPayloadSubstr",
+        null,
+        "1",
+        "3ca69dd1bd97b2311851305a1a3558ed47b350c306657735063b5f894d3754f3"
+      ],
+      "B9": [
+        "OpTxInputIndex",
+        null,
+        "1",
+        "b0f35a1d5283c0f80db596a8ceb871ed778717d7fd5ac268892552bc4d17ab92"
+      ],
+      "BA": [
+        "OpOutpointTxId",
+        null,
+        "1",
+        "ebca44e9ff9fcdcb70e2dd493f927fe9db95c3e0f98a0de56df479c84b471455"
+      ],
+      "BB": [
+        "OpOutpointIndex",
+        null,
+        "1",
+        "b0424bce5f3b2fd6043c2af64535dce636b6639d89dba6e2968f5f617c38f726"
+      ],
+      "BC": [
+        "OpTxInputScriptSigSubstr",
+        null,
+        "1",
+        "e7e0af3cf61f24c0e52ddeb575790296a930baf6dea03c27b46a2bb57930c74b"
+      ],
+      "BD": [
+        "OpTxInputSeq",
+        null,
+        "1",
+        "4232364f52c1428f6c827343d7cbb1151e614f6497b1678e600dba3b7c10d548"
+      ],
+      "BE": [
+        "OpTxInputAmount",
+        null,
+        "1",
+        "a6468f840f80b9da79523644a1b67753c1f1cdfe0da2c60747bebb49a31f3419"
+      ],
+      "BF": [
+        "OpTxInputSpk",
+        null,
+        "1",
+        "6b577eb1604299aabfd178f6e26c408bb99c7297900e1f4b78f375755bec2e56"
+      ],
+      "C0": [
+        "OpTxInputDaaScore",
+        null,
+        "1",
+        "8b94880a91e9d6d64549767c17e0482dd430f0a59cb2bdf97952f21bf4afbe41"
+      ],
+      "C1": [
+        "OpTxInputIsCoinbase",
+        null,
+        "1",
+        "62dc9267ddba3d5ab62e4f582887d0ff81dd21c518b074fe42fd2bdb7980bd17"
+      ],
+      "C2": [
+        "OpTxOutputAmount",
+        null,
+        "1",
+        "f7d35c2332c6b153489557ae49c3a7b11f5f9832e33c19b455c54b1e2927b4e3"
+      ],
+      "C3": [
+        "OpTxOutputSpk",
+        null,
+        "1",
+        "800f69ba9ea4437359efef729fef87f05b49a3e21100f96caee0f88cceaefa60"
+      ],
+      "C4": [
+        "OpTxPayloadLen",
+        null,
+        "1",
+        "d3548b13f683513687330b8d2de6007fb81cc53d76f588c0848bfa3ab8686b07"
+      ],
+      "C5": [
+        "OpTxInputSpkLen",
+        null,
+        "1",
+        "bc374d0b2068dd1d364e11bf09bfa679a1ee0b69bb019163b04c0490af9b4742"
+      ],
+      "C6": [
+        "OpTxInputSpkSubstr",
+        null,
+        "1",
+        "07db19007532f3c9353d188a5e02e0f9d9a638e985951ab056118fca9109584b"
+      ],
+      "C7": [
+        "OpTxOutputSpkLen",
+        null,
+        "1",
+        "50e1caf8042d5670610decd12d7b6bb7b42f5cb8cf444c174bee4114ad21b1b5"
+      ],
+      "C8": [
+        "OpTxOutputSpkSubstr",
+        null,
+        "1",
+        "22f0025a71fcab1ebccb4f8dbe8b62e61e57b98a1af600bf8249510baaa2f93e"
+      ],
+      "C9": [
+        "OpTxInputScriptSigLen",
+        null,
+        "1",
+        "de94b19057b804c11d97d02725932e342d4346cd9c603d916ab8cbc00075f12d"
+      ],
+      "CA": [
+        "OpUnknown202",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "CB": [
+        "OpAuthOutputCount",
+        null,
+        "1",
+        "80b81f51d6deb7f66ec8132cd39a690c1b5dbaa338b76f5795871636d88118b8"
+      ],
+      "CC": [
+        "OpAuthOutputIdx",
+        null,
+        "1",
+        "ad29e9b5c60eff8265d6901f3575b59c68b5fa882743c270b8c9b4dc13c24438"
+      ],
+      "CD": [
+        "OpNum2Bin",
+        null,
+        "1",
+        "90312b9a096629ab9d996cfb647cbf8594652d718c84631df86b529b66cb764e"
+      ],
+      "CE": [
+        "OpBin2Num",
+        null,
+        "1",
+        "b489fc1f5c2382007f61e4d152830f7c0ad1ffc3524ea5510b953602b0a08ea6"
+      ],
+      "CF": [
+        "OpInputCovenantId",
+        null,
+        "1",
+        "a8e2b0cf27d209c4fdd9b5d06b4b67ff399f25b683df58f885e8e58e2b779f52"
+      ],
+      "D0": [
+        "OpCovInputCount",
+        null,
+        "1",
+        "57b77eb13e812db559a234b695ab5dd524a15161ec4198c7e0780866d21badf1"
+      ],
+      "D1": [
+        "OpCovInputIdx",
+        null,
+        "1",
+        "be75e7165bed54d71dc1f402e52df89de67568f2bff2ddc81abac5d9e7f09edf"
+      ],
+      "D2": [
+        "OpCovOutputCount",
+        null,
+        "1",
+        "db38e0fd46ce0aeeed64a8c134b9bd80c0955fc6584bdb5d1ec298c212b36c6f"
+      ],
+      "D3": [
+        "OpCovOutputIdx",
+        null,
+        "1",
+        "d062b0a8625dafa2ec2b391e6cd8693616a0ff2e55e19940ff7645e3e54b38ad"
+      ],
+      "D4": [
+        "OpChainblockSeqCommit",
+        null,
+        "1",
+        "ed4371a3d9198da150bfc573f2272cb5db6849fecc6bf9584b0782f23774dde5"
+      ],
+      "D5": [
+        "OpOutputCovenantId",
+        null,
+        "1",
+        "3f5e6b1adbed24fe09f5c53b10f0e237eba54b5ce2bf5b93b7dddb5a15bc5b0f"
+      ],
+      "D6": [
+        "OpOutputAuthorizingInput",
+        null,
+        "1",
+        "58a814a17b13fce190a32bf7eddc36967dd17805d143c5c161cbd6d14cb17de2"
+      ],
+      "D7": [
+        "OpCheckSigFromStack",
+        null,
+        "1",
+        "df3ad45f2fb8657bba4e905ec7e6af8b93c31d8134d5bf3a2955429d1a6451ed"
+      ],
+      "D8": [
+        "OpCheckSigFromStackECDSA",
+        null,
+        "1",
+        "4673ede1099eee09a7d46d68abe3d7048af7a708ed48e3caae21f89df64f67fc"
+      ],
+      "D9": [
+        "OpBlake3",
+        null,
+        "1",
+        "a0e49b1637e84ba47e88e19a1fc59426f75e61ab836ceed62212367990f87b97"
+      ],
+      "DA": [
+        "OpBlake3WithKey",
+        null,
+        "1",
+        "1a09efaaee82ab4ad0baa76cf92461fd54f5c653faa664d9c394ac345cbedf82"
+      ],
+      "DB": [
+        "OpSphincs",
+        null,
+        "1",
+        "afea26fbd75bad66c921ba4cbc47e3f1c5a24e71288a7ada91b0f9abff09258d"
+      ],
+      "DC": [
+        "OpSigHash",
+        null,
+        "1",
+        "e7a6eba46224f5243396a45b9ff7de5ec4ad7005411051eeac4958a9e718fe36"
+      ],
+      "DD": [
+        "OpWotsC",
+        null,
+        "1",
+        "f0e694adca56f27402c40319d3cd768e79d41573a32a95ba3c5dee8d985d31d9"
+      ],
+      "DE": [
+        "OpUnknown222",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "DF": [
+        "OpUnknown223",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E0": [
+        "OpBlake2s",
+        null,
+        "1",
+        "b27a4fdd8c6a747efeef7e3664f35adf2a5d1d7c5a2208dce8461c0c20cbb8a5"
+      ],
+      "E1": [
+        "OpFieldAdd",
+        null,
+        "1",
+        "50a89df083f508a49ab86da0a95207edf999297fa4349418f4c84e0facde0e2f"
+      ],
+      "E2": [
+        "OpFieldSub",
+        null,
+        "1",
+        "ea4d436b738af5ba8fd333b0c07982e190b395027302e1838887bcb26d3b71dd"
+      ],
+      "E3": [
+        "OpFieldMul",
+        null,
+        "1",
+        "0b33afad1a574db91352bd274bd12149e9cb02e56ff1f7ccce80f1cca9a23730"
+      ],
+      "E4": [
+        "OpMerkleFold",
+        null,
+        "1",
+        "539854b23efb591391ce8bc17b8ceb66f831e2e51f31ab3cd844f572cac238e3"
+      ],
+      "E5": [
+        "OpFieldDefine",
+        null,
+        "1",
+        "c8bf3e1c46705459722b33f3220a61278be5d5a2af097df1cc9ffe08999be263"
+      ],
+      "E6": [
+        "OpUnknown230",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E7": [
+        "OpUnknown231",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E8": [
+        "OpUnknown232",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "E9": [
+        "OpUnknown233",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EA": [
+        "OpUnknown234",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EB": [
+        "OpUnknown235",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EC": [
+        "OpUnknown236",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "ED": [
+        "OpUnknown237",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EE": [
+        "OpUnknown238",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "EF": [
+        "OpUnknown239",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F0": [
+        "OpUnknown240",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F1": [
+        "OpUnknown241",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F2": [
+        "OpUnknown242",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F3": [
+        "OpUnknown243",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F4": [
+        "OpUnknown244",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F5": [
+        "OpUnknown245",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F6": [
+        "OpUnknown246",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F7": [
+        "OpUnknown247",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F8": [
+        "OpUnknown248",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "F9": [
+        "OpUnknown249",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FA": [
+        "OpSmallInteger",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FB": [
+        "OpPubKeys",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FC": [
+        "OpUnknown252",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FD": [
+        "OpPubKeyHash",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FE": [
+        "OpPubKey",
+        null,
+        "1",
+        "4b3a73971a9b50845e1692bc400b887bd052d5bde98dcb9268f365e98724b025"
+      ],
+      "FF": [
+        "OpInvalidOpCode",
+        null,
+        "1",
+        "492c1e6ca1754eb7907564f47f706ee525021c99a4f2ea9595773a82744ee272"
+      ]
+    },
+    "pq_mainnet": [
+      "ForkActivation::never()"
+    ]
+  }
+}

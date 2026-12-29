@@ -67,8 +67,8 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use secp256k1::{Message, Secp256k1, XOnlyPublicKey};
 use secp256k1::schnorr::Signature;
+use secp256k1::{Message, Secp256k1, XOnlyPublicKey};
 
 use axum::{
     extract::{Path, Query},
@@ -107,6 +107,7 @@ type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// production; the tests implement it with a fake that records every call.
 pub(crate) trait ChainNode: Send + Sync {
     fn connected(&self) -> bool;
+    fn submission_ready(&self) -> BoxFut<'_, bool>;
     fn balances(
         &self,
         addresses: Vec<Address>,
@@ -116,6 +117,9 @@ pub(crate) trait ChainNode: Send + Sync {
 }
 
 impl ChainNode for KaspaRpcClient {
+    fn submission_ready(&self) -> BoxFut<'_, bool> {
+        Box::pin(crate::wrpc::paired_mainnet(self))
+    }
     fn connected(&self) -> bool {
         self.is_connected()
     }
@@ -365,7 +369,10 @@ pub(crate) fn attach_covenant_ids(body: &mut Value, lines: &str) {
             continue;
         }
         if id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            ids.insert((txid.to_ascii_lowercase(), index), (id.to_ascii_lowercase(), authorizing));
+            ids.insert(
+                (txid.to_ascii_lowercase(), index),
+                (id.to_ascii_lowercase(), authorizing),
+            );
         }
     }
     for row in rows.iter_mut() {
@@ -388,7 +395,10 @@ pub(crate) fn attach_covenant_ids(body: &mut Value, lines: &str) {
         let Some((id, authorizing)) = ids.get(&(txid, index)) else {
             continue;
         };
-        if let Some(entry) = obj.get_mut("utxoEntry").and_then(|entry| entry.as_object_mut()) {
+        if let Some(entry) = obj
+            .get_mut("utxoEntry")
+            .and_then(|entry| entry.as_object_mut())
+        {
             entry.insert("covenantId".to_string(), Value::String(id.clone()));
             if let Some(input) = authorizing {
                 entry.insert("authorizingInput".to_string(), json!(*input));
@@ -413,9 +423,10 @@ pub(crate) async fn covenant_id_lines(address: &str) -> Option<String> {
         return None;
     }
     let address = address.to_string();
-    let joined = tokio::time::timeout(Duration::from_secs(16), tokio::task::spawn_blocking(move || {
-        read_covenant_lines(&bin, &url, &address)
-    }))
+    let joined = tokio::time::timeout(
+        Duration::from_secs(16),
+        tokio::task::spawn_blocking(move || read_covenant_lines(&bin, &url, &address)),
+    )
     .await;
     match joined {
         Ok(Ok(lines)) => lines,
@@ -577,6 +588,7 @@ pub(crate) fn rpc_transaction_from_rest(t: &RestTransaction) -> Result<RpcTransa
         let sig_op_count = match &inp.sig_op_count {
             Some(s) => u8::try_from(u64_of(s, "sigOpCount")?)
                 .map_err(|_| format!("input {i} sigOpCount does not fit in u8"))?,
+            None if version == 1 => 0,
             None => 1,
         };
         inputs.push(RpcTransactionInput {
@@ -700,10 +712,12 @@ fn hex_exact(raw: &str, len: usize, what: &str) -> Result<Vec<u8>, String> {
 fn verify_bip340(pubkey_hex: &str, sighash_hex: &str, signature: &[u8]) -> Result<(), String> {
     let pub_raw = hex_exact(pubkey_hex, 32, "The public key is 32 bytes.")?;
     let hash_raw = hex_exact(sighash_hex, 32, "The sighash is 32 bytes.")?;
-    let xonly = XOnlyPublicKey::from_slice(&pub_raw).map_err(|_| "The public key is 32 bytes.".to_string())?;
+    let xonly = XOnlyPublicKey::from_slice(&pub_raw)
+        .map_err(|_| "The public key is 32 bytes.".to_string())?;
     let sig = Signature::from_slice(signature)
         .map_err(|_| "each signature must be a 64-byte BIP340 Schnorr signature".to_string())?;
-    let msg = Message::from_digest_slice(&hash_raw).map_err(|_| "The sighash is 32 bytes.".to_string())?;
+    let msg = Message::from_digest_slice(&hash_raw)
+        .map_err(|_| "The sighash is 32 bytes.".to_string())?;
     Secp256k1::verification_only()
         .verify_schnorr(&sig, &msg, &xonly)
         .map_err(|_| "The signature does not match this sighash.".to_string())
@@ -765,13 +779,18 @@ fn assemble_signature_scripts(
 }
 
 fn rest_u64(value: &Option<NumOrStr>, default: u64) -> u64 {
-    value.as_ref().and_then(|v| u64_of(v, "field").ok()).unwrap_or(default)
+    value
+        .as_ref()
+        .and_then(|v| u64_of(v, "field").ok())
+        .unwrap_or(default)
 }
 
 /// Version-1 transactions and any output binding must go through the Kaspa 2.1 helper.
 pub(crate) fn rest_needs_v21(t: &RestTransaction) -> bool {
     rest_u64(&t.version, 0) >= 1
-        || t.inputs.iter().any(|input| rest_u64(&input.compute_budget, 0) > 0)
+        || t.inputs
+            .iter()
+            .any(|input| rest_u64(&input.compute_budget, 0) > 0)
         || t.outputs.iter().any(|output| output.covenant.is_some())
 }
 
@@ -793,7 +812,12 @@ fn prepared_from_signatures(
     req: &BroadcastRequest,
     signatures: &[InputSignature],
 ) -> Result<PreparedBroadcast, String> {
-    if req.tx_hex.as_deref().map(str::trim).is_some_and(|hex| !hex.is_empty()) {
+    if req
+        .tx_hex
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|hex| !hex.is_empty())
+    {
         return Err("send either transaction or tx_hex, not both".to_string());
     }
     let Some(rest) = req.transaction.as_ref() else {
@@ -807,7 +831,9 @@ fn prepared_from_signatures(
     if rest_needs_v21(&owned) {
         return Ok(PreparedBroadcast::Bound(owned));
     }
-    Ok(PreparedBroadcast::Forward(rpc_transaction_from_rest(&owned)?))
+    Ok(PreparedBroadcast::Forward(rpc_transaction_from_rest(
+        &owned,
+    )?))
 }
 
 /// Turn the body into the node's transaction, refusing anything ambiguous.
@@ -848,6 +874,12 @@ pub(crate) async fn relay_broadcast(
                 return submit_on_legacy_client(node, tx).await;
             }
             Ok(PreparedBroadcast::Bound(rest)) => {
+                if !node.submission_ready().await {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        crate::node_status::freshness_refusal(),
+                    );
+                }
                 return crate::bound_submit::submit_rest_transaction_async(rest_submit_body(
                     &rest,
                     req.allow_orphan,
@@ -859,10 +891,21 @@ pub(crate) async fn relay_broadcast(
         }
     }
     if let Some(rest) = req.transaction.as_ref() {
-        if req.tx_hex.as_deref().map(str::trim).is_some_and(|hex| !hex.is_empty()) {
+        if req
+            .tx_hex
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|hex| !hex.is_empty())
+        {
             return refuse("send either transaction or tx_hex, not both");
         }
         if rest_needs_v21(rest) {
+            if !node.submission_ready().await {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    crate::node_status::freshness_refusal(),
+                );
+            }
             return crate::bound_submit::submit_rest_transaction_async(rest_submit_body(
                 rest,
                 req.allow_orphan,
@@ -879,6 +922,19 @@ pub(crate) async fn relay_broadcast(
 }
 
 async fn submit_on_legacy_client(node: &dyn ChainNode, tx: RpcTransaction) -> (StatusCode, Value) {
+    for output in &tx.outputs {
+        if let Err(error) =
+            crate::bound_submit::validate_new_output(output.script_public_key.script(), &tx.payload)
+        {
+            return refuse(error);
+        }
+    }
+    if !node.submission_ready().await {
+        return (
+            StatusCode::BAD_REQUEST,
+            crate::node_status::freshness_refusal(),
+        );
+    }
     if let Err(e) = require_connected(node) {
         return e;
     }
@@ -898,17 +954,20 @@ async fn submit_on_legacy_client(node: &dyn ChainNode, tx: RpcTransaction) -> (S
                 json!({ "error": format!("Rejected transaction: {e}"), "success": false, "tx_id": null }),
             )
         }
-        Err(_) => (
-            StatusCode::GATEWAY_TIMEOUT,
-            json!({
-                "error": format!(
-                    "timed out after {}s waiting for the node; the outcome is unknown, check the address on an explorer before signing anything else",
-                    NODE_TIMEOUT.as_secs()
-                ),
-                "success": false,
-                "tx_id": null
-            }),
-        ),
+        Err(_) => {
+            crate::relay_unknown();
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                json!({
+                    "error": format!(
+                        "timed out after {}s waiting for the node; the outcome is unknown, check the address on an explorer before signing anything else",
+                        NODE_TIMEOUT.as_secs()
+                    ),
+                    "success": false,
+                    "tx_id": null
+                }),
+            )
+        }
     }
 }
 
@@ -976,12 +1035,12 @@ pub struct CovenantBroadcastRequest {
     /// for acceptance; they are not an engine verdict.
     #[serde(default)]
     pub source_addresses: Option<Vec<String>>,
-    #[serde(default)]
-    pub script_hex: Option<String>,
-    #[serde(default)]
-    pub redeem_hex: Option<String>,
-    #[serde(default)]
-    pub accepted_script_hex: Option<String>,
+    #[serde(default, rename = "script_hex")]
+    _script_hex: Option<String>,
+    #[serde(default, rename = "redeem_hex")]
+    _redeem_hex: Option<String>,
+    #[serde(default, rename = "accepted_script_hex")]
+    _accepted_script_hex: Option<String>,
 }
 
 fn p2sh_lookup_address(redeem: &[u8]) -> Result<Address, String> {
@@ -1058,10 +1117,8 @@ async fn read_address_utxos(
     }
     tokio::time::timeout(NODE_TIMEOUT, node.utxos(address))
         .await
-        .map_err(|_| {
-            EngineAcceptance::Unavailable("The Kaspa node timed out.".to_string())
-        })?
-        .map_err(|e| EngineAcceptance::Unavailable(e))
+        .map_err(|_| EngineAcceptance::Unavailable("The Kaspa node timed out.".to_string()))?
+        .map_err(EngineAcceptance::Unavailable)
 }
 
 /// Resolve each input's UTXO from the node. A P2SH address is derived from the
@@ -1072,26 +1129,22 @@ async fn node_entries_for_covenant_tx(
     t: &RestTransaction,
     source_addresses: Option<&[String]>,
 ) -> Result<Vec<(UtxoEntry, Address)>, crate::covenant_node_submit::EngineAcceptance> {
-    use crate::covenant_node_submit::{
-        redeem_from_signature_script, EngineAcceptance,
-    };
+    use crate::covenant_node_submit::{redeem_from_signature_script, EngineAcceptance};
     let mut entries = Vec::with_capacity(t.inputs.len());
     for (i, inp) in t.inputs.iter().enumerate() {
-        let tx_id = TransactionId::from_str(inp.previous_outpoint.transaction_id.trim())
-            .map_err(|e| {
+        let tx_id =
+            TransactionId::from_str(inp.previous_outpoint.transaction_id.trim()).map_err(|e| {
                 EngineAcceptance::Rejected(format!(
                     "input {i} previousOutpoint.transactionId is invalid: {e}"
                 ))
             })?;
         let index = u32::try_from(
-            u64_of(&inp.previous_outpoint.index, "input index").map_err(|e| {
-                EngineAcceptance::Rejected(format!("input {i}: {e}"))
-            })?,
+            u64_of(&inp.previous_outpoint.index, "input index")
+                .map_err(|e| EngineAcceptance::Rejected(format!("input {i}: {e}")))?,
         )
         .map_err(|_| EngineAcceptance::Rejected(format!("input {i} index does not fit in u32")))?;
-        let script = hex_bytes(&inp.signature_script, "signatureScript").map_err(|e| {
-            EngineAcceptance::Rejected(e)
-        })?;
+        let script = hex_bytes(&inp.signature_script, "signatureScript")
+            .map_err(EngineAcceptance::Rejected)?;
         let mut tried: Vec<Address> = Vec::new();
         if let Ok(redeem) = redeem_from_signature_script(&script) {
             if let Ok(addr) = p2sh_lookup_address(&redeem) {
@@ -1140,44 +1193,43 @@ async fn node_entries_for_covenant_tx(
     Ok(entries)
 }
 
+pub(crate) type RestV1Fields = (Vec<Option<u16>>, Vec<Option<(u16, [u8; 32])>>);
+
 /// Version 1 side data from the client body: the compute budget of every
 /// input and the covenant binding of every output. Strict: on a version 1
 /// transaction every input needs a budget and a zero sigOpCount, and a binding
 /// needs both its authorizing input and a 32-byte covenant id.
-pub(crate) fn v1_fields_from_rest(
-    t: &RestTransaction,
-) -> Result<(Vec<Option<u16>>, Vec<Option<(u16, [u8; 32])>>), String> {
+pub(crate) fn v1_fields_from_rest(t: &RestTransaction) -> Result<RestV1Fields, String> {
     let version = match &t.version {
         Some(v) => u64_of(v, "version")?,
         None => 0,
     };
+    if version != 1 || !(1..=16).contains(&t.inputs.len()) || !(1..=16).contains(&t.outputs.len()) {
+        return Err(
+            "Covenant replay requires version 1 and one to sixteen inputs and outputs.".into(),
+        );
+    }
     let mut budgets = Vec::with_capacity(t.inputs.len());
     for (i, inp) in t.inputs.iter().enumerate() {
-        match &inp.compute_budget {
-            Some(raw) => {
-                let b = u64_of(raw, "computeBudget")?;
-                let b = u16::try_from(b).map_err(|_| format!("input {i} computeBudget does not fit in u16"))?;
-                if version < 1 {
-                    return Err(format!("input {i} carries a computeBudget on a version 0 transaction"));
-                }
-                budgets.push(Some(b));
-            }
-            None if version >= 1 => {
-                return Err(format!(
-                    "input {i} has no computeBudget. A version 1 input must commit its compute budget."
-                ))
-            }
-            None => budgets.push(None),
+        let raw = inp.compute_budget.as_ref().ok_or_else(|| {
+            format!(
+                "input {i} has no computeBudget. A version 1 input must commit its compute budget."
+            )
+        })?;
+        let b = u16::try_from(u64_of(raw, "computeBudget")?)
+            .map_err(|_| format!("input {i} computeBudget does not fit in u16"))?;
+        let sigops = inp
+            .sig_op_count
+            .as_ref()
+            .map(|v| u64_of(v, "sigOpCount"))
+            .transpose()?
+            .unwrap_or(0);
+        if sigops != 0 {
+            return Err(format!(
+                "input {i} has sigOpCount {sigops}. A version 1 input must use 0."
+            ));
         }
-        if version >= 1 {
-            let sigops = match &inp.sig_op_count {
-                Some(v) => u64_of(v, "sigOpCount")?,
-                None => 0,
-            };
-            if sigops != 0 {
-                return Err(format!("input {i} has sigOpCount {sigops}. A version 1 input must use 0."));
-            }
-        }
+        budgets.push(Some(b));
     }
     let mut bindings = Vec::with_capacity(t.outputs.len());
     for (o, out) in t.outputs.iter().enumerate() {
@@ -1188,14 +1240,17 @@ pub(crate) fn v1_fields_from_rest(
                     .authorizing_input
                     .ok_or_else(|| format!("output {o} covenant has no authorizingInput"))?;
                 if auth as usize >= t.inputs.len() {
-                    return Err(format!("output {o} covenant authorizingInput {auth} is outside the inputs"));
+                    return Err(format!(
+                        "output {o} covenant authorizingInput {auth} is outside the inputs"
+                    ));
                 }
                 let id_hex = cov
                     .covenant_id
                     .as_deref()
                     .map(str::trim)
                     .ok_or_else(|| format!("output {o} covenant has no covenantId"))?;
-                let raw = hex::decode(id_hex).map_err(|_| format!("output {o} covenantId is not hex"))?;
+                let raw =
+                    hex::decode(id_hex).map_err(|_| format!("output {o} covenantId is not hex"))?;
                 let id: [u8; 32] = raw
                     .try_into()
                     .map_err(|_| format!("output {o} covenantId is not 32 bytes"))?;
@@ -1208,11 +1263,18 @@ pub(crate) fn v1_fields_from_rest(
 
 /// Covenant id of one coin from utxo-record lines. `Err` when the coin is not
 /// listed; `Ok(None)` when it is listed without an id.
-pub(crate) fn coin_covenant_id_from_lines(lines: &str, tx_id: &str, index: u32) -> Result<Option<[u8; 32]>, ()> {
+pub(crate) fn coin_covenant_id_from_lines(
+    lines: &str,
+    tx_id: &str,
+    index: u32,
+) -> Result<Option<[u8; 32]>, ()> {
     let want = tx_id.trim().to_ascii_lowercase();
     for line in lines.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 2 || parts[0].to_ascii_lowercase() != want || parts[1].parse::<u32>().ok() != Some(index) {
+        if parts.len() < 2
+            || parts[0].to_ascii_lowercase() != want
+            || parts[1].parse::<u32>().ok() != Some(index)
+        {
             continue;
         }
         let Some(id) = parts.get(2) else {
@@ -1231,21 +1293,28 @@ async fn coin_covenant_ids_from_node(
     addresses: &[Address],
 ) -> Result<Vec<Option<[u8; 32]>>, crate::covenant_node_submit::EngineAcceptance> {
     use crate::covenant_node_submit::EngineAcceptance;
-    let mut by_address: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut by_address: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
     let mut ids = Vec::with_capacity(t.inputs.len());
     for (i, (inp, addr)) in t.inputs.iter().zip(addresses).enumerate() {
         let key = addr.to_string();
         if !by_address.contains_key(&key) {
             let Some(lines) = covenant_id_lines(&key).await else {
                 return Err(EngineAcceptance::Unavailable(
-                    "The covenant ids of the spent coins could not be read from the node.".to_string(),
+                    "The covenant ids of the spent coins could not be read from the node."
+                        .to_string(),
                 ));
             };
             by_address.insert(key.clone(), lines);
         }
-        let index = u32::try_from(u64_of(&inp.previous_outpoint.index, "input index").unwrap_or(u64::MAX))
-            .unwrap_or(u32::MAX);
-        match coin_covenant_id_from_lines(&by_address[&key], &inp.previous_outpoint.transaction_id, index) {
+        let index =
+            u32::try_from(u64_of(&inp.previous_outpoint.index, "input index").unwrap_or(u64::MAX))
+                .unwrap_or(u32::MAX);
+        match coin_covenant_id_from_lines(
+            &by_address[&key],
+            &inp.previous_outpoint.transaction_id,
+            index,
+        ) {
             Ok(id) => ids.push(id),
             Err(()) => {
                 return Err(EngineAcceptance::Unavailable(format!(
@@ -1265,13 +1334,26 @@ pub(crate) async fn engine_verdict_for_v1(
 ) -> crate::covenant_node_submit::EngineAcceptance {
     use crate::covenant_node_submit::EngineAcceptance;
     let n = signable.tx.inputs.len();
+    if signable.tx.version != 1
+        || !(1..=16).contains(&n)
+        || !(1..=16).contains(&signable.tx.outputs.len())
+    {
+        return EngineAcceptance::Rejected(
+            "Unsupported version or input and output counts.".into(),
+        );
+    }
     for i in 0..n {
-        let verdict = crate::toccata_oracle::engine_replay_v1_spend_async(signable, extras, i).await;
+        let verdict =
+            crate::toccata_oracle::engine_replay_v1_spend_async(signable, extras, i).await;
         let accepted = EngineAcceptance::from_preflight(&verdict);
         if !matches!(accepted, EngineAcceptance::Accepted) {
             return match accepted {
-                EngineAcceptance::Rejected(r) => EngineAcceptance::Rejected(format!("input {i}: {r}")),
-                EngineAcceptance::Unavailable(r) => EngineAcceptance::Unavailable(format!("input {i}: {r}")),
+                EngineAcceptance::Rejected(r) => {
+                    EngineAcceptance::Rejected(format!("input {i}: {r}"))
+                }
+                EngineAcceptance::Unavailable(r) => {
+                    EngineAcceptance::Unavailable(format!("input {i}: {r}"))
+                }
                 other => other,
             };
         }
@@ -1283,6 +1365,7 @@ pub(crate) async fn engine_verdict_for_v1(
 /// is under 100 sompi per gram of compute mass. The script replay does not look at either, so check only
 /// used to say yes and the real send then failed with raw RPC text. This is a lower bound on the node rule
 /// (the covenant compute budget adds more mass), so it never refuses what the node would accept.
+#[cfg(test)]
 pub(crate) fn node_standardness_refusal(signable: &SignableTransaction) -> Option<String> {
     node_standardness_refusal_cov(signable, &[], &[])
 }
@@ -1297,18 +1380,27 @@ pub(crate) fn utxo_plurality(script_len: usize, covenant: bool) -> u64 {
 
 /// KIP-9 storage mass with UTXO plurality, as the node computes it. Cells are (plurality, amount).
 /// None when an amount is 0 or there is no input (the node cannot compute it either).
-pub(crate) fn kip9_plurality_storage_mass(ins: &[(u64, u64)], outs: &[(u64, u64)], c: u64) -> Option<u64> {
+pub(crate) fn kip9_plurality_storage_mass(
+    ins: &[(u64, u64)],
+    outs: &[(u64, u64)],
+    c: u64,
+) -> Option<u64> {
     if ins.is_empty() || ins.iter().any(|&(_, a)| a == 0) || outs.iter().any(|&(_, a)| a == 0) {
         return None;
     }
     let c = c as u128;
     let outs_p: u128 = outs.iter().map(|&(p, _)| p as u128).sum();
-    let harm_outs: u128 = outs.iter().map(|&(p, a)| c * (p as u128) * (p as u128) / a as u128).sum();
+    let harm_outs: u128 = outs
+        .iter()
+        .map(|&(p, a)| c * (p as u128) * (p as u128) / a as u128)
+        .sum();
     let ins_p: u128 = ins.iter().map(|&(p, _)| p as u128).sum();
     // relaxed formula: |O| = 1, or |I| = 1, or |O| = |I| = 2 (in storage units)
     let relaxed = outs_p == 1 || (ins.len() <= 2 && (ins_p == 1 || (outs_p == 2 && ins_p == 2)));
     let relief: u128 = if relaxed {
-        ins.iter().map(|&(p, a)| c * (p as u128) * (p as u128) / a as u128).sum()
+        ins.iter()
+            .map(|&(p, a)| c * (p as u128) * (p as u128) / a as u128)
+            .sum()
     } else {
         let sum: u128 = ins.iter().map(|&(_, a)| a as u128).sum();
         let mean = (sum / ins_p).max(1);
@@ -1319,7 +1411,12 @@ pub(crate) fn kip9_plurality_storage_mass(ins: &[(u64, u64)], outs: &[(u64, u64)
 
 /// node_standardness_refusal with the covenant flags of each input (the spent coin carries a
 /// covenant id) and each output (KIP-20 binding). Missing flags count as no covenant.
-pub(crate) fn node_standardness_refusal_cov(signable: &SignableTransaction, in_cov: &[bool], out_cov: &[bool]) -> Option<String> {
+#[cfg(test)]
+pub(crate) fn node_standardness_refusal_cov(
+    signable: &SignableTransaction,
+    in_cov: &[bool],
+    out_cov: &[bool],
+) -> Option<String> {
     node_standardness_refusal_v1(signable, in_cov, out_cov, &[])
 }
 
@@ -1337,15 +1434,28 @@ const COVENANT_OUTPUT_EXTRA_BYTES: u64 = 34;
 /// per committed compute budget unit, 2 bytes per version 1 input and 34 per covenant bound output.
 /// Seen live: size 6096 + payload 110 +
 /// locking scripts 730 + budget 7800.
-pub(crate) fn node_compute_mass(tx: &Transaction, budgets: &[Option<u16>], out_cov: &[bool]) -> u64 {
+pub(crate) fn node_compute_mass(
+    tx: &Transaction,
+    budgets: &[Option<u16>],
+    out_cov: &[bool],
+) -> u64 {
     use kaspa_consensus_core::mass::MassCalculator;
-    let base = MassCalculator::new(1, 10, 1_000, kaspa_consensus_core::constants::STORAGE_MASS_PARAMETER).calc_tx_compute_mass(tx);
+    let base = MassCalculator::new(
+        1,
+        10,
+        1_000,
+        kaspa_consensus_core::constants::STORAGE_MASS_PARAMETER,
+    )
+    .calc_tx_compute_mass(tx);
     if tx.version < 1 {
         return base;
     }
-    let budget_mass: u64 = budgets.iter().map(|b| b.unwrap_or(0) as u64).sum::<u64>() * GRAMS_PER_COMPUTE_BUDGET_UNIT;
+    let budget_mass: u64 =
+        budgets.iter().map(|b| b.unwrap_or(0) as u64).sum::<u64>() * GRAMS_PER_COMPUTE_BUDGET_UNIT;
     let covenant_outs = out_cov.iter().filter(|c| **c).count() as u64;
-    base + budget_mass + tx.inputs.len() as u64 * V1_INPUT_EXTRA_BYTES + covenant_outs * COVENANT_OUTPUT_EXTRA_BYTES
+    base + budget_mass
+        + tx.inputs.len() as u64 * V1_INPUT_EXTRA_BYTES
+        + covenant_outs * COVENANT_OUTPUT_EXTRA_BYTES
 }
 
 /// Transient mass per serialized byte (rusty-kaspa TRANSIENT_BYTE_TO_MASS_FACTOR).
@@ -1359,7 +1469,8 @@ pub(crate) fn node_estimated_serialized_size(tx: &Transaction, out_cov: &[bool])
         return base;
     }
     let covenant_outs = out_cov.iter().filter(|c| **c).count() as u64;
-    base + tx.inputs.len() as u64 * V1_INPUT_EXTRA_BYTES + covenant_outs * COVENANT_OUTPUT_EXTRA_BYTES
+    base + tx.inputs.len() as u64 * V1_INPUT_EXTRA_BYTES
+        + covenant_outs * COVENANT_OUTPUT_EXTRA_BYTES
 }
 
 /// Normalized transient mass: size x 4 grams per byte, scaled by the block limit cofactor
@@ -1371,10 +1482,18 @@ pub(crate) fn node_normalized_transient_mass(tx: &Transaction, out_cov: &[bool])
 
 /// The mass the relay fee is priced on: the largest of the node's mass kinds (compute, normalized
 /// transient; storage mass sets no relay fee floor, rusty-kaspa mining/mempool check_transaction_standard).
-pub(crate) fn node_relay_fee_mass(tx: &Transaction, budgets: &[Option<u16>], out_cov: &[bool]) -> (u64, &'static str) {
+pub(crate) fn node_relay_fee_mass(
+    tx: &Transaction,
+    budgets: &[Option<u16>],
+    out_cov: &[bool],
+) -> (u64, &'static str) {
     let compute = node_compute_mass(tx, budgets, out_cov);
     let transient = node_normalized_transient_mass(tx, out_cov);
-    if transient > compute { (transient, "normalized transient mass") } else { (compute, "compute mass") }
+    if transient > compute {
+        (transient, "normalized transient mass")
+    } else {
+        (compute, "compute mass")
+    }
 }
 
 /// The smallest relay fee the node accepts for this compute mass.
@@ -1390,20 +1509,75 @@ pub(crate) fn relay_fee_with_margin(mass: u64) -> u64 {
 
 /// `node_standardness_refusal_cov` that also counts the compute budget of each version 1 input
 /// (`budgets` has one entry per input, empty for a version 0 transaction).
-pub(crate) fn node_standardness_refusal_v1(signable: &SignableTransaction, in_cov: &[bool], out_cov: &[bool], budgets: &[Option<u16>]) -> Option<String> {
+pub(crate) fn node_standardness_refusal_v1(
+    signable: &SignableTransaction,
+    in_cov: &[bool],
+    out_cov: &[bool],
+    budgets: &[Option<u16>],
+) -> Option<String> {
     use kaspa_consensus_core::constants::STORAGE_MASS_PARAMETER;
     const MAX_STORAGE_MASS: u64 = 500_000;
     let tx = &signable.tx;
+    if tx.inputs.is_empty() || tx.outputs.is_empty() {
+        return Some("A transaction requires inputs and outputs. Nothing was sent.".into());
+    }
+    if signable.entries.len() != tx.inputs.len() {
+        return Some("Every input amount must come from its own UTXO. Nothing was sent.".into());
+    }
+    let mut inputs = 0u64;
+    let mut ins = Vec::with_capacity(tx.inputs.len());
+    for (i, entry) in signable.entries.iter().enumerate() {
+        let Some(entry) = entry.as_ref().filter(|e| e.amount > 0) else {
+            return Some(format!(
+                "Missing or invalid input amount at index {i}. Nothing was sent."
+            ));
+        };
+        let Some(total) = inputs.checked_add(entry.amount) else {
+            return Some(
+                "The input total exceeds the supported sompi range. Nothing was sent.".into(),
+            );
+        };
+        inputs = total;
+        let plurality = utxo_plurality(
+            entry.script_public_key.script().len(),
+            in_cov.get(i).copied().unwrap_or(false),
+        );
+        ins.push((plurality, entry.amount));
+    }
     if tx.outputs.iter().any(|o| o.value == 0) {
         return Some("An output carries 0 KAS. Nothing was sent.".to_string());
     }
-    let ins: Option<Vec<(u64, u64)>> = signable.entries.iter().enumerate().map(|(i, e)| {
-        e.as_ref().map(|e| (utxo_plurality(e.script_public_key.script().len(), in_cov.get(i).copied().unwrap_or(false)), e.amount))
-    }).collect();
-    let outs: Vec<(u64, u64)> = tx.outputs.iter().enumerate()
-        .map(|(o, out)| (utxo_plurality(out.script_public_key.script().len(), out_cov.get(o).copied().unwrap_or(false)), out.value))
+    let Some(outputs) = tx
+        .outputs
+        .iter()
+        .try_fold(0u64, |acc, o| acc.checked_add(o.value))
+    else {
+        return Some(
+            "The output total exceeds the supported sompi range. Nothing was sent.".into(),
+        );
+    };
+    let Some(fee) = inputs.checked_sub(outputs) else {
+        return Some("The output total exceeds the input total. Nothing was sent.".into());
+    };
+    let outs: Vec<(u64, u64)> = tx
+        .outputs
+        .iter()
+        .enumerate()
+        .map(|(o, out)| {
+            (
+                utxo_plurality(
+                    out.script_public_key.script().len(),
+                    out_cov.get(o).copied().unwrap_or(false),
+                ),
+                out.value,
+            )
+        })
         .collect();
-    let storage = if tx.is_coinbase() { Some(0) } else { ins.and_then(|ins| kip9_plurality_storage_mass(&ins, &outs, STORAGE_MASS_PARAMETER)) };
+    let storage = if tx.is_coinbase() {
+        Some(0)
+    } else {
+        kip9_plurality_storage_mass(&ins, &outs, STORAGE_MASS_PARAMETER)
+    };
     match storage {
         None => return Some("The network would refuse this transaction (its storage mass cannot be computed). Nothing was sent.".to_string()),
         Some(m) if m > MAX_STORAGE_MASS => {
@@ -1413,15 +1587,16 @@ pub(crate) fn node_standardness_refusal_v1(signable: &SignableTransaction, in_co
         }
         _ => {}
     }
-    let inputs: Option<u64> = signable.entries.iter().try_fold(0u64, |acc, e| e.as_ref().and_then(|e| acc.checked_add(e.amount)));
-    let outputs: u64 = tx.outputs.iter().map(|o| o.value).sum();
-    if let Some(inputs) = inputs {
-        let fee = inputs.saturating_sub(outputs);
-        let (mass, kind) = node_relay_fee_mass(tx, budgets, out_cov);
-        let need = relay_fee_for_mass(mass);
-        if fee < need {
-            return Some(format!("The network fee is too low: {fee} sompi, the network needs at least {need} ({kind} {mass}). Nothing was sent."));
-        }
+    if tx.version >= 1 && (budgets.len() != tx.inputs.len() || budgets.iter().any(Option::is_none))
+    {
+        return Some(
+            "Every version 1 input must commit a compute budget. Nothing was sent.".into(),
+        );
+    }
+    let (mass, kind) = node_relay_fee_mass(tx, budgets, out_cov);
+    let need = relay_fee_for_mass(mass);
+    if fee < need {
+        return Some(format!("The network fee is too low: {fee} sompi, the network needs at least {need} ({kind} {mass}). Nothing was sent."));
     }
     None
 }
@@ -1454,7 +1629,11 @@ async fn engine_verdict_for_rest(
     if let Some(reason) = node_standardness_refusal_v1(&signable, &in_cov, &out_cov, &budgets) {
         return EngineAcceptance::Rejected(reason);
     }
-    let extras = crate::toccata_oracle::V1ReplayExtras { budgets, coin_covenant_ids, bindings };
+    let extras = crate::toccata_oracle::V1ReplayExtras {
+        budgets,
+        coin_covenant_ids,
+        bindings,
+    };
     engine_verdict_for_v1(&signable, &extras).await
 }
 
@@ -1494,6 +1673,11 @@ pub async fn covenant_broadcast_handler(
                 .into_response();
         }
     };
+    if let Err(error) = crate::bound_submit::validate_rest_outputs(&transaction) {
+        let (status, body) =
+            crate::bound_submit::BoundSubmitOutcome::Invalid { error }.status_and_covenant_body();
+        return (status, Json(body)).into_response();
+    }
     let enabled = crate::covenant_node_submit::covenant_node_submit_enabled();
     // Structure only. A Missing engine verdict never allows submit, even if
     // the client also sent script_hex or accepted_script_hex.
@@ -1507,17 +1691,25 @@ pub async fn covenant_broadcast_handler(
         return (status, Json(body)).into_response();
     }
     let node: &dyn ChainNode = client.as_ref();
-    let engine =
-        engine_verdict_for_rest(node, &payload.transaction, payload.source_addresses.as_deref()).await;
-    let decision = crate::covenant_node_submit::decide_covenant_node_submit(
-        &transaction,
-        &engine,
-        enabled,
-    );
+    let engine = engine_verdict_for_rest(
+        node,
+        &payload.transaction,
+        payload.source_addresses.as_deref(),
+    )
+    .await;
+    let decision =
+        crate::covenant_node_submit::decide_covenant_node_submit(&transaction, &engine, enabled);
     // Engine refusal, an off flag, or check_only: never hand the body to the node.
     if !decision.may_submit || payload.check_only.unwrap_or(false) {
         let (status, body) = decision.status_body();
         return (status, Json(body)).into_response();
+    }
+    if !node.submission_ready().await {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(crate::node_status::freshness_refusal()),
+        )
+            .into_response();
     }
     // Flag is on and the server engine accepted this exact transaction in the
     // node-sourced UTXO context. The helper body is rest_submit_body, which
@@ -1566,6 +1758,7 @@ mod tests {
     /// A fake node that records how often it was asked. `hang` makes every call pend forever
     /// so the timeout can be proven under a paused clock.
     struct FakeNode {
+        fresh: bool,
         connected: bool,
         hang: bool,
         balance: Option<u64>,
@@ -1577,6 +1770,7 @@ mod tests {
     impl FakeNode {
         fn healthy() -> Self {
             FakeNode {
+                fresh: true,
                 connected: true,
                 hang: false,
                 balance: Some(123_456_789),
@@ -1591,6 +1785,9 @@ mod tests {
     }
 
     impl ChainNode for FakeNode {
+        fn submission_ready(&self) -> BoxFut<'_, bool> {
+            Box::pin(async move { self.fresh })
+        }
         fn connected(&self) -> bool {
             self.connected
         }
@@ -1668,7 +1865,10 @@ mod tests {
             body[key] = json!(true);
             let (s, b) = relay_broadcast(&node, &request(body.clone())).await;
             assert_eq!(s, StatusCode::BAD_REQUEST);
-            assert!(b["error"].as_str().unwrap().contains("No transaction submitted"));
+            assert!(b["error"]
+                .as_str()
+                .unwrap()
+                .contains("No transaction submitted"));
             assert_eq!(node.calls(), 0);
             let dry: CovenantBroadcastRequest = serde_json::from_value(body.clone()).unwrap();
             assert_eq!(dry.check_only, Some(true));
@@ -1771,6 +1971,28 @@ mod tests {
         let (s, _) = relay_broadcast(&node, &request(rest_body())).await;
         assert_eq!(s, StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(node.calls(), 0);
+    }
+
+    #[tokio::test]
+    async fn o3_frozen_node_keeps_reads_available_and_does_not_dispatch() {
+        let mut node = FakeNode::healthy();
+        node.fresh = false;
+        let (s, _) = read_balance(&node, "mainnet", MAINNET_ADDR).await;
+        assert_eq!(s, StatusCode::OK);
+        let (s, b) = relay_broadcast(&node, &request(rest_body())).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert_eq!(node.calls(), 1);
+        assert_eq!(
+            b,
+            json!({
+                "error":"Chain freshness could not be verified. No transaction submitted. Refresh chain status before another attempt.",
+                "submitted":false,"accepted":false,"success":false,
+            })
+        );
+        node.fresh = true;
+        let (s, _) = relay_broadcast(&node, &request(rest_body())).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(node.calls(), 2);
     }
 
     #[tokio::test(start_paused = true)]
@@ -2020,11 +2242,12 @@ mod tests {
             }
         ]);
         let id = "EF".repeat(32);
-        let lines = format!(
-            "{txid} 0 {id}\n{other} 1\n{txid} 9 zz\nnot-a-txid 0 {id}\n"
-        );
+        let lines = format!("{txid} 0 {id}\n{other} 1\n{txid} 9 zz\nnot-a-txid 0 {id}\n");
         attach_covenant_ids(&mut body, &lines);
-        assert_eq!(body[0]["utxoEntry"]["covenantId"], json!(id.to_ascii_lowercase()));
+        assert_eq!(
+            body[0]["utxoEntry"]["covenantId"],
+            json!(id.to_ascii_lowercase())
+        );
         assert!(body[0]["utxoEntry"].get("authorizingInput").is_none());
         assert!(body[1]["utxoEntry"].get("covenantId").is_none());
         let with_input = format!("{txid} 0 {id} 0\n");
@@ -2032,8 +2255,14 @@ mod tests {
         assert_eq!(body[0]["utxoEntry"]["authorizingInput"], json!(0));
         let junk = format!("{txid} 0 {id} 0 extra\n");
         let mut plain = body.clone();
-        plain[0]["utxoEntry"].as_object_mut().unwrap().remove("authorizingInput");
-        plain[0]["utxoEntry"].as_object_mut().unwrap().remove("covenantId");
+        plain[0]["utxoEntry"]
+            .as_object_mut()
+            .unwrap()
+            .remove("authorizingInput");
+        plain[0]["utxoEntry"]
+            .as_object_mut()
+            .unwrap()
+            .remove("covenantId");
         attach_covenant_ids(&mut plain, &junk);
         assert!(plain[0]["utxoEntry"].get("covenantId").is_none());
         assert!(plain[0]["utxoEntry"].get("authorizingInput").is_none());
@@ -2048,6 +2277,117 @@ mod tests {
     }
 
     // ── the broadcast relay ──
+
+    fn example_v1() -> Value {
+        let mut tx = rest_body()["transaction"].take();
+        tx["version"] = json!(1);
+        tx["inputs"][0]["computeBudget"] = json!(1);
+        tx["inputs"][0]["sigOpCount"] = json!(0);
+        tx["inputs"][0]["signatureScript"] = json!("");
+        tx
+    }
+
+    #[test]
+    fn rest_shape_v1_preserves_absent_or_zero_sigops_and_rejects_nonzero() {
+        let mut raw = example_v1();
+        let parse = |v: &Value| serde_json::from_value::<RestTransaction>(v.clone()).unwrap();
+        let explicit = rpc_transaction_from_rest(&parse(&raw)).unwrap();
+        assert_eq!(explicit.inputs[0].sig_op_count, 0);
+        raw["inputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("sigOpCount");
+        let omitted = parse(&raw);
+        assert!(v1_fields_from_rest(&omitted).is_ok());
+        assert_eq!(
+            rpc_transaction_from_rest(&omitted).unwrap().inputs[0].sig_op_count,
+            0
+        );
+        for invalid in [json!(1), json!("255"), json!(256)] {
+            raw["inputs"][0]["sigOpCount"] = invalid;
+            assert!(v1_fields_from_rest(&parse(&raw)).is_err());
+        }
+    }
+
+    #[test]
+    fn replay_boundary_requires_the_exact_version_and_complete_vectors() {
+        let mut tx = example_v1();
+        let valid = |raw: Value| v1_fields_from_rest(&serde_json::from_value(raw).unwrap()).is_ok();
+        assert!(valid(tx.clone()));
+        for version in [json!(2), json!(0), Value::Null] {
+            tx["version"] = version;
+            assert!(!valid(tx.clone()));
+        }
+        let mut tx = example_v1();
+        tx["inputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("computeBudget");
+        assert!(!valid(tx.clone()));
+        tx.as_object_mut().unwrap().remove("version");
+        assert!(!valid(tx));
+        for key in ["inputs", "outputs"] {
+            let mut tx = example_v1();
+            tx[key] = json!([]);
+            assert!(!valid(tx));
+        }
+    }
+
+    #[tokio::test]
+    async fn replay_boundary_empty_inputs_cannot_produce_a_verdict() {
+        let mut tx = example_v1();
+        tx["inputs"] = json!([]);
+        // The REST parser already rejects this. Exercise the lower-level
+        // engine decision directly for callers that supply a constructed tx.
+        assert!(signable_from_rest(&serde_json::from_value(tx).unwrap(), vec![]).is_err());
+        let entry = UtxoEntry::new(
+            4_828_500,
+            ScriptPublicKey::from_vec(0, vec![0x51]),
+            474_165_565,
+            false,
+        );
+        let mut signable =
+            signable_from_rest(&serde_json::from_value(example_v1()).unwrap(), vec![entry])
+                .unwrap();
+        signable.tx.inputs.clear();
+        signable.entries.clear();
+        let verdict = engine_verdict_for_v1(&signable, &Default::default()).await;
+        assert!(matches!(
+            verdict,
+            crate::covenant_node_submit::EngineAcceptance::Rejected(_)
+        ));
+    }
+
+    #[test]
+    fn replay_boundary_rejects_missing_budgets_and_unsupported_tags_before_starting_a_process() {
+        use crate::toccata_oracle::{replay_blob_v2, V1ReplayExtras};
+        let entry = UtxoEntry::new(
+            4_828_500,
+            ScriptPublicKey::from_vec(0, vec![0x51]),
+            474_165_565,
+            false,
+        );
+        let mut tx =
+            signable_from_rest(&serde_json::from_value(example_v1()).unwrap(), vec![entry])
+                .unwrap();
+        let mut extra = V1ReplayExtras {
+            budgets: vec![Some(1)],
+            coin_covenant_ids: vec![None],
+            bindings: vec![None],
+        };
+        assert!(replay_blob_v2(&tx, &extra, 0).is_ok());
+        extra.budgets[0] = None;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        extra.budgets[0] = Some(1);
+        extra.bindings[0] = Some((1, [1; 32]));
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        extra.bindings[0] = None;
+        tx.tx.inputs[0].sig_op_count = 1;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+        tx.tx.inputs[0].sig_op_count = 0;
+        tx.tx.version = 2;
+        assert!(replay_blob_v2(&tx, &extra, 0).is_err());
+    }
 
     #[test]
     fn rest_shape_converts_field_for_field() {
@@ -2159,6 +2499,27 @@ mod tests {
         assert!(transaction_from_request(&parsed)
             .unwrap_err()
             .contains("not hex"));
+    }
+
+    #[tokio::test]
+    async fn op2_legacy_relay_checks_committed_genesis_before_contacting_a_node() {
+        let node = FakeNode::healthy();
+        let mut body = rest_body();
+        let lock = crate::covenant_builder::p2sh_script_pubkey(&[0xa6]);
+        body["transaction"]["outputs"][0]["scriptPublicKey"]["scriptPublicKey"] =
+            json!(hex::encode(lock.script()));
+        body["transaction"]["payload"] = json!(format!("{}a6", hex::encode(&lock.script()[..34])));
+        let (status, response) = relay_broadcast(&node, &request(body.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(response["error"].as_str().unwrap().contains("0xa6"));
+        assert_eq!(node.calls(), 0);
+
+        // A distinct exit with the same byte only in a push or input must still work.
+        body["transaction"]["outputs"][0]["scriptPublicKey"]["scriptPublicKey"] = json!("01a67551");
+        body["transaction"]["inputs"][0]["signatureScript"] = json!("01a6");
+        let (status, _) = relay_broadcast(&node, &request(body)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(node.calls(), 1);
     }
 
     #[tokio::test]
@@ -2346,10 +2707,18 @@ mod wallet_v1_roundtrip2_tests {
 
     fn table() -> ct::Table {
         let raw: Value = serde_json::from_str(
-            &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/chess_table_registry_fee.json")).unwrap(),
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/chess_table_registry_fee.json"
+            ))
+            .unwrap(),
         )
         .unwrap();
-        ct::parse_registry(&raw).unwrap().table(TEN_FEE).unwrap().clone()
+        ct::parse_registry(&raw)
+            .unwrap()
+            .table(TEN_FEE)
+            .unwrap()
+            .clone()
     }
     fn xonly(h: &str) -> [u8; 32] {
         hex::decode(h).unwrap().try_into().unwrap()
@@ -2372,20 +2741,34 @@ mod wallet_v1_roundtrip2_tests {
         v
     }
     fn ready() -> bool {
-        std::env::var("COVEX_WV1_SIGNER2").is_ok() && std::env::var("COVEX_WV1_HOOK").is_ok() && to::replay2_binary().is_some()
+        std::env::var("COVEX_WV1_SIGNER2").is_ok()
+            && std::env::var("COVEX_WV1_HOOK").is_ok()
+            && to::replay2_binary().is_some()
     }
     fn wallet_sign(plan: &Value, opts: &Value) -> Value {
         static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = format!("{}-{}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
+        let n = format!(
+            "{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        );
         let pp = std::env::temp_dir().join(format!("wv2-plan-{n}.json"));
         let op = std::env::temp_dir().join(format!("wv2-opts-{n}.json"));
         std::fs::write(&pp, serde_json::to_vec(plan).unwrap()).unwrap();
         std::fs::write(&op, serde_json::to_vec(opts).unwrap()).unwrap();
         let out = std::process::Command::new("node")
-            .arg("--import").arg(std::env::var("COVEX_WV1_HOOK").unwrap())
-            .arg(std::env::var("COVEX_WV1_SIGNER2").unwrap()).arg(&pp).arg(&op)
-            .output().unwrap();
-        assert!(out.status.success(), "wallet signer failed: {}", String::from_utf8_lossy(&out.stderr));
+            .arg("--import")
+            .arg(std::env::var("COVEX_WV1_HOOK").unwrap())
+            .arg(std::env::var("COVEX_WV1_SIGNER2").unwrap())
+            .arg(&pp)
+            .arg(&op)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "wallet signer failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         serde_json::from_slice(&out.stdout).unwrap()
     }
     fn funding_input(value: u64, budget: u16) -> Value {
@@ -2399,7 +2782,10 @@ mod wallet_v1_roundtrip2_tests {
     }
 
     /// Same path as covenant_broadcast_handler after the node lookups.
-    async fn gate(body: &Value, coins: &[(u64, Vec<u8>, Option<[u8; 32]>)]) -> (EngineAcceptance, Value, Vec<String>) {
+    async fn gate(
+        body: &Value,
+        coins: &[(u64, Vec<u8>, Option<[u8; 32]>)],
+    ) -> (EngineAcceptance, Value, Vec<String>) {
         let req: CovenantBroadcastRequest = serde_json::from_value(body.clone()).unwrap();
         assert_eq!(req.check_only, Some(true));
         let tx = serde_json::to_value(&req.transaction).unwrap();
@@ -2407,17 +2793,33 @@ mod wallet_v1_roundtrip2_tests {
             Ok(v) => v,
             Err(r) => return (EngineAcceptance::Rejected(r), tx, vec![]),
         };
-        let entries: Vec<UtxoEntry> = coins.iter().map(|(v, spk, _)| UtxoEntry::new(*v, ScriptPublicKey::from_vec(0, spk.clone()), 1_000, false)).collect();
+        let entries: Vec<UtxoEntry> = coins
+            .iter()
+            .map(|(v, spk, _)| {
+                UtxoEntry::new(*v, ScriptPublicKey::from_vec(0, spk.clone()), 1_000, false)
+            })
+            .collect();
         let signable = match signable_from_rest(&req.transaction, entries) {
             Ok(s) => s,
             Err(r) => return (EngineAcceptance::Rejected(r), tx, vec![]),
         };
-        let extras = to::V1ReplayExtras { budgets, coin_covenant_ids: coins.iter().map(|c| c.2).collect(), bindings };
+        let extras = to::V1ReplayExtras {
+            budgets,
+            coin_covenant_ids: coins.iter().map(|c| c.2).collect(),
+            bindings,
+        };
         let mut units = Vec::new();
         for i in 0..signable.tx.inputs.len() {
             let blob = to::replay_blob_v2(&signable, &extras, i).unwrap();
-            if let crate::toccata_oracle::ToccataExecOutcome::Finished(o) = to::run_replay2_exec(&[&hex::encode(blob)]) {
-                units.push(format!("in{i} budget={:?} {}{}", extras.budgets[i], String::from_utf8_lossy(&o.stdout).trim(), String::from_utf8_lossy(&o.stderr).trim()));
+            if let crate::toccata_oracle::ToccataExecOutcome::Finished(o) =
+                to::run_replay2_exec(&blob, extras.budgets[i].unwrap()).await
+            {
+                units.push(format!(
+                    "in{i} budget={:?} {}{}",
+                    extras.budgets[i],
+                    String::from_utf8_lossy(&o.stdout).trim(),
+                    String::from_utf8_lossy(&o.stderr).trim()
+                ));
             }
         }
         (engine_verdict_for_v1(&signable, &extras).await, tx, units)
@@ -2426,15 +2828,29 @@ mod wallet_v1_roundtrip2_tests {
     fn report(label: &str, r: &(EngineAcceptance, Value, Vec<String>)) {
         let off = crate::covenant_node_submit::decide_covenant_node_submit(&r.1, &r.0, false);
         let on = crate::covenant_node_submit::decide_covenant_node_submit(&r.1, &r.0, true);
-        println!("WV2 {label}: engine={:?} flag_off.may_submit={} flag_on.may_submit={} units=[{}]", r.0, off.may_submit, on.may_submit, r.2.join("; "));
+        println!(
+            "WV2 {label}: engine={:?} flag_off.may_submit={} flag_on.may_submit={} units=[{}]",
+            r.0,
+            off.may_submit,
+            on.may_submit,
+            r.2.join("; ")
+        );
     }
     fn accepted(e: &EngineAcceptance) -> bool {
         matches!(e, EngineAcceptance::Accepted)
     }
     fn flip_sig(body: &Value, i: usize) -> Value {
         let mut bad = body.clone();
-        let s = bad["transaction"]["inputs"][i]["signatureScript"].as_str().unwrap().to_string();
-        let flipped = format!("{}{}{}", &s[..10], if &s[10..12] == "00" { "01" } else { "00" }, &s[12..]);
+        let s = bad["transaction"]["inputs"][i]["signatureScript"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let flipped = format!(
+            "{}{}{}",
+            &s[..10],
+            if &s[10..12] == "00" { "01" } else { "00" },
+            &s[12..]
+        );
         bad["transaction"]["inputs"][i]["signatureScript"] = json!(flipped);
         bad
     }
@@ -2442,60 +2858,181 @@ mod wallet_v1_roundtrip2_tests {
     /// WV4: serve the event template and games prepare routes locally (test only) on $WV4_SERVE.
     #[tokio::test]
     async fn wv4_local_routes() {
-        let Ok(addr) = std::env::var("WV4_SERVE") else { return };
+        let Ok(addr) = std::env::var("WV4_SERVE") else {
+            return;
+        };
         let app = crate::event_templates::routes().merge(crate::covex_games::routes());
         let l = tokio::net::TcpListener::bind(addr.trim()).await.unwrap();
         axum::serve(l, app).await.unwrap();
     }
 
-    /// WV3: run every case file in $WV3_CASES through the same gate (check_only, synthetic coins).
+    fn replay_fixture(label: &str, second_script: &str, expect: &str) -> Value {
+        let input = |index: u32| {
+            json!({
+                "previousOutpoint":{"transactionId":"31".repeat(32),"index":index},
+                "signatureScript":"", "sequence":0,"computeBudget":1
+            })
+        };
+        // Two invented coins. 3 KAS in, 2.999 KAS out and 100,000 sompi fee.
+        json!({
+            "label":label,"expect":expect,
+            "body":{"checkOnly":true,"transaction":{
+                "version":1,"inputs":[input(0),input(1)],
+                "outputs":[{"amount":"299900000","scriptPublicKey":{"version":0,"scriptPublicKey":"51"}}]
+            }},
+            "coins":[{"value":100000000,"spk_hex":"51"},{"value":200000000,"spk_hex":second_script}]
+        })
+    }
+
+    fn matches_replay_expectation(want: &str, verdict: &EngineAcceptance) -> bool {
+        matches!(
+            (want, verdict),
+            ("accept", EngineAcceptance::Accepted)
+                | ("refuse" | "reject", EngineAcceptance::Rejected(_))
+        )
+    }
+
+    #[test]
+    fn wv3_unavailable_or_missing_is_never_an_expected_denial() {
+        for value in [
+            EngineAcceptance::Missing,
+            EngineAcceptance::Unavailable("unreadable".into()),
+        ] {
+            for want in ["accept", "refuse", "reject"] {
+                assert!(!matches_replay_expectation(want, &value));
+            }
+        }
+        let denied = EngineAcceptance::Rejected("input 1".into());
+        assert!(!matches_replay_expectation("typo", &denied));
+        assert!(!matches_replay_expectation("accept", &denied));
+        assert!(!matches_replay_expectation(
+            "refuse",
+            &EngineAcceptance::Accepted
+        ));
+    }
+
+    /// Always exercise both verdicts. Additional cases use synthetic coins
+    /// and the same check-only path. No node or wallet is involved.
     #[tokio::test]
     async fn wv3_case_runner() {
-        let Ok(dir) = std::env::var("WV3_CASES") else { eprintln!("skipped: WV3_CASES unset"); return; };
-        if to::replay2_binary().is_none() { eprintln!("skipped: replay2 absent"); return; }
-        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().map(|x| x == "json").unwrap_or(false)).collect();
-        files.sort();
-        let mut out = String::new();
-        for f in files {
-            let c: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-            let label = c["label"].as_str().unwrap_or("?").to_string();
-            let want = c["expect"].as_str().unwrap_or("accept") == "accept";
-            let coins: Vec<(u64, Vec<u8>, Option<[u8; 32]>)> = c["coins"].as_array().unwrap().iter().map(|k| (
-                k["value"].as_u64().unwrap(),
-                hex::decode(k["spk_hex"].as_str().unwrap()).unwrap(),
-                k["covenant_id"].as_str().map(|h| xonly(h)),
-            )).collect();
-            let (engine, units) = match serde_json::from_value::<CovenantBroadcastRequest>(c["body"].clone()) {
-                Err(e) => (format!("BodyRejected({e})"), String::new()),
-                Ok(_) => { let r = gate(&c["body"], &coins).await; (format!("{:?}", r.0), r.2.join("; ")) }
-            };
-            let ok = engine == "Accepted";
-            let pass = ok == want;
-            let line = format!("WV3 {} | {} | expect={} | engine={} | units=[{}]", if pass { "PASS" } else { "FAIL" }, label, if want { "accept" } else { "refuse" }, engine, units);
-            println!("{line}");
-            out.push_str(&line); out.push('\n');
+        let mut cases = vec![
+            replay_fixture("both inputs accepted", "51", "accept"),
+            replay_fixture("second input denied", "00", "refuse"),
+        ];
+        let directory = std::env::var_os("WV3_CASES").map(std::path::PathBuf::from);
+        if let Some(dir) = &directory {
+            let mut files = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect::<Vec<_>>();
+            assert!(!files.is_empty(), "WV3_CASES contains no JSON fixtures");
+            files.sort();
+            for path in files {
+                cases.push(serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap());
+            }
         }
-        std::fs::write(format!("{dir}/results.txt"), out).unwrap();
+        assert!(
+            to::replay2_binary().is_some(),
+            "Install the reviewed version 1 replay engine for the check-only integration cases"
+        );
+        let mut out = String::new();
+        let mut failures = 0;
+        for (index, c) in cases.into_iter().enumerate() {
+            let label = c["label"].as_str().expect("missing fixture name");
+            let want = c["expect"].as_str().expect("missing expected verdict");
+            let coins = c["coins"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| {
+                    (
+                        k["value"].as_u64().unwrap(),
+                        hex::decode(k["spk_hex"].as_str().unwrap()).unwrap(),
+                        k["covenant_id"].as_str().map(xonly),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let (pass, engine, units) = match serde_json::from_value::<CovenantBroadcastRequest>(
+                c["body"].clone(),
+            ) {
+                Err(_) => (
+                    want == "malformed",
+                    "BodyRejected".to_string(),
+                    String::new(),
+                ),
+                Ok(_) => {
+                    let r = gate(&c["body"], &coins).await;
+                    if index < 2 {
+                        assert_eq!(r.2.len(), 2, "Both synthetic inputs must be executed");
+                        assert!(r.2[0].ends_with("script_units_used=0"));
+                        if index == 1 {
+                            assert!(
+                                matches!(&r.0,EngineAcceptance::Rejected(reason) if reason=="input 1: EvalFalse")
+                            );
+                        }
+                    }
+                    (
+                        matches_replay_expectation(want, &r.0),
+                        format!("{:?}", r.0),
+                        r.2.join("; "),
+                    )
+                }
+            };
+            failures += usize::from(!pass);
+            let line = format!(
+                "WV3 {} | {label} | expect={want} | engine={engine} | units=[{units}]",
+                if pass { "PASS" } else { "FAIL" }
+            );
+            println!("{line}");
+            out.push_str(&line);
+            out.push('\n');
+        }
+        if let Some(dir) = directory {
+            std::fs::write(dir.join("results.txt"), out).unwrap();
+        }
+        assert_eq!(failures, 0, "unexpected WV3 outcomes");
     }
 
     #[tokio::test]
     async fn v2_chess_cancel() {
-        if !ready() { eprintln!("skipped: signer or replay2 engine absent"); return; }
+        if !ready() {
+            eprintln!("skipped: signer or replay2 engine absent");
+            return;
+        }
         let t = table();
         let me = xonly(TEST_XONLY);
         let redeem = ct::open_redeem_with_fee(&t, &me, 0, 50_000_000, 200, &other_key());
-        let req = et::ChessJoinRequest { covenant_id: CID.into(), coin_tx_id: "21".repeat(32), coin_index: 0, redeem_hex: hex::encode(&redeem), joiner_pk_hex: None, start_daa: None, salt_hex: None, secret_hex: None, coin_value_sompi: None };
+        let req = et::ChessJoinRequest {
+            covenant_id: CID.into(),
+            coin_tx_id: "21".repeat(32),
+            coin_index: 0,
+            redeem_hex: hex::encode(&redeem),
+            joiner_pk_hex: None,
+            start_daa: None,
+            salt_hex: None,
+            secret_hex: None,
+            coin_value_sompi: None,
+        };
         let plan = et::build_chess_cancel(&t, &req, 10_000).unwrap();
-        let budget = plan["inputs"][0]["compute_budget"].as_u64().expect("prepare carries compute_budget");
+        let budget = plan["inputs"][0]["compute_budget"]
+            .as_u64()
+            .expect("prepare carries compute_budget");
         println!("WV2 chess cancel plan compute_budget={budget}");
         let signed = wallet_sign(&plan, &json!({ "coinCovenantId": CID }));
         let body = &signed["body"];
-        assert_eq!(body["transaction"]["inputs"][0]["computeBudget"], json!(budget));
+        assert_eq!(
+            body["transaction"]["inputs"][0]["computeBudget"],
+            json!(budget)
+        );
         let coin = vec![(50_000_000u64, p2sh_spk(&redeem), Some(xonly(CID)))];
         let ok = gate(body, &coin).await;
         report("chess cancel", &ok);
-        assert!(accepted(&ok.0), "wallet-signed cancel with the plan budget must pass: {:?}", ok.0);
+        assert!(
+            accepted(&ok.0),
+            "wallet-signed cancel with the plan budget must pass: {:?}",
+            ok.0
+        );
         let bad = gate(&flip_sig(body, 0), &coin).await;
         report("chess cancel TAMPERED sig", &bad);
         assert!(!accepted(&bad.0));
@@ -2505,7 +3042,10 @@ mod wallet_v1_roundtrip2_tests {
         report("chess cancel computeBudget=0", &r);
         assert!(!accepted(&r.0));
         let mut nob = body.clone();
-        nob["transaction"]["inputs"][0].as_object_mut().unwrap().remove("computeBudget");
+        nob["transaction"]["inputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("computeBudget");
         let r = gate(&nob, &coin).await;
         report("chess cancel no computeBudget", &r);
         assert!(matches!(r.0, EngineAcceptance::Rejected(_)));
@@ -2520,30 +3060,58 @@ mod wallet_v1_roundtrip2_tests {
 
     #[tokio::test]
     async fn v2_chess_join_with_funding() {
-        if !ready() { eprintln!("skipped"); return; }
+        if !ready() {
+            eprintln!("skipped");
+            return;
+        }
         let t = table();
         let me = xonly(TEST_XONLY);
         let opener = other_key();
         let redeem = ct::open_redeem_with_fee(&t, &opener, 0, 50_000_000, 200, &opener);
-        let req = et::ChessJoinRequest { covenant_id: CID.into(), coin_tx_id: "21".repeat(32), coin_index: 0, redeem_hex: hex::encode(&redeem), joiner_pk_hex: Some(hex::encode(me)), start_daa: Some(0), salt_hex: None, secret_hex: None, coin_value_sompi: None };
+        let req = et::ChessJoinRequest {
+            covenant_id: CID.into(),
+            coin_tx_id: "21".repeat(32),
+            coin_index: 0,
+            redeem_hex: hex::encode(&redeem),
+            joiner_pk_hex: Some(hex::encode(me)),
+            start_daa: Some(0),
+            salt_hex: None,
+            secret_hex: None,
+            coin_value_sompi: None,
+        };
         let plan = et::build_chess_join(&t, &req).unwrap();
-        let budget = plan["inputs"][0]["compute_budget"].as_u64().expect("prepare carries compute_budget");
+        let budget = plan["inputs"][0]["compute_budget"]
+            .as_u64()
+            .expect("prepare carries compute_budget");
         let fb = plan["funding_input_compute_budget"].as_u64().unwrap() as u16;
         println!("WV2 chess join plan compute_budget={budget} funding_input_compute_budget={fb}");
         let fund = 50_000_000u64;
-        let signed = wallet_sign(&plan, &json!({ "coinCovenantId": CID, "extraInputs": [funding_input(fund, fb)], "signExtra": [0] }));
+        let signed = wallet_sign(
+            &plan,
+            &json!({ "coinCovenantId": CID, "extraInputs": [funding_input(fund, fb)], "signExtra": [0] }),
+        );
         let body = &signed["body"];
-        let coins = vec![(50_000_000u64, p2sh_spk(&redeem), Some(xonly(CID))), (fund, p2pk_spk(&me), None)];
+        let coins = vec![
+            (50_000_000u64, p2sh_spk(&redeem), Some(xonly(CID))),
+            (fund, p2pk_spk(&me), None),
+        ];
         let ok = gate(body, &coins).await;
         report("chess join (bound output + funding input)", &ok);
-        assert!(accepted(&ok.0), "wallet-signed chess join must pass: {:?}", ok.0);
+        assert!(
+            accepted(&ok.0),
+            "wallet-signed chess join must pass: {:?}",
+            ok.0
+        );
         let mut rebound = body.clone();
         rebound["transaction"]["outputs"][0]["covenant"]["covenantId"] = json!("55".repeat(32));
         let r = gate(&rebound, &coins).await;
         report("chess join binding to another covenant id", &r);
         assert!(!accepted(&r.0));
         let mut nobind = body.clone();
-        nobind["transaction"]["outputs"][0].as_object_mut().unwrap().remove("covenant");
+        nobind["transaction"]["outputs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("covenant");
         let r = gate(&nobind, &coins).await;
         report("chess join binding dropped", &r);
         assert!(!accepted(&r.0));
@@ -2553,14 +3121,23 @@ mod wallet_v1_roundtrip2_tests {
     }
 
     fn tic_kind() -> (et::EventRegistry, String) {
-        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/event-templates"));
+        let dir = std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/event-templates"
+        ));
         let raw = std::fs::read_to_string(dir.join("registry.json")).unwrap();
-        (et::parse_registry(&serde_json::from_str(&raw).unwrap(), &dir).unwrap(), "tic_match".into())
+        (
+            et::parse_registry(&serde_json::from_str(&raw).unwrap(), &dir).unwrap(),
+            "tic_match".into(),
+        )
     }
 
     #[tokio::test]
     async fn v2_tic_match_join_and_cancel() {
-        if !ready() { eprintln!("skipped"); return; }
+        if !ready() {
+            eprintln!("skipped");
+            return;
+        }
         let (reg, name) = tic_kind();
         let k = reg.kind(&name).unwrap();
         let opener = other_key();
@@ -2569,8 +3146,17 @@ mod wallet_v1_roundtrip2_tests {
             let mut st = serde_json::Map::new();
             for ((name, ty), v) in k.ctor_params.iter().zip(k.pin_ctor.iter()) {
                 let field = name.trim_start_matches("init_").to_string();
-                let val = if ty == "int" { v["value"].clone() } else {
-                    json!(hex::encode(v["value"].as_array().unwrap().iter().map(|b| b.as_u64().unwrap() as u8).collect::<Vec<_>>()))
+                let val = if ty == "int" {
+                    v["value"].clone()
+                } else {
+                    json!(hex::encode(
+                        v["value"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|b| b.as_u64().unwrap() as u8)
+                            .collect::<Vec<_>>()
+                    ))
                 };
                 st.insert(field, val);
             }
@@ -2578,7 +3164,14 @@ mod wallet_v1_roundtrip2_tests {
             st.insert("x_pk".into(), json!(hex::encode(x)));
             let mut k2 = k.clone();
             k2.fee_owner_pk = Some([0u8; 32]);
-            let (r, st2, _, _) = et::build_create(&k2, &et::CreateRequest { state: st, ..Default::default() }).unwrap();
+            let (r, st2, _, _) = et::build_create(
+                &k2,
+                &et::CreateRequest {
+                    state: st,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             (r, st2)
         };
         // join: test key joins an opener's match with its own funding coin
@@ -2589,15 +3182,35 @@ mod wallet_v1_roundtrip2_tests {
         next.insert("phase".into(), json!(1));
         next.insert("o_pk".into(), json!(hex::encode(me)));
         let one = 100_000_000u64;
-        let req = et::SpendRequest { lock_time: None, receipt: None, entry: None, covenant_id: CID.into(), coin_tx_id: "ab".repeat(32), coin_index: 0, coin_value_sompi: one,
-            redeem_hex: hex::encode(&redeem), args, next_state: Some(next), successor_value_sompi: Some(2 * one), outputs: vec![] };
+        let req = et::SpendRequest {
+            lock_time: None,
+            receipt: None,
+            entry: None,
+            covenant_id: CID.into(),
+            coin_tx_id: "ab".repeat(32),
+            coin_index: 0,
+            coin_value_sompi: one,
+            redeem_hex: hex::encode(&redeem),
+            args,
+            next_state: Some(next),
+            successor_value_sompi: Some(2 * one),
+            outputs: vec![],
+        };
         let plan = et::build_spend(k, &req, true).unwrap();
-        let budget = plan["inputs"][0]["compute_budget"].as_u64().expect("compute_budget");
+        let budget = plan["inputs"][0]["compute_budget"]
+            .as_u64()
+            .expect("compute_budget");
         let fb = plan["funding_input_compute_budget"].as_u64().unwrap() as u16;
         println!("WV2 tic join plan compute_budget={budget} funding={fb}");
-        let signed = wallet_sign(&plan, &json!({ "coinCovenantId": CID, "extraInputs": [funding_input(one, fb)], "signExtra": [0] }));
+        let signed = wallet_sign(
+            &plan,
+            &json!({ "coinCovenantId": CID, "extraInputs": [funding_input(one, fb)], "signExtra": [0] }),
+        );
         let body = &signed["body"];
-        let coins = vec![(one, p2sh_spk(&redeem), Some(xonly(CID))), (one, p2pk_spk(&me), None)];
+        let coins = vec![
+            (one, p2sh_spk(&redeem), Some(xonly(CID))),
+            (one, p2pk_spk(&me), None),
+        ];
         let ok = gate(body, &coins).await;
         report("tic_match join (bound successor + funding)", &ok);
         assert!(accepted(&ok.0), "tic join must pass: {:?}", ok.0);
@@ -2606,11 +3219,29 @@ mod wallet_v1_roundtrip2_tests {
         assert!(!accepted(&r.0));
         // cancel: the test key opened the match
         let (redeem, _) = coin_for(me);
-        let req = et::SpendRequest { lock_time: None, receipt: None, entry: Some("cancel".into()), covenant_id: CID.into(), coin_tx_id: "ab".repeat(32), coin_index: 0, coin_value_sompi: one,
-            redeem_hex: hex::encode(&redeem), args: serde_json::Map::new(), next_state: None, successor_value_sompi: None,
-            outputs: vec![et::OutputIn { script_public_key_hex: hex::encode(p2pk_spk(&me)), value_sompi: one - 10_000, covenant_bound: false }] };
+        let req = et::SpendRequest {
+            lock_time: None,
+            receipt: None,
+            entry: Some("cancel".into()),
+            covenant_id: CID.into(),
+            coin_tx_id: "ab".repeat(32),
+            coin_index: 0,
+            coin_value_sompi: one,
+            redeem_hex: hex::encode(&redeem),
+            args: serde_json::Map::new(),
+            next_state: None,
+            successor_value_sompi: None,
+            outputs: vec![et::OutputIn {
+                script_public_key_hex: hex::encode(p2pk_spk(&me)),
+                value_sompi: one - 10_000,
+                covenant_bound: false,
+            }],
+        };
         let plan = et::build_spend(k, &req, false).unwrap();
-        println!("WV2 tic cancel plan compute_budget={}", plan["inputs"][0]["compute_budget"]);
+        println!(
+            "WV2 tic cancel plan compute_budget={}",
+            plan["inputs"][0]["compute_budget"]
+        );
         let signed = wallet_sign(&plan, &json!({ "coinCovenantId": CID }));
         let coins = vec![(one, p2sh_spk(&redeem), Some(xonly(CID)))];
         let ok = gate(&signed["body"], &coins).await;
@@ -2627,10 +3258,27 @@ mod wallet_v1_roundtrip2_tests {
         let t = table();
         let me = xonly(TEST_XONLY);
         let redeem = ct::open_redeem_with_fee(&t, &me, 0, 50_000_000, 200, &other_key());
-        let req = et::ChessJoinRequest { covenant_id: CID.into(), coin_tx_id: "21".repeat(32), coin_index: 0, redeem_hex: hex::encode(&redeem), joiner_pk_hex: Some(hex::encode(other_key())), start_daa: Some(0), salt_hex: None, secret_hex: None, coin_value_sompi: None };
-        for (label, plan) in [("chess cancel", et::build_chess_cancel(&t, &req, 10_000).unwrap()), ("chess join", et::build_chess_join(&t, &req).unwrap())] {
+        let req = et::ChessJoinRequest {
+            covenant_id: CID.into(),
+            coin_tx_id: "21".repeat(32),
+            coin_index: 0,
+            redeem_hex: hex::encode(&redeem),
+            joiner_pk_hex: Some(hex::encode(other_key())),
+            start_daa: Some(0),
+            salt_hex: None,
+            secret_hex: None,
+            coin_value_sompi: None,
+        };
+        for (label, plan) in [
+            (
+                "chess cancel",
+                et::build_chess_cancel(&t, &req, 10_000).unwrap(),
+            ),
+            ("chess join", et::build_chess_join(&t, &req).unwrap()),
+        ] {
             let b = plan["inputs"][0]["compute_budget"].as_u64().unwrap();
-            let ss = hex::decode(plan["inputs"][0]["signature_script_hex"].as_str().unwrap()).unwrap();
+            let ss =
+                hex::decode(plan["inputs"][0]["signature_script_hex"].as_str().unwrap()).unwrap();
             let units = to::script_units_upper_bound(&ss, &p2sh_spk(&redeem)).unwrap();
             println!("WV2 budget {label}: compute_budget={b} script_units_upper_bound={units} allowed={}", b * 10_000 + 9_999);
             assert!(b * 10_000 + 9_999 >= units);
@@ -2652,19 +3300,95 @@ mod gb3_standardness_tests {
         let tx = Transaction::new(
             0,
             vec![TransactionInput {
-                previous_outpoint: TransactionOutpoint { transaction_id: Default::default(), index: 0 },
+                previous_outpoint: TransactionOutpoint {
+                    transaction_id: Default::default(),
+                    index: 0,
+                },
                 signature_script: vec![0u8; 66],
                 sequence: 0,
                 sig_op_count: 1,
             }],
-            outs.iter().map(|v| TransactionOutput { value: *v, script_public_key: ScriptPublicKey::new(0, vec![0u8; 34].into()) }).collect(),
+            outs.iter()
+                .map(|v| TransactionOutput {
+                    value: *v,
+                    script_public_key: ScriptPublicKey::new(0, vec![0u8; 34].into()),
+                })
+                .collect(),
             0,
             SubnetworkId::default(),
             0,
             vec![],
         );
-        SignableTransaction::with_entries(tx, vec![UtxoEntry::new(input, ScriptPublicKey::new(0, vec![0u8; 34].into()), 1, false)])
+        SignableTransaction::with_entries(
+            tx,
+            vec![UtxoEntry::new(
+                input,
+                ScriptPublicKey::new(0, vec![0u8; 34].into()),
+                1,
+                false,
+            )],
+        )
     }
+    #[test]
+    fn b5_standardness_requires_complete_inputs_outputs_and_budgets() {
+        let mut s = tx_with(500_000_000, &[]);
+        assert!(node_standardness_refusal(&s)
+            .unwrap()
+            .contains("inputs and outputs"));
+        s.tx.inputs.clear();
+        assert!(node_standardness_refusal(&s)
+            .unwrap()
+            .contains("inputs and outputs"));
+        let (s, _) = v1_claim(1_473_600, 78);
+        for b in [vec![], vec![None], vec![Some(78), Some(78)]] {
+            let reason = node_standardness_refusal_v1(&s, &[true], &[true, false], &b).unwrap();
+            assert!(reason.contains("compute budget"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn b5_untrusted_output_sum_cannot_wrap() {
+        let s = tx_with(u64::MAX, &[u64::MAX, 10_000_000]);
+        let reason = node_standardness_refusal(&s).expect("refuse output overflow");
+        assert!(reason.contains("output total"), "{reason}");
+    }
+
+    #[test]
+    fn b5_missing_input_values_cannot_skip_fee_validation() {
+        let mut s = tx_with(500_000_000, &[400_000_000]);
+        s.entries[0] = None;
+        let reason = node_standardness_refusal(&s).expect("refuse missing entry");
+        assert!(reason.contains("input amount"), "{reason}");
+        s.entries.clear();
+        let reason = node_standardness_refusal(&s).expect("refuse missing amount");
+        assert!(reason.contains("input amount"), "{reason}");
+        let zero = tx_with(0, &[400_000_000]);
+        let reason = node_standardness_refusal(&zero).expect("refuse zero input");
+        assert!(reason.contains("input amount"), "{reason}");
+    }
+
+    #[test]
+    fn b5_input_overflow_is_distinct_from_a_low_fee() {
+        let mut s = tx_with(u64::MAX, &[400_000_000]);
+        let mut second = s.tx.inputs[0].clone();
+        second.previous_outpoint.index = 1;
+        s.tx.inputs.push(second);
+        s.entries.push(s.entries[0].clone());
+        let reason = node_standardness_refusal(&s).expect("refuse input overflow");
+        assert!(reason.contains("input total"), "{reason}");
+    }
+
+    #[test]
+    fn b5_negative_fee_is_not_a_zero_fee() {
+        let mut s = tx_with(500_000_000, &[500_000_001]);
+        let reason = node_standardness_refusal(&s).expect("refuse overdraw");
+        assert!(reason.contains("exceeds the input total"), "{reason}");
+        s.tx.outputs[0].value -= 1;
+        assert!(node_standardness_refusal(&s)
+            .unwrap()
+            .contains("fee is too low"));
+    }
+
     #[test]
     fn tiny_kept_vault_coin_is_refused_like_the_node() {
         // seen live: a 0.04 KAS vault, 99.9 percent claim, 0.00004 KAS kept, node said 250251002
@@ -2684,18 +3408,62 @@ mod gb3_standardness_tests {
         // 0.1 KAS game coin and the table coin (both covenant) and change out; node said 595981.
         let p2pk = ScriptPublicKey::new(0, vec![0u8; 34].into());
         let p2sh = ScriptPublicKey::new(0, vec![0u8; 35].into());
-        let input = |n: u32| TransactionInput { previous_outpoint: TransactionOutpoint { transaction_id: Default::default(), index: n }, signature_script: vec![], sequence: 0, sig_op_count: 0 };
-        let tx = Transaction::new(1, vec![input(0), input(1)],
-            vec![TransactionOutput { value: 10_000_000, script_public_key: p2sh.clone() }, TransactionOutput { value: 20_000_000, script_public_key: p2sh.clone() }, TransactionOutput { value: 1_954_124_000, script_public_key: p2pk.clone() }],
-            0, SubnetworkId::default(), 0, vec![]);
-        let s = SignableTransaction::with_entries(tx, vec![UtxoEntry::new(1_966_624_000, p2pk, 1, false), UtxoEntry::new(20_000_000, p2sh, 1, false)]);
+        let input = |n: u32| TransactionInput {
+            previous_outpoint: TransactionOutpoint {
+                transaction_id: Default::default(),
+                index: n,
+            },
+            signature_script: vec![],
+            sequence: 0,
+            sig_op_count: 0,
+        };
+        let tx = Transaction::new(
+            1,
+            vec![input(0), input(1)],
+            vec![
+                TransactionOutput {
+                    value: 10_000_000,
+                    script_public_key: p2sh.clone(),
+                },
+                TransactionOutput {
+                    value: 20_000_000,
+                    script_public_key: p2sh.clone(),
+                },
+                TransactionOutput {
+                    value: 1_954_124_000,
+                    script_public_key: p2pk.clone(),
+                },
+            ],
+            0,
+            SubnetworkId::default(),
+            0,
+            vec![],
+        );
+        let s = SignableTransaction::with_entries(
+            tx,
+            vec![
+                UtxoEntry::new(1_966_624_000, p2pk, 1, false),
+                UtxoEntry::new(20_000_000, p2sh, 1, false),
+            ],
+        );
         let ins = [(1u64, 1_966_624_000u64), (2, 20_000_000)];
         let outs = [(2u64, 10_000_000u64), (2, 20_000_000), (1, 1_954_124_000)];
-        assert_eq!(kip9_plurality_storage_mass(&ins, &outs, 1_000_000_000_000), Some(595_981));
-        let r = node_standardness_refusal_cov(&s, &[false, true], &[true, true, false]).expect("must refuse");
+        assert_eq!(
+            kip9_plurality_storage_mass(&ins, &outs, 1_000_000_000_000),
+            Some(595_981)
+        );
+        let r = node_standardness_refusal_cov(&s, &[false, true], &[true, true, false])
+            .expect("must refuse");
         assert!(r.contains("595981"), "{r}");
         // the 1 KAS chess payout prepare-payout builds: 238764, accepted
-        assert_eq!(kip9_plurality_storage_mass(&[(2, 197_000_000)], &[(1, 3_940_000), (1, 190_060_000)], 1_000_000_000_000), Some(238_764));
+        assert_eq!(
+            kip9_plurality_storage_mass(
+                &[(2, 197_000_000)],
+                &[(1, 3_940_000), (1, 190_060_000)],
+                1_000_000_000_000
+            ),
+            Some(238_764)
+        );
         assert_eq!(utxo_plurality(35, true), 2);
         assert_eq!(utxo_plurality(35, false), 1);
         assert_eq!(utxo_plurality(34, false), 1);
@@ -2705,13 +3473,39 @@ mod gb3_standardness_tests {
     fn v1_claim(fee: u64, budget: u16) -> (SignableTransaction, Vec<Option<u16>>) {
         let p2pk = ScriptPublicKey::new(0, vec![0u8; 34].into());
         let p2sh = ScriptPublicKey::new(0, vec![0u8; 35].into());
-        let input = TransactionInput { previous_outpoint: TransactionOutpoint { transaction_id: Default::default(), index: 0 }, signature_script: vec![0u8; 5809], sequence: 0, sig_op_count: 0 };
+        let input = TransactionInput {
+            previous_outpoint: TransactionOutpoint {
+                transaction_id: Default::default(),
+                index: 0,
+            },
+            signature_script: vec![0u8; 5809],
+            sequence: 0,
+            sig_op_count: 0,
+        };
         let value = 12_500_000u64;
         let leave = 7_200_000u64;
-        let tx = Transaction::new(1, vec![input],
-            vec![TransactionOutput { value: leave, script_public_key: p2sh.clone() }, TransactionOutput { value: value - leave - fee, script_public_key: p2pk }],
-            0, SubnetworkId::default(), 0, vec![0u8; 110]);
-        (SignableTransaction::with_entries(tx, vec![UtxoEntry::new(value, p2sh, 1, false)]), vec![Some(budget)])
+        let tx = Transaction::new(
+            1,
+            vec![input],
+            vec![
+                TransactionOutput {
+                    value: leave,
+                    script_public_key: p2sh.clone(),
+                },
+                TransactionOutput {
+                    value: value - leave - fee,
+                    script_public_key: p2pk,
+                },
+            ],
+            0,
+            SubnetworkId::default(),
+            0,
+            vec![0u8; 110],
+        );
+        (
+            SignableTransaction::with_entries(tx, vec![UtxoEntry::new(value, p2sh, 1, false)]),
+            vec![Some(budget)],
+        )
     }
     #[test]
     fn node_compute_mass_counts_the_version_1_budget_like_the_node() {
@@ -2719,8 +3513,12 @@ mod gb3_standardness_tests {
         let (s, b) = v1_claim(723_500, 78);
         assert_eq!(node_compute_mass(&s.tx, &b, &[true, false]), 14_736);
         assert_eq!(relay_fee_for_mass(14_736), 1_473_600);
-        let r = node_standardness_refusal_v1(&s, &[true], &[true, false], &b).expect("a fee under the compute mass must be refused at check");
-        assert!(r.contains("fee is too low") && r.contains("1473600") && r.contains("14736"), "{r}");
+        let r = node_standardness_refusal_v1(&s, &[true], &[true, false], &b)
+            .expect("a fee under the compute mass must be refused at check");
+        assert!(
+            r.contains("fee is too low") && r.contains("1473600") && r.contains("14736"),
+            "{r}"
+        );
     }
     #[test]
     fn normalized_transient_mass_matches_the_node_and_sets_the_relay_fee_when_larger() {
@@ -2728,23 +3526,42 @@ mod gb3_standardness_tests {
         // 1241200 for normalized transient mass 12412".
         let (s, b) = v1_claim(1_024_000, 30);
         assert_eq!(node_estimated_serialized_size(&s.tx, &[true, false]), 6_206);
-        assert_eq!(node_normalized_transient_mass(&s.tx, &[true, false]), 12_412);
+        assert_eq!(
+            node_normalized_transient_mass(&s.tx, &[true, false]),
+            12_412
+        );
         assert_eq!(node_compute_mass(&s.tx, &b, &[true, false]), 9_936);
-        assert_eq!(node_relay_fee_mass(&s.tx, &b, &[true, false]), (12_412, "normalized transient mass"));
-        let r = node_standardness_refusal_v1(&s, &[true], &[true, false], &b).expect("must refuse at check");
-        assert!(r.contains("1241200") && r.contains("normalized transient mass 12412"), "{r}");
+        assert_eq!(
+            node_relay_fee_mass(&s.tx, &b, &[true, false]),
+            (12_412, "normalized transient mass")
+        );
+        let r = node_standardness_refusal_v1(&s, &[true], &[true, false], &b)
+            .expect("must refuse at check");
+        assert!(
+            r.contains("1241200") && r.contains("normalized transient mass 12412"),
+            "{r}"
+        );
         assert_eq!(relay_fee_with_margin(12_412), 1_279_000);
         // A fee at the transient minimum passes.
         let (s, b) = v1_claim(1_241_200, 30);
-        assert_eq!(node_standardness_refusal_v1(&s, &[true], &[true, false], &b), None);
+        assert_eq!(
+            node_standardness_refusal_v1(&s, &[true], &[true, false], &b),
+            None
+        );
         // When the budget makes compute mass the larger one, compute decides, as before.
         let (s, b) = v1_claim(1_473_600, 78);
-        assert_eq!(node_relay_fee_mass(&s.tx, &b, &[true, false]), (14_736, "compute mass"));
+        assert_eq!(
+            node_relay_fee_mass(&s.tx, &b, &[true, false]),
+            (14_736, "compute mass")
+        );
     }
     #[test]
     fn a_claim_fee_at_the_compute_mass_passes_the_check_and_a_lower_budget_lowers_the_need() {
         let (s, b) = v1_claim(1_473_600, 78);
-        assert_eq!(node_standardness_refusal_v1(&s, &[true], &[true, false], &b), None);
+        assert_eq!(
+            node_standardness_refusal_v1(&s, &[true], &[true, false], &b),
+            None
+        );
         let (s, b) = v1_claim(1_473_599, 78);
         assert!(node_standardness_refusal_v1(&s, &[true], &[true, false], &b).is_some());
         // Budget 30: 4800 grams less of compute mass, but the node then prices on normalized transient mass.
@@ -2752,11 +3569,21 @@ mod gb3_standardness_tests {
         assert_eq!(node_compute_mass(&s.tx, &b, &[true, false]), 9_936);
         assert!(node_standardness_refusal_v1(&s, &[true], &[true, false], &b).is_some());
         let (s, b) = v1_claim(1_279_000, 30);
-        assert_eq!(node_standardness_refusal_v1(&s, &[true], &[true, false], &b), None);
+        assert_eq!(
+            node_standardness_refusal_v1(&s, &[true], &[true, false], &b),
+            None
+        );
     }
     #[test]
     fn low_fee_is_refused_and_normal_send_passes() {
-        assert!(node_standardness_refusal(&tx_with(100_000_000, &[99_999_000])).unwrap().contains("fee is too low"));
-        assert_eq!(node_standardness_refusal(&tx_with(500_000_000, &[100_000_000, 399_000_000])), None);
+        assert!(
+            node_standardness_refusal(&tx_with(100_000_000, &[99_999_000]))
+                .unwrap()
+                .contains("fee is too low")
+        );
+        assert_eq!(
+            node_standardness_refusal(&tx_with(500_000_000, &[100_000_000, 399_000_000])),
+            None
+        );
     }
 }

@@ -112,6 +112,26 @@ describe('keyless covenant spend validation and dispatch', () => {
     },
   });
 
+  it('requires fresh, unchanged inputs after reading a direct event approval', () => {
+    const body = keylessBody();
+    const [coin] = projectCoins;
+    const review = prepareKeylessSpend(body, projectCoins, walletXonly);
+    expect(() => review.recheck(body, [{ ...coin }], walletXonly)).not.toThrow();
+    for (const updated of [
+      [], [coin,coin], [{...coin,index:1}], [{...coin,unspent:false}], [{...coin,value:'1000000001'}],
+      [{...coin,covenant_id:'00'.repeat(32)}], [{...coin,redeem_hex:'010203'}],
+    ]) expect(() => review.recheck(body, updated, walletXonly)).toThrow(/review/i);
+    const changed = keylessBody({payload:'abcd'});
+    expect(() => review.recheck(changed, projectCoins, walletXonly)).toThrow(/review/i);
+    expect(() => review.recheck(body, projectCoins, otherXonly)).toThrow(/review/i);
+    const replacement = keylessBody({inputs:[{...body.transaction.inputs[0],
+      previousOutpoint:{transactionId:coin.txid,index:1}}]});
+    const newReview = prepareKeylessSpend(replacement,[{...coin,index:1,value:'1000000001'}],walletXonly);
+    expect(newReview.summary.sources[0].point).toBe(coin.txid+':1');
+    expect(newReview.summary.networkFee).toBe(5000001n);
+    expect(newReview.summary.fromWallet).toBe(0n);
+  });
+
   it('builds a review summary for a valid keyless covenant continuation', () => {
     const res = prepareKeylessSpend(keylessBody(), projectCoins, walletXonly);
     expect(res).not.toBeNull();

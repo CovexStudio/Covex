@@ -87,11 +87,11 @@ function TicStart() {
   );
 }
 
-export function StartFlow({ startLabel = 'Start a game', onStart, joinHint = 'Or join an open game in the lobby and match that amount.' }) {
+export function StartFlow({ steps = FLOW_STEPS, startLabel = 'Start a game', onStart, joinHint = 'Or join an open game in the lobby and match that amount.' }) {
   return (
     <div className="sb-flow">
       <ol className="sb-flow-steps">
-        {FLOW_STEPS.map((s) => <li key={s}>{s}</li>)}
+        {steps.map((s) => <li key={s}>{s}</li>)}
       </ol>
       {onStart ? <button type="button" className="cs-btn cs-btn-solid sb-flow-go" onClick={onStart}>{startLabel}</button> : null}
       <p className="sb-flow-join">{joinHint}</p>

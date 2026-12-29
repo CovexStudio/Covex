@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 
 /* Privacy Policy, v1.8, effective 2026-12-10. Same facts as v1.7, plus what the new Studio
@@ -20,12 +21,12 @@ const Issue = () => (
 
 export default function Privacy() {
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="privacy" className="relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Privacy</p>
           <h1 className="h-display text-white light:text-slate-900"><span className="text-kaspa-green light:text-teal-700">Privacy</span> Policy</h1>
-          <p className="mt-4 font-mono text-[12px] uppercase tracking-[0.16em] text-[#8b919a] light:text-slate-500">
+          <p className="doc-version mt-4 font-mono text-[12px] uppercase tracking-[0.08em] text-[#adb8c6] light:text-slate-500">
             Version 1.8. Effective 2026-12-10.
           </p>
         </header>
@@ -53,9 +54,9 @@ export default function Privacy() {
             Clearing your browser data removes them, so keep your recovery words safe.
           </p>
           <p>
-            Some things are public by design. Chat messages between players are sent on Kaspa, sealed so
-            only the people in the chat can read them, but the fact that a message was sent, and when,
-            is public. A spend that several people sign is passed around as a partly signed
+            Anyone can read open messages on Kaspa. The event interface sees the text of direct messages
+            before encryption. Anyone can still see when a message was sent.
+            A spend that several people sign is passed around as a partly signed
             transaction, as a link, a file or a Covex pending-spend slot. A slot holds only the unsigned
             transaction and signatures that verify against it, never a key, and it expires after 72 hours unless a longer time up to 7 days is set.
             When an

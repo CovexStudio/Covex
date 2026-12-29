@@ -8,7 +8,7 @@ const dist = resolve(process.env.FRONTEND_DIST || 'dist');
 const reports = process.env.COVEX_REPORTS;
 if (reports) await mkdir(reports, { recursive: true });
 const tiers = ['EXPLORER', 'BUILDER', 'PRO', 'MAX'].map((name, i) => ({
-  name, currency: 'EUR', price_eur: i ? 100.25 * i : 0,
+  name, currency: 'EUR', price_eur: 98.73 * i,
   price_kas: 1234.125 * i, price_sompi: 123412500000 * i,
 }));
 const events = tiers.slice(1).map(({ name }, i) => ({
@@ -98,6 +98,10 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
     executablePath: engine === 'webkit' ? process.env.WEBKIT_EXECUTABLE_PATH : undefined,
   });
   try {
+    let status = "free";
+    // The preflight requests the same offer again. A new timestamp per
+    // request would turn this cancellation case into a quote change.
+    const issued = Math.floor(Date.now()/1000);
     const context = await browser.newContext({ reducedMotion: 'reduce', serviceWorkers: 'block', locale: 'en-US' });
     await context.routeWebSocket('**/*', ws => ws.close());
     await context.route('**/*', async route => {
@@ -105,7 +109,11 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
       const {pathname, origin: host} = new URL(request.url());
       if (host !== origin || request.method() !== 'GET') return route.abort();
       if (pathname.startsWith('/api/')) {
-        const json = pathname === '/api/tiers' ? {tiers, currency: 'EUR'} :
+        const json = pathname === '/api/tiers' ? {
+          tiers, currency: 'EUR', on_sale: true, quote_valid_until: issued + 300,
+          rate: {status: 'fresh', eur_per_kas: 0.08, stale: false, fetched_at: issued},
+        } :
+          pathname === '/api/paid-status' ? {status, network:'mainnet', validity_secs:2592000} :
           pathname === '/api/events' ? {events} :
           pathname === '/api/stats' ? {summary:{treasury_inflow_kas:123456.12345678}} :
           pathname.startsWith('/api/balance/') ? {balance:123456789100001} : {};
@@ -150,6 +158,24 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
             if ([box, ...box.querySelectorAll('button,span,p,strong,code,time,[data-price-state]')].some(el=>
               el.clientWidth && !el.classList.contains('sr-only') && el.scrollWidth > el.clientWidth + 1)) problems.push('clipped field '+i);
           }
+          if (selector === '.pricing-tier-card') {
+            const inputs = Array.from(document.querySelectorAll('.cxu-finder-field input'), el => el.getBoundingClientRect());
+            if (inputs.length !== 2) problems.push('storage fields missing');
+            else {
+              const [first, second] = inputs;
+              if (first.right <= second.left && Math.abs(first.top - second.top) > 1)
+                problems.push('storage inputs misaligned');
+              if (overlaps(first, second) || inputs.some(rect => rect.height < 44 || rect.left < 0 || rect.right > innerWidth))
+                problems.push('storage field bounds');
+            }
+            const byTop = new Map();
+            for (const card of boxes) {
+              const top = Math.round(card.getBoundingClientRect().top);
+              const button = card.querySelector('button').getBoundingClientRect();
+              if (byTop.has(top) && Math.abs(byTop.get(top) - button.top) > 1) problems.push('plan buttons misaligned');
+              byTop.set(top, button.top);
+            }
+          }
           return problems;
         }, selector);
         assert.deepEqual(issues, [], engine+' '+path+' '+width+' '+issues.join(', '));
@@ -190,6 +216,48 @@ for (const engine of (process.env.ENGINES || 'chromium firefox webkit').split(' 
         assert.equal(await page.locator('.pricing-tier-card button:enabled').count(), 4);
       }
     }
+    // A one-digit price used to keep the struck-through amount on the first
+    // line, leaving the adjacent two-digit plans on a different baseline.
+    for (const [index, tier] of tiers.slice(1).entries()) {
+      tier.price_eur = [4,10,20][index];
+      tier.list_eur = [6,14,30][index];
+      tier.price_kas = [100.00000001,250,500][index];
+      tier.price_sompi = [10000000001,25000000000,50000000000][index];
+      tier.price_kas_exact = String(tier.price_kas);
+      tier.price_sompi_exact = String(tier.price_sompi);
+    }
+    await page.reload();
+    await page.locator('[data-price-state="eur"] s').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [1440,1056,1280,768,390,320]) {
+      await page.setViewportSize({width,height:900});
+      const rows = await page.locator('[data-price-state="eur"]').evaluateAll(els => els.map(el => {
+        const bounds = node => node.getBoundingClientRect();
+        const list = bounds(el.querySelector('s'));
+        const amount = bounds(el.querySelector('[data-plan-amount]'));
+        const period = el.lastElementChild;
+        return { list: list.top, period: bounds(period).top, cadence: period.textContent, bottom: amount.bottom, clipped: el.scrollWidth > el.clientWidth + 1 };
+      }));
+      assert.equal(rows.length, 3);
+      for (const row of rows) {
+        assert.ok(row.list >= row.bottom - 1, engine+' list price crowding at '+width);
+        assert.equal(row.clipped, false);
+        assert.equal(row.cadence, 'one payment, 30 days');
+      }
+      if (width >= 1056) {
+        const positions = rows.map(row=>row.list);
+        assert.ok(Math.max(...positions)-Math.min(...positions) <= 1, engine+' list price alignment at '+width);
+        const periods = rows.map(row=>row.period);
+        assert.ok(Math.max(...periods)-Math.min(...periods) <= 1, engine+' duration alignment at '+width+' '+periods.join(','));
+      }
+    }
+    // A retired response shape is not proof of a free, eligible account.
+    status = 'unpaid';
+    await page.reload();
+    await page.locator('.pricing-tier-card button:disabled').first().waitFor();
+    await page.locator('[data-price-state="eur"]').first().waitFor();
+    await page.getByText('Duration unavailable', {exact:true}).first().waitFor();
+    assert.equal(await page.locator('.pricing-tier-card button:enabled').count(), 1);
     assert.deepEqual(errors, []);
     console.log(engine, 'pricing and placement history passed at', widths.length, 'widths');
   } finally { await browser.close(); }

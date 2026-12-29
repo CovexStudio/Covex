@@ -60,7 +60,7 @@ export function urlProblem(raw) {
   let u;
   try { u = new URL(t); } catch { return 'That is not a web address.'; }
   if (u.protocol !== 'https:') return 'An API address starts with https://.';
-  if (u.username || u.password) return 'An API address carries no user name or password. Covex sends no secrets.';
+  if (u.username || u.password) return 'Use an HTTPS address with no user name or password.';
   if (u.port && u.port !== '443') return 'An API address uses the normal HTTPS port.';
   const h = u.hostname.toLowerCase().replace(/\.$/, '');
   if (h.startsWith('[') || /^[\d.]+$/.test(h)) return "Use the API's host name, not an IP address.";

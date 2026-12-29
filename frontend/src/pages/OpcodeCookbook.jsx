@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { opcodeReadiness } from '../lib/opcodePolicy.js';
+import ResearchOpcode from '../components/ResearchOpcode.jsx';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BUILD_FUNCTIONS, applyBuildFunction } from '../lib/buildFunctions.js';
 import { compilingOpcodeButtons } from '../lib/buildOpcodeButtons.js';
@@ -144,6 +146,7 @@ const COMPACT = new Set(['constants', 'pushes', 'rejected']);
 const GROUP_LIMIT = Object.freeze({ pushes: 18, rejected: 18 });
 
 function statusOf(row) {
+  if (row.author.status === 'historical') return { id: 'off', label: 'Historical inspection only' };
   if (FAILS_WHEN_RUN.has(row.name)) return { id: 'warn', label: 'Fails if run' };
   if (row.button) return { id: 'build', label: 'Build rule' };
   if (row.executes && row.same?.kind === 'emits') return { id: 'studio', label: 'Compiles in Studio' };
@@ -164,13 +167,15 @@ function cookbookOpcodeRows() {
     if (!name) continue;
     const klass = row.class || 'named';
     const ref = opcodeReference(name, row.byte, klass);
+    const author = opcodeReadiness(row.byte,'author');
     const next = {
+      author,
       name,
       byte: row.byte,
       hex: `0x${String(row.hex || row.byte.toString(16)).padStart(2, '0')}`,
       klass,
       category: opcodeCategory(row.byte, klass),
-      button: compiling.get(name) || null,
+      button: author.allowed ? compiling.get(name) || null : null,
       executes: row.engine_executable === true,
       aliases: [...(row.also_known_as || []), ...(row.covenant_era_overlay?.name && row.name !== name ? [row.name] : [])],
       kip: row.covenant_era_overlay?.kip || null,
@@ -178,7 +183,7 @@ function cookbookOpcodeRows() {
       text: ref.text,
     };
     next.support = opcodeCapabilities(next);
-    next.same = next.button || !next.executes ? null : sameLogicFor(name);
+    next.same = !author.allowed || next.button || !next.executes ? null : sameLogicFor(name);
     next.status = statusOf(next);
     rows.push(next);
   }
@@ -300,6 +305,7 @@ function OpcodeCard({ row, query, open, onToggle }) {
       </button>
       {open ? (
         <div className="lx-op-more">
+          <ResearchOpcode byte={row.hex} />
           {compact ? (
             <>
               <code className="lx-op-stack">{row.stack}</code>
@@ -307,8 +313,9 @@ function OpcodeCard({ row, query, open, onToggle }) {
               <p className="lx-op-tags"><span className={`lx-pill lx-pill-${row.status.id}`}>{row.status.label}</span></p>
             </>
           ) : null}
-          <OpcodeEvidence row={row} />
-          <OpcodeProbes row={row} />
+          {row.author.status === 'historical' ? <p>{row.author.reason}</p> : (
+            <><OpcodeEvidence row={row} /><OpcodeProbes row={row} /></>
+          )}
           {example ? (
             <>
               <p className="lx-op-note">
@@ -361,20 +368,23 @@ const PAGE_LINKS = [
   ['#closed-compiler', 'Closed on this compiler'],
 ];
 
-function CompilingOpcodeDirectory({ rows }) {
+function CompilingOpcodeDirectory({ rows, anchorRequest }) {
   const [query, setQuery] = useState('');
   const [activeClass, setActiveClass] = useState('all');
   const [fixture, setFixture] = useState('');
   const [buildsOnly, setBuildsOnly] = useState(false);
   const [openName, setOpenName] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set());
+  const [focusRequest, setFocusRequest] = useState(null);
   const searchRef = useRef(null);
   const compilingCount = rows.filter((row) => row.button).length;
+  const buildCount = rows.filter((row) => row.status.id === 'build').length;
   const runsCount = rows.filter((row) => row.status.id === 'runs').length;
   const studioCount = rows.filter((row) => row.status.id === 'studio').length;
   const sameCount = rows.filter((row) => row.status.id === 'same').length;
   const failsCount = rows.filter((row) => row.status.id === 'warn').length;
-  const offCount = rows.filter((row) => row.status.id === 'off').length;
+  const historicalCount = rows.filter((row) => row.author.status === 'historical').length;
+  const offCount = rows.filter((row) => row.status.id === 'off' && row.author.status !== 'historical').length;
 
   const classCount = useMemo(() => {
     const counts = new Map();
@@ -409,34 +419,50 @@ function CompilingOpcodeDirectory({ rows }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const revealRow = useCallback((row) => {
+    // A deep link or a search can reveal a row past the compact group limit.
+    // Keep that row available when its details close or the filter clears.
+    const limit = GROUP_LIMIT[row.category];
+    if (limit && rows.filter((entry) => entry.category === row.category).indexOf(row) >= limit) {
+      setExpanded((prev) => prev.has(row.category) ? prev : new Set(prev).add(row.category));
+    }
+    setOpenName(row.name);
+  }, [rows]);
+
   useEffect(() => {
     function fromHash() {
       let hash;
       try { hash = decodeURIComponent(window.location.hash || ''); } catch { return; }
       if (!hash.startsWith('#op-')) return;
       const name = hash.slice(4);
-      if (!rows.some((row) => row.name === name)) return;
+      const row = rows.find((entry) => entry.name === name);
+      if (!row) return;
       setQuery('');
       setActiveClass('all');
       setBuildsOnly(false); setFixture('');
-      setOpenName(name);
-      requestAnimationFrame(() => {
-        document.getElementById(`op-${name}`)?.scrollIntoView({ block: 'center' });
-      });
+      revealRow(row);
+      setFocusRequest({ hash });
     }
     fromHash();
     window.addEventListener('hashchange', fromHash);
     return () => window.removeEventListener('hashchange', fromHash);
-  }, [rows]);
+  }, [rows, anchorRequest, revealRow]);
+
+  useLayoutEffect(() => {
+    if (!focusRequest) return;
+    const target = document.getElementById(focusRequest.hash.slice(1));
+    target?.querySelector('.lx-op-hit')?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }, [focusRequest]);
 
   const narrowed = Boolean(query.trim()) || activeClass !== 'all' || buildsOnly || fixture;
   function visibleRows(group) {
     const limit = GROUP_LIMIT[group.id];
     if (!limit || narrowed || expanded.has(group.id)) return group.rows;
-    if (openName && group.rows.some((row) => row.name === openName)) return group.rows;
     return group.rows.slice(0, limit);
   }
 
+  const shown = groups.reduce((sum, group) => sum + visibleRows(group).length, 0);
   const list = groups.length === 0 ? (
     <div className="lx-empty">
       <p>No opcode matches that.</p>
@@ -462,7 +488,7 @@ function CompilingOpcodeDirectory({ rows }) {
                 row={row}
                 query={query}
                 open={openName === row.name}
-                onToggle={() => setOpenName((cur) => (cur === row.name ? null : row.name))}
+                onToggle={() => openName === row.name ? setOpenName(null) : revealRow(row)}
               />
             ))}
           </div>
@@ -513,7 +539,7 @@ function CompilingOpcodeDirectory({ rows }) {
               <option value="visual">Visual projects</option>
             </select>
           </label>
-          <p className="lx-rail-count" aria-live="polite">{filtered.length} of {rows.length} shown</p>
+          <p className="lx-rail-count" aria-live="polite">{shown} of {rows.length} shown</p>
           <div className="lx-filters" role="group" aria-label="Opcode groups">
             {filters.map((f) => (
               <button
@@ -541,13 +567,15 @@ function CompilingOpcodeDirectory({ rows }) {
           <p className="lx-section-lede">
             Open any byte to check its stack, execution context and limits. Filter by examples that contain the instruction.
             Pushed data does not count. Compiler output alone cannot establish that a path runs or that a wallet can spend it.
+            Build emits OpReturn, counted here under “Fails if run”.
           </p>
           <div className="lx-legend">
-            <span className="lx-pill lx-pill-build">Build rule {compilingCount}</span>
+            <span className="lx-pill lx-pill-build">Build rule {buildCount}</span>
             <span className="lx-pill lx-pill-studio">Compiles in Studio {studioCount}</span>
             <span className="lx-pill lx-pill-same">Same logic compiles {sameCount}</span>
             <span className="lx-pill lx-pill-runs">Runs on Kaspa {runsCount}</span>
             <span className="lx-pill lx-pill-warn">Fails if run {failsCount}</span>
+            <span className="lx-pill lx-pill-off">Historical inspection only {historicalCount}</span>
             <span className="lx-pill lx-pill-off">Does not run {offCount}</span>
           </div>
         </div>
@@ -559,7 +587,8 @@ function CompilingOpcodeDirectory({ rows }) {
 
 function OpcodeHero({ rows }) {
   const compiling = rows.filter((row) => row.button).length;
-  const executes = rows.filter((row) => ['build', 'studio', 'same', 'runs'].includes(row.status.id)).length;
+  // The node admits five traps that always fail when reached. Covex authoring policy is separate.
+  const executes = rows.filter((row) => row.executes && !FAILS_WHEN_RUN.has(row.name)).length;
   const kip = rows.filter((row) => row.kip).length;
   return (
     <header className="lx-hero">
@@ -568,11 +597,12 @@ function OpcodeHero({ rows }) {
         Every opcode Kaspa <span className="text-kaspa-green light:text-teal-700">names</span>.
       </h1>
       <p className="lx-lede">
-        Look up a byte, inspect its stack effect and see how to write it. The examples below show how small spending rules compile. A valid instruction still needs the right inputs and transaction context.
+        Look up a byte, inspect its stack effect and see how to write it. Execution depends on the inputs and transaction context.
+        The node count includes 0xa6. Covex keeps that byte for historical inspection only.
       </p>
       <div className="lx-stats">
         <Stat value={rows.length} label="byte values" />
-        <Stat value={executes} label="executable in context" />
+        <Stat value={executes} label="can run in Rusty Kaspa v2.1.0" />
         <Stat value={compiling} label="emitted by Build rules" tone="lx-stat-accent" />
         <Stat value={kip} label="covenant era opcodes" />
       </div>
@@ -580,12 +610,13 @@ function OpcodeHero({ rows }) {
         {PAGE_LINKS.map(([href, label]) => (
           <a key={href} href={href} className="lx-jump-link">{label}<ArrowRight size={14} aria-hidden="true" /></a>
         ))}
+        <Link className="lx-jump-link" to="/roadmap#opcodes">Research proposals<ArrowRight size={14} aria-hidden="true" /></Link>
       </nav>
     </header>
   );
 }
 
-function MachineCard({ machine, index }) {
+function MachineCard({ machine, index, onOpcode }) {
   const fn = chip(machine.rule);
   const opcodes = opcodesFor(machine.rule);
   return (
@@ -600,7 +631,7 @@ function MachineCard({ machine, index }) {
       <div className="lx-machine-foot">
         {opcodes.length > 0 ? (
           <p className="lx-machine-ops">
-            {opcodes.map((name) => <a key={name} href={`#op-${name}`} className="lx-op-chip">{name}</a>)}
+            {opcodes.map((name) => <a key={name} href={`#op-${name}`} className="lx-op-chip" onClick={onOpcode}>{name}</a>)}
           </p>
         ) : null}
         {fn ? <p className="lx-machine-rule">Build rule: {fn.label}.</p> : null}
@@ -631,6 +662,14 @@ const COMPILER_LIMITS = [
 
 export default function OpcodeCookbook() {
   const rows = useMemo(() => cookbookOpcodeRows(), []);
+  const [anchorRequest, setAnchorRequest] = useState(0);
+  function revisitOpcode(event) {
+    // Following the current fragment again produces no hashchange.
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || event.currentTarget.hash !== window.location.hash) return;
+    event.preventDefault();
+    setAnchorRequest((id) => id + 1);
+  }
   return (
     <div className="lx-page opx-root relative pb-24">
       <div className="lx-wrap">
@@ -648,7 +687,7 @@ export default function OpcodeCookbook() {
             <p className="lx-body"><b>Size.</b> The consensus element limit since Toccata is 1,000,000. boundedRefund.js and cushionMarket.js still refuse a redeem longer than 520 bytes. That limit is local to those two files.</p>
           </div>
         </section>
-        <CompilingOpcodeDirectory rows={rows} />
+        <CompilingOpcodeDirectory rows={rows} anchorRequest={anchorRequest} />
 
         <section id="compiling-locks" className="lx-block" aria-labelledby="compiling-locks-title">
           <div className="lx-section-head">
@@ -658,7 +697,7 @@ export default function OpcodeCookbook() {
           </div>
           <ol className="lx-machines">
             {MACHINES.map((machine, index) => (
-              <MachineCard key={machine.title} machine={machine} index={index} />
+              <MachineCard key={machine.title} machine={machine} index={index} onOpcode={revisitOpcode} />
             ))}
           </ol>
         </section>

@@ -1,5 +1,6 @@
 import { opcodeLibrary } from './opcodeChoices.js';
-import { isRawRedeemHex, resolveKaspaScript } from './opcodeScript.js';
+import { decodeKaspaScript, isRawRedeemHex, resolveKaspaScript } from './opcodeScript.js';
+import { opcodeReadiness } from './opcodePolicy.js';
 import { normalizeScriptHex, scriptDefect } from './kaspaScript.js';
 import { instructionLocations } from './nativeInspection.js';
 
@@ -135,7 +136,7 @@ export function completions(source, language, at) {
   if (raw && (isRawRedeemHex(source) || start > 0 && !/[\s,]/.test(source[start-1]))) return [];
   const normalize = value => raw ? value.toLowerCase().replace(/^op_?/, '') : value.toLowerCase();
   const names = raw
-    ? opcodeLibrary.filter(r=>r.fragment && r.gate!=='Trap' && (!r.byte || r.byte>0x4e)).map(r=>r.name)
+    ? opcodeLibrary.filter(r=>r.fragment && opcodeReadiness(r.byte,'author').allowed && r.gate!=='Trap' && (!r.byte || r.byte>0x4e)).map(r=>r.name)
     : [...visible(source,language,at).map(r=>r.name), ...Object.keys(reference[language])];
   const query = normalize(prefix);
   return [...new Set(names)].filter(name => name!==word && normalize(name).startsWith(query))
@@ -144,7 +145,7 @@ export function completions(source, language, at) {
 
 function decodeRaw(source) {
   const raw = isRawRedeemHex(source);
-  const {hex,error} = raw ? {hex:normalizeScriptHex(source)} : resolveKaspaScript(source);
+  const {hex,error} = raw ? {hex:normalizeScriptHex(source)} : decodeKaspaScript(source);
   if (!hex) return {locations:[], issue:error || 'Write an instruction first.'};
   const locations = instructionLocations(hex,{opaque:true,redeem:hex},source);
   const issue = scriptDefect(hex);

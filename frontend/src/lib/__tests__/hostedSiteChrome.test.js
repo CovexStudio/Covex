@@ -48,7 +48,10 @@ describe('hosted covenant sites drop product chrome', () => {
     expect(embed).toContain('min-h-[22rem]');
     expect(embed).toContain('pageLockAddress');
     expect(embed).toContain('pageKitLockedKas');
-    expect(embed).toContain('hopAwareFunding');
+    expect(embed).toContain('previewFunding({cov, live:lockLive, kitKas, alternate})');
+    const preview = readFileSync(new URL('../previewFunding.js', import.meta.url), 'utf8');
+    expect(preview).toContain('hopAwareFunding({cov})');
+    expect(preview).not.toMatch(/hopAwareFunding\([^)]*kitKas/);
     expect(embed).toContain('fetchAddressBalanceSompi');
   });
   it('keeps the lock audit off a designed site and reachable in Details', () => {

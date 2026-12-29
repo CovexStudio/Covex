@@ -13,7 +13,7 @@ import { daaReached } from '../lib/composer/nowDaa.js';
 import { getCurrentNetwork } from '../components/WalletContext';
 import { prepareFunding, requestDeploySignature, submitPreparedDeploy } from '../lib/deploySubmission.js';
 import { localRecordUnsaved, unsavedRecordMessage } from '../lib/ledger/broadcastRecord.js';
-import { fundingAmount } from '../lib/deployQuote.js';
+import { fundingAmount, legacyKasDecimal, lockedSompiFromKas } from '../lib/deployQuote.js';
 import CoinNote from '../components/CoinNote.jsx';
 /* eslint-disable react-refresh/only-export-components -- this module co-exports its page component with the related redeem-routing constants/helpers (NONCUSTODIAL_REDEEM_KINDS / isLocallySignableRedeem) that tests pin. That only affects dev Fast Refresh granularity, never the production build or tests; the helpers are tiny and live next to the routing they drive. */
 import { readFrameCall, readFrameCoin, runFrameCall } from '../lib/claim/frameCall.js'; // covexstudio
@@ -69,12 +69,16 @@ import LiveTrackersBar from '../components/LiveTrackersBar.jsx';
 // to keep the initial covenant page load lean for regular viewers.
 const CovexTerminal = lazy(() => import('../components/CovexTerminal'));
 import { apiUrl } from '../lib/apiBase';
+import { historyCount, historyNotice, useActivityHistory } from '../lib/covenantActivityHistory.js';
 import { pacedFetch } from '../lib/edgeReadPace.js';
 import { spendStep } from '../lib/spendStep.js';
 import { fetchChessTable, postChessTable } from '../lib/chessEvent/tableSync';
 import { fetchStudioMarketQuote, resolveMarketSymbol } from '../lib/studioMarketFeed.js';
 import { isUploadedImg } from '../lib/uploadedImage.js';
 import { liveLockFromConfig, liveLockId, liveLockRecord, lockIsEmpty, pageLockAddress, publishLiveLock, reuseFamily } from '../lib/covenantReuse.js';
+import { holdingKas } from '../lib/explorerResponse.js';
+import { useTicketApproval } from '../components/useTicketApproval.js';
+import { TicketProtection } from '../components/TicketRecovery.jsx';
 import { useRaffleObservation } from '../components/useRaffleObservation.js';
 import { buyPublishedRaffleTicket, publishedRaffleKit } from '../lib/rafflePageBuy.js';
 import { payerFromClick } from '../lib/walletClick.js';
@@ -127,7 +131,7 @@ function recordedDeployerAddr(c) {
   return raw;
 }
 
-import { Layers, Terminal, TerminalSquare, Lock, ShieldCheck, ExternalLink, BadgeCheck, LayoutTemplate, Code2, Check, Share2, Clock, RefreshCw } from '../lib/routeIcons.js';
+import { Layers, Terminal, TerminalSquare, Lock, ShieldCheck, ExternalLink, BadgeCheck, LayoutTemplate, Code2, Check, Share2, Clock } from '../lib/routeIcons.js';
 import { useHostedSiteChrome, covenantHasCustomSurface } from '../lib/hostedSiteChrome.js';
 import ShareEmbedModal from '../components/ShareEmbedModal';
 import { covenantDisplayName, creatorConfig } from '../lib/covenantName.js';
@@ -142,7 +146,10 @@ import { builtOnCovex, puckHasSpendControls } from '../lib/covenantOrigin.js';
 import { auditCovenant, oneKeyPageNote } from '../lib/covenantAudit.js';
 import { gradeDisclosure } from '../lib/covenantDisclosure.js';
 import { humanizeCovenantType } from '../lib/covenantType.js';
-import { formatKasExact } from '../lib/format.js';
+import { explorePageKey, exploreRowId } from '../lib/explorePageKey.js';
+import { detailKas, indexedCovenantId, readIndexedStudioSettings, readCovenantDetail, refreshedFunding } from '../lib/covenantDetailRead.js';
+import { CovenantUnavailable } from '../components/CovenantUnavailable.jsx';
+export { CovenantUnavailable };
 import { TIER_MARK, PAID_TIERS, tierKeyFor } from '../lib/tierPalette.js';
 import { BADGE_TEXT } from '../lib/enforcement-palette.js';
 import { actionLabel } from '../lib/actionLabels.js';
@@ -266,17 +273,23 @@ export const safeCreatorBackdrop = (theme) => {
   const known = getPresets().find((p) => presetBackdrop(p) === theme.backdrop_css);
   return known ? presetBackdrop(known) : '';
 };
+function creatorPayment(amountKas) {
+  const text = typeof amountKas === 'number' ? legacyKasDecimal(amountKas) : amountKas;
+  const sompi = safeUint(lockedSompiFromKas(text));
+  return sompi ? { sompi, kas: exactKasFromSompi(sompi) } : null;
+}
+
 export function creatorTransferReview(to, amountKas, indexedAddress) {
   if (typeof to !== 'string' || !/^kaspa:[a-z0-9]{40,120}$/.test(to)) return null;
-  const n = Number(amountKas);
-  const sompi = Math.round(n * 1e8);
-  if (!Number.isFinite(n) || n <= 0 || !Number.isSafeInteger(sompi) || sompi < 1) return null;
+  const payment = creatorPayment(amountKas);
+  if (!payment) return null;
+  const { sompi, kas } = payment;
   const relation = to === indexedAddress
     ? "This is the covenant's indexed address."
     : "This is NOT the covenant's indexed address. It is an ordinary wallet transfer to another address.";
   return {
     sompi,
-    message: `A creator-authored page requests a KAS transfer.\n\nAmount: ${(sompi / 1e8).toFixed(8)} KAS\nRecipient: ${to}\n\n${relation}\n\nContinue to your wallet for final approval?`,
+    message: `A creator-authored page requests a KAS transfer.\n\nAmount: ${kas} KAS\nRecipient: ${to}\n\n${relation}\n\nContinue to your wallet for final approval?`,
   };
 }
 const ARMED_SWITCH_KEY = 'covex-armed-switch';
@@ -293,18 +306,31 @@ function writeArmedSwitch(record) {
   try { sessionStorage.setItem(ARMED_SWITCH_KEY, JSON.stringify(record)); } catch { /* private mode */ }
 }
 export function studioSpendTarget(covenant, requestedTxId, extraAllowedTxIds = []) {
-  const pageTx = String(covenant?.tx_id || '').split(':')[0].toLowerCase();
-  const liveTx = liveLockId(covenant);
-  const requested = String(requestedTxId || liveTx || pageTx).split(':')[0].toLowerCase();
-  const extras = (Array.isArray(extraAllowedTxIds) ? extraAllowedTxIds : [])
-    .map((id) => String(id || '').split(':')[0].toLowerCase())
-    .filter((id) => /^[0-9a-f]{64}$/.test(id));
-  const allowed = requested === pageTx || (liveTx && requested === liveTx) || extras.includes(requested);
-  const redeem = requested === liveTx
-    ? liveLockFromConfig(covenant?.custom_ui_config).lock?.redeem_script_hex
-    : covenant?.redeem_script_hex;
-  if (!/^[0-9a-f]{64}$/.test(requested) || !allowed || !redeem) return null;
-  return requested;
+  const page = indexedCovenantId(covenant);
+  const linked = liveLockFromConfig(covenant?.custom_ui_config).lock;
+  const live = indexedCovenantId(linked);
+  if (!page || (linked?.tx_id && !live)) return null;
+  const requested = requestedTxId === undefined ? live || page : requestedTxId;
+  const point = explorePageKey(requested);
+  if (!point) return null;
+  const followed = Array.isArray(extraAllowedTxIds) &&
+    extraAllowedTxIds.some(tx_id => indexedCovenantId({tx_id}, requested));
+  const selected = indexedCovenantId(linked, requested) ? linked :
+    (indexedCovenantId(covenant, requested) || followed) ? covenant : null;
+  // The wire field carries just the transaction hash. pageSourceFor
+  // separately checks the original reference against the selected coin.
+  return selected?.redeem_script_hex ? point.hash : null;
+}
+
+function readPageSettings(row, requested, signal) {
+  return readIndexedStudioSettings(row, requested, async path => {
+    try {
+      const response = await fetch(apiUrl(path), { signal, cache:'no-store' });
+      if (!response.ok) return null;
+      const body = await response.json();
+      return body?.success === false || body?.error ? null : body;
+    } catch { return null; }
+  });
 }
 const exactKasFromSompi = (value) => {
   const n = uint64(value);
@@ -453,6 +479,42 @@ export function unlockConditionSummary(covenant) {
   return 'Spend paths are defined by the covenant redeem script on-chain.';
 }
 
+// The inline terminal is already in the document. Move keyboard focus with
+// the scroll instead of marking it as an open sheet that cannot be closed.
+function focusInlineDetails() {
+  const section = document.getElementById('covenant-terminal');
+  if (!section) return;
+  section.focus({ preventScroll: true });
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  section.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+  // Browser scrolls that revealed the trigger can finish a few frames later.
+  // Never correct a jump after new input, a change of focus or navigation.
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const options = { passive: true, capture: true, signal: controller.signal };
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    window.addEventListener(type, cancel, options);
+  }
+  section.addEventListener('blur', cancel, options);
+  let frames = reduced ? 6 : 1;
+  function settle() {
+    if (controller.signal.aborted || document.activeElement !== section) return cancel();
+    const rect = section.getBoundingClientRect();
+    if (rect.top >= window.innerHeight || rect.bottom <= 0) {
+      section.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    if (--frames) window.requestAnimationFrame(settle);
+    else cancel();
+  }
+  if (reduced) window.requestAnimationFrame(settle);
+  else {
+    // Let an ordinary smooth jump finish. A missed jump must still reveal
+    // the focused section when the compositor cancels that animation.
+    const timer = window.setTimeout(settle, 850);
+    controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true });
+  }
+}
+
 // One fact tile in the artifact header grid. Tiles carry their own surface so
 // the gap-px parent renders hairline grid lines, mempool-style density.
 function FactTile({ label, span = '', children }) {
@@ -524,6 +586,7 @@ export function VerifiedTierPanel({ tier }) {
 export function CovenantFactsHeader({
   covenant,
   actions = [],
+  historyState = 'ready',
   status = 'Unverified',
   lockedKas = null,
   holdingAddress = '',
@@ -640,10 +703,8 @@ export function CovenantFactsHeader({
       {/* Fact grid: the first fact sits directly under the identity row. */}
       <div className="covenant-facts-grid mt-5 grid grid-cols-2 md:grid-cols-4 gap-px rounded-xl overflow-hidden border border-white/[0.07] light:border-slate-200 bg-white/[0.07] light:bg-slate-200">
         <FactTile label={lockedLabel || (lockedIsVerified ? 'Locked now' : 'Value at deploy')}>
-          {/* Same formatter as the explorer card, so the two surfaces cannot print two
-              different numbers for one covenant (12.5K here against 12,500 there). */}
-          <span className="font-mono tabular-nums font-bold text-base sm:text-lg">
-            {formatKasExact(lockedValue)} <span className="text-[11px] font-bold text-gray-400 light:text-slate-500">KAS</span>
+          <span className="font-mono tabular-nums font-bold text-base [overflow-wrap:anywhere] sm:text-lg">
+            {detailKas(lockedValue)} <span className="text-[11px] font-bold text-gray-400 light:text-slate-500">KAS</span>
           </span>
           {lockedHint ? (
             <div className="text-[10px] text-gray-500 light:text-slate-500 mt-0.5">{lockedHint}</div>
@@ -657,7 +718,7 @@ export function CovenantFactsHeader({
           </span>
         </FactTile>
         <FactTile label="Indexed actions">
-          <span className="font-mono tabular-nums font-bold text-base sm:text-lg">{actions.length.toLocaleString()}</span>
+          <span className="font-mono tabular-nums font-bold text-base sm:text-lg">{historyCount(historyState, actions.length).toLocaleString()}</span>
         </FactTile>
         <FactTile label="Deployed">
           <span className="font-mono tabular-nums text-xs sm:text-sm">{deployedLabel}</span>
@@ -703,65 +764,19 @@ export function CovenantFactsHeader({
       {/* Latest activity: the most recent indexed on-chain action, one row. */}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono min-w-0">
         <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 light:text-slate-500">Latest activity</span>
+        {historyNotice(historyState) && <span className="text-gray-400 light:text-slate-500">{historyNotice(historyState)}</span>}
         {latest ? (
           <>
             <span className={`font-bold ${latestMeta.c}`}>{latestMeta.t}</span>
             {latest.detail && <span className="text-gray-500 light:text-slate-500 truncate max-w-full sm:max-w-[46ch]">{latest.detail}</span>}
-            {latest.amount_kaspa > 0 && <span className="text-white light:text-slate-900 tabular-nums">{latest.amount_kaspa.toLocaleString()} KAS</span>}
+            {latest.amount_kaspa > 0 && <span className="text-white light:text-slate-900 tabular-nums">{detailKas(latest.amount_kaspa)} KAS</span>}
             {latest.timestamp && <span className="text-gray-600 light:text-slate-500">{new Date(latest.timestamp * 1000).toLocaleString()}</span>}
           </>
-        ) : (
+        ) : !historyNotice(historyState) && (
           <span className="text-gray-500 light:text-slate-500">No on-chain actions indexed yet.</span>
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * The two ways this page can end up with no covenant to show, told apart.
- *
- * They were one state and one screen: every rejection, a 404 and a dead socket
- * alike, became setCovenant(null) and rendered "this id does not exist on the
- * BlockDAG" with no control but "Return to Explorer". The backend restarts on
- * every deploy, so a covenant holding real KAS could answer 502 for a few
- * seconds and this page would tell its owner, on a trust surface, that their
- * covenant is not on the chain. It also could not recover: the 20s poller
- * merges into a non-null covenant, so null stayed null until a manual reload.
- *
- * 'missing'    the index answered, and it has no such id. The old copy, which
- *              is only honest when the record was actually read.
- * 'unreadable' the record could not be read (network down, 5xx, a restart
- *              mid-request). Says what is true, and offers the retry.
- */
-export function CovenantUnavailable({ reason = 'missing', onRetry = null }) {
-  const unreadable = reason === 'unreadable';
-  return (
-    <div className="mx-auto max-w-3xl px-5 py-24 text-center">
-      <div className="relative">
-        <div className="relative z-10">
-          <h1 className="h-display text-white light:text-slate-900">
-            <GreenWord text={unreadable ? 'Covenant could not be loaded' : 'Covenant not found'} />
-          </h1>
-          <p className="lede mx-auto mt-5 max-w-xl">
-            {unreadable
-              ? 'We could not read this covenant record just now. That is Covex failing to reach its index, not a statement about the BlockDAG: the covenant may be perfectly fine. Try again in a moment.'
-              : 'We could not locate a covenant for this link. It may have been mistyped, or this id does not exist on the BlockDAG.'}
-          </p>
-        </div>
-        {unreadable && onRetry ? (
-          <div className="relative z-10 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => onRetry()}
-              className="btn-shimmer inline-flex items-center gap-2 px-6 py-2.5 rounded-xl border border-kaspa-green/40 text-kaspa-green text-sm font-bold hover:bg-kaspa-green/10 transition-colors"
-            >
-              <RefreshCw size={16} /> Try again
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </div>
   );
 }
 
@@ -818,7 +833,14 @@ export default function CovenantInteractive() {
   // "Try again" re-runs the real request instead of decorating a dead end.
   const [fetchNonce, setFetchNonce] = useState(0);
   const [amount, setAmount] = useState('');
-  const { address, activeWalletId, appNetwork, networkMismatch, balance, sendPayment, buildUri, prepareWalletWindow, signalWalletBusy, clearWalletBusy, hostedWalletNeedsClick, signCovenantDeploy, signCovenantSpend, signTransactionInputs, sendKaspa, canSignCovenant, covenantSignReason, connect } = useWallet();
+  const connectedWallet = useWallet();
+  const ticket = useTicketApproval(connectedWallet);
+  const cancelTicket = useRef(ticket.cancel);
+  useEffect(() => {
+    const cancel = cancelTicket.current;
+    return () => { cancel(); };
+  }, [id]);
+  const { address, activeWalletId, appNetwork, networkMismatch, balance, sendPayment, buildUri, prepareWalletWindow, signalWalletBusy, clearWalletBusy, hostedWalletNeedsClick, signCovenantDeploy, signCovenantSpend, signTransactionInputs, sendKaspa, canSignCovenant, covenantSignReason, connect } = connectedWallet;
 
   // Studio and creator tools: the wallet that deployed it, or the wallet recorded
   // as owner on a successful claim (crawled rows often have an empty creator_addr).
@@ -902,26 +924,7 @@ export default function CovenantInteractive() {
     }
   };
 
-  const [actions, setActions] = useState([]);
-  // ActivityFeed and Leaderboard both gate their skeletons on `live.loading`, and this page
-  // never supplied it. So for the whole duration of the fetch below, a busy covenant rendered
-  // the creator's own empty-state copy ("No on-chain actions yet. Be the first to interact.")
-  // and a "0 on-chain" pill, then flipped to fifty real rows when the response landed. The
-  // Studio preview always passed the flag, so the creator could never see this on the surface
-  // where they were designing it: the preview was strictly MORE honest than the live page.
-  const [actionsLoading, setActionsLoading] = useState(true);
-  useEffect(() => {
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset on an id change, so an SPA navigation to another covenant re-arms the skeleton); React Compiler perf advisory, not a render-loop bug
-    setActionsLoading(true);
-    setActions([]);
-    fetch(apiUrl(`/covenants/${encodeURIComponent(id)}/actions`))
-      .then((r) => r.json())
-      .then((d) => { if (!cancelled) setActions(Array.isArray(d.actions) ? d.actions : []); })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setActionsLoading(false); });
-    return () => { cancelled = true; };
-  }, [id]);
+  const { actions, historyState } = useActivityHistory(id, fetchNonce, 8000);
 
   // The EXTERNAL resolver key this covenant is actually bound to, surfaced to designed pages as
   // {{oracle_pubkey}}. MVP CUT: this used to come from GET /api/oracle/pubkey - "the Covex resolver
@@ -931,36 +934,28 @@ export default function CovenantInteractive() {
   // its redeem script. Resolves to '' (rendered hidden) when the covenant binds no resolver, so a
   // designed page shows an empty state rather than a borrowed identity.
   const oraclePubkey = useMemo(() => boundResolverKey(covenant), [covenant]);
+  const pageOrigin = useRef(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
     setLoading(true);
+    pageOrigin.current = null;
     let cancelled = false;
-    fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`))
-      .then((r) => {
-        if (r.ok) return r.json();
-        // The status is carried, not flattened: only 404 licenses the page to say
-        // this id is not on the BlockDAG. Everything else is a read failure.
-        const err = new Error(`HTTP ${r.status}`);
-        err.httpStatus = r.status;
-        throw err;
-      })
-      .then(async (d) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal: controller.signal })
+      .then(readCovenantDetail)
+      .then(async (c) => {
+        clearTimeout(timeout);
         if (cancelled) return;
-        const c = (d && d.covenant) || null;
-        if (!c) {
-          setCovenant(null);
-          setLoadFailure('missing');
-          return;
-        }
+        if (!indexedCovenantId(c, id)) throw new Error('The indexed covenant does not match this page.');
+        pageOrigin.current = exploreRowId(c);
         try {
-          const configId = String(id || '').split(':')[0];
           const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
           try {
-            const r = await fetch(apiUrl(`/terminal-config/${encodeURIComponent(configId)}`), ctrl ? { signal: ctrl.signal } : undefined);
-            if (r.ok) {
-              const t = await r.json();
+            const t = await readPageSettings(c, id, ctrl?.signal);
+            if (t) {
               const html = t.ui_html || t.config?.custom_ui_html || t.config?.custom_ui_code || '';
               if (t.config && typeof t.config === 'object') {
                 c.custom_ui_config = { ...(c.custom_ui_config || {}), ...t.config };
@@ -985,50 +980,43 @@ export default function CovenantInteractive() {
         setCovenant(null);
         setLoadFailure(e && e.httpStatus === 404 ? 'missing' : 'unreadable');
       })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => {
+        clearTimeout(timeout);
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timeout);
+    };
   }, [id, fetchNonce]);
 
   // Live refresh: keep on-chain figures (amount locked, status, activity) current so
-  // custom pages show real-time data. Polls every 20s and merges ONLY the volatile
+  // custom pages show real-time data. Polls every 8s and merges ONLY the volatile
   // fields, so it never clobbers a creator's in-progress UI edits held in state.
   useEffect(() => {
-    if (!id) return;
+    if (!id || loading) return;
     let cancelled = false;
+    let current = 0;
     const tick = () => {
+      const reading = ++current;
       fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`))
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          const f = d && d.covenant;
-          if (cancelled || !f) return;
-          // Adopt the whole record when there is none yet. This merge used to be
-          // written `c ? {...} : c`, which meant a page that failed its first load
-          // could never come back: the poll would fetch the covenant successfully
-          // every 20s and throw it away, leaving a false "not found" on screen
-          // until the visitor reloaded by hand.
-          setCovenant((c) => (c ? {
-            ...c,
-            amount_kaspa: f.amount_kaspa,
-            current_balance_kas: f.current_balance_kas,
-            is_active: f.is_active,
-            spendable: f.spendable,
-            spent_tx_id: f.spent_tx_id,
-            finality: f.finality,
-            block_daa_score: f.block_daa_score,
-            timestamp: f.timestamp,
-          } : f));
+        .then(readCovenantDetail)
+        .then((f) => {
+          if (cancelled || reading !== current) return;
+          if (!indexedCovenantId(f, id) || (pageOrigin.current && pageOrigin.current !== exploreRowId(f))) {
+            setCovenant(null);
+            setLoadFailure('unreadable');
+            return null;
+          }
+          pageOrigin.current = exploreRowId(f);
+          // Adopt the full record on recovery, then refresh only volatile fields.
+          setCovenant((c) => (c ? { ...c, ...refreshedFunding(f) } : f));
           setLoadFailure(null);
+          return readPageSettings(f, id);
         })
-        .catch(() => {});
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}/actions`))
-        .then((r) => r.json())
-        .then((d) => { if (!cancelled) setActions(Array.isArray(d.actions) ? d.actions : []); })
-        .catch(() => {});
-      const configId = String(id || '').split(':')[0];
-      fetch(apiUrl(`/terminal-config/${encodeURIComponent(configId)}`))
-        .then((r) => (r.ok ? r.json() : null))
         .then((t) => {
-          if (cancelled || !t?.config) return;
+          if (cancelled || reading !== current || !t?.config) return;
           setCovenant((c) => {
             if (!c) return c;
             const theme = t.config.theme || c.custom_ui_config?.theme;
@@ -1047,7 +1035,7 @@ export default function CovenantInteractive() {
     };
     const iv = setInterval(tick, 8000);
     return () => { cancelled = true; clearInterval(iv); };
-  }, [id]);
+  }, [id, fetchNonce, loading]);
 
   // Scope live observations to the active lock and viewer. Failed or
   // suspended requests cannot keep a previous balance or enable an action.
@@ -1114,7 +1102,7 @@ export default function CovenantInteractive() {
     trackingFollow ? liveFollow.outpoint_index : (liveLockTx ? lock.outpoint_index : covenant?.outpoint_index));
   const showSettledSpend = Boolean(covenant?.spent_tx_id) && !reuseContinues && !(followBal > 0);
   const spendLock = trackingFollow ? liveFollow : firstLock;
-  const spendTxId = spendLock?.tx_id;
+  const spendTxId = indexedCovenantId(spendLock) || spendLock?.tx_id;
   const spendScope = [id, activeWalletId, appNetwork, network, !!networkMismatch, startTx, startIndex,
     startRedeem, lockAddr, spendTxId, spendLock?.outpoint_index, spendLock?.redeem_script_hex].join('|');
   const spendReview = useWalletReview(spendScope, address);
@@ -1160,21 +1148,10 @@ export default function CovenantInteractive() {
   // an invented number. Per-side pool / odds and event times only appear when the
   // record genuinely carries them (a market anchor or a creator-published config).
   const liveData = useMemo(() => {
-    if (!covenant) return { loading: actionsLoading };
+    if (!covenant) return { loading:true, historyState:'loading' };
     // Keep an unavailable observation distinct from a spent coin or the original deposit.
     const locked = lockedIsVerified ? lockedKas : 'Unavailable';
 
-    // Normalize the indexed on-chain action log into stable rows for ActivityFeed /
-    // Leaderboard. Field names mirror what /covenants/:id/actions returns, with safe
-    // fallbacks; no row is synthesized.
-    const acts = (Array.isArray(actions) ? actions : []).map((a) => ({
-      label: a.label || a.action || a.type || 'Action',
-      detail: a.detail || '',
-      address: a.address || a.from || a.creator || a.bettor_addr || '',
-      amount_kaspa: Number(a.amount_kaspa ?? a.amount ?? 0) || 0,
-      timestamp: a.timestamp != null ? Number(a.timestamp) : null,
-      daa_score: a.daa_score != null ? Number(a.daa_score) : (covenant.block_daa_score || null),
-    }));
 
     // Pool: total locked is always real (it is the indexed UTXO balance). Per-outcome
     // pools only exist on market-style records; read them defensively and omit when
@@ -1219,14 +1196,15 @@ export default function CovenantInteractive() {
       // the 20s refresh poll: `live.loading && rows.length === 0` is the block's condition, so
       // re-arming it every poll would make a genuinely empty covenant flip out of its honest
       // empty state and back into skeletons forever.
-      loading: actionsLoading,
+      loading: historyState === 'loading',
+      historyState,
       name: covenantDisplayTitle(covenant),
       // From the chain (live read, else the backend's verified balance), not from the archival flag.
       status: eventPageStatus,
       network: covenant.network || 'mainnet',
       amount_kaspa: locked,
       total_locked: typeof locked === 'number' ? locked.toLocaleString(undefined, { maximumFractionDigits: 8 }) + ' KAS' : locked,
-      tx_count: actions.length,
+      tx_count: historyCount(historyState, actions.length),
       raffle: raffleLive || null,
       raffle_pending: !!raffleLive?.pending,
       raffle_filled: raffleLive ? String(raffleLive.filled) : (liveProfile?.kind === 'raffle_lucky' || liveProfile?.kind === 'raffle_ten' ? '0' : ''),
@@ -1253,7 +1231,7 @@ export default function CovenantInteractive() {
       lock_elapsed: liveProgress ? liveProgress.elapsed : '',
       verified_tier: covenant.verified_tier || 'FREE',
       // Structured live data the premium blocks read off metadata.live.
-      actions: acts,
+      actions,
       pool,
       odds,
       // Flat token mirrors so {{tokens}} bind in any text field. Per-side pool / odds
@@ -1304,7 +1282,7 @@ export default function CovenantInteractive() {
       ...(eventProjection ? { buy_actions_enabled: eventProjection.buy_actions_enabled === true } : {}),
     };
     return eventProjection ? overlayStatusOnStudioLive(payload, eventProjection) : payload;
-  }, [covenant, actions, actionsLoading, oraclePubkey, lockedIsVerified, lockedKas, holdingAddress, eventPageStatus, eventProjection, tipDaa, utxoDaa, liveProgress, liveProfile, raffleLive]);
+  }, [covenant, actions, historyState, oraclePubkey, lockedIsVerified, lockedKas, holdingAddress, eventPageStatus, eventProjection, tipDaa, utxoDaa, liveProgress, liveProfile, raffleLive]);
 
   const lockAudit = useMemo(() => auditCovenant({
     covenant,
@@ -1390,10 +1368,11 @@ export default function CovenantInteractive() {
       blocksAged: liveProgress && Number.isFinite(liveProgress.aged) ? liveProgress.aged : null,
       blocksRemaining: liveProgress && Number.isFinite(liveProgress.remaining) ? liveProgress.remaining : null,
       csvBlocks: csvBlocksFromCovenant(covenant, liveProfile),
-      txCount: Array.isArray(actions) ? actions.length : 0,
+      txCount: ['ready','partial'].includes(historyState) ? actions.length : null,
+      historyState,
       status: eventPageStatus,
     }, '*');
-  }, [lockedKas, tipDaa, liveProgress, covenant, liveProfile, actions, eventPageStatus]);
+  }, [lockedKas, tipDaa, liveProgress, covenant, liveProfile, actions, historyState, eventPageStatus]);
   useEffect(() => {
     const onFrameMessage = (e) => {
       if (e.source !== iframeRef.current?.contentWindow) return;
@@ -1537,10 +1516,9 @@ export default function CovenantInteractive() {
       toast.error(depositClosedNote(covenant));
       return;
     }
-    const overrideNum = Number(amtOverride);
-    const amt = Number.isFinite(overrideNum) && overrideNum > 0 ? String(overrideNum) : amount;
-    if (!amt || Number(amt) <= 0) {
-      toast.error('Enter an amount to lock before executing.');
+    const amt = creatorPayment(amtOverride ?? amount)?.kas;
+    if (!amt) {
+      toast.error('Enter a positive KAS amount with at most eight decimal places.');
       return;
     }
     if (!address) {
@@ -1887,9 +1865,10 @@ export default function CovenantInteractive() {
     }
     const dest = String(d.destination || '');
     const live = liveLockFromConfig(covenant?.custom_ui_config);
-    const followTx = String(liveFollow?.tx_id || '').split(':')[0].toLowerCase();
+    const followTx = indexedCovenantId(liveFollow);
     const pageTarget = studioSpendTarget(covenant, d.deployTxId, followTx ? [followTx] : []);
-    const requestedTx = pagePoint(d.deployTxId)?.txid;
+    const requestedPoint = explorePageKey(d.deployTxId);
+    const requestedTx = requestedPoint?.key === requestedPoint?.hash ? requestedPoint?.hash : null;
     const armed = !pageTarget && armedSwitches.current.get(requestedTx);
     const suppliedRedeem = String(d.redeemHex || '').toLowerCase();
     const deployTxId = pageTarget || (armed && suppliedRedeem === armed.redeemHex ? requestedTx : null);
@@ -2146,27 +2125,16 @@ export default function CovenantInteractive() {
       record: { name: covenantDisplayTitle(covenant), tx: covenant.tx_id, hasBalance: lockedIsVerified },
       open: custom && terminalOpen,
       onShare: () => setShareOpen(true),
-      onOpen: () => {
-        if (custom) {
-          setTerminalOpen((value) => !value);
-          return;
-        }
-        setDetailsOpen(true);
-        window.setTimeout(() => {
-          const el = document.getElementById('covenant-terminal');
-          if (!el) return;
-          const sticky = 76 + 56 + 12;
-          const top = window.scrollY + el.getBoundingClientRect().top - sticky;
-          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-        }, 80);
-      },
+      onOpen: custom ? () => setTerminalOpen(value => !value) : focusInlineDetails,
     });
     return () => setSiteDetails(null);
-  }, [loading, covenant, lockedIsVerified, terminalOpen, setSiteDetails]);
+  }, [loading, covenant, terminalOpen, setSiteDetails, lockedIsVerified]);
 
   const handleRaffleTicketBuy = useCallback(async () => {
     const kind = liveProfile?.kind;
     if (kind !== 'raffle_lucky' && kind !== 'raffle_ten') return;
+    const run = ticket.start();
+    if (!run) return;
     try {
       const payer = await payerFromClick({
         address,
@@ -2178,7 +2146,9 @@ export default function CovenantInteractive() {
         connect,
         action: 'buy a ticket',
       });
-      toast.info('Approve the ticket in your wallet.');
+      run.payer = payer;
+      ticket.check(run);
+      toast.info('Checking the ticket price and the latest board.');
       const origin = String(id || '').split(':')[0];
       const result = await buyPublishedRaffleTicket({
         kind,
@@ -2187,20 +2157,32 @@ export default function CovenantInteractive() {
         originTxId: origin,
         originAddress: covenant?.address,
         payerAddress: payer,
-        fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
+        fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet', run.signal),
         fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
         fetchTx: (txId) => fetchTransaction(txId, 'mainnet'),
-        signTransactionInputs,
-        broadcastTransaction,
+        signal: run.signal,
+        protect: async (record, quote) => {
+          await ticket.protect(run, record, `Back up seat ${record.seat}`,
+            `The draw needs this ticket reveal. Keep it private until draw time. The ticket costs ${holdingKas(quote.ticket)} KAS plus a network fee of ${holdingKas(quote.fee)} KAS. Your total is ${holdingKas(quote.debit)} KAS.`);
+          return true;
+        },
+        signTransactionInputs: (wire, indexes) => ticket.signAction(run, wire, indexes),
+        broadcastTransaction: (tx, options) => {
+          ticket.check(run);
+          run.submitting = true;
+          return broadcastTransaction(tx, options);
+        },
       });
       toast.info(`Ticket accepted by the node. Confirmation pending for ${String(result.id).slice(0, 12)}.`);
     } catch (error) {
       if (typeof clearWalletBusy === 'function') clearWalletBusy();
       toast.error(error?.message || 'The ticket was not bought.');
+    } finally {
+      ticket.finish(run);
     }
   }, [
     address, canSignCovenant, clearWalletBusy, connect, covenant, covenantSignReason, id,
-    liveProfile, prepareWalletWindow, signalWalletBusy, signTransactionInputs,
+    liveProfile, prepareWalletWindow, signalWalletBusy, ticket,
   ]);
 
   const handleSwitchBoard = useCallback(async () => {
@@ -2316,9 +2298,13 @@ export default function CovenantInteractive() {
       window.requestAnimationFrame(() => document.getElementById('covenant-interact-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       return;
     }
-    const amt = Number(amountKas);
-    const hasSuggestedAmount = amountKas != null && Number.isFinite(amt) && amt > 0;
-    if (hasSuggestedAmount) setAmount(String(amt));
+    const amt = creatorPayment(amountKas)?.kas;
+    const hasSuggestedAmount = !!amt;
+    if (hasSuggestedAmount) setAmount(amt);
+    if (route === 'deposit' && amountKas != null && amountKas !== '' && !amt) {
+      toast.error('Review the amount. Use a positive KAS decimal with at most eight places.');
+      return;
+    }
     if (route === 'deposit' && hasSuggestedAmount) {
       if (fromPageClick) {
         if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
@@ -2484,7 +2470,7 @@ export default function CovenantInteractive() {
     return (
       <>
         <style>{BUILDER_RAIL_HIDE_CSS}</style>
-        <CovenantUnavailable reason={loadFailure || 'missing'} onRetry={() => setFetchNonce((n) => n + 1)} />
+        <CovenantUnavailable reason={loadFailure} onRetry={() => setFetchNonce((n) => n + 1)} />
       </>
     );
   }
@@ -2741,7 +2727,7 @@ export default function CovenantInteractive() {
           <button
             type="button"
             className="mt-3 inline-flex min-h-11 items-center rounded-full bg-[#49eacb] px-4 text-[13px] font-semibold text-[#04120e]"
-            onClick={() => setTerminalOpen(true)}
+            onClick={hasCustomSurface ? () => setTerminalOpen(true) : focusInlineDetails}
           >
             Open details terminal
           </button>
@@ -2756,6 +2742,7 @@ export default function CovenantInteractive() {
       : 'covenant-page max-w-7xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 pb-[180px] xl:pb-12'}>
       <CoinNote ids={[id]} />
       <PageCoinReview dialog={coinDialog} />
+      {ticket.prompt && <TicketProtection prompt={ticket.prompt} />}
       {walletGate && (
         <div className={`fixed ${hasCustomSurface ? 'top-14' : 'top-[76px]'} inset-x-0 z-[80] px-4 py-3 bg-[#10140f] border-b border-[#49eacb]/40 shadow-lg`}>
           <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center gap-3">
@@ -2802,6 +2789,7 @@ export default function CovenantInteractive() {
         <CovenantFactsHeader
           covenant={covenant}
           actions={actions}
+          historyState={historyState}
           status={eventPageStatus}
           lockedKas={lockedKas}
           holdingAddress={holdingAddress}
@@ -2897,6 +2885,7 @@ export default function CovenantInteractive() {
         <CovenantFactsHeader
           covenant={covenant}
           actions={actions}
+          historyState={historyState}
           status={eventPageStatus}
           lockedKas={lockedKas}
           holdingAddress={holdingAddress}
@@ -3059,11 +3048,11 @@ export default function CovenantInteractive() {
           {/* The creator-designed page is hoisted to a full-width hero section at the top
               of the page (see above the metadata grid), so it leads and has room. */}
 
-          {/* On-chain activity history: everything the indexers have seen for this covenant */}
-          {actions.length > 0 && (
+          {(actions.length > 0 || historyNotice(historyState)) && (
             <div className="py-5">
               <Separator className="mb-5 light:bg-slate-200" />
               <p className="text-[13px] font-semibold text-[#f7f8fa] mb-3">Activity</p>
+              {historyNotice(historyState) && <p className="mb-2 text-xs text-gray-400 light:text-slate-600">{historyNotice(historyState)}</p>}
               <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
                 {actions.slice().reverse().map((a, i) => {
                   const l = actionLabel(a.action);
@@ -3075,7 +3064,7 @@ export default function CovenantInteractive() {
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                         <span className="min-w-0 break-all text-gray-500 light:text-slate-600">{a.detail}</span>
-                        {a.amount_kaspa > 0 && <span className="text-white light:text-slate-900 tabular-nums">{a.amount_kaspa.toLocaleString()} KAS</span>}
+                        {a.amount_kaspa > 0 && <span className="text-white light:text-slate-900 tabular-nums">{detailKas(a.amount_kaspa)} KAS</span>}
                       </div>
                     </div>
                   );
@@ -3217,7 +3206,7 @@ export default function CovenantInteractive() {
                 ['Covenant Type', humanizeCovenantType(covenant.covenant_type)],
                 ['Script Hash', recordLockHash(covenant) || 'on-chain'],
                 lockedIsVerified
-                  ? ['Locked KAS', `${lockedKas.toLocaleString()} KAS${liveLockedSpent ? ' (spent)' : ''}`]
+                  ? ['Locked KAS', `${detailKas(lockedKas)} KAS${liveLockedSpent ? ' (spent)' : ''}`]
                   : ['Value at deploy', `${deployTimeKas(covenant).toLocaleString()} KAS (balance not verified)`],
                 ['Category', covenant.category || 'General'],
               ].map(([label, value]) => (
@@ -3549,7 +3538,7 @@ export default function CovenantInteractive() {
                         variant="kaspa"
                         size="lg"
                         shimmer
-                        onClick={handleExecute}
+                        onClick={() => handleExecute()}
                         disabled={executing}
                         className="w-full uppercase tracking-wide"
                       >
@@ -3843,6 +3832,7 @@ export default function CovenantInteractive() {
         indexedOnly={indexedOnly}
         tipDaa={tipDaa}
         actions={actions}
+        activityNotice={historyNotice(historyState)}
         open={terminalOpen}
         onOpenChange={setTerminalOpen}
         onShare={() => setShareOpen(true)}

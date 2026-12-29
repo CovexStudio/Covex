@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useHexField, copyDesignValue } from './ideCanvasColor.js';
+import { useHexField, useStudioCopy } from './ideCanvasColor.js';
+import ManualCopy from './ManualCopy.jsx';
+import { loadPreviewFont } from './ideAssets.js';
+import { fontFaceCss } from './ideStyle.js';
 import { usePick } from './ideBus.js';
 import { BLOCKS, blockCode } from './ideBlocks.js';
-import { MOODS, HARMONIES, TEXTURES, LAYOUTS, STACKS, RATIOS, newArt, artCss, replaceArtBlock, fontsIn, typeScale, fluid, okHex, hexOklch, contrast, apca, LAYOUT_KINDS, layoutCode, MOTION_KINDS, motionCode, EASES, SCENES, sceneShader, sceneJs, SCENE_CSS, SOUNDS, playSound, soundJs, addToHtml, addAfterBodyOpen, cssColorsIn, auditCss, hexRgb } from './ideArt.js';
+import { MOODS, HARMONIES, TEXTURES, LAYOUTS, STACKS, RATIOS, newArt, artCss, replaceArtBlock, fontsIn, typeScale, fluid, okHex, hexOklch, contrast, apca, LAYOUT_KINDS, layoutCode, MOTION_KINDS, motionCode, EASES, SCENES, sceneShader, sceneJs, SCENE_CSS, SOUNDS, playSound, soundJs, addToHtml, addAfterBodyOpen, addDesignBlock, cssColorsIn, auditCss, hexRgb } from './ideArt.js';
 
 const TOOLS = [
   ['direction', 'Direction', 'A full look from your mood'],
@@ -37,11 +40,16 @@ function Seg({ label, items, value, onChange }) {
 }
 
 function Code({ text, setToast }) {
+  const { copy, pending, blocked } = useStudioCopy(text);
+  const copyCode = async () => { if (await copy()) setToast('Code copied.'); };
   return (
-    <div className="ide-code-box">
-      <pre className="ide-style-code">{text}</pre>
-      <button type="button" className="ide-chip" onClick={() => copyDesignValue(text, setToast)}>Copy</button>
-    </div>
+    <>
+      <div className="ide-code-box">
+        <pre className="ide-style-code">{text}</pre>
+        <button type="button" className="ide-chip" onClick={copyCode} aria-busy={pending}>Copy</button>
+      </div>
+      {blocked && <ManualCopy text={text} label="Generated code" />}
+    </>
   );
 }
 
@@ -92,9 +100,15 @@ function Specimen({ art }) {
   );
 }
 
+function selectedFaces(fonts, stacks) {
+  return fonts.filter(f => stacks.includes(f.stack))
+    .map(f => fontFaceCss({ family: f.name, file: f.path })).join('');
+}
+
 function Direction({ cid, files, onWrite, setToast, art, setArt, opts, setOpts }) {
-  const fonts = fontsIn(files);
-  const css = useMemo(() => artCss(art), [art]);
+  const fonts = useMemo(() => fontsIn(files), [files]);
+  useFontFaces(files, fonts);
+  const css = useMemo(() => artCss(art, selectedFaces(fonts, [art.display.stack, art.text.stack])), [art, fonts]);
   const toggleMood = (m) => setOpts((o) => { const has = o.moods.includes(m); const next = has ? o.moods.filter((x) => x !== m) : [...o.moods, m].slice(-3); return { ...o, moods: next.length ? next : [m] }; });
   const write = () => {
     const cur = files['style.css']?.text || '';
@@ -147,6 +161,8 @@ function PaletteColor({ label, value, onChange }) {
 
 function ColorTool({ art, onAppend, setToast }) {
   const [seed, setSeed] = useState(art.tokens.accent);
+  const { copyValue, blocked, value } = useStudioCopy(seed);
+  const copyColor = async hex => { if (await copyValue(hex)) setToast('Color copied.'); };
   const [bg, setBg] = useState(art.tokens.bg);
   const o = hexOklch(seed);
   const ramp = [0.16, 0.22, 0.3, 0.4, 0.5, 0.6, 0.7, 0.78, 0.86, 0.93, 0.97].map((L, i) => ({ k: (i + 1) * 50 + (i > 8 ? 50 : 0), hex: okHex(L, Math.min(o.C, 0.02 + o.C * Math.sin(Math.PI * L)), o.h) }));
@@ -160,9 +176,10 @@ function ColorTool({ art, onAppend, setToast }) {
       </div>
       <p className="ide-fine ide-mono">oklch({o.L.toFixed(3)} {o.C.toFixed(3)} {o.h.toFixed(1)})</p>
       <h3 className="ide-h3">Ramp</h3>
-      <div className="ide-ramp">{ramp.map((r) => <button key={r.k} type="button" className="ide-ramp-step" style={{ background: r.hex, color: contrast(r.hex, '#000000') >= contrast(r.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyDesignValue(r.hex, setToast)} aria-label={r.hex + ', copy'}><span>{r.k}</span></button>)}</div>
+      <div className="ide-ramp">{ramp.map((r) => <button key={r.k} type="button" className="ide-ramp-step" style={{ background: r.hex, color: contrast(r.hex, '#000000') >= contrast(r.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyColor(r.hex)} aria-label={r.hex + ', copy'}><span>{r.k}</span></button>)}</div>
       <h3 className="ide-h3">Harmony</h3>
-      <div className="ide-ramp ide-harm">{harmony.map((h, i) => <button key={i} type="button" className="ide-ramp-step" style={{ background: h.hex, color: contrast(h.hex, '#000000') >= contrast(h.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyDesignValue(h.hex, setToast)} aria-label={h.n + ' ' + h.hex + ', copy'}><span>{h.n}</span></button>)}</div>
+      <div className="ide-ramp ide-harm">{harmony.map((h, i) => <button key={i} type="button" className="ide-ramp-step" style={{ background: h.hex, color: contrast(h.hex, '#000000') >= contrast(h.hex, '#ffffff') ? '#000' : '#fff' }} onClick={() => copyColor(h.hex)} aria-label={h.n + ' ' + h.hex + ', copy'}><span>{h.n}</span></button>)}</div>
+      {blocked && <ManualCopy text={value} label="Selected color" />}
       <h3 className="ide-h3">Readable on the background</h3>
       <ul className="ide-contrast">
         {ramp.filter((r) => r.k >= 500).map((r) => { const c = contrast(r.hex, bg); const lc = apca(r.hex, bg); return <li key={r.k}><span className="ide-contrast-sample" style={{ background: bg, color: r.hex }}>Aa</span><span className="ide-mono">{r.k}</span><span className="ide-mono">{c.toFixed(2)} to 1</span><span className="ide-mono">Lc {Math.abs(lc)}</span><Badge ok={c >= 4.5} text={c >= 7 ? 'AAA' : c >= 4.5 ? 'AA' : c >= 3 ? 'Large only' : 'Too low'} /></li>; })}
@@ -193,14 +210,12 @@ function pairScore(dk, tk, same) {
 
 function useFontFaces(files, fonts) {
   useEffect(() => {
-    if (typeof FontFace === 'undefined' || !document.fonts) return undefined;
-    const added = [];
+    const cleanup = [];
     for (const f of fonts) {
       const bytes = files?.[f.path]?.bytes;
-      if (!bytes) continue;
-      try { const ff = new FontFace(f.name, new Uint8Array(bytes).buffer); ff.load().then((x) => { document.fonts.add(x); added.push(x); }).catch(() => {}); } catch { void 0; }
+      if (bytes) cleanup.push(loadPreviewFont(f.name, bytes));
     }
-    return () => { for (const x of added) { try { document.fonts.delete(x); } catch { void 0; } } };
+    return () => cleanup.forEach(dispose => dispose());
   }, [files, fonts]);
 }
 
@@ -248,14 +263,14 @@ function TypeTool({ art, files, onAppend }) {
           </button>
         ))}
       </div>
-      {fonts.length ? <p className="ide-fine">Your fonts in assets are loaded here, so the pairs show them for real.</p> : <p className="ide-fine">Upload a .woff2 in Assets and it joins the pairs, shown in its real shapes.</p>}
+      {fonts.length ? <p className="ide-fine">The stylesheet includes the selected project fonts.</p> : <p className="ide-fine">Upload a WOFF or WOFF2 file in Assets to preview it here.</p>}
       <Seg label="Scale" items={RATIOS} value={ratio} onChange={setRatio} />
       <Slider label="Base" value={base} min={14} max={20} onChange={setBase} suffix="px" />
       <div className="ide-type-spec">
         {sc.slice().reverse().map((s) => <div key={s.step} className="ide-type-row"><span className="ide-mono ide-fine">{s.min}px to {s.max}px</span><span style={{ fontFamily: s.step >= 2 ? d : t, fontSize: Math.min(40, s.min * 1.1) + 'px', lineHeight: 1.1 }}>{s.step >= 2 ? 'Headline' : 'Readable text'}</span></div>)}
       </div>
       <p className="ide-fine">Sizes grow smoothly from a 390 wide phone to a 3840 wide TV, with no breakpoints. Headings balance their lines, text avoids lonely last words, and numbers line up in columns.</p>
-      <button type="button" className="ide-btn ide-btn-mint" onClick={() => onAppend('style.css', css)}>Add to style.css</button>
+      <button type="button" className="ide-btn ide-btn-mint" onClick={() => onAppend('style.css', selectedFaces(fonts, [d, t, lab]) + css)}>Add to style.css</button>
     </div>
   );
 }
@@ -280,11 +295,7 @@ function LayoutTool({ files, activePath, onInsert, onWrite, onAppend, setToast }
   const [name, setName] = useState('hero');
   const [count, setCount] = useState(6);
   const code = layoutCode(kind, { name, count });
-  const putHtml = () => {
-    if (/\.html$/i.test(activePath || '')) { onInsert(code.html); setToast('Put the markup at the cursor.'); return; }
-    onWrite('index.html', addToHtml(files['index.html']?.text || '', code.html.replace(/\n/g, '\n  ')));
-    setToast('Added the markup to index.html.');
-  };
+  const put = () => addDesignBlock({ code, files, activePath, onInsert, onWrite, onAppend });
   return (
     <div className="ide-stack">
       <div className="ide-tiles">
@@ -300,7 +311,7 @@ function LayoutTool({ files, activePath, onInsert, onWrite, onAppend, setToast }
       </div>
       <Code text={code.html} setToast={setToast} />
       <Code text={code.css} setToast={setToast} />
-      <div className="ide-row"><button type="button" className="ide-btn ide-btn-mint" onClick={() => { putHtml(); onAppend('style.css', code.css); }}>Add markup and CSS</button></div>
+      <div className="ide-row"><button type="button" className="ide-btn ide-btn-mint" onClick={put}>Add markup and CSS</button></div>
       <p className="ide-fine">Built on the tokens from Direction, with container queries and fluid sizes, so it fits a phone and a TV alike.</p>
     </div>
   );
@@ -381,8 +392,9 @@ function BlocksTool({ files, activePath, onInsert, onWrite, onAppend, setToast, 
     root.innerHTML = '<style>:host{display:block}' + artCss(art).replace(/:root/g, ':host').replace(/\bhtml\b/g, '.v').replace(/body\s*\{/g, '.v{') + '.v{margin:0;padding:20px;min-height:100%;background:var(--c-bg,#05090d);color:var(--c-text,#e9f1f6);font-family:var(--f-text,system-ui);box-sizing:border-box}.v *{box-sizing:border-box}.v dialog{position:relative;inset:auto;margin:0}' + code.css + '</style><div class="v">' + code.html + '</div>';
   }, [code.css, code.html, art]);
   const put = () => {
-    if (/\.html$/i.test(activePath || '')) { onInsert(code.html); } else onWrite('index.html', addToHtml(files['index.html']?.text || '', code.html.replace(/\n/g, '\n  ')));
-    onAppend('style.css', code.css);
+    if (addDesignBlock({ code, files, activePath, onInsert, onWrite, onAppend })) {
+      setToast('Added the ' + name + ' block.');
+    }
   };
   return (
     <div className="ide-stack">
@@ -396,7 +408,7 @@ function BlocksTool({ files, activePath, onInsert, onWrite, onAppend, setToast, 
       </div>
       <Code text={code.html} setToast={setToast} />
       <Code text={code.css} setToast={setToast} />
-      <button type="button" className="ide-btn ide-btn-mint" onClick={() => { put(); setToast('Added the ' + name + ' block.'); }}>Add markup and CSS</button>
+      <button type="button" className="ide-btn ide-btn-mint" onClick={put}>Add markup and CSS</button>
       <p className="ide-fine">These are HTML and CSS components. Connect real values and action handlers in your page code before deployment.</p>
     </div>
   );
@@ -542,10 +554,22 @@ export default function IdeDesign({ files, cid, activePath, onInsert, onWrite, s
   const [opts, setOpts] = useState(() => { try { const v = JSON.parse(localStorage.getItem(artKey(cid)) || 'null'); if (v?.moods) return v; } catch { /* fresh */ } return { moods: ['calm'], energy: 55, density: 45, corners: 40, contrastBoost: 50, harmony: '', texture: '', layout: '', n: 0 }; });
   const [fontPick, setFontPick] = useState(null);
   useEffect(() => { try { localStorage.setItem(artKey(cid), JSON.stringify(opts)); } catch { /* storage off */ } }, [opts, cid]);
-  const generated = useMemo(() => newArt({ seed: String(cid || 'new') + ':' + opts.n, ...opts }), [opts, cid]);
-  const art = fontPick ? { ...generated, ...fontPick } : generated;
-  const setArt = (a) => setFontPick({ display: a.display, text: a.text });
-  useEffect(() => { setFontPick(null); }, [opts]);
+  const seed = String(cid || 'new') + ':' + opts.n;
+  const generated = useMemo(() => newArt({ ...opts, seed }), [opts, seed]);
+  // Keep the creator's explicit choices through spacing and color edits.
+  // Shuffle, a project switch or removing a font restores the generated face.
+  const picked = fontPick?.seed === seed ? fontPick : null;
+  const available = face => face && (STACKS.some(([, stack]) => stack === face.stack) || fontsIn(files).some(f => f.stack === face.stack));
+  const art = picked ? {
+    ...generated,
+    display: available(picked.display) ? picked.display : generated.display,
+    text: available(picked.text) ? picked.text : generated.text,
+  } : generated;
+  const setArt = next => setFontPick({
+    seed,
+    display: next.display !== art.display ? next.display : picked?.display,
+    text: next.text !== art.text ? next.text : picked?.text,
+  });
   const onAppend = (path, css) => { const cur = files[path]?.text || ''; if (cur.includes(css.trim())) { setToast('That is already in ' + path + '.'); return; } onWrite(path, (cur ? cur.replace(/\s*$/, '') + '\n\n' : '') + css + '\n'); setToast('Added to ' + path + '.'); };
   return (
     <div className="ide-pad ide-stack ide-design">

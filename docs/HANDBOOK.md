@@ -400,30 +400,17 @@ renders the actual panel with in-memory compiler responses. Neither suite tests
 a live wallet, a real payment, or network acceptance. Use isolated fixtures for
 transaction paths. Keep real wallets and production RPC out of automated tests.
 
-### Staleness is a red build
+### Release identity and verification
 
-The deploy-freshness check asks the one question none of the gates above can: is the box
-actually serving the same code as `main`? Since 2026-08-10 it lives where the deploys happen, in
-`deploy/server/covex-selfcheck.sh`: every 30 minutes it reads `git_commit_full` from the live
-`/status` (baked into the binary at build time by `backend/build.rs`, so a directory reset
-cannot fake it) and the bundle's `build-info.json`, compares both against `origin/main`, and
-also demands the auto-deploy loop itself is alive (a `last-run.txt` that stopped being written
-is its own alarm). A deploy that is merely pending is reported and not judged; a gap older than
-24 hours is a failure, which raises one tracked issue through the box's alert path.
+Follow the [paired release procedure](deployment.md). The [running release comparison](deployment.md#compare-the-active-pair) checks the reviewed web roots, process image, measured runtime and the state of the retired single-source deployment path. Confirm the served files and node health independently. A green build can coexist with an older running binary.
 
-It exists because this drift is silent by nature: the backend was found running a binary fifty
-commits behind `main` while the service was up, CI was green and every PR was merged.
-`deploy/server/covex-selfcheck.selftest.sh` feeds the check a synthetic history and fixture
-status files, demanding it go red on every kind of drift and green on a healthy deploy; it runs
-in the local gate on every land. `scripts/check-deploy-freshness.sh` (with its own selftest) is
-the same comparison runnable from any workstation. A check that spends its life printing PASS is
-worth exactly what its selftest proves.
+Historical single-source installs used `deploy/server/covex-selfcheck.sh` to compare a recent timer verdict and the installed revisions against a local checkout. Its [self-test](../deploy/server/covex-selfcheck.selftest.sh) still checks timer liveness and version drift for those installs. Keep the single-source timer inactive for paired installations.
 
-One script in `scripts/` is deliberately NOT in that list, because it is not a gate and saying otherwise would be the exact dishonesty these gates exist to prevent:
+The [authoring workflow](../.github/workflows/authoring.yml) and Wallet navigation in Covex-Wallet run on demand. Routine pushes and pull request updates with these workflow files do not start a run. GitHub only offers [manual dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) once the workflow on the default branch supports it. Check each repository separately during the transition. Preserve any required checks and approvals before merging.
 
-`scripts/ci-local.sh` is the fast subset, not the authority. `ops/ci-full.ps1` runs it as one stage and adds `cargo fmt`, `cargo clippy`, the Postgres-backed `cargo test --release` and the TUI registration cross-check; a green from `ci-local.sh` alone is not a green full gate.
+After the reviewed merges, record both canonical `main` revisions. In GitHub Actions run each workflow on its repository’s `main` and compare the completed run’s head SHA with the recorded revision. Save the verified run IDs with the release evidence. If either head has moved, stop and reconcile the candidate. A green run on a different commit, even one with the same files, cannot qualify the release.
 
-**Nothing runs the gate on a schedule.** Hosted CI, and with it the daily timer that used to catch rot while nobody touched the repository (advisory databases update daily, and `stable` Rust and runner images move on their own), was retired on 2026-08-10 by owner decision; the last workflow file was deleted on 2026-09-06, so no workflow file remains. The rot did not retire with it, so run the full gate on an unchanged tree now and then: a red on a tree nobody touched is the rot alarm.
+Run the full local gate on the unchanged candidate. `ops/ci-full.ps1` adds formatting, Clippy, release tests against PostgreSQL and a registration check to the fast `scripts/ci-local.sh` subset. Follow the [testing guide](testing.md) for the isolated capacity runs and compare their execution reports. Repeat checks after tooling or advisory data changes.
 
 ## Sources
 

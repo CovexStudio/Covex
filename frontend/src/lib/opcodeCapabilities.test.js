@@ -54,7 +54,7 @@ describe('Kaspa instruction evidence v1',()=>{
     expect(rows[0xd8].constraints).toContain('33-byte');
     expect(rows[0xae].relay).toContain('15');
     for (const [i,row] of rows.entries()) {
-      expect(row.mainItems!==null).toBe(palette[i].usable);
+      expect(row.mainItems!==null && i!==0xa6).toBe(palette[i].usable);
       expect(Object.values(row.fixtures).some(arr=>arr.length)&&!palette[i].engine_executable).toBe(false);
       for(const field of ['recovery','wallet','raw','simulation','relay']) expect(row[field]).toBeTruthy();
     }

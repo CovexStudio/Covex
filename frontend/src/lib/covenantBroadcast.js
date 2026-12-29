@@ -13,10 +13,10 @@
 // This module does not sign. A transaction id appears only when the node
 // accepted the spend and named it. Anything else leaves transactionId empty.
 //
-// Not mounted on a page. The backend route is staged and not live, so a call
-// today answers 404 and is shown as "not available".
+// The legacy handoff uses the same durable reservation and transaction ID
+// check as other covenant spends. It must never choose another transport.
 
-import { apiUrl } from './apiBase.js';
+import { affirmativeCheck, contradictoryReply, possibleSubmission, relayIds, submitCovenantSpend } from './submitCovenantSpend.js';
 
 export const COVENANT_BROADCAST_PATH = '/covenant/broadcast';
 
@@ -135,22 +135,26 @@ export function classifyBroadcastAnswer(status, answer, { checkOnly = false } = 
   const a = answer && typeof answer === 'object' ? answer : {};
   const nodeReason = typeof a.reason === 'string' && a.reason ? a.reason : '';
   const base = { status, submitted: a.submitted === true, accepted: false, transactionId: '', refetch: false, nodeReason };
+  const unknown = { ...base, outcome: 'unknown', refetch: true, reason: 'The result is uncertain. Check the transaction before another attempt.' };
+  if ((checkOnly || status === 404 || status === 503) && possibleSubmission(a)) return unknown;
   if (status === 404) {
     return { ...base, outcome: 'unavailable', submitted: false, reason: NOT_LIVE_REASON };
   }
   if (checkOnly) {
-    if (status === 200 && a.may_submit === true) {
+    if (status === 200 && affirmativeCheck(a)) {
       return { ...base, outcome: 'checked', submitted: false, reason: 'The engine accepts this signed spend. Nothing was submitted.' };
     }
     return { ...base, outcome: 'refused', submitted: false, reason: `The engine refused this signed spend. Nothing was submitted.${nodeReason ? ` ${nodeReason}` : ''}` };
   }
   if (status === 200 && a.submitted === true && a.accepted === true) {
     const id = String(a.transaction_id || '').toLowerCase();
+    if (contradictoryReply(a) || relayIds(a).some(value => typeof value !== 'string' || value.toLowerCase() !== id)) return unknown;
     if (!HEX64.test(id)) {
       return { ...base, outcome: 'unknown', refetch: true, reason: `The node answered without a transaction id. ${REFETCH_REASON}` };
     }
     return { ...base, outcome: 'accepted', accepted: true, transactionId: id, reason: `The node accepted transaction ${id}.` };
   }
+  if (status === 200 || a.accepted === true || a.outcomeUnknown === true || a.outcome_unknown === true) return unknown;
   if (status === 409 || a.contention === true || a.duplicate === true) {
     return { ...base, outcome: 'contention', refetch: true, reason: `Someone spent this coin first, or the same spend is already pending. ${REFETCH_REASON}` };
   }
@@ -182,22 +186,17 @@ export async function sendSignedCovenant(made, { fetchImpl = globalThis.fetch } 
   if (typeof fetchImpl !== 'function') {
     return classifyBroadcastAnswer(503, { reason: 'This page has no network access.' }, { checkOnly });
   }
-  let response;
   try {
-    response = await fetchImpl(apiUrl(COVENANT_BROADCAST_PATH), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(made.body),
-    });
-  } catch {
-    if (checkOnly) return classifyBroadcastAnswer(503, { reason: 'The request did not reach the server.' }, { checkOnly });
-    return classifyBroadcastAnswer(504, { unknown: true });
+    const result = await submitCovenantSpend(made.body, {fetchImpl});
+    if (checkOnly) return classifyBroadcastAnswer(200, result, {checkOnly});
+    return classifyBroadcastAnswer(200, {...result, transaction_id:result.txid});
+  } catch (error) {
+    if (error.outcomeUnknown) {
+      return {...classifyBroadcastAnswer(504, {unknown:true}), lookupId:error.txid};
+    }
+    if (checkOnly) return classifyBroadcastAnswer(error.httpStatus || 503, {reason:error.message}, {checkOnly});
+    const base = classifyBroadcastAnswer(422, {reason:error.message});
+    return {...base, outcome:error.code === 'coin_moved' ? 'contention' : 'refused',
+      reason:error.message, refetch:error.code === 'coin_moved'};
   }
-  let answer;
-  try {
-    answer = await response.json();
-  } catch {
-    answer = {};
-  }
-  return classifyBroadcastAnswer(response.status, answer, { checkOnly });
 }

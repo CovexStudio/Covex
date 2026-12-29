@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useWallet } from '../components/WalletContext';
 import EventChrome from '../components/EventChrome.jsx';
 import { fetchAddressUtxos } from '../lib/kaspaPublicApi';
-import { apiUrl } from '../lib/apiBase';
+import useHallClock from '../components/useHallClock.js';
 import {
   SEED_SOMPI,
   claimPool,
@@ -87,7 +87,7 @@ export default function Raffle() {
   const [txid, setTxid] = useState('');
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState('');
-  const [tip, setTip] = useState(null);
+  const { daa: tip, clockNotice } = useHallClock(15000);
   const filled = draw?.pool ? Number(draw.pool.tickets) : 0;
   const choice = raffleTicketChoice(raw, filled, TICKETS);
   const kas = choice.kas;
@@ -104,22 +104,6 @@ export default function Raffle() {
       .catch((error) => { if (live) setLoadError(error.message || 'The draw could not be read.'); });
     return () => { live = false; };
   }, [txid]);
-
-  useEffect(() => {
-    let live = true;
-    const read = () => {
-      fetch(apiUrl('/status'))
-        .then((response) => (response.ok ? response.json() : null))
-        .then((body) => {
-          const score = body && body.node_sync && body.node_sync.mainnet && body.node_sync.mainnet.tip_daa;
-          if (live && Number.isFinite(score)) setTip(Math.floor(score));
-        })
-        .catch(() => {});
-    };
-    read();
-    const id = setInterval(read, 15000);
-    return () => { live = false; clearInterval(id); };
-  }, []);
 
   function openWallet() {
     if (typeof prepareWalletWindow !== 'function' || prepareWalletWindow()) return true;
@@ -150,7 +134,7 @@ export default function Raffle() {
       const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
       const signatures = signaturesFromWallet(signed, plan);
       setStatus('Submitting the payment.');
-      const id = await broadcastTransaction(restTransaction(plan, signatures));
+      const id = await broadcastTransaction(restTransaction(plan, signatures), { accountAddress: plan.buyerIndexes?.length ? address : undefined });
       setTxid(id);
       setStatus(`${tickets.toLocaleString()} tickets are in. The payment is ${id}.`);
     } catch (error) {
@@ -167,7 +151,7 @@ export default function Raffle() {
     try {
       const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
       const signatures = signaturesFromWallet(signed, plan);
-      const id = await broadcastTransaction(restTransaction(plan, signatures));
+      const id = await broadcastTransaction(restTransaction(plan, signatures), { accountAddress: plan.buyerIndexes?.length ? address : undefined });
       setTxid(id);
       setStatus(`Submitted. ${id}`);
     } catch (error) {
@@ -439,7 +423,7 @@ export default function Raffle() {
             <h2 className="text-xl font-semibold text-[#49eacb]">Return the newest</h2>
             <p className="mt-2 text-[15px] leading-relaxed text-[#f7f8fa]">
               After DAA score 580,000,000 a return of the newest purchase is specified. The engine accepts that return on this script. No purchase is locked here yet, so there is nothing to return.
-              {tip == null ? ' The live score is still loading.' : ` The live score is ${tip.toLocaleString()}.`}
+              {tip == null ? <span role="status">{' '}{clockNotice}</span> : ` The live score is ${tip.toLocaleString()}.`}
             </p>
             <button
               type="button"

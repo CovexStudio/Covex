@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium, firefox, webkit } from 'playwright';
-import { encodeKaspaAddress } from '../src/lib/multiparty/kaspaAddress.js';
+import { WALLET_STYLES, APPEARANCE_KEY } from '../../wallet/web/walletAppearance.js';
+import { encodeKaspaAddress, decodeKaspaAddress } from '../src/lib/multiparty/kaspaAddress.js';
 
 const root = new URL('../../wallet/web/dist/', import.meta.url);
 const origin = 'http://localhost:5000';
@@ -23,10 +24,10 @@ function syntheticAddress() {
   throw Error('Could not generate an isolated address fixture.');
 }
 const [account, peer, other] = Array.from({length:3}, syntheticAddress);
-function fixture({ account, peer, other }) {
+function fixture({ account, peer, other, otherScript }) {
   const x = window.home = {
     state:{address:account,network:'mainnet',hasVault:true,locked:false,settings:{autoLockMinutes:10}},
-    dapp:{ refreshRequests() {} }, historyCalls:0, balance:1245678901,
+    dapp:{ refreshRequests() {}, setReceiptAccount(state) { x.receipts = state.locked ? null : state.address; } }, historyCalls:0, balance:1245678901,
   };
   x.keyring = { getState:async () => structuredClone(x.state) };
   Object.defineProperty(navigator,'clipboard',{value:{ writeText:async text=>{x.copied=text;} }});
@@ -36,6 +37,13 @@ function fixture({ account, peer, other }) {
     const path = decodeURIComponent(url.pathname);
     if (path.endsWith('/build-info.json')) return Response.json({});
     if (path.endsWith('/info/price')) return Response.json({price:0.038});
+    if (path.endsWith('/utxos')) {
+      if (x.holdCoins) await new Promise(resolve => { x.releaseCoins = resolve; });
+      return Response.json(path.includes(other) ? [0,1].map(index => ({
+        outpoint:{transactionId:'cc'.repeat(32),index},
+        utxoEntry:{amount:'10000000',scriptPublicKey:otherScript},
+      })) : []);
+    }
     if (path.endsWith('/balance')) return x.unavailable ? Response.error() : Response.json({balance:x.balance});
     if (path.endsWith('/full-transactions')) {
       x.historyCalls++;
@@ -59,7 +67,9 @@ function fixture({ account, peer, other }) {
     throw Error('Unexpected request in the hosted wallet fixture.');
   };
 }
-for(const name of process.argv.length>2 ? process.argv.slice(2) : ['chromium']) {
+const appearance = process.argv.includes('--appearance');
+const engines = process.argv.slice(2).filter(arg => arg !== '--appearance');
+for(const name of engines.length ? engines : ['chromium']) {
   const browser = await ({chromium,firefox,webkit}[name]).launch({
     executablePath:name==='webkit'?process.env.WEBKIT_EXECUTABLE_PATH:undefined,
   });
@@ -80,7 +90,7 @@ for(const name of process.argv.length>2 ? process.argv.slice(2) : ['chromium']) 
     });
     const page=await context.newPage();
     page.on('pageerror',err=>issues.push(err.name));
-    await page.addInitScript(fixture,{account,peer,other});
+    await page.addInitScript(fixture,{account,peer,other,otherScript:'20'+Buffer.from(decodeKaspaAddress(other).payload).toString('hex')+'ac'});
     const byId=id=>page.locator('#'+id);
     const click=id=>byId(id).click();
     const search=byId('history-search');
@@ -98,8 +108,87 @@ for(const name of process.argv.length>2 ? process.argv.slice(2) : ['chromium']) 
     await page.locator('#balance[data-state="ready"]').waitFor();
     await visible.first().waitFor();
     assert.equal(await visible.count(),20);
+    assert.equal(await page.evaluate(()=>window.home.receipts),account);
     const widths=[[320,568],[360,740],[375,667],[390,844],[393,852],[412,915],[430,932],[740,360],
       [768,1024],[1024,768],[1280,720],[1440,960],[1920,1080]];
+    if (appearance) {
+      const defects = [];
+      const find = id => page.locator('.style-card[data-style="'+id+'"]');
+      const selected = page.locator('.style-card[aria-checked="true"]');
+      const shot = async label => {
+        if (captures) await page.screenshot({path:captures+'/'+name+'-'+label+'.png',animations:'disabled'});
+      };
+      const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await click('wallet-tab-tools');
+      await page.getByText('0 coins',{exact:true}).waitFor();
+      assert.equal(await page.locator('.style-card').count(),WALLET_STYLES.length);
+      for (const [width,height] of widths) {
+        await page.setViewportSize({width,height});
+        await byId('appearance-heading').evaluate(node => node.scrollIntoView({block:'start'}));
+        await settle();
+        const clipped = await page.evaluate(() => [...document.querySelectorAll('.style-card,.style-text,.style-vibe,.style-meta')]
+          .filter(node => node.scrollWidth > node.clientWidth+1).map(node=>node.closest('button').dataset.style+':'+node.className));
+        if (clipped.length) defects.push(width+' clipped labels '+clipped.join(','));
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
+        if ([320,375,390,768,1440].includes(width)) await shot('styles-'+width);
+      }
+      await page.setViewportSize({width:390,height:844});
+      await find('kaspa').focus();
+      for (const [key,expected] of [['ArrowRight','tide'],['ArrowDown','gilded'],['End','onyx'],['ArrowLeft','evergreen'],['ArrowUp','orchid'],['Home','kaspa']]) {
+        await page.keyboard.press(key);
+        await settle();
+        const state = await page.evaluate(()=>({
+          focus:document.activeElement?.dataset.style,
+          selected:document.querySelector('.style-card[aria-checked="true"]')?.dataset.style,
+          tabStops:[...document.querySelectorAll('.style-card')].filter(n => n.tabIndex === 0).length,
+        }));
+        if (state.focus !== expected || state.selected !== expected || state.tabStops !== 1)
+          defects.push(key+' expected '+expected+', received '+JSON.stringify(state));
+      }
+      for (const {id,accent} of WALLET_STYLES) {
+        await find(id).click();
+        await settle();
+        assert.equal(await selected.getAttribute('data-style'),id);
+        assert.equal(await page.evaluate(()=>document.documentElement.dataset.walletStyle),id);
+        assert.equal(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).style,APPEARANCE_KEY),id);
+        assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()),accent);
+        for (const [w,h] of [[390,844],[768,1024],[1440,900]]) {
+          await page.setViewportSize({width:w,height:h});
+          for (const tab of ['portfolio','receive','send','tools']) {
+            await click('wallet-tab-'+tab);
+            await settle();
+            assert(await byId('wallet-view-'+tab).isVisible());
+            assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),id+' '+tab+' at '+w);
+            if (w===390 || (tab==='portfolio' && ['gilded','onyx'].includes(id))) await shot(id+'-'+tab+'-'+w);
+          }
+        }
+      }
+      await page.reload();
+      await page.locator('#balance[data-state="ready"]').waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.dataset.walletStyle),'onyx');
+      await page.evaluate(()=>{
+        window.home.holdCoins = true;
+        document.getElementById('cov-preimage').value='fixture';
+      });
+      await click('wallet-tab-tools');
+      await page.waitForFunction(()=>!!window.home.releaseCoins);
+      await page.evaluate(async address=>{
+        const x=window.home;
+        x.holdCoins = false;
+        x.state.address = address;
+        await x.refresh();
+        x.releaseCoins();
+      },other);
+      await settle();
+      if (await byId('cov-preimage').inputValue()) defects.push('Claim preimage survived an account switch');
+      await page.getByText('2 coins',{exact:true}).waitFor();
+      assert(await byId('combine-coins').isEnabled());
+      assert.deepEqual(issues,[]);
+      assert.equal(await page.evaluate(()=>window.home.unexpected),undefined);
+      assert.deepEqual(defects,[]);
+      console.log(name,'six wallet styles, 13 widths, keyboard selection, 72 tabs and account reset passed');
+      continue;
+    }
     for (const [w,h] of widths) await widthCheck(w,h,'home');
     await page.setViewportSize({width:320,height:568});
     await click('history-toggle');
@@ -175,8 +264,10 @@ for(const name of process.argv.length>2 ? process.argv.slice(2) : ['chromium']) 
     assert.equal(await search.inputValue(),'');
     assert.equal(await filter.inputValue(),'all');
     assert.equal(await visible.count(),0);
+    assert.equal(await page.evaluate(()=>window.home.receipts),other);
     await page.evaluate(async()=>{window.home.state.hasVault=false;window.home.state.locked=true;await window.home.refresh();});
     await page.locator('.wallet-toast').first().waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>window.home.receipts),null);
     for(const [w,h] of widths) await widthCheck(w,h,'setup');
     await byId('setup-tab-create').press('ArrowRight');
     assert(await byId('setup-restore').isVisible());

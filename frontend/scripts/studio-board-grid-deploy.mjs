@@ -4,6 +4,7 @@
  * names-hall creator wallet, stamp redeem_kind, then publish distinct Studio pages.
  * Persists redeem/state/secret BEFORE broadcast. Does not print secrets.
  */
+import { homePath } from './operator-paths.mjs';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { schnorr } from '@noble/curves/secp256k1';
@@ -20,11 +21,11 @@ import { signPersonalMessage } from '../src/wallet/core/signMessage.js';
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const HOST_PATH = '/home/kasparov/.kaspa-wallets/names-hall.json';
+const HOST_PATH = homePath('.kaspa-wallets/names-hall.json');
 const STAKE = 100_000_000n;
-const SAVE = '/home/kasparov/.kaspa-wallets/studio-board-grid.meta.json';
-const SECRET_PATH = '/home/kasparov/.kaspa-wallets/studio-board-grid.secret';
-const SSH_KEY = '/home/kasparov/.ssh/covex_cutover';
+const SAVE = homePath('.kaspa-wallets/studio-board-grid.meta.json');
+const SECRET_PATH = homePath('.kaspa-wallets/studio-board-grid.secret');
+const SSH_KEY = homePath('.ssh/covex_cutover');
 const SSH_HOST = 'deploy@167.233.196.66';
 const OLD_TTT = {
   txid: '9e0adfc4b674d88bc990266303d13402eb2c79dd3466be00f11878589fc3d92b',
@@ -43,7 +44,7 @@ const SWEEP = [
 ];
 
 function loadWallet(file, nested) {
-  const row = JSON.parse(readFileSync(`/home/kasparov/.kaspa-wallets/${file}`, 'utf8'));
+  const row = JSON.parse(readFileSync(homePath(`.kaspa-wallets/${file}`), 'utf8'));
   if (nested) {
     return {
       address: row.addresses.mainnet,
@@ -654,7 +655,7 @@ async function deployOpenTable() {
   if (have < STAKE + 2_000_000n) throw new Error(`need 1.02 KAS on names-hall, have ${Number(have) / 1e8}`);
   const daa = await tipDaa();
   const secret = crypto.getRandomValues(new Uint8Array(32));
-  const tableSecret = '/home/kasparov/.kaspa-wallets/studio-chess-table.secret';
+  const tableSecret = homePath('.kaspa-wallets/studio-chess-table.secret');
   writeFileSync(tableSecret, `${bytesToHex(secret)}\n`);
   chmodSync(tableSecret, 0o600);
   const plan = planChessOpen({

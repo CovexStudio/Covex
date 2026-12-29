@@ -1,10 +1,10 @@
 # Nightwalk
 
-[Open Studio](https://covex.studio/studio?import=1) · [Get the editable file](nightwalk.studio.json?raw=true) · [Design guide](https://github.com/CovexStudio/Covex/blob/0768a620d8c53694210718cb730f1da0542e1a60/docs/design-editor.md)
+[Open Studio](https://covex.studio/studio?import=1) · [Get the editable file](nightwalk.studio.json?raw=true) · [Design guide](../design-editor.md)
 
 Nightwalk is a moonlit route announcement built from eleven layers. The illustration lives in the project. Its four text files need no external fonts, scripts, wallet or API. This example demonstrates the local designer in this checkout. If your copy of Studio lacks **Import project**, [run this version locally](../../README.md#run-the-site-locally).
 
-[![Nightwalk on the design canvas with the layer list, position controls and editable heading](https://github.com/CovexStudio/Covex/blob/0768a620d8c53694210718cb730f1da0542e1a60/assets/guide/nightwalk.png?raw=true)](https://github.com/CovexStudio/Covex/blob/0768a620d8c53694210718cb730f1da0542e1a60/assets/guide/nightwalk.png?raw=true)
+[![Nightwalk on the design canvas with the layer list, position controls and editable heading](../../assets/guide/nightwalk.png)](../../assets/guide/nightwalk.png)
 
 ## Make a copy
 

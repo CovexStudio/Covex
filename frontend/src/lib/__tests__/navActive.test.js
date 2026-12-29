@@ -11,7 +11,7 @@ const CASES = [
   [`/studio/c/${'a'.repeat(64)}`, 'explore'], [`/studio/c/${'a'.repeat(64)}/${'b'.repeat(64)}`, 'explore'], ['/c/raffle', 'explore'],
   [`/studio/s/${'c'.repeat(64)}`, 'explore'], ['/covenant/abc', 'explore'], ['/address/kaspa:qq', 'explore'],
   ['/claim', 'build'], ['/claim/', 'build'],
-  ['/sandbox', 'build'], ['/build', 'build'], ['/studio', 'studio'], ['/studio/publish', 'studio'], ['/studio/games', 'studio'], ['/covenant/abc/studio', 'studio'],
+  ['/sandbox', 'build'], ['/design', 'build'], ['/studio/w/local-' + 'a'.repeat(32), 'studio'], ['/build', 'build'], ['/studio', 'studio'], ['/studio/publish', 'studio'], ['/studio/games', 'studio'], ['/covenant/abc/studio', 'studio'],
   ['/pricing', 'pricing'], ['/premium', 'pricing'],
   ['/learn', ''], ['/terms', ''], ['/claimed', ''],
 ];

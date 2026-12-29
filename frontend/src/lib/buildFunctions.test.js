@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILD_FUNCTIONS, BUILD_GROUPS, applyBuildFunction, resolveBuildValues } from './buildFunctions.js';
+import { BUILD_FUNCTIONS, BUILD_GROUPS, applyBuildFunction, paletteRuleInput, resolveBuildValues } from './buildFunctions.js';
 
 describe('build functions', () => {
   it('fills an empty editor with a contract the compiler can read', () => {
@@ -145,4 +145,113 @@ describe('build functions', () => {
     expect(whole).toContain('if (100 == 100)');
     expect(whole).toContain('tx.outputs.length == 1');
   });
+});
+
+it('describes literal public bytes separately from hash images in Build', () => {
+  const known = BUILD_FUNCTIONS.find(rule => rule.id === 'known-bytes');
+  const hash = BUILD_FUNCTIONS.find(rule => rule.id === 'blake2b');
+  expect(known.fields[0].label).toBe('Public bytes');
+  expect(known.fields[0].help).toContain('exact bytes');
+  expect(known.fields[0].help).not.toMatch(/hash/i);
+  expect(hash.fields[0].label).toBe('Hash image');
+  for (const rule of [known, hash]) {
+    expect(resolveBuildValues(rule, {}).ok).toBe(false);
+    expect(resolveBuildValues(rule, {image:'1'.repeat(64)}).ok).toBe(false);
+    expect(resolveBuildValues(rule, {image:'ab'.repeat(32)}).ok).toBe(true);
+  }
+});
+
+describe('inserting into an existing entry', () => {
+  const age = (source) => applyBuildFunction(source, 'age', { age: '123' });
+  const condition = 'require(this.ageDaa >= 123);';
+
+  it('starts a new line in a compact entry and does not add the same condition twice', () => {
+    const compact = 'contract Pine() {\n    entry spend(int limit) { require(limit > 5); }\n}';
+    const once = age(compact);
+    expect(once).toBe('contract Pine() {\n    entry spend(int limit) {\n        require(limit > 5);\n' +
+      '        ' + condition + '\n    }\n}');
+    expect(age(once)).toBe(once);
+    const already = compact.replace('5);', '5); ' + condition);
+    expect(age(already)).toBe(already);
+  });
+
+  it('retains line endings and the existing indentation of a multiline entry', () => {
+    const start = 'contract Pine() {\r\n\tentry spend(int limit) {\r\n\t\trequire(limit > 5); // note\r\n';
+    const end = '\t}\r\n}';
+    const once = age(start + end);
+    expect(once).toBe(start + '\t\t' + condition + '\r\n' + end);
+    expect(age(once)).toBe(once);
+  });
+
+  it('ignores braces, apparent declarations and conditions inside comments and quoted text', () => {
+    const start = 'contract Pine() {\n    entry spend() {\n' +
+      '        // }\n        /*\n        ' + condition + '\n        */\n' +
+      '        string text = "entry quoted() { } // }";\n';
+    const end = '    }\n}\n// entry fake() { }';
+    const once = age(start + end);
+    expect(once).toBe(start + '        ' + condition + '\n' + end);
+    expect(age(once)).toBe(once);
+  });
+
+  it('keeps an existing top-level condition with its trailing comment', () => {
+    const source = 'contract Pine() {\n    entry spend() {\n        ' + condition + ' // already checked\n    }\n}';
+    expect(age(source)).toBe(source);
+  });
+
+  it('still adds an unconditional requirement if only one branch checked it', () => {
+    const start = 'contract Pine() {\n    entry spend(bool guard) {\n        if (guard) {\n' +
+      '            ' + condition + '\n        }\n';
+    const end = '    }\n}';
+    expect(age(start + end)).toBe(start + '        ' + condition + '\n' + end);
+  });
+});
+
+describe('comments and existing rule blocks', () => {
+  it('does not mistake a heading in documentation for the rule it describes', () => {
+    const source = 'contract Pine() {\n    entry spend() {\n        // Pay an amount\n    }\n}';
+    const once = applyBuildFunction(source, 'pay-rest');
+    expect(once).toContain('require(tx.outputs[0].value == 100000000);');
+    expect(applyBuildFunction(once, 'pay-rest')).toBe(once);
+  });
+
+  it('uses the real constructor and retains annotated entry parameters', () => {
+    const source = '// contract Example() {}\ncontract Pine() {\n' +
+      '    entry spend(int limit /* keep ) */) { require(limit > 5); }\n}';
+    const next = applyBuildFunction(source, 'owner');
+    expect(next).toContain('// contract Example() {}\ncontract Pine(pubkey owner)');
+    expect(next).toContain('entry spend(int limit /* keep ) */, sig s)');
+    expect(next).toContain('require(checkSig(s, owner));');
+    expect(applyBuildFunction(next, 'owner')).toBe(next);
+  });
+
+  it('inserts a new path before the closing brace and preserves trailing comments', () => {
+    const source = 'contract Pine() { entry spend() { require(true); } }\n// entry later() { }';
+    const next = applyBuildFunction(source, 'second-path');
+    expect(next).toContain('    entry later()');
+    expect(next.endsWith('}\n// entry later() { }')).toBe(true);
+  });
+});
+
+it('applies each palette condition only once to a compact entry', () => {
+  const source = 'pragma silverscript ^0.1.0;\ncontract Pine() {\n    entry spend() { require(true); }\n}';
+  for (const rule of BUILD_FUNCTIONS) {
+    // Additional paths intentionally receive new names on each insertion.
+    if (rule.mode === 'entry') continue;
+    const input = paletteRuleInput(rule);
+    const once = applyBuildFunction(source, rule.id, input);
+    expect(once, rule.id).not.toBe(source);
+    expect(applyBuildFunction(once, rule.id, input), rule.id).toBe(once);
+  }
+});
+
+it('does not count a generated block inside a branch as a top-level requirement', () => {
+  const block = '        // Pay an amount\n' +
+    '        require(tx.outputs.length == 2);\n' +
+    '        require(tx.outputs[0].value == 100000000);\n' +
+    '        require(tx.outputs[0].value + tx.outputs[1].value == tx.inputs[this.activeInputIndex].value);\n';
+  const start = 'contract Pine() {\n    entry spend(bool guard) {\n        if (guard) {\n' + block + '        }\n';
+  const end = '    }\n}';
+  const once = applyBuildFunction(start + end, 'pay-rest');
+  expect(once).toBe(start + block + end);
+  expect(applyBuildFunction(once, 'pay-rest')).toBe(once);
 });

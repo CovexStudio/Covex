@@ -1,3 +1,5 @@
+import { lockedSompiFromKas, legacyKasDecimal } from '../deployQuote.js';
+import { uint64 } from '../exactUint.js';
 // Browser transactions for a frozen two-outcome pool.
 // The redeem script is compiled here from the public pool record. A posted
 // script hex is not an input. Settlement carries the revealed secret and needs
@@ -25,11 +27,10 @@ function fail(message) {
 }
 
 export function kasToSompi(amount) {
-  if (typeof amount === 'bigint') return amount;
-  const text = String(amount ?? '0').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(text)) fail('Amounts are decimal KAS with at most 8 places.');
-  const [whole, frac = ''] = text.split('.');
-  return BigInt(whole) * UNIT + BigInt((`${frac}00000000`).slice(0, 8));
+  const text = typeof amount === 'number' ? legacyKasDecimal(amount) : amount;
+  const n = typeof amount === 'bigint' ? uint64(amount) : lockedSompiFromKas(text);
+  if (n === null) fail('Amounts are decimal KAS with at most 8 places.');
+  return n;
 }
 
 export function sompiToKasText(value) {
@@ -94,7 +95,7 @@ export function compilePublicPool(pool) {
       owner: xonlyOf(row.owner, 'An owner address'),
       side: row.side,
       stake: kasToSompi(row.stake),
-      extra: kasToSompi(row.extra || 0),
+      extra: kasToSompi(row.extra ?? 0),
     })),
     hA: pool.hashes[0],
     hB: pool.hashes[1],

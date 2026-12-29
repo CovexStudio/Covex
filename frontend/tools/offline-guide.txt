@@ -1,5 +1,5 @@
 Covex | Offline recovery tools
-Release 2026-12-20
+Release 20261227-r2. Verify the dated ZIP and matching checksums together.
 
 First verify the ZIP against a trusted copy of the release reference from
 CovexStudio/covex-recovery. A checksum inside the ZIP cannot authenticate it.
@@ -16,6 +16,33 @@ branch, destination, previous transaction, index, script and amount. Verify
 the output independently. A compatible branch may also need a preimage, a
 specific time, or additional signatures. Keep any preimage private until you
 intend to use it. A transaction that reveals it may make it public forever.
+
+Keep original approvals separately. After 15 minutes or a backward clock
+change, the reader closes the review and clears the selected coin file.
+Check both clocks and load a fresh record. Review the entire payment again.
+
+Before preparing a single or combined project spend, create the independent
+coin record shown under "Prepare an independent coin record" in the reader.
+Use a separate trusted device and a synchronized mainnet node with a UTXO
+index. Identify the expected transaction IDs and indexes independently.
+
+1. From getServerInfo confirm networkId is mainnet, hasUtxoIndex is true
+   and isSynced is true. Record the UTC time in milliseconds as observedAtMs
+   when you start the check. Never change the timestamp on an old record.
+2. Read getBlockDagInfo. Request getUtxosByAddresses for every rebuilt
+   address. Read getBlockDagInfo again. Record sink as tipHash and
+   virtualDaaScore as tipDaaScore only if both reads match. Otherwise retry.
+3. Match each outpoint.transactionId and index exactly. Copy the integer
+   utxoEntry.amount as a decimal string in amountSompi. Copy blockDaaScore
+   as a decimal string. Check scriptPublicKey version 0 and copy just the
+   lowercase script bytes into scriptHex. Require isCoinbase false and no
+   covenant binding. Never infer absence of a binding from an old client.
+4. Only mark an output unspent when your node returns the matching entry.
+   If a coin is missing or spent, stop. Verify any successor independently
+   and rebuild for that coin. Do not reuse the previous review.
+5. Check both device clocks. Transfer the public record separately and
+   review it within 15 minutes. Keep original approval files. After expiry
+   obtain a fresh observation, compare every field and repeat the review.
 
 partial-recovery.html
 For supported mainnet Co-sign v1 requests with independently obtained previous

@@ -141,6 +141,31 @@ describe('public reads during a second navigation', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it.each([['kaspa%3Aexample',false],['kaspa:example',true]])('ends the active balance read for %s on document leave', async (address, shared) => {
+    const host = new EventTarget();
+    vi.stubGlobal('window',host);
+    const started = Promise.withResolvers();
+    const fetchImpl = vi.fn((_url,{signal}) => new Promise((_resolve,reject) => {
+      started.resolve(signal);
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted','AbortError')));
+    }));
+    const caller = new AbortController();
+    try {
+      const {pacedFetch} = createEdgeReadPacer({fetchImpl});
+      const init = shared ? {signal:caller.signal} :
+        {signal:caller.signal, credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'};
+      const path='/api/address/'+address+'/balance?network=mainnet';
+      const reads = Array.from({length:shared?2:1},()=>pacedFetch(path,init));
+      const outcomes = Promise.allSettled(reads);
+      const signal = await started.promise;
+      host.dispatchEvent(new Event('beforeunload'));
+      expect(signal.aborted).toBe(true);
+      expect(caller.signal.aborted).toBe(false);
+      for (const result of await outcomes) expect(result).toMatchObject({status:'rejected',reason:{name:'AbortError'}});
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally { caller.abort(); vi.unstubAllGlobals(); }
+  });
+
   it('detaches after success and never binds writes or other endpoints', async () => {
     const host = new EventTarget();
     vi.stubGlobal('window',host);
@@ -153,9 +178,34 @@ describe('public reads during a second navigation', () => {
       expect(remove).toHaveBeenCalledWith('beforeunload',add.mock.calls[0][1]);
       await pacedFetch('/api/covenants', {method:'POST'});
       await pacedFetch('/api/submit?next=/status');
+      await pacedFetch('/api/address/x/balance', {method:'POST'});
+      await pacedFetch('/api/submit?next=/address/x/balance');
       expect(add).toHaveBeenCalledTimes(1);
       host.dispatchEvent(new Event('beforeunload'));
       for (const [,init] of fetchImpl.mock.calls) expect(init.signal.aborted).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+it.each(['/api/platform/pending?signer=fixture&limit=4', '/api/platform/pending/'+'a'.repeat(64), '/api/events?network=mainnet'])(
+  'ends in-flight account reads on document unload at %s', async path => {
+    const host = new EventTarget();
+    vi.stubGlobal('window',host);
+    try {
+      let started;
+      const ready = new Promise(resolve=>{started=resolve;});
+      const {pacedFetch}=createEdgeReadPacer({fetchImpl:(_,init)=>new Promise((resolve,reject)=>{
+        started(init.signal);
+        init.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));
+      })});
+      const controller = new AbortController();
+      const request = pacedFetch(path,{signal:controller.signal});
+      const pending = expect(request).rejects.toHaveProperty('name','AbortError');
+      const signal = await ready;
+      host.dispatchEvent(new Event('beforeunload'));
+      const cancelled = signal.aborted;
+      controller.abort();
+      await pending;
+      expect(cancelled).toBe(true);
+    } finally {vi.unstubAllGlobals();}
+  });

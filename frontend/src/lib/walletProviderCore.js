@@ -55,6 +55,30 @@ export function isUserCancelError(err) {
 // Keep discovery and an explicit account approval on separate budgets.
 const DISCOVERY_MS = 2500;
 
+function affirmativeFields(value) {
+  return ['ok', 'success'].every(key => !Object.hasOwn(value, key) || value[key] === true) &&
+    value.error == null;
+}
+
+// Keep connection, silent reads and account-change events on one rule.
+// Providers may use an opaque account label or a Kaspa address. An explicit
+// foreign address prefix or a conflicting network must clear the old session.
+export function currentProviderAccounts(accounts) {
+  if (!Array.isArray(accounts)) return [];
+  const account = accounts[0];
+  let address = account;
+  if (account && typeof account === 'object') {
+    if (Array.isArray(account) || !affirmativeFields(account)) return [];
+    for (const key of ['network', 'networkId', 'network_id']) {
+      if (Object.hasOwn(account, key) && normalizeNetworkId(account[key]) !== 'mainnet') return [];
+    }
+    address = account.address;
+  }
+  if (typeof address !== 'string' || !address || address !== address.trim()) return [];
+  if (address.includes(':') && !/^kaspa:[^:]+$/i.test(address)) return [];
+  return [address];
+}
+
 export async function peekProviderAccounts(provider, { timeoutMs = DISCOVERY_MS, signal, onDecline } = {}) {
   if (!provider) return null;
   try {
@@ -63,12 +87,11 @@ export async function peekProviderAccounts(provider, { timeoutMs = DISCOVERY_MS,
       accounts = await boundedApproval(() => provider.getAccounts(), timeoutMs, 'peek', signal);
     } else if (typeof provider.getAccount === 'function') {
       const acct = await boundedApproval(() => provider.getAccount(), timeoutMs, 'peek', signal);
-      accounts = acct ? [acct.address || acct] : [];
+      accounts = acct ? [acct] : [];
     } else {
       return null;
     }
-    const a = Array.isArray(accounts) && (accounts[0]?.address || accounts[0]);
-    return typeof a === 'string' && a.trim() ? a : null;
+    return currentProviderAccounts(accounts)[0] ?? null;
   } catch (error) {
     // Lack of permission is normal on first use. A provider explicitly
     // reporting a user refusal must not cause another prompt.
@@ -87,13 +110,13 @@ export async function requestProviderAccounts(provider, signal) {
     if (typeof provider.getAccounts === 'function') accounts = await provider.getAccounts();
     else if (typeof provider.getAccount === 'function') {
       const acct = await provider.getAccount();
-      accounts = acct ? [(acct.address || acct)] : [];
+      accounts = acct ? [acct] : [];
     }
   } else if (typeof provider.getAccounts === 'function') {
     accounts = await provider.getAccounts();
   } else if (typeof provider.getAccount === 'function') {
     const acct = await provider.getAccount();
-    accounts = acct ? [(acct.address || acct)] : [];
+    accounts = acct ? [acct] : [];
   } else if (typeof provider.getAddresses === 'function') {
     const addrs = await provider.getAddresses();
     accounts = addrs && addrs.length > 0 ? addrs : [];
@@ -101,8 +124,8 @@ export async function requestProviderAccounts(provider, signal) {
     throw new Error('This wallet does not expose a connect method.');
   }
 
-  const address = Array.isArray(accounts) && (accounts[0]?.address || accounts[0]);
-  if (typeof address !== 'string' || !address.trim()) {
+  const [address] = currentProviderAccounts(accounts);
+  if (!address) {
     throw new Error('No account returned. Unlock the wallet and approve the connection.');
   }
   return address;
@@ -244,6 +267,16 @@ export async function disconnectProvider(provider, origin) {
   } catch { /* non-fatal: provider teardown failed - the local session is cleared regardless */ }
 }
 
+// The selected transport owns the approval. Provider properties can change
+// on a resumed page without changing the object reference or emitting an event.
+export function requireProviderIdentity(walletId, provider) {
+  if (walletId !== 'Covex' && walletId !== 'CovexWeb') return;
+  if (provider?.isCovex !== true || typeof provider.getAccounts !== 'function' ||
+      (walletId === 'CovexWeb' ? provider.isCovexHosted !== true : !!provider.isCovexHosted)) {
+    throw Object.assign(new Error('Wallet connection changed. Reconnect and review again.'), { name: 'AbortError' });
+  }
+}
+
 /** Decide which already-authorized payment transport may run. A selected wallet owns the
  * attempt: if its provider disappeared, no connector or newly detected wallet may substitute. */
 export function paymentTransportFor({ activeWalletId, provider, connectorConnected }) {
@@ -257,9 +290,15 @@ export function paymentTransportFor({ activeWalletId, provider, connectorConnect
 // 'kaspa_testnet_10', 'testnet-12', 'kaspatest',...) to one comparable id. Returns null for
 // anything unreadable so callers never guess.
 export function normalizeNetworkId(net) {
-  if (net == null) return null;
-  const raw = typeof net === 'object' ? (net.network || net.networkId || net.id || '') : net;
-  const s = String(raw).toLowerCase().trim();
+  if (net && typeof net === 'object') {
+    if (Array.isArray(net) || !affirmativeFields(net)) return null;
+    const keys = ['network', 'networkId', 'network_id', 'id'].filter(key => Object.hasOwn(net, key));
+    if (!keys.length || keys.some(key => typeof net[key] !== 'string')) return null;
+    const first = normalizeNetworkId(net[keys[0]]);
+    return first && keys.every(key => normalizeNetworkId(net[key]) === first) ? first : null;
+  }
+  if (typeof net !== 'string') return null;
+  const s = net.toLowerCase().trim();
   if (!s) return null;
   // A substring such as "main" in an unknown network must never authorize a spend.
   if (/^(?:kaspa[-_ ]?)?main(?:net)?(?:[-_ ]1)?$/.test(s)) return 'mainnet';

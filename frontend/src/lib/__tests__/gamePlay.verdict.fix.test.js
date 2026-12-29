@@ -22,3 +22,7 @@ describe('verdictOf', () => {
     expect(verdictOf({ ok: true, body: { engine_verdict: 'not accepted' } }).accepted).toBe(false);
   });
 });
+
+it.each([{success:false}, {submitted:1}, {isAccepted:true}, {txid:'aa'.repeat(32)}, {status:'pending'}])('refuses check-only contradictions %j', flags => {
+  expect(verdictOf({ ok:true, body:{ checked:true, may_submit:true, ...flags } }).accepted).toBe(false);
+});

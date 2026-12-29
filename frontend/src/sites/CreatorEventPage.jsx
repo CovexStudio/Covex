@@ -24,12 +24,11 @@ import { childSompi, withChildSompi } from '../lib/platform/childCoins.js';
 import { coverTokenValues, coverUsesData, isSvgCover, loadSvgCover, peekSvgCover, prefersReducedMotion, renderCoverSvg, svgViewBox } from '../lib/platform/movingCover.js';
 import { useEventData } from '../lib/platform/useEventData.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
-import { kasText } from '../lib/platform/kindView.js';
 import { attestOk, checkedItems } from '../lib/platform/attest.js';
 import { startBridge } from '../lib/platform/bridge.js';
 import { keepScrollOnNextNavigation } from '../lib/scrollToTop.js';
 import { historyHandlers } from '../lib/platform/siteHistory.js';
-import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl } from '../lib/platform/siteRoute.js';
+import { paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl, shareEventCard } from '../lib/platform/siteRoute.js';
 import { pageFromParam, paramFromPage, readPagesJson, PAGES_FILE, isUnknownSitePage } from '../lib/platform/sitePages.js';
 import { readTheme, themeVars, layoutOf, DETAIL_PARTS } from '../lib/platform/eventTheme.js';
 
@@ -56,6 +55,7 @@ import { addSignatures } from '../lib/platform/partialSpend.js';
 import { spendStory } from '../lib/platform/spendStory.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import EventDetails from '../components/details/EventDetails.jsx';
+import EventReviewFacts from '../components/details/EventReviewFacts.jsx';
 import DetailsSheet from '../components/details/DetailsSheet.jsx';
 import { detailsHref } from '../components/details/detailsState.js';
 import LeaveSheet, { openOutside, AskSheet } from './LeaveSheet.jsx';
@@ -66,7 +66,7 @@ import { siteStorageHandlers } from '../lib/platform/siteStorage.js';
 import { startLive } from '../lib/platform/siteLive.js';
 import { outsideUrl, FRAME_ALLOW } from '../lib/platform/bridge.js';
 import { companionsOf } from '../lib/platform/companions.js';
-import { chatHandlers } from '../lib/platform/chat/bridge.js';
+import { chatHandlers, returnStoredChat, checkStoredReturn } from '../lib/platform/chat/bridge.js';
 import { chatIdbStore } from '../lib/platform/chat/keys.js';
 import { chatApi, chatAddress } from '../lib/platform/chat/net.js';
 import { ChatSheet, ChatKeys } from './ChatSheet.jsx';
@@ -164,7 +164,7 @@ function OpenSteps({ project, reviews }) {
 }
 
 /** The review the person reads before Covex Wallet opens. */
-function ReviewSheet({ review, onAnswer }) {
+function ReviewSheet({ review, onAnswer, event }) {
   const { summary, project } = review;
   const step = summary.publicStep;
   const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
@@ -189,7 +189,7 @@ function ReviewSheet({ review, onAnswer }) {
         </> : summary.moveKey || summary.completed || summary.keyless ? (
           <p className="ps-fine"><bdi>{project}</bdi> {summary.completed ? 'has assembled the signatures. Allow it to submit this transaction once?' : summary.keyless ? 'asks to submit a keyless covenant transaction using only the event’s coins and no wallet signature. Allow it to submit this transaction once?' : 'requests a signature from its key on this device. Approving allows this transaction to be submitted once.'}</p>
         ) : <>
-          <p className="ps-fine"><bdi>{project}</bdi> is requesting this transaction. Check each amount and destination before continuing to your wallet.</p>
+          <p className="ps-fine">The creator of <bdi>{project}</bdi> requests this transaction. Check each amount and destination before continuing to your wallet.</p>
           {review.address ? <div className="ps-proof"><span>Signing account</span><code>{review.address}</code></div> : null}
         </>}
         {summary.sources?.length ? <details className="ps-proof"><summary>Inputs ({summary.sources.length})</summary>
@@ -212,6 +212,7 @@ function ReviewSheet({ review, onAnswer }) {
           {summary.toOthers > 0n ? <div><dt>To other wallets</dt><dd>{kas(summary.toOthers)}</dd></div> : null}
           {summary.coinsSpent ? <div><dt>Covenant coins spent</dt><dd>{summary.coinsSpent}</dd></div> : null}
         </dl>
+        <EventReviewFacts project={event} summary={summary} />
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
           <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{step ? 'Submit step' : summary.moveKey ? 'Approve move' : summary.completed || summary.keyless ? 'Allow submission' : 'Continue to Covex Wallet'}</button>
@@ -281,6 +282,18 @@ function showEventTop() {
   try { window.scrollTo(0, top); } catch { /* ignore */ }
 }
 
+// A missing event cannot supply an inspection sheet. Keep device recovery
+// reachable without reading the local key store until the visitor requests it.
+function MissingEventRecovery({ id, children }) {
+  const [requested, setRequested] = useState(false);
+  return <details onToggle={event => { if (event.currentTarget.open) setRequested(true); }}>
+    <summary className="ps-fine cursor-pointer min-h-11 py-3">Recover chat keys on this device</summary>
+    <p className="ps-fine">Check the event ID against your records before reviewing a return.</p>
+    <ChainId value={id} label="Event ID from link" />
+    {requested && children}
+  </details>;
+}
+
 export default function CreatorEventPage() {
   const { kind: key, covenantId = '' } = useParams();
   const wallet = useWallet();
@@ -312,6 +325,9 @@ export default function CreatorEventPage() {
   // Route values (increment 2): the p.<name> entries of this address. They ride in the frame address
   // only when a page opens, so changing a value alone never reloads the site; the site hears 'route'.
   const searchRef = useRef(search);
+  // Keep the frame connected while the router changes its search setter.
+  const setSearchRef = useRef(setSearch);
+  useLayoutEffect(() => { setSearchRef.current = setSearch; }, [setSearch]);
   const frameQRef = useRef({ k: '', q: '' });
   searchRef.current = search;
   const routeNow = paramsFromSearch(search);
@@ -358,7 +374,7 @@ export default function CreatorEventPage() {
   const valid = snapshot?.holdings.complete;
   const locked = valid ? snapshot.holdings.value : null;
   const count = valid ? snapshot.data.instances.length : null;
-  const coverRow = valid && locked <= BigInt(Number.MAX_SAFE_INTEGER)
+  const coverRow = valid
     ? withChildSompi(creatorEventRow(project, snapshot.data.instances), childSompi(snapshot.data)) : null;
   // integrated shell: a site that asks for it gets one Covex row in its own colours and type.
   const [layout, setLayout] = useState('plain');
@@ -367,12 +383,6 @@ export default function CreatorEventPage() {
   // so an integrated site never flashes the plain look. A site that says nothing is plain.
   const [layoutKnown, setLayoutKnown] = useState(false);
   const bridgeRef = useRef(null);
-  const shareUrl = () => shareLink(window.location.origin, project.id, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current));
-  const share = () => {
-    const url = shareUrl();
-    navigator.clipboard?.writeText(url).catch(() => {});
-    return url;
-  };
   const pageInfo = useCallback(() => {
     if (!project) return null;
     const c = coverUrl(project);
@@ -426,10 +436,7 @@ export default function CreatorEventPage() {
   const askLeave = useCallback(url => reviews.ask('link', { url, project: eventName }), [eventName, reviews]);
   const say = useCallback((text) => { setToast(text); window.setTimeout(() => setToast(''), 3200); }, []);
 
-  useEffect(() => {
-    if (!project || !live || !frameRef.current || left) return undefined;
-    const pid = project.id;
-    const me = () => {
+  const me = useCallback(() => {
       const w = walletRef.current;
       if (w?.networkMismatch || (w?.appNetwork && w.appNetwork !== 'mainnet')) {
         throw new Error('Review the selected wallet and switch to Kaspa mainnet.');
@@ -443,7 +450,52 @@ export default function CreatorEventPage() {
       const x = xonlyOfAddress(w.address);
       if (!x) throw new Error('This wallet has no schnorr key. Use Covex Wallet.');
       return { address: w.address, xonly: x };
-    };
+    }, []);
+
+  // The host can return a linked key's funds even when a project has
+  // withdrawn its UI. Only a live, reviewed frame receives the bridge.
+  const recoveryId=project?.id || (/^[a-f0-9]{64}$/.test(key) ? key : '');
+  const chatContext = useCallback(() => {
+    if (!recoveryId) throw new Error('The chat session has closed. Reopen this event.');
+    const pid = recoveryId;
+    return {
+        projectId: pid,
+        store: chatStore,
+        api: chatApi(pid),
+        utxos: (x) => chatApi(pid).utxos(x),
+        addressOf: chatAddress,
+        me,
+        viewer: () => {
+          const w=walletRef.current;
+          if (!w?.address || w.networkMismatch || w.appNetwork!=='mainnet') return '';
+          return xonlyOfAddress(w.address);
+        },
+        confirm: askChat,
+        indexWarning: () => say('Kaspa accepted the transaction, but chat did not save it. Do not send it again. Check Details.'),
+        signal: reviews.signal,
+        signText: async (text) => {
+          const w = walletRef.current;
+          if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
+          return w.signClaimMessage(text, null, reviews.signal());
+        },
+        fund: async ({ chatXonly, sompi, payloadHex, accountAddress }) => {
+          const signal = reviews.signal();
+          const { address, xonly } = me();
+          if (address !== accountAddress) throw new Error('The active wallet changed. Review chat funding again.');
+          const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
+          const funding = await planFunding(plan, address, xonly, signal);
+          const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
+          const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
+          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signal);
+          signal.throwIfAborted();
+          return review.finish(signed);
+        },
+      };
+  }, [project, recoveryId, chatStore, me, reviews, askChat, say]);
+
+  useEffect(() => {
+    if (!project || !live || !frameRef.current || left) return undefined;
+    const pid = project.id;
     const handlers = {
       ...walletHandlers({ getWallet: () => walletRef.current, openWallet, xonlyOf: xonlyOfAddress }),
       // wallet.connect waits for the person to connect; without a tap in the event it answers at once.
@@ -532,7 +584,7 @@ export default function CreatorEventPage() {
         review.current();
         const signed = req.needsWallet ? await walletRef.current.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal) : null;
         const body = review.finish(signed, sessionSigs);
-        dispatch.release(body, reviews.signal());
+        dispatch.release(body, reviews.signal(), req.needsWallet ? address : undefined);
         return { body, genesis_covenant_id: req.genesisId, signed_by: req.needsWallet ? 'wallet' : 'session' };
       }),
       'tx.send': async ({ body, check_only: checkOnly }) => {
@@ -548,7 +600,10 @@ export default function CreatorEventPage() {
             signal.throwIfAborted();
             if (!(await ask(prepared.summary, signal))) throw new Error('Declined on the Covex page.');
             signal.throwIfAborted();
+            const fresh = readEventHoldings(await getInstancesFull(pid, { signal }), Date.now(), project);
+            const currentWallet = walletRef.current?.address ? (xonlyOfAddress(walletRef.current.address) || '') : '';
             signal.throwIfAborted();
+            prepared.recheck(body, fresh.complete ? fresh.coins : [], currentWallet);
             dispatch.release(body, reviews.signal());
           });
         }
@@ -563,32 +618,7 @@ export default function CreatorEventPage() {
         return { ok: true, status: 200, reply: out, txid };
       },
       'tx.hint': async (h) => postHint({ ...h, project_id: pid }),
-      // On-chain chat (chat stream): the chat key stays on this page; the site gets text.
-      ...chatHandlers({
-        projectId: pid,
-        store: chatStore,
-        api: chatApi(pid),
-        utxos: (x) => chatApi(pid).utxos(x),
-        addressOf: chatAddress,
-        me,
-        confirm: askChat,
-        signText: async (text) => {
-          const w = walletRef.current;
-          if (typeof w?.signClaimMessage !== 'function') throw new Error('Chat needs Covex Wallet.');
-          return w.signClaimMessage(text, null, reviews.signal());
-        },
-        fund: async ({ chatXonly, sompi, payloadHex }) => {
-          const signal = reviews.signal();
-          const { address, xonly } = me();
-          const plan = cleanPlan({ entry: 'chat key', inputs: [], outputs: [{ script_public_key_hex: p2pkSpkHex(chatXonly), value_sompi: String(sompi) }], payload_hex: payloadHex || '' }, xonly);
-          const funding = await planFunding(plan, address, xonly, signal);
-          const req = walletRequest(plan, funding, xonly, { project: project.record.name, note: 'Chat key for this event. It only pays chat message fees.' });
-          const review = await reviewSpend({ plan, request: req, funding, address, xonly }, { signal });
-          const signed = await walletRef.current.signTransactionInputs(req.txJsonString, walletSignEntries(req.options.signInputs), { covexReview: req.options.covexReview }, signal);
-          signal.throwIfAborted();
-          return review.finish(signed);
-        },
-      }),
+      ...chatHandlers(chatContext()),
       // Wallet stream G2: spends that need more than one person's signature.
       ...cosignHandlers({
         me,
@@ -612,7 +642,7 @@ export default function CreatorEventPage() {
           const summary = { ...partialSummary(r, account ? xonlyOfAddress(account) : ''), completed: true };
           if (!(await ask(summary, signal))) throw new Error('Declined on the Covex page.');
           signal.throwIfAborted();
-          dispatch.release(body, original);
+          dispatch.release(body, original, account);
         }),
         origin: window.location.origin,
         stepNote: (plan, p) => { try { return resultStepText(plan, p); } catch { return ''; } },
@@ -672,22 +702,28 @@ export default function CreatorEventPage() {
       }),
       'ui.haptic': async ({ pattern }) => { try { return !!navigator.vibrate?.(pattern); } catch { return false; } },
       'page.info': async () => infoRef.current(),
-      'page.share': async () => ({ url: share(), image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${project.id}/card.png`)) }),
+      'page.share': (options) => shareEventCard({
+        url: shareLink(window.location.origin, pid, covenantId, pageFromParam(searchRef.current.get('page')), paramsFromSearch(searchRef.current)),
+        image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${pid}/card.png`)),
+      }, options, say),
       ...historyHandlers({ eventId: project.id }),
       'page.params': async ({ params, push, top }) => {
         const next = withParams(searchRef.current, params);
         // A value change is not a page change: the Covex page keeps its scroll unless the site asks for the top.
         keepScrollOnNextNavigation();
-        setSearch(next, { replace: !push });
+        setSearchRef.current(next, { replace: !push });
         if (top) showEventTop();
         return { params };
       },
       'page.route': async () => ({ page: pageFromParam(searchRef.current.get('page')) || 'index.html', params: paramsFromSearch(searchRef.current) }),
-      'page.link': async ({ page: pg, params }) => ({ url: shareLink(window.location.origin, project.id, covenantId, pg === undefined || pg === null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params) }),
+      'page.link': async ({ page: pg, params, card }) => ({
+        url: shareLink(window.location.origin, pid, covenantId, pg == null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params),
+        ...(card === true ? { image: shareImageUrl(window.location.origin, apiUrl(`/og-event/${pid}/card.png`)) } : {}),
+      }),
       'page.back': async () => { window.history.back(); return true; },
       // Covex.backToExplore(): leaves the event for Explore.
       'page.explore': async () => { window.location.assign('/'); return true; },
-      // Preserve the kit handshake. A creator link cannot replace the host control.
+      // Acknowledge legacy site-kit reports without giving up the host control.
       'page.chrome': async () => true,
       'page.details': async (p) => { openDetails(p?.part); return true; },
       'page.layout': async ({ layout: l, theme: t }) => {
@@ -723,7 +759,7 @@ export default function CreatorEventPage() {
       if (change) stop.emit('wallet', change);
     }, 1000);
     return () => { window.clearInterval(timer); stop(); bridgeRef.current = null; };
-  }, [project, live, left, frameKey, page, ask, askKey, askLeave, askChat, say, store, chatStore, eventName, reviews, dispatch]);
+  }, [project, live, left, frameKey, page, covenantId, ask, askKey, askLeave, chatContext, me, say, store, eventName, reviews, dispatch]);
 
   // The site hears every change of its route values (back button, a shared link, its own set call).
   const routeKey = `${page}|${JSON.stringify(routeNow)}`;
@@ -777,12 +813,25 @@ export default function CreatorEventPage() {
   };
   const reload = () => { loads.current = 0; setLeft(false); setFrameKey((k) => k + 1); };
 
-  const answer = yes => sheet?.answer(yes);
+  const answer = yes => sheet?.answer(yes, () => {
+    if (sheet.type === 'chat' && sheet.kind !== 'forget' && walletRef.current?.prepareWalletWindow?.() === false) {
+      throw new Error('Allow the wallet window and review this chat action again.');
+    }
+    return true;
+  });
+  const chatViewer=wallet.address && !wallet.networkMismatch && wallet.appNetwork==='mainnet'
+    ? xonlyOfAddress(wallet.address) : '';
+  const keys=recoveryId ? <ChatKeys key={recoveryId+chatViewer} recoveryOnly={!!error} viewer={chatViewer} projectId={recoveryId} keyStore={chatStore}
+    onSweep={params=>returnStoredChat(chatContext(),params)}
+    onCheckReturn={params=>checkStoredReturn(chatContext(),params)} /> : null;
+  const chatReview=chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null;
 
-
-  if (error) return <main className="ps-page"><div className="ps-wrap">
+  if (error) return <main className="ps-page ps-unavailable">
+    {chatReview}
+    <div className="ps-wrap">
     <h1 className="ps-h1">{error === 'missing' ? 'Event not found' : 'Could not load the event'}</h1>
-    <p className="ps-fine">{error === 'missing' ? 'Check the event link.' : 'The event record is unavailable. Try again shortly.'}</p>
+    <p className="ps-fine">{error === 'missing' ? 'Check the event link or open the listing from Explore.' : 'The event record is unavailable. Try again shortly.'}</p>
+    {recoveryId && <MissingEventRecovery key={recoveryId+chatViewer} id={recoveryId}>{keys}</MissingEventRecovery>}
     <Link to="/" className="cs-btn">Back to Explore</Link>
   </div></main>;
   if (!project) return <main className="ps-page"><div className="ps-wrap"><p className="ps-fine">Loading the event.</p></div></main>;
@@ -804,9 +853,9 @@ export default function CreatorEventPage() {
   const style = vars ? { ...vars, '--cs-bg': vars['--ev-bg'], '--cs-text': vars['--ev-text'], '--cs-accent': vars['--ev-accent'] } : undefined;
   return (
     <main className="ps-page" data-event-id={project.id} data-layout={integrated ? 'integrated' : 'plain'} style={style}>
-      {/* This body belongs to the host header, outside the creator scrollport. */}
+      {/* Keep the host control outside the creator frame, even when the frame offers a shortcut. */}
       <div className="ps-event-stage">
-      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} /><ChatKeys projectId={project.id} /></>} /> : null}</DetailsSheet>
+      <DetailsSheet icon>{project ? <EventDetails project={project} embedded runSteps={<OpenSteps project={project} reviews={reviews} />} deviceKeys={<><DeviceKeys projectId={project.id} />{keys}</>} /> : null}</DetailsSheet>
       <CoinNote ids={[key, ...(project?.record?.roots || []).map((r) => r?.covenant_id)]} />
       {cover && !integrated && (layoutKnown || !live || left) ? <EventCover url={cover} svg={isSvgCover(project.cover)} row={coverRow} /> : null}
       {!live ? (
@@ -838,8 +887,8 @@ export default function CreatorEventPage() {
       ) : null}
       </div>
       {toast ? <div className="ps-toast" role="status"><span className="ps-toast-from">From the event:</span> {toast}</div> : null}
-      {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} />, document.body) : null}
-      {chatAsk ? createPortal(<ChatSheet ask={chatAsk} onAnswer={answer} />, document.body) : null}
+      {review ? createPortal(<ReviewSheet review={review} onAnswer={answer} event={project} />, document.body) : null}
+      {chatReview}
       {keyAsk ? createPortal(<KeySheet ask={keyAsk} onAnswer={answer} />, document.body) : null}
       {modalAsk ? createPortal(<AskSheet ask={modalAsk} onAnswer={answer} />, document.body) : null}
       {leaveAsk ? createPortal(<LeaveSheet ask={leaveAsk} onAnswer={yes => leaveAsk.answer(yes, () => openOutside(leaveAsk.url))} />, document.body) : null}

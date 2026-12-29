@@ -7,6 +7,14 @@
 import { NETWORK_FEE_SOMPI, RECEIPT_VALUE_SOMPI, p2pkScript } from './gamePlay.js';
 import { roundFields } from './eventRound.js';
 import { keyHex } from './keyHex.js';
+import { safeUint } from './exactUint.js';
+
+function units(value, label) {
+  const n = safeUint(value);
+  if (n === null) throw new Error(`Invalid ${label}. Reload the event and check the receipt.`);
+  return n;
+}
+
 /* * Keyless guess_pips propose verifies a price signature (~150k units, budget 17). */
 export const PIPS_PROPOSE_FEE_SOMPI = 3000000;
 export function pipsStepFee(entry, networkFee = NETWORK_FEE_SOMPI) {
@@ -38,6 +46,7 @@ const HALF = 500000;
 function num8(bytes, at) {
   let v = 0n;
   for (let i = 7; i >= 0; i -= 1) v = (v << 8n) | BigInt(bytes[at + i] & (i === 7 ? 0x7f : 0xff));
+  if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('The receipt value is outside the exact range.');
   return Number((bytes[at + 7] & 0x80) ? -v : v);
 }
 
@@ -50,7 +59,7 @@ function hexBytes(hex) {
 /** The receipt state after its 1 byte prefix: side or cents, amount, owner. */
 export function readReceipt(redeemHex) {
   const b = hexBytes(redeemHex);
-  if (b[1] !== 0x08 || b[10] !== 0x08 || b[19] !== 0x20) throw new Error('This is not a receipt of these events.');
+  if (b.length < 52 || b[1] !== 0x08 || b[10] !== 0x08 || b[19] !== 0x20) throw new Error('This is not a receipt of these events.');
   const owner = Array.from(b.slice(20, 52), (x) => x.toString(16).padStart(2, '0')).join('');
   return { choice: num8(b, 2), amount: num8(b, 11), owner };
 }
@@ -73,51 +82,43 @@ export function pipsOf(priceE8) {
   return Math.floor((Number(priceE8) + 5000) / 10000);
 }
 
-/** What price_event pay owes one receipt, in units (the pay entry, lines 198 to 217). */
+// The script floors each basis-point share before sharing the remainder.
+// The product can exceed the exact Number range even for safe sompi inputs.
+function receiptOwed(st, cv, receipt, totals) {
+  const phase = units(st.phase, 'phase');
+  const choice = units(receipt.choice, 'receipt choice');
+  const amount = units(receipt.amount, 'receipt amount');
+  const pools = totals.map(v => BigInt(units(v, 'pool total')));
+  if (!amount || choice >= pools.length || BigInt(amount) > pools[choice]) throw new Error('Receipt does not match these event totals.');
+  if (phase === 4) return { owed: amount, feeUnits: 0 };
+  const side = units(st.prop_side, 'outcome');
+  if (phase !== 3 || side >= pools.length) throw new Error('A final outcome is required to calculate this payout.');
+  const tw = pools[side];
+  if (!tw) return { owed: amount, feeUnits: 0 };
+  const keep = BigInt(units(cv.keep_bps, 'retained share'));
+  const fee = BigInt(units(cv.fee_bps, 'fee share'));
+  if (keep + fee > 10000n) throw new Error('The retained share and fee exceed the other pools.');
+  const other = pools.reduce((a, b) => a + b, 0n) - tw;
+  const feeUnits = other * fee / 10000n;
+  const shared = other - other * keep / 10000n - feeUnits;
+  const principal = BigInt(amount);
+  const owed = choice === side ? principal + principal * shared / tw : principal * keep / 10000n;
+  return { owed: units(owed, 'payout'), feeUnits: units(feeUnits, 'fee') };
+}
+
 export function priceOwed(state, cv, receipt) {
-  const st = state || {};
-  const side = Number(st.prop_side);
-  const tw = side === 0 ? Number(st.total_h) : Number(st.total_b);
-  const to = side === 0 ? Number(st.total_b) : Number(st.total_h);
-  let owed = Number(receipt.amount);
-  let feeUnits = 0;
-  if (Number(st.phase) === 3 && tw > 0) {
-    const kept = Math.floor((to * Number(cv.keep_bps)) / 10000);
-    feeUnits = Math.floor((to * Number(cv.fee_bps)) / 10000);
-    const shared = to - kept - feeUnits;
-    if (shared < 0) throw new Error('This event cannot pay: the kept and fee shares are larger than the other side.');
-    owed = Number(receipt.choice) === side ? owed + Math.floor((owed * shared) / tw) : Math.floor((owed * Number(cv.keep_bps)) / 10000);
-  }
-  return { owed, feeUnits };
+  return receiptOwed(state, cv, receipt, [state.total_h, state.total_b]);
 }
 
-/** pool_event: which of the four pools a price falls in (pool_event.sil propose). */
 export function poolSideOf(priceE8, cv) {
-  const p = Number(priceE8);
-  if (p < Number(cv.t1_e8)) return 0;
-  if (p < Number(cv.t2_e8)) return 1;
-  if (p < Number(cv.t3_e8)) return 2;
-  return 3;
+  const p = units(priceE8, 'price');
+  const [low, middle, high] = [cv.t1_e8, cv.t2_e8, cv.t3_e8].map(v => units(v, 'price threshold'));
+  if (low >= middle || middle >= high) throw new Error('The price thresholds must be strictly increasing.');
+  return p < low ? 0 : p < middle ? 1 : p < high ? 2 : 3;
 }
 
-/** What pool_event pay owes one receipt, in units (pool_event.sil pay). */
 export function poolOwed(state, cv, receipt) {
-  const st = state || {};
-  const side = Number(st.prop_side);
-  const pools = [0, 1, 2, 3].map((i) => Number(st[`p${i}`] || 0));
-  const total = pools.reduce((a, b) => a + b, 0);
-  const tw = side >= 0 && side <= 2 ? pools[side] : pools[3];
-  const to = total - tw;
-  let owed = Number(receipt.amount);
-  let feeUnits = 0;
-  if (Number(st.phase) === 3 && tw > 0) {
-    const kept = Math.floor((to * Number(cv.keep_bps)) / 10000);
-    feeUnits = Math.floor((to * Number(cv.fee_bps)) / 10000);
-    const shared = to - kept - feeUnits;
-    if (shared < 0) throw new Error('This event cannot pay: the kept and fee shares are larger than the other pools.');
-    owed = Number(receipt.choice) === side ? owed + Math.floor((owed * shared) / tw) : Math.floor((owed * Number(cv.keep_bps)) / 10000);
-  }
-  return { owed, feeUnits };
+  return receiptOwed(state, cv, receipt, [state.p0, state.p1, state.p2, state.p3]);
 }
 
 /** Which entry ctor value a step's lock time must reach. */
@@ -147,22 +148,37 @@ export function eventStepBody(kind, row, entry, { receipt, round, networkFee = N
   const st = row?.state || {};
   const cv = row?.ctor_values || {};
   const coin = row?.current_coin || {};
-  const value = Number(coin.value_sompi);
+  const value = units(coin.value_sompi, 'event coin value');
+  networkFee = units(networkFee, 'network fee');
   const body = { covenant_id: row.covenant_id, coin_tx_id: coin.tx_id, coin_index: Number(coin.index || 0), coin_value_sompi: value, redeem_hex: row.redeem_hex, entry, args: {} };
   const lockName = LOCK_OF[kind]?.[entry];
   if (lockName) {
     if (cv[lockName] == null) throw new Error(`This listing does not carry ${lockName} yet. Reload the page.`);
-    body.lock_time = Number(cv[lockName]);
+    body.lock_time = units(cv[lockName], 'lock time');
   }
-  const succ = (next, v) => { body.next_state = next; body.successor_value_sompi = v; };
+  const succ = (next, v) => { body.next_state = next; body.successor_value_sompi = units(v, 'remaining balance'); };
   const pay = (ownerXonly, v) => {
-    if (v <= 0) throw new Error('This payout is smaller than the network fee.');
+    if (!units(v, 'payout')) throw new Error('This payout is smaller than the network fee.');
     // init_owner comes as a byte list from the API, state owners as hex: one reading for both.
     (body.outputs ||= []).push({ script_public_key_hex: p2pkScript(keyHex(ownerXonly)), value_sompi: v });
   };
   const rc = receipt ? { ...readReceipt(receipt.redeem_hex) } : null;
-  if (receipt) body.receipt = { tx_id: receipt.tx_id, index: Number(receipt.index || 0), value_sompi: Number(receipt.value_sompi), redeem_hex: receipt.redeem_hex };
-  const needReceipt = () => { if (!rc) throw new Error(`${entry} needs a receipt coin.`); };
+  if (receipt?.covenant_id != null && receipt.covenant_id !== row.covenant_id) throw new Error('This receipt belongs to a different event.');
+  if (receipt) body.receipt = { tx_id: receipt.tx_id, index: units(receipt.index, 'receipt index'), value_sompi: units(receipt.value_sompi, 'receipt value'), redeem_hex: receipt.redeem_hex };
+  const needReceipt = () => {
+    if (!rc) throw new Error(`${entry} needs a receipt coin.`);
+    if (kind === 'guess_cent' || kind === 'guess_pips') {
+      if (body.receipt.value_sompi !== RECEIPT_VALUE_SOMPI || rc.choice < 0 || !rc.amount ||
+          (kind === 'guess_cent' && (rc.choice > 1000000000 || rc.amount < 100))) {
+        throw new Error('This guess receipt does not match the contract.');
+      }
+    }
+  };
+  const winnerFee = (pool, fee) => {
+    const bps = units(fee, 'fee share');
+    if (units(st.best_set, 'winner flag') !== 1 || bps > 5000) throw new Error('Check the winner and fee before paying.');
+    return units(BigInt(units(pool, 'pool total')) * BigInt(bps) / 10000n, 'fee');
+  };
   if (kind === 'price_event' || kind === 'pool_event') {
     const pool = kind === 'pool_event';
     const keep = value - networkFee;
@@ -170,7 +186,7 @@ export function eventStepBody(kind, row, entry, { receipt, round, networkFee = N
     if (entry === 'propose') {
       const r = roundArgs(round);
       body.args = r.args;
-      succ({ phase: 2, claimed: 0, prop_side: pool ? poolSideOf(r.price_e8, cv) : (r.price_e8 >= Number(cv.threshold_e8) ? 0 : 1), prop_ts: r.ts }, keep);
+      succ({ phase: 2, claimed: 0, prop_side: pool ? poolSideOf(r.price_e8, cv) : (r.price_e8 >= units(cv.threshold_e8, 'price threshold') ? 0 : 1), prop_ts: r.ts }, keep);
       return body;
     }
     if (entry === 'finalize') { succ({ phase: 3 }, keep); return body; }
@@ -178,11 +194,17 @@ export function eventStepBody(kind, row, entry, { receipt, round, networkFee = N
     if (entry === 'pay') {
       needReceipt();
       const { owed, feeUnits } = (pool ? poolOwed : priceOwed)(st, cv, rc);
-      const owedSompi = owed * UNIT;
-      const rin = Number(receipt.value_sompi);
-      const last = Number(st.claimed) + 1 >= (pool ? Number(st.n) : Number(st.n_h) + Number(st.n_b));
-      if (last && feeUnits === 0) { pay(rc.owner, value + rin - networkFee); return body; }
-      succ({ claimed: Number(st.claimed) + 1 }, value - owedSompi);
+      const owedSompi = units(owed * UNIT, 'payout');
+      const rin = units(receipt.value_sompi, 'receipt value');
+      const claimed = units(st.claimed, 'claim count');
+      const n = pool ? units(st.n, 'receipt count') : units(st.n_h, 'higher count') + units(st.n_b, 'lower count');
+      if (claimed >= n || !Number.isSafeInteger(n) || !rin) throw new Error('Check the outstanding receipts before paying.');
+      units(value + rin, 'combined value');
+      if (claimed + 1 === n && feeUnits === 0) { pay(rc.owner, value + rin - networkFee); return body; }
+      if (claimed + 1 === n && BigInt(value - owedSompi) < BigInt(feeUnits) * BigInt(UNIT)) {
+        throw new Error('The remaining balance is below the required fee reserve.');
+      }
+      succ({ claimed: claimed + 1 }, value - owedSompi);
       pay(rc.owner, owedSompi + rin - networkFee);
       return body;
     }
@@ -202,8 +224,9 @@ export function eventStepBody(kind, row, entry, { receipt, round, networkFee = N
       return body;
     }
     if (entry === 'finalize') {
-      const pool = Number(st.pool);
-      const feeUnits = Math.floor((pool * Number(st.fee_bps ?? cv.fee_bps ?? row.fee_bps ?? 0)) / 10000);
+      const pool = units(st.pool, 'pool total');
+      if (value !== pool * UNIT) throw new Error('The event balance does not match this pool.');
+      const feeUnits = winnerFee(pool, st.fee_bps ?? cv.fee_bps ?? row.fee_bps);
       succ({ phase: 3 }, feeUnits * UNIT);
       pay(st.best_owner, (pool - feeUnits) * UNIT - networkFee);
       return body;
@@ -244,14 +267,15 @@ export function eventStepBody(kind, row, entry, { receipt, round, networkFee = N
       return body;
     }
     if (entry === 'pay') {
-      const feeUnits = Math.floor((pool * Number(cv.fee_bps ?? row.fee_bps ?? 0)) / 10000);
+      const feeUnits = winnerFee(st.pool, cv.fee_bps ?? row.fee_bps);
       succ({ phase: 4 }, feeUnits * UNIT);
       pay(st.best_owner, value - feeUnits * UNIT - networkFee);
       return body;
     }
     if (entry === 'release') {
       needReceipt();
-      const back = Number(st.phase) === 5 ? Number(cv.stake) : 0;
+      const back = units(st.phase, 'phase') === 5 ? units(cv.stake, 'stake') : 0;
+      if (st.phase === 5 && (!back || back !== rc.amount)) throw new Error('This receipt does not match the refund amount.');
       if (back > 0) succ({ pool: pool - back }, value - back * UNIT);
       else succ({}, value);
       pay(rc.owner, back * UNIT + RECEIPT_VALUE_SOMPI - networkFee);
@@ -274,8 +298,10 @@ export function stepNeedsReceipt(kind, entry) {
 export function availableSteps(kind, row, daa) {
   const st = row?.state || {};
   const cv = row?.ctor_values || {};
-  const at = (n) => daa != null && cv[n] != null && Number(daa) >= Number(cv[n]);
-  const p = Number(st.phase);
+  const now = safeUint(daa);
+  const at = n => now !== null && safeUint(cv[n]) !== null && now >= safeUint(cv[n]);
+  const p = safeUint(st.phase);
+  if (p === null) return [];
   const out = [];
   if (kind === 'price_event' || kind === 'pool_event') {
     if (p === 0 && at('close_daa')) out.push('close');
@@ -294,12 +320,12 @@ export function availableSteps(kind, row, daa) {
     if (p === 3 && feeVaultOf(row) && centSweepSplit(row?.current_coin?.value_sompi).out >= CENT_SWEEP_MIN_SOMPI) out.push('sweep');
   } else if (kind === 'guess_pips') {
     if (p === 0 && at('close_daa')) out.push('seal');
-    if (p === 1 || p === 2) out.push('propose');
+    if ((p === 1 || p === 2) && at('attest_daa')) out.push('propose');
     if (p === 2 && at('finalize_daa')) out.push('finalize');
     if ((p === 0 || p === 1) && at('refund_daa')) out.push('to_refund');
     if (p === 3) out.push('improve');
     if (p === 3 && Number(st.best_set) === 1 && at('pay_daa')) out.push('pay');
-    if (p === 3 && Number(st.best_set) === 0 && at('pay_daa')) out.push('no_winner');
+    if (p === 3 && safeUint(st.best_set) === 0 && at('pay_daa')) out.push('no_winner');
     if (p === 4 || p === 5) out.push('release');
     if (p !== 4 && cv.init_pool != null && Number(st.pool) === Number(cv.init_pool) && at('pay_daa')) out.push('return_seed');
   }
@@ -308,16 +334,50 @@ export function availableSteps(kind, row, daa) {
 
 /** Receipts this browser made, kept so the payout can be sent later (anyone may send it). */
 const KEY = 'covex.event.receipts.v1';
-export function loadReceipts(covenantId, storage = globalThis.localStorage) {
-  try { return (JSON.parse(storage?.getItem(KEY) || '[]') || []).filter((r) => !covenantId || r.covenant_id === covenantId); } catch { return []; }
+// Mutations must never replace a list we could not read. Accessing the
+// localStorage property itself may throw in a storage-restricted browser.
+function receiptList(storage) {
+  const all = JSON.parse(storage?.getItem(KEY) ?? '[]');
+  if (!Array.isArray(all) || !all.every(r => r && typeof r === 'object' && !Array.isArray(r))) {
+    throw new Error('Unreadable receipt history.');
+  }
+  return all;
 }
-export function saveReceipt(r, storage = globalThis.localStorage) {
+function samePoint(a,b) {
+  return a.tx_id === b.tx_id && Number(a.index) === Number(b.index);
+}
+export function loadReceipts(covenantId, storage) {
   try {
-    const all = loadReceipts(null, storage).filter((x) => !(x.tx_id === r.tx_id && Number(x.index) === Number(r.index)));
-    all.push(r);
-    storage?.setItem(KEY, JSON.stringify(all.slice(-200)));
-  } catch { /* private mode: the receipt stays on chain, only this list is lost */ }
+    return receiptList(storage ?? globalThis.localStorage).filter(r => !covenantId || r.covenant_id === covenantId);
+  } catch { return []; }
 }
-export function dropReceipt(r, storage = globalThis.localStorage) {
-  try { storage?.setItem(KEY, JSON.stringify(loadReceipts(null, storage).filter((x) => !(x.tx_id === r.tx_id && Number(x.index) === Number(r.index))))); } catch { /* ignore */ }
+export function saveReceipt(r, storage) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    const all = receiptList(store).filter(x => !samePoint(x,r));
+    all.push(r);
+    store.setItem(KEY, JSON.stringify(all.slice(-200)));
+    return true;
+  } catch { return false; }
+}
+// Node acceptance is not final. Keep only the original local record, adding
+// a lookup hint. A server-listed receipt never creates new local history.
+export function markReceiptSubmitted(r, txid, storage) {
+  if (!/^[0-9a-f]{64}$/i.test(txid)) return false;
+  try {
+    const store = storage ?? globalThis.localStorage;
+    const all = receiptList(store);
+    const saved = all.find(x => samePoint(x,r) && x.covenant_id === r.covenant_id &&
+      x.redeem_hex === r.redeem_hex && Number(x.value_sompi) === Number(r.value_sompi));
+    if (!saved) return false;
+    saved.submitted_tx_id = txid;
+    store.setItem(KEY, JSON.stringify(all));
+    return true;
+  } catch { return false; }
+}
+export function dropReceipt(r, storage) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    store.setItem(KEY, JSON.stringify(receiptList(store).filter(x => !samePoint(x,r))));
+  } catch { /* leave original data intact */ }
 }

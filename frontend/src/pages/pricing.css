@@ -1,10 +1,17 @@
 .cx-plans { --plan-muted: #b7c1cc; --plan-line: rgba(215,232,245,.13); }
 .cx-plans > header h1.h-display { font-size: clamp(2.15rem,4vw,3.55rem); text-wrap: balance; }
 .cx-plans > header .lede { inline-size: min(100%, 46rem); text-wrap: pretty; }
-.pricing-board .pricing-tier-card:focus-visible {
-  outline: 2px solid #49eacb;
-  outline-offset: 3px;
+.cx-plans .plan-list-price { margin-top: .375rem; font-variant-numeric: tabular-nums; }
+.cx-plans .plan-list-price s { text-decoration-thickness: 1px; }
+.cx-plans .plan-term { color: var(--plan-muted); font-size: .875rem; white-space: nowrap; }
+.cx-plans .plan-calculator-link, .plan-notice button {
+  display: inline-flex; min-height: 44px; align-items: center; color: #49eacb; font-weight: 600; font-size: .9375rem;
+  text-underline-offset: .3em; text-decoration: underline; text-decoration-color: #49eacb80;
 }
+.cx-plans .plan-calculator-link { margin-top: .5rem; }
+.cx-plans .plan-calculator-link:hover, .plan-notice button:hover { text-decoration-color: currentColor; }
+.cx-plans .plan-notice { display: flex; align-items: center; justify-content: space-between; gap: 0 1.5rem; flex-wrap: wrap;
+  margin-bottom: 1.25rem; padding: .5rem 1rem; border-block: 1px solid var(--plan-line); font-size: .9rem; }
 .cx-plans .plan-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .cx-plans .pricing-tier-card { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; padding: clamp(1.125rem,1.7vw,1.5rem); }
 .cx-plans .plan-name { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -.025em; }
@@ -23,7 +30,7 @@ html body main.instrument-page .cx-plans .pricing-tier-card .plan-name svg > * {
 }
 .cx-plans .plan-offline { font-weight: 600; font-size: 1.125rem; line-height: 1.4; color: var(--plan-muted); min-height: 3rem; }
 .cx-plans [data-price-state] .text-4xl { font-size: clamp(1.875rem,2.7vw,2.375rem); }
-.cx-plans .pricing-feature { border-top: 1px solid var(--plan-line); padding: 1.125rem 0 1.5rem; line-height: 1.55; }
+.cx-plans .pricing-feature { border-top: 1px solid var(--plan-line); padding: 1.125rem 0 1.5rem; margin-top: auto; line-height: 1.55; }
 .cx-plans .pricing-feature p { font-size: .9375rem; }
 .cx-plans .pricing-feature p + p { margin-top: .5rem; }
 .cx-plans .pricing-feature strong { font-weight: 700; }
@@ -35,6 +42,24 @@ html.dark main.instrument-page .cx-plans .pricing-feature strong { color: #f7fbf
 html.dark main.instrument-page .cx-plans .plan-grid .plan-action:disabled {
   color: #bdc5cc !important; background: #171d23 !important; opacity: 1;
 }
+.cx-plans .cxu-finder .cxu-finder-btn { min-height: 44px; }
+.cx-plans .cxu-finder input[type="text"] { min-height: 46px; font-size: 1rem; }
+.cx-plans .cxu-finder-field { min-width: 0; justify-content: flex-end; font-size: .875rem; }
+.cx-plans #find-plan-title { scroll-margin-top: 7rem; font-size: 1.375rem; line-height: 1.25; }
+.cx-plans .cxu-finder-head > p, .cx-plans .cxu-dropzone > p + p { color: var(--plan-muted); font-size: .9rem; }
+.cx-plans .plan-result-label { font-size: .75rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.cx-plans .pricing-tier-card [data-price-state] > div:not(:first-child) { font-size: .875rem; line-height: 1.5; }
+.cx-plans [data-price-state] > div:first-child { row-gap: .15rem; }
+.cx-plans .pricing-tier-card [data-price-state] { padding-bottom: .75rem; }
+.cx-plans .cxu-finder-result { overflow-wrap: anywhere; }
+.cx-plans .cxu-finder-result, .cx-plans .cxu-dropzone { font-variant-numeric: tabular-nums; }
+.cx-plans .cxu-finder-field > span, .cx-plans .cxu-dropzone > p:first-of-type { text-wrap: balance; }
+.cx-plans .plan-estimate { min-width: 0; font-size: .875rem; line-height: 1.5; color: var(--plan-muted); }
+.cx-plans .plan-estimate p { margin-top: .15rem; }
+.cx-plans .cxu-finder-field input[aria-invalid="true"] { border-color: #f8ac86; }
+.cx-plans .cxu-finder-field input, .cx-plans .cxu-finder button, .cx-plans .plan-notice button { scroll-margin-block: 4.5rem .5rem; }
+.cx-plans button[aria-disabled="true"] { cursor: wait; }
+.cx-plans :is(button,input,a,[tabindex]):focus-visible { outline: 2px solid #49eacb; outline-offset: 4px; }
 @media (max-width: 1055px) { .cx-plans .plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 639px) {
   .cx-plans .plan-grid { grid-template-columns: 1fr; }
@@ -45,15 +70,16 @@ html.dark main.instrument-page .cx-plans .plan-grid .plan-action:disabled {
   html.dark main.instrument-page .cx-plans .cxu-plan-switch-btn[aria-current="true"] { color: #041714 !important; }
   .cx-plans .pricing-feature { padding-block: 1rem; }
 }
+.cx-plans [data-price-state] { container-type: inline-size; }
+.cx-plans [data-plan-amount] { max-width: 100%; }
+.cx-plans [data-price-state] [data-plan-amount="long"] {
+  font-size: min(1.75rem, 11cqi);
+}
+.cx-plans [data-price-state] [data-plan-amount="extra-long"] {
+  font-size: min(1.25rem, 7.3cqi);
+}
+html.dark main.instrument-page .cx-plans :is(.plan-calculator-link,.plan-notice button) { color: #49eacb !important; }
 html.dark main.instrument-page .cx-plans .pricing-tier-card .plan-name svg { color: color-mix(in srgb, var(--cx-tier) 78%, white) !important; }
-.cx-plans .plan-order { margin-block: 1.25rem 2rem; font-size: .9375rem; line-height: 1.6; }
-.cx-plans .cxu-finder-field > input { margin-top: auto; }
-.cx-plans .cxu-finder-field { font-size: .875rem; }
-.cx-plans .cxu-finder-field > span { line-height: 1.5; }
-.cx-plans :is(button,input,a,[tabindex]):focus-visible { outline: 2px solid #49eacb; outline-offset: 4px; }
-.cx-plans [data-price-state] { padding-bottom: 1rem; }
-.cx-plans [data-price-state] span { max-width: 100%; }
-.cx-plans [data-price-state] > div:not(:first-child) { font-size: .875rem; line-height: 1.5; }
 /* Keep the paid period on the same baseline above the comparison rows,
    even when an exact KAS amount takes an extra line. */
 @media (min-width: 640px) {
@@ -76,17 +102,12 @@ html.dark main.instrument-page .cx-plans .pricing-tier-card .plan-name svg { col
     justify-content: flex-end;
   }
   @supports (grid-template-rows: subgrid) {
-    .cx-plans .plan-grid .pricing-tier-card {
+    .cx-plans .plan-grid:has([data-price-state="kas"]) .pricing-tier-card {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: subgrid;
-      grid-row: span 6;
+      grid-row: span 4;
       row-gap: 0;
-    }
-    .cx-plans .plan-grid .pricing-feature {
-      display: grid;
-      grid-template-rows: subgrid;
-      grid-row: span 3;
     }
   }
 }

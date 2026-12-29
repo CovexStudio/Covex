@@ -65,6 +65,19 @@ async function run(name) {
     const bad = JSON.parse(evidenceText);
     bad.coins[1].amountSompi = '20';
     await load('spend', spendText);
+    const current=JSON.parse(evidenceText);
+    const spent=structuredClone(current);
+    spent.coins.at(-1).unspent=false;
+    const stale=structuredClone(current);
+    stale.observation.observedAtMs=Date.now()-900001;
+    const legacy=structuredClone(current);
+    delete legacy.observation;
+    for (const [body,error] of [[legacy,'current independent'],[stale,'expired'],[spent,'spent or']]) {
+      await load('evidence', JSON.stringify(body));
+      await click('check');
+      await matches('status',error);
+      assert.ok(await page.isHidden('#review') && await disabled('request') && await disabled('final'));
+    }
     await load('evidence', JSON.stringify(bad));
     await click('check');
     await matches('status', 'differs');
@@ -73,10 +86,19 @@ async function run(name) {
     await click('check');
     await matches('progress', '5 more signatures');
     await matches('summary', '3000000 sompi');
+    await matches('freshness','Check again by');
+    await matches('summary',current.observation.tipHash);
+    await matches('inputs','block DAA score');
     await matches('outputs', '297000000 sompi');
     assert.equal(await page.locator('#inputs article').count(), 3);
     for (const [width,height] of [[320,568],[375,667],[390,844],[430,932],[768,1024],[844,390],[1024,768],[1440,900]]) {
       await page.setViewportSize({ width, height });
+      // Match the existing empty-screen probe. Playwright's WebKit
+      // screenshot helper injects inline styles blocked by this file's CSP.
+      // All three engines still run every layout assertion and CSP check.
+      if (process.env.COVEX_REPORTS && name !== 'webkit' && [320,390,768,1440].includes(width)) {
+        await page.screenshot({caret:'initial',path:join(process.env.COVEX_REPORTS, name+'-snapshot-'+width+'.png')});
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 &&
         [...document.querySelectorAll('button')].every(b => b.clientHeight >= 42 && b.getBoundingClientRect().right <= innerWidth + 1)),
       'Controls or text overflow at width ' + width);
@@ -116,6 +138,17 @@ async function run(name) {
     assert.equal(body.check_only, true);
     assert.equal(body.transaction.inputs.length, 3);
     assert.equal(body.transaction.outputs[0].amount, '297000000');
+    await page.evaluate(()=>{
+      const now = Date.now;
+      Date.now=()=>now()+900001;
+      window.dispatchEvent(new Event('focus'));
+      Date.now=now;
+    });
+    await matches('freshness','expired');
+    assert.ok(await disabled('final') && !(await disabled('partial')));
+    const archived=await download('partial');
+    assert.equal(archived.id,copy.id);
+    assert.equal(Object.keys(archived.sigs).length,5);
     await load('evidence', '{}');
     assert.ok(await page.isHidden('#review') && await disabled('final'));
     await load('evidence', evidenceText);
@@ -136,7 +169,7 @@ async function run(name) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     assert.ok(await page.isHidden('#review') && await disabled('check'));
     assert.deepEqual(errors, []);
-    console.log(name + ' · 8 widths, mismatch, offline exchange, retry, re-import, check-only export and reset passed');
+    console.log(name + ' · 8 widths, stale, spent, missing and mismatched records, offline exchange, retry, re-import, check-only export, expiry and reset passed');
   } finally { await browser.close(); }
 }
 

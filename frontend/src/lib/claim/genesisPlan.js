@@ -1,3 +1,7 @@
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { assertOpcodeOperation, OPCODE_POLICY } from '../opcodePolicy.js';
+import { PINNED_SILVERC_SHA256 } from '../scriptDeploy.js';
 import { listOpcodes } from "../opcodeListing.js";
 // genesisPlan.js (/pt151u). Build the version 1 genesis transaction that
 // creates ANY compiled SilverScript covenant on Kaspa: the output pays the compiled P2SH lock
@@ -10,6 +14,8 @@ import { expectedP2shScriptHex, hexToBytes } from '../redeemer/covenantRedeemer.
 import { genesisCovenantId, genesisPayloadHex, p2pkScript } from '../gamePlay.js';
 import { p2shAddressOf } from './claimModel.js';
 import { tightCallFee } from './claimCall.js';
+import { uint64, safeUint } from '../exactUint.js';
+import { lockedSompiFromKas } from '../deployQuote.js';
 
 const HEX32 = /^[0-9a-f]{64}$/;
 const NATIVE_SUBNETWORK = '00'.repeat(20);
@@ -29,12 +35,7 @@ export const kasText = (sompi) => {
 };
 
 /** KAS text ("1.5") to sompi, or null when it is not an amount with at most 8 decimals. */
-export function kasToSompi(text) {
-  const t = String(text ?? '').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(t)) return null;
-  const [w, f = ''] = t.split('.');
-  return BigInt(w) * 100000000n + BigInt((f + '00000000').slice(0, 8));
-}
+export const kasToSompi = lockedSompiFromKas;
 
 /** What a /api/compile answer says about its covenant, in one place. */
 export function compileFacts(result) {
@@ -69,8 +70,13 @@ function planShape(facts, bound, nIn, outSompi) {
  * Returns { coins, feeSompi, changeSompi } or throws a sentence the person can act on.
  */
 export function pickFunding(coins, amountSompi, facts, bound) {
-  const amount = BigInt(amountSompi);
-  const sorted = [...(coins || [])].sort(sortDesc);
+  const amount = uint64(amountSompi);
+  if (amount === null) throw new Error('Enter a whole number of sompi in range.');
+  const sorted = (coins || []).map(coin => {
+    const value = uint64(coin?.amount);
+    if (!value) throw new Error('The wallet returned an invalid funding amount.');
+    return { ...coin, amount: value };
+  }).sort(sortDesc);
   if (!sorted.length) throw new Error('Your wallet holds no coin that can pay for this. Add KAS to the connected wallet.');
   const total = sorted.reduce((s, c) => s + c.amount, 0n);
   // Smallest single coin that covers it with a clean change first, then the largest coins together.
@@ -81,10 +87,16 @@ export function pickFunding(coins, amountSompi, facts, bound) {
   let best = null;
   for (const set of tries) {
     const plan = planShape(facts, bound, set.length, amount);
-    const fee = tightCallFee(plan, { walletInputs: set.length, changeOutputs: 1 });
     const have = set.reduce((s, c) => s + c.amount, 0n);
+    if (uint64(have) === null) continue;
+    const oneOutputFee = tightCallFee(plan, { walletInputs: set.length, changeOutputs: 0 });
+    if (have === amount + oneOutputFee) {
+      best = { coins: set, feeSompi: oneOutputFee, changeSompi: 0n };
+      break;
+    }
+    const fee = tightCallFee(plan, { walletInputs: set.length, changeOutputs: 1 });
     const change = have - amount - fee;
-    if (change === 0n || change >= MIN_CHANGE_SOMPI) { best = { coins: set, feeSompi: fee, changeSompi: change }; break; }
+    if (change >= MIN_CHANGE_SOMPI) { best = { coins: set, feeSompi: fee, changeSompi: change }; break; }
   }
   if (!best) {
     const fee = tightCallFee(planShape(facts, bound, 1, amount), { walletInputs: 1, changeOutputs: 1 });
@@ -96,6 +108,73 @@ export function pickFunding(coins, amountSompi, facts, bound) {
   return best;
 }
 
+// Decode the serialized request the wallet will receive. Genesis has one
+// funding key, one lock and optional change. No other payee is permitted.
+export function reviewGenesisAmounts(json, { coins, xonly, p2shHex, amountSompi, changeSompi, feeSompi }) {
+  const fail = () => { throw new Error('Review the funding coins, lock, change and network fee again.'); };
+  const tx = JSON.parse(json);
+  const own = '0000' + p2pkScript(xonly);
+  if (!Array.isArray(tx?.inputs) || !coins.length || tx.inputs.length !== coins.length ||
+      !Array.isArray(tx.outputs) || tx.outputs.length !== (changeSompi === 0n ? 1 : 2)) fail();
+  let total = 0n;
+  const seen = new Set();
+  for (const [i, input] of tx.inputs.entries()) {
+    const coin = coins[i];
+    const id = coin.txid + ':' + coin.index;
+    if (seen.has(id) || input?.transactionId !== coin.txid || input.index !== coin.index ||
+        input.utxo?.scriptPublicKey !== own || input.utxo.amount !== String(coin.amount) ||
+        !uint64(input.utxo.amount)) fail();
+    seen.add(id);
+    total += BigInt(input.utxo.amount);
+  }
+  const [lock, change] = tx.outputs;
+  if (lock?.scriptPublicKey !== '0000' + p2shHex || lock.value !== String(amountSompi) ||
+      !uint64(lock.value) || uint64(total) === null) fail();
+  if (tx.outputs.length === 2 && (change?.scriptPublicKey !== own || change.covenant != null ||
+      !uint64(change.value) || change.value !== String(changeSompi))) fail();
+  const returned = change ? BigInt(change.value) : 0n;
+  const fee = total - BigInt(lock.value) - returned;
+  if (fee <= 0n || fee !== feeSompi) fail();
+  return { debitSompi: total - returned, changeSompi: returned, feeSompi: fee, platformSompi: 0n };
+}
+
+// This digest identifies the reviewed incumbent VM, SDK, compiler and byte
+// policy. scripts/check-opcode-policy.py verifies it against the release file.
+const PROFILE_SHA256 = 'fdd97053b0e0b5b49a59630a831d71d3472fb29f85c3994e4a30074092a54a3b';
+
+export function genesisCompilerIdentity(compile) {
+  if (compile.network !== undefined && compile.network !== 'mainnet') {
+    throw new Error('Review the network before funding a mainnet lock.');
+  }
+  const id = compile.compiler_id ?? compile.compiler;
+  const sha = compile.compiler_sha256;
+  if (id === undefined && sha === undefined && compile.compiler_release === undefined) return 'raw';
+  if ((id !== undefined && id !== 'argent' && id !== 'silverscript') ||
+      (compile.compiler_release !== undefined && compile.compiler_release !== 'pinned') ||
+      sha !== PINNED_SILVERC_SHA256) {
+    throw new Error('Recompile with the pinned compiler and review the resulting program before funding.');
+  }
+  return (id ?? 'silverscript') + '/' + sha;
+}
+
+// Detect in-memory changes between review, wallet handoff, check and send.
+// Signatures and fresh input checks remain separate requirements.
+function genesisReviewBinding(plan) {
+  const values = [PROFILE_SHA256, plan.policy, plan.network, plan.operation, plan.compilerIdentity,
+    plan.contract, plan.redeemHex, plan.scriptHash, plan.p2shHex, plan.p2shAddress, plan.covenantId,
+    plan.stateful, plan.bound, plan.payloadHex, plan.amountSompi, plan.feeSompi, plan.debitSompi,
+    plan.changeSompi, plan.platformSompi, plan.coins.length, plan.outputs, plan.txJsonString];
+  const wire = JSON.stringify(values, (_, value) => typeof value === 'bigint' ? String(value) : value);
+  return bytesToHex(sha256(new TextEncoder().encode(wire)));
+}
+
+export function assertGenesisReview(plan) {
+  if (plan.policy !== OPCODE_POLICY || plan.network !== 'mainnet' || plan.operation !== 'fund' ||
+      plan.reviewBinding !== genesisReviewBinding(plan) || JSON.stringify(plan.tx) !== plan.txJsonString) {
+    throw new Error('The funding review changed. Review the current program and fees before approving.');
+  }
+}
+
 /**
  * The unsigned genesis plan.
  * compile: the /api/compile answer; coins: [{ txid, index, amount: bigint, daa, address }] of the wallet;
@@ -103,7 +182,10 @@ export function pickFunding(coins, amountSompi, facts, bound) {
  */
 export function buildGenesisPlan({ compile, source = '', amountSompi, coins, xonly, bind = 'auto' }) {
   const facts = compileFacts(compile);
-  const amount = BigInt(amountSompi ?? 0);
+  assertOpcodeOperation(facts.redeemHex, { network: 'mainnet', operation: 'fund' });
+  const compilerIdentity = genesisCompilerIdentity(compile);
+  const amount = uint64(amountSompi);
+  if (amount === null) throw new Error('Enter a whole number of sompi in range.');
   if (amount < MIN_GENESIS_SOMPI) throw new Error(`A covenant coin holds at least ${kasText(MIN_GENESIS_SOMPI)} KAS here, because the network refuses very small coins.`);
   if (!HEX32.test(String(xonly || '').toLowerCase())) throw new Error('Connect a wallet first. It pays for this and receives the change.');
   const key = String(xonly).toLowerCase();
@@ -125,17 +207,25 @@ export function buildGenesisPlan({ compile, source = '', amountSompi, coins, xon
     outputs: outputs.map((o) => ({ value: o.value_sompi, scriptPublicKey: `0000${o.script_public_key_hex}`, ...(o.covenant ? { covenant: { authorizingInput: o.covenant.authorizing_input, covenantId: o.covenant.covenant_id } } : {}) })),
     subnetworkId: NATIVE_SUBNETWORK, lockTime: '0', gas: '0', payload: payloadHex,
   };
+  const txJsonString = JSON.stringify(tx);
+  const amounts = reviewGenesisAmounts(txJsonString, {
+    ...pick, xonly: key, p2shHex: facts.p2shHex, amountSompi: amount,
+  });
   const p2shAddress = p2shAddressOf(facts.p2shHex.slice(4, 68));
-  return {
+  const plan = {
+    policy: OPCODE_POLICY, network: 'mainnet', operation: 'fund', compilerIdentity,
     ok: true, stateful: facts.stateful, bound, covenantId, contract: facts.contract,
     redeemHex: facts.redeemHex, p2shHex: facts.p2shHex, p2shAddress, scriptHash: facts.p2shHex.slice(4, 68),
-    amountSompi: amount, feeSompi: pick.feeSompi, changeSompi: change, coins: pick.coins, outputs, payloadHex,
-    tx, txJsonString: JSON.stringify(tx),
+    amountSompi: amount, ...amounts, coins: pick.coins, outputs, payloadHex,
+    tx, txJsonString,
   };
+  return { ...plan, reviewBinding: genesisReviewBinding(plan) };
 }
 
 /** The wallet request: sign every wallet input, and tell the wallet screen what this is. */
 export function genesisSignRequest(plan, { game } = {}) {
+  assertOpcodeOperation(plan?.redeemHex, { network: 'mainnet', operation: 'sign' });
+  assertGenesisReview(plan);
   return {
     txJsonString: plan.txJsonString,
     inputIndexes: plan.coins.map((_, i) => i),
@@ -156,6 +246,7 @@ function signatureAt(signed, index) {
 
 /** POST /covenant/broadcast body for the signed genesis (check_only first, then the same body to send). */
 export function genesisBroadcastBodyFor(plan, signed, { checkOnly = true, address } = {}) {
+  assertGenesisReview(plan);
   const scripts = plan.coins.map((_, i) => {
     const sig = signatureAt(signed, i);
     if (!/^[0-9a-f]{128}$/.test(sig)) throw new Error('The wallet did not return a signature for each of your coins.');
@@ -178,4 +269,9 @@ export function genesisBroadcastBodyFor(plan, signed, { checkOnly = true, addres
 }
 
 /** The coin a created covenant starts as, for the claim and for the first call. */
-export const genesisCoinOf = (plan, txid) => ({ tx_id: String(txid || '').toLowerCase(), index: 0, value_sompi: Number(plan.amountSompi), covenant_id: plan.covenantId || '' });
+export function genesisCoinOf(plan, txid) {
+  const amount = uint64(plan.amountSompi);
+  if (!amount) throw new Error('Invalid first coin amount.');
+  return { tx_id: String(txid || '').toLowerCase(), index: 0,
+    value_sompi: safeUint(amount) ?? amount.toString(), covenant_id: plan.covenantId || '' };
+}

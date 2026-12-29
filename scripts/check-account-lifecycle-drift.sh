@@ -266,7 +266,12 @@ canaries=$(tr -d '\r' < "$TMP/canary-count.txt")
 # 2026-09-24: 169 -> 170. apply_output_credits entered the table when a second chain output
 # credits a tier only from its own signed quote. No name left. No canary family stopped
 # being extracted: the two name sets were diffed with the same extractor this gate uses.
-EXPECTED_CANARIES=170
+# 2026-12-27: 170 -> 171. The new renewal-window regression
+# fractional_payment_seconds_never_put_a_paid_account_in_the_future entered
+# the account validity table. The same extractor found no removed names.
+# 2026-12-28: event_page now reads confirmed payments for exact tier amounts.
+# The same extractor found 172 names and no removals.
+EXPECTED_CANARIES=172
 if [ "$canaries" -ne "$EXPECTED_CANARIES" ]; then
   echo "LIFECYCLE GATE RED: the table reports $canaries scannable names, and this gate expects $EXPECTED_CANARIES."
   if [ "$canaries" -lt "$EXPECTED_CANARIES" ]; then

@@ -1,6 +1,7 @@
 // Play one even-stake Kaspa chess game from the two gauntlet seats, through payout.
 // Does not print secrets.
 
+import { homePath } from './operator-paths.mjs';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes, bytesToHex } from '../src/lib/redeemer/covenantRedeemer.js';
@@ -21,7 +22,7 @@ const SAVE = '/tmp/chess-live-game.json';
 const LIVE_STATE = '/tmp/chess-live-state.hex';
 
 function loadSeat(name) {
-  const row = JSON.parse(readFileSync(`/home/kasparov/.kaspa-wallets/${name}`, 'utf8'));
+  const row = JSON.parse(readFileSync(homePath(`.kaspa-wallets/${name}`), 'utf8'));
   const address = row.addresses.mainnet;
   return {
     address,

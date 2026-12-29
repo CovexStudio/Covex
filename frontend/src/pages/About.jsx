@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 
 const PRODUCT_MAP = [
@@ -11,13 +12,13 @@ const PRODUCT_MAP = [
     number: '02',
     label: 'Build',
     title: 'Write or import a spending rule.',
-    body: 'Compile and test with sample data. Save the recovery files before approving funding. Studio opens after the node accepts the transaction.',
+    body: 'Compile and test with sample data. Save the recovery files before approving funding. Studio opens the funded workspace after the node accepts the transaction.',
   },
   {
     number: '03',
     label: 'Studio',
     title: 'Build the event interface around the rules.',
-    body: 'Design and preview the page for a funded covenant. Remix starts an independent draft in Build and carries no funds or approvals.',
+    body: 'Draft the page locally without a wallet, or edit and preview a funded project. Remix starts an independent draft in Build and carries no funds or approvals.',
   },
   {
     number: '04',
@@ -54,7 +55,7 @@ const STUDIO_FACTS = [
 
 function H2({ id, children }) {
   return (
-    <h2 id={id} className="scroll-mt-28 max-w-3xl h-page text-white">
+    <h2 id={id} data-focus-fragment="" tabIndex={-1} className="scroll-mt-28 max-w-3xl h-page text-white">
       {children}
     </h2>
   );
@@ -62,7 +63,7 @@ function H2({ id, children }) {
 
 export default function AboutPage() {
   return (
-    <div className="cx-about relative pb-24">
+    <div data-covex-document="about" className="cx-about relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <h1 className="h-display text-white light:text-slate-900">
@@ -136,7 +137,7 @@ export default function AboutPage() {
               </p>
             </section>
 
-            <section id="indexed" className="scroll-mt-28">
+            <section id="indexed" data-focus-fragment="" tabIndex={-1} className="scroll-mt-28">
               <H2>Listed events</H2>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
                 Listing and funding are separate. A missing event card does not prove that a coin was spent. Keep the transaction ID, output index, script and recovery information so you can check the coin independently.

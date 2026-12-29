@@ -12,6 +12,32 @@
 <h1>Rebuild a project spend</h1>
 <p>For a saved Logic Studio project and an unbound P2SH output. Verify this tool first. Disconnect from the network and open the downloaded file locally. Keep wallet keys and recovery phrases out of this tool.</p>
 <noscript>Enable JavaScript locally to reconstruct the transaction.</noscript>
+<details><summary>Prepare an independent coin record</summary>
+<p>On a separate device, check a synchronized mainnet node with a UTXO index. Use getServerInfo, getBlockDagInfo and getUtxosByAddresses for the rebuilt addresses. Check the same sink and virtual DAA score before and after the output lookup. Record the sink as tipHash and the virtual score as tipDaaScore. Retry if either changes.</p>
+<p>Include one row per input, exactly as observed. Use lowercase hex without a version prefix and whole decimal sompi. Only a matching unspent entry can be marked true. If an input is missing or spent, stop and check its successor independently.</p>
+<p>Follow the mapping in README.txt. Replace every placeholder, including zero, with the observed value. Use the actual UTC time of the check in milliseconds. Review within 15 minutes. Keep your original approvals. After expiry, collect a new record and repeat the review. This offline file checks consistency and age. It cannot authenticate the record or detect a later spend.</p>
+<code>{
+  "network": "mainnet",
+  "observation": {
+    "schema": "covex.unspent.v1",
+    "synced": true,
+    "tipHash": "&lt;sink hash&gt;",
+    "tipDaaScore": "&lt;decimal score&gt;",
+    "observedAtMs": 0
+  },
+  "coins": [{
+    "unspent": true,
+    "blockDaaScore": "&lt;decimal score&gt;",
+    "txid": "&lt;64 hex characters&gt;",
+    "index": 0,
+    "amountSompi": "&lt;whole sompi&gt;",
+    "version": 0,
+    "scriptHex": "&lt;aa20…87&gt;",
+    "isCoinbase": false,
+    "covenantId": null
+  }]
+}</code>
+</details>
 <p id="status" role="alert"></p>
 <section id="load" hidden>
 <button id="group-open" class="secondary" hidden>Combine project coins</button>
@@ -27,21 +53,7 @@
 <div id="group-funds" hidden>
 <label>Recipient Kaspa address<input id="group-recipient" maxlength="120" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
 <label>Independent coin records<input type="file" id="group-coins" accept=".json,application/json"></label>
-<details><summary>Prepare the coin records</summary>
-<p>Use a trusted independent source for the transaction IDs, indices, unbound locks and exact sompi amounts. Add one entry per input to the coins array. Use the script hex without the version prefix. All hex must be lowercase.</p>
-<code>{
-  "network": "mainnet",
-  "coins": [{
-    "txid": "&lt;64 hex characters&gt;",
-    "index": 0,
-    "amountSompi": "&lt;whole sompi&gt;",
-    "version": 0,
-    "scriptHex": "&lt;aa20…87&gt;",
-    "isCoinbase": false,
-    "covenantId": null
-  }]
-}</code>
-</details>
+
 <div id="group-answers"></div>
 <button id="group-prepare">Review combined spend</button>
 </div>
@@ -49,6 +61,7 @@
 <section id="group-review" hidden>
 <h2 id="group-heading" tabindex="-1">Check the entire payment</h2>
 <p>These coin records agree with your entries and the rebuilt locks. Verify each coin, maturity and fee independently. This file cannot check live network state.</p>
+<p id="group-freshness"></p>
 <p id="group-terms"></p>
 <details><summary>Scripts, transaction and signing digests</summary><code id="group-details"></code></details>
 <h2>Approvals by input</h2>
@@ -91,7 +104,8 @@
 <p id="identity"></p>
 <label>Spending path<select id="path"></select></label>
 <p id="rules"></p>
-<p>Copy the previous output from a trusted node. Check its transaction ID, amount and unspent status independently. A coin with a covenant ID requires a different workflow.</p>
+<p>Compare the funding details with a fresh independent coin record. A coin with a covenant ID requires a different workflow.</p>
+<label>Independent coin record<input type="file" id="evidence" accept=".json,application/json"></label>
 <label>Transaction ID<input id="txid" maxlength="64"></label>
 <label>Output index<input id="index" inputmode="numeric" maxlength="10"></label>
 <label>Amount in sompi<input id="amount" inputmode="numeric" maxlength="19"></label>
@@ -102,6 +116,7 @@
 </section>
 <section id="review" hidden>
 <h2>Review the exact payment</h2>
+<p id="freshness"></p>
 <p id="terms"></p>
 <details><summary>Transaction and signing digest</summary><code id="details"></code></details>
 <p>Use an independent signer that can review this Kaspa v1 input. Confirm the full recipient, previous output, amount and fee on that device. Never sign a digest alone.</p>

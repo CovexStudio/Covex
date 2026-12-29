@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Coins, Fingerprint, History, Columns3, Clock3, PanelsTopLeft, CircleHelp, Eye, EyeOff, FileText, GripVertical, Heading, Layers, ListOrdered, Megaphone, Plus } from 'lucide-react';
+import { Coins, Fingerprint, History, Columns3, Clock3, PanelsTopLeft, CircleHelp, Eye, EyeOff, FileText, GripVertical, Heading, Layers, ListOrdered, Megaphone, Plus } from '../lib/routeIcons.js';
 import { SECTION_TYPES } from '../lib/siteDesign.js';
 
 const parts = {info:FileText, steps:ListOrdered, faq:CircleHelp, notice:Megaphone, columns:Columns3, tabs:PanelsTopLeft, schedule:Clock3};

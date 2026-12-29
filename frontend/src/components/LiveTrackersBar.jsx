@@ -1,3 +1,5 @@
+import { detailKas } from '../lib/covenantDetailRead.js';
+
 export default function LiveTrackersBar({
   lockedKas = null,
   lockedVerified = false,
@@ -5,8 +7,9 @@ export default function LiveTrackersBar({
   progress = null,
 }) {
   const rows = [];
-  if (lockedVerified && lockedKas != null) {
-    rows.push({ label: 'Locked', value: `${Number(lockedKas).toLocaleString()} KAS` });
+  const amount = typeof lockedKas === 'string' && /^\d+(?:\.\d{1,8})?$/.test(lockedKas) ? Number(lockedKas) : lockedKas;
+  if (lockedVerified && Number.isFinite(amount) && (amount === 0 || amount >= 1e-8)) {
+    rows.push({ label: 'Locked', value: `${detailKas(amount)} KAS` });
   }
   if (Number.isFinite(tipDaa) && tipDaa > 0) {
     rows.push({ label: 'DAA', value: tipDaa.toLocaleString() });
@@ -29,9 +32,9 @@ export default function LiveTrackersBar({
       className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#49eacb]/20 bg-[#49eacb]/[0.05] px-3 py-2.5"
     >
       {rows.map((row) => (
-        <span key={row.label} className="inline-flex items-baseline gap-1.5 font-mono text-[12px] text-[#f7f8fa]">
+        <span key={row.label} className="inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-1.5 font-mono text-[12px] text-[#f7f8fa]">
           <span className="text-[10px] uppercase tracking-widest text-[#86868b]">{row.label}</span>
-          <span className="tabular-nums font-semibold">{row.value}</span>
+          <span className="tabular-nums font-semibold [overflow-wrap:anywhere]">{row.value}</span>
         </span>
       ))}
     </div>

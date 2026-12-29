@@ -415,3 +415,26 @@ describe('Build has no built-in locks', () => {
     }
   });
 });
+
+describe('Build rule navigation before the first editor frame', () => {
+  it('prepares the requested rule on first render and leaves required values empty', () => {
+    const seeded = render(<Sandbox />, '/build?phase=logic&rule=signature');
+    expect(seeded).toContain('data-added-rule="signature"');
+    expect(seeded).toContain('checkSig(');
+    const required = render(<Sandbox />, '/build?rule=blake2b');
+    expect(required).toContain('class="rule-required"');
+    expect(required).not.toContain('data-added-rule=');
+  });
+
+  it('keeps disabled links, Argent and the creator’s existing project out of rule seeding', () => {
+    for (const search of ['rule=ticket-draw','rule=groth16-byte','rule=unknown','compiler=argent&rule=signature']) {
+      const html = render(<Sandbox />, '/build?' + search);
+      expect(html).not.toContain('data-added-rule=');
+      expect(html).not.toContain('class="rule-required"');
+    }
+    const project = { id:'local', active:'silverscript', buffers:{silverscript:'// handwritten',argent:'',script:''} };
+    const html = render(<Sandbox sourceProject={project} />, '/build?rule=signature');
+    expect(html).toContain('// handwritten');
+    expect(html).not.toContain('data-added-rule=');
+  });
+});

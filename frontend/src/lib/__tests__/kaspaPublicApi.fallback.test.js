@@ -216,3 +216,34 @@ describe('fetchAddressBalancesSompi - the batch read is same-origin only', () =>
     expect(fetchImpl.calls).toEqual([]);
   });
 });
+
+it('rejects contradictory UTXO identities before producing normalized recovery rows', async () => {
+  const row = { address:ADDR, outpoint:{transactionId:'a'.repeat(64),index:7},
+    utxoEntry:{amount:'100000007',blockDaaScore:'12345',scriptPublicKey:{version:0,scriptPublicKey:'aa20'+'ab'.repeat(32)+'87'}} };
+  const read = record => fetchAddressUtxos(ADDR,'mainnet',undefined,{
+    verifyLock:true, fetchImpl:fakeFetch({[sameOriginUtxosUrl(ADDR)]:okJson([record])}),
+  });
+  expect((await read(row))[0]).toMatchObject({index:7,amountSompi:'100000007'});
+  for (const patch of [{address:'other'},{pending:true},{is_accepted:'yes'},{isAccepted:false},{network:'testnet'},
+    {index:0},{txid:'b'.repeat(64)},{amountSompi:'100000006'},
+    {outpoint:{...row.outpoint,index:'07'}},
+    {utxoEntry:{...row.utxoEntry,pending:true}},
+    {utxoEntry:{...row.utxoEntry,scriptPublicKey:{...row.utxoEntry.scriptPublicKey,version:false}}},
+    {utxoEntry:{...row.utxoEntry,scriptPublicKey:{...row.utxoEntry.scriptPublicKey,script:'51'}}}])
+    await expect(read({...row,...patch})).rejects.toThrow();
+});
+
+it('refreshes both balance and coins without borrowing the previous balance during recovery', async () => {
+  const calls = [];
+  vi.stubGlobal('fetch',async (url,init) => {
+    calls.push({url,cache:init.cache});
+    return Response.json(url.endsWith('/balance')?{balance:calls.length}:[]);
+  });
+  const address = ADDR+'fixture';
+  try {
+    expect(await fetchAddressBalanceSompi(address,'mainnet',undefined,{verifyLock:true})).toBe(1);
+    expect(await fetchAddressBalanceSompi(address,'mainnet',undefined,{verifyLock:true})).toBe(2);
+    expect(await fetchAddressUtxos(address,'mainnet',undefined,{verifyLock:true})).toEqual([]);
+    expect(calls.map(c=>c.cache)).toEqual(['no-store','no-store','no-store']);
+  } finally { vi.unstubAllGlobals(); }
+});

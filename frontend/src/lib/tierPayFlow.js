@@ -13,7 +13,7 @@
 //
 // Pure apart from the callbacks it is given, so the order of every step is pinned by unit tests
 // (the repository has no jsdom).
-import { checkPlacementAddress, tierPaymentNote } from './tierIntent.js';
+import { checkPlacementAddress, tierPaymentNote, validTierAmounts } from './tierIntent.js';
 
 export const WINDOW_BLOCKED =
   'Your browser blocked the Covex Wallet window. Allow pop-ups for covex.studio and press the button again, or pay from another wallet below.';
@@ -45,7 +45,7 @@ export function payBeneficiary(typed, walletAddress) {
  * @param {() => Promise<{success:boolean,address?:string,error?:string}>} a.connect
  * @param {() => (boolean|{ok:boolean,error?:string})} [a.prepareWindow] raises the hosted wallet window
  * @param {(beneficiary:string) => Promise<object>} a.ensureIntent the permanent intent for it
- * @param {(p:{priceKas:string,note:string,intent:object}) => Promise<{txid?:string,error?:string}>} a.send
+ * @param {(p:{priceKas:string,note:string,intent:object},payer:string) => Promise<{txid?:string,error?:string}>} a.send
  * @param {(stage:string) => void} [a.onStage] 'connecting' | 'preparing' | 'approving'
  */
 export async function payWithCovexWallet({ typed, covexAddress, connect, prepareWindow, ensureIntent, send, onStage }) {
@@ -94,11 +94,11 @@ export async function payWithCovexWallet({ typed, covexAddress, connect, prepare
     return { error: e?.message || 'Could not start the payment right now. Try again in a minute.', stage: 'intent', connectedAs: payer };
   }
   const note = tierPaymentNote(intent?.tier, intent?.beneficiary);
-  if (!note || !intent?.price_kas) return { error: 'Start the payment again.', stage: 'intent', intent, connectedAs: payer };
+  if (!note || intent?.beneficiary !== who.value || !validTierAmounts(intent)) return { error: 'Start the payment again.', stage: 'intent', intent, connectedAs: payer };
   stage('approving');
   let r;
   try {
-    r = await send({ priceKas: intent.price_kas, note, intent });
+    r = await send({ priceKas: intent.price_kas, note, intent }, payer);
   } catch (e) {
     r = { error: e?.message || 'The wallet did not send the payment.' };
   }

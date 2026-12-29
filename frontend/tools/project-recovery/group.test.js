@@ -33,9 +33,11 @@ function fixture(projects = sample(), branches = [0, 1, 0]) {
   }));
   const coins = rows.map(({ txid, index, amountSompi, source }) => ({
     txid, index, amountSompi, version: 0, isCoinbase: false, covenantId: null,
-    scriptHex: readGroupProject(source).program.lock,
+    scriptHex: readGroupProject(source).program.lock, unspent: true, blockDaaScore: '100',
   }));
-  const data = { network, coins };
+  const data = { network, coins, observation: {
+    schema: 'covex.unspent.v1', tipHash: 'ab'.repeat(32), tipDaaScore: '110', synced: true, observedAtMs: Date.now(),
+  } };
   const open = (dest = recipient, preimages = answers) => groupSpend(rows, JSON.stringify(data), dest, preimages);
   return { rows, coins, data, open };
 }
@@ -220,7 +222,7 @@ function runInput(tx, index, prev) {
     ...tx.outputs.flatMap(o => [num(o.amount, 8), num(0, 2), ...data(o.scriptPublicKey.scriptPublicKey), num(0, 1)]),
     num(index, 2),
   ]);
-  const result = spawnSync(replay, ['replay2', wire.toString('hex')], { timeout:5000, stdio:'pipe' });
+  const result = spawnSync(replay, ['replay2-stdin'], { input:wire, timeout:5000, stdio:'pipe', env:{} });
   if (result.error || ![0,1].includes(result.status) || /^replay |^hex length/.test(String(result.stderr))) throw Error('Could not run the local replay engine.');
   return result.status === 0;
 }

@@ -11,24 +11,6 @@ export default class ErrorBoundary extends React.Component {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error, errorInfo) {
-    console.error("Covex App ErrorBoundary caught:", error, errorInfo);
-    const msg = error?.message || String(error || '');
-    const isChunk = (
-      /dynamically imported module/i.test(msg) ||
-      /Importing a module script failed/i.test(msg) ||
-      /ChunkLoadError/i.test(msg) ||
-      /Loading chunk \d+ failed/i.test(msg)
-    );
-    if (!isChunk || typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
-    try {
-      if (sessionStorage.getItem('covex_chunk_reload') === '1') return;
-      sessionStorage.setItem('covex_chunk_reload', '1');
-      window.setTimeout(() => sessionStorage.removeItem('covex_chunk_reload'), 10000);
-      window.location.reload();
-    } catch { /* storage can be blocked; the reload button remains */ }
-  }
-
   // Reset when the route changes (resetKey = pathname) so a single page's error
   // does not strand the whole shell - navigating away recovers.
   componentDidUpdate(prevProps) {
@@ -40,29 +22,30 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       const msg = this.state.error?.message || String(this.state.error) || 'Unknown error';
-      console.error('Covex ErrorBoundary:', this.state.error);
-      // A stale dynamically-imported chunk (common right after a redeploy) throws a
-      // distinctive error; the fix is always a reload (the SW serves the fresh shell).
+      // A failed lazy module can survive a reload in WebKit. A new tab gives
+      // the browser a fresh attempt without clearing saved work.
       // Cover Vite/rolldown ("Failed to fetch dynamically imported module"), webpack
       // ("Loading chunk N failed", "ChunkLoadError"), and Safari ("Importing a module
-      // script failed"). Unknown errors fall through to the generic recovery panel.
+      // script failed" or a web server returning an HTML fallback for a module).
+      // Unknown errors fall through to the generic recovery panel.
       const isChunkError = (
         /dynamically imported module/i.test(msg) ||
         /Failed to fetch dynamically imported module/i.test(msg) ||
         /Importing a module script failed/i.test(msg) ||
+        /is not a valid JavaScript MIME type for module script\b/i.test(msg) ||
         /ChunkLoadError/i.test(msg) ||
         /Loading chunk \d+ failed/i.test(msg) ||
-        /Failed to fetch/i.test(msg)
+        /Unable to preload CSS/i.test(msg)
       );
       return (
         <div className="min-h-screen flex items-center justify-center px-6 py-10 bg-[#05050A] light:bg-slate-50 text-gray-200 light:text-slate-800 font-sans">
           <div className="max-w-xl w-full text-center">
             <h1 className="text-2xl sm:text-[28px] font-bold mb-4 text-kaspa-green">
-              {isChunkError ? 'A new version is available' : 'Something went wrong'}
+              {isChunkError ? 'Page files unavailable' : 'Something went wrong'}
             </h1>
             <p className="text-sm sm:text-base text-gray-400 light:text-slate-500 mb-6 leading-relaxed">
               {isChunkError
-                ? 'Covex was updated while this tab was open. Reload to get the latest version.'
+                ? 'If a transfer was in progress, check wallet history first and keep its transaction ID. Check your connection, then reload. If that fails, open this page in a new tab.'
                 : 'We hit an unexpected error while loading the page. This is usually temporary.'}
             </p>
             {!isChunkError && (
@@ -78,7 +61,7 @@ export default class ErrorBoundary extends React.Component {
               Reload Page
             </Button>
             <div className="mt-8 text-xs text-gray-500 light:text-slate-600">
-              If this keeps happening, please try again in a few minutes.
+              If the problem continues, try again later or <a className="underline" href="/recover">open recovery</a>.
             </div>
           </div>
         </div>

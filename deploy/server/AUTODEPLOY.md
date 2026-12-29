@@ -1,4 +1,6 @@
-# Auto-deploy: how production keeps up with main on its own
+# Historical single-source deployment timer
+
+> **Archived instructions for older installations only.** Use the [paired release procedure](../../docs/deployment.md) for current releases. Keep the old timer inactive. Do not follow the installation, trigger or rollback commands below on paired systems.
 
 Production used to fall behind `main` and stay there. Fifty commits on 2026-08-05, twenty on
 2026-08-08. The freshness alarm worked both times; an alarm is not a fix, because every merge still

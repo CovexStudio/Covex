@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 import { ExternalLink } from '../lib/routeIcons.js';
 
@@ -42,7 +43,7 @@ const TRUST = [
 function Sequence({ steps, caption }) {
   return (
     <figure className="mt-8" aria-label={caption}>
-      <ol className="cx-timeline">
+      <ol className="doc-sequence">
         {steps.map((step) => (
           <li key={step.title} className="py-6">
             <div className="min-w-0">
@@ -75,7 +76,7 @@ function Roles({ steps, caption }) {
 
 function H2({ id, children }) {
   return (
-    <h2 id={id} className="scroll-mt-28 max-w-3xl h-page text-white">
+    <h2 id={id} data-focus-fragment="" tabIndex={-1} className="scroll-mt-28 max-w-3xl h-page text-white">
       {children}
     </h2>
   );
@@ -91,7 +92,7 @@ function P({ children }) {
 
 export default function Whitepaper() {
   return (
-    <div className="cx-paper relative pb-24">
+    <div data-covex-document="whitepaper" className="cx-paper relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="cx-paper-head max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Whitepaper</p>
@@ -117,8 +118,9 @@ export default function Whitepaper() {
               <P>
                 Covex is a studio and showcase for Kaspa covenants. A creator writes
                 spending rules in SilverScript, compiles them to a redeem script locked
-                in a pay-to-script-hash (P2SH) output, tests the rules and funds the output. The creator then designs an interface in Studio
-                and publishes the code, the interface and its explanation with one signature.
+                in a pay-to-script-hash (P2SH) output, tests the rules and funds the output. The creator can draft the interface locally
+                in Studio before funding. Once funding is verified, one signature
+                covers publication of the code, the interface and its explanation.
                 Kaspa holds the coins and runs the redeem script on every spend. Covex
                 never holds keys or funds and never decides an outcome.
               </P>

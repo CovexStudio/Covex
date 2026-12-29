@@ -118,6 +118,35 @@ fn a_plain_exit_rpc_has_no_covenant_and_no_sigop_count() {
 }
 
 #[test]
+fn bound_outputs_require_version_one_for_every_non_simulated_outpoint() {
+    let output = [CovenantOutput { redeem: REDEEM.to_vec(), value: 12_341_678 }];
+    let id = [0xab; 32];
+    for version in [0, 2, u16::MAX] {
+        assert!(inspect_covenant_output(id, REDEEM, 12_345_678, 0, version, [5;32], &output, None, None).is_err());
+        assert!(inspect_continuation_output(id, REDEEM, 12_345_678, 0, version, [5;32], &output, None, None).is_err());
+    }
+    assert!(covenant_tx(id, REDEEM, &[], 12_345_678, 0, 2, COVENANT_OUTPOINT, &output).is_err());
+    let simulated = inspect_covenant_output(id, REDEEM, 12_345_678, 0, 0, COVENANT_OUTPOINT, &output, None, None)
+        .expect("legacy local simulation");
+    assert!(!simulated.may_submit && !simulated.submit);
+}
+
+#[test]
+fn plain_version_zero_preserves_sigops_without_any_binding() {
+    let (tx, _) = covenant_tx([7; 32], REDEEM, &[], 12_345_678, 0, 0, COVENANT_OUTPOINT, &outputs()).unwrap();
+    let mut plain = RpcTransaction::from(&tx);
+    plain.outputs[0].covenant = None;
+    plain.outputs[0].value = 12_341_678;
+    let restored = kaspa_consensus_core::tx::Transaction::try_from(plain).expect("plain version 0");
+    assert_eq!(restored.inputs[0].compute_commit.sig_op_count(), Some(160));
+    assert!(restored.inputs[0].compute_commit.compute_budget().is_none());
+    assert!(restored.outputs[0].covenant.is_none());
+    assert_eq!(restored.outputs[0].value, 12_341_678);
+}
+
+// The historical v2.0.1 conversion accepted this simulation shape. Keep
+// its exact round trip as a compatibility check, never as spend evidence.
+#[test]
 fn a_version_0_rpc_input_keeps_the_sigop_count() {
     let redeem = hex_bytes("760481876f37876375516951676a68");
     let outputs = vec![CovenantOutput { redeem: redeem.clone(), value: 1_000 }];

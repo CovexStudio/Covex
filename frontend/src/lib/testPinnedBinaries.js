@@ -1,5 +1,6 @@
 // Test-only helpers for the pinned SilverScript compiler and the local
 // execution engine. Production code must not import this module.
+import { homePath } from '../../scripts/operator-paths.mjs';
 import process from 'node:process';
 import { describe } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -12,7 +13,7 @@ export const SILVERC_CANDIDATES = [
   process.env.COVEX_SILVERC,
   '/usr/local/bin/silverc',
   '/tmp/silverc-prod',
-  '/home/kasparov/.local/bin/silverc',
+  homePath('.local/bin/silverc'),
 ];
 
 export const TOCCATA_CANDIDATES = [
@@ -20,8 +21,8 @@ export const TOCCATA_CANDIDATES = [
   process.env.TOCCATA_EXEC,
   '/srv/covex/bin/toccata-exec',
   '/workspace/covex/wv1/toccata-exec',
-  '/home/kasparov/work/covex-target-toccata/release/toccata-exec',
-  '/home/kasparov/work/covex-studio/backend/toccata-engine/target/release/toccata-exec',
+  homePath('work/covex-target-toccata/release/toccata-exec'),
+  homePath('work/covex-studio/backend/toccata-engine/target/release/toccata-exec'),
 ];
 
 export const SILVERC_SKIP = 'skipped: pinned silverc (sha 1548bbdd) is not on this host; set SILVERC_PATH';

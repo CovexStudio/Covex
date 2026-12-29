@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Republish every site this wallet created, using Studio puck blocks only.
+import { homePath } from './operator-paths.mjs';
 import { readFileSync } from 'node:fs';
 import { bytesToHex, hexToBytes } from '../src/lib/redeemer/covenantRedeemer.js';
 import { buyBoard as luckyBuy, decodeRaffleRedeem as luckyDecode, redeemRaffle as luckyRedeem } from '../src/lib/luckyKaspian.js';
@@ -9,7 +10,7 @@ import { signPersonalMessage } from '../src/wallet/core/signMessage.js';
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const WALLET_PATH = '/home/kasparov/.kaspa-wallets/agent-mainnet.json';
+const WALLET_PATH = homePath('.kaspa-wallets/agent-mainnet.json');
 const FIELDS = ['name','description','fee_percent','pot_return_percent','reusable','allow_topups','custom_ui_code','theme','puck_data','disclosure','surface','resolution_mode','custom_oracle_key','game_type'];
 
 const SITES = [

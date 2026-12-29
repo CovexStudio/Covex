@@ -2,7 +2,7 @@
 // Creator tier still orders Explore (Max, then Pro, then Builder, then everyone else, each by locked KAS).
 // Covex does not draw tier or locked-KAS badges on the card. Creators add their own figures if they want them.
 // The helpers stay so sorting and older tests can still read a tier label or a KAS amount.
-import { kasText } from '../lib/covenantGames.js';
+import { kasText } from '../lib/gameAmounts.js';
 import { tierKeyFor } from '../lib/tierPalette.js';
 
 /** Max, Pro, Builder or Free. Free is only for a lapsed or unpaid window. */

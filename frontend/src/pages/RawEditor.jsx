@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Braces, Copy, Scissors, Search, ArrowDown, ArrowUp, X } from 'lucide-react';
+import { Braces, Copy, Scissors, Search, ArrowDown, ArrowUp, X } from '../lib/routeIcons.js';
 import { isRawRedeemHex, highlightKaspaScript } from '../lib/opcodeScript.js';
 import { normalizeScriptHex } from '../lib/kaspaScript.js';
 import { palette } from '../lib/logicProject.js';

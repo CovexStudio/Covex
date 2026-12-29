@@ -576,13 +576,15 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       }, request);
       request.requireCurrent();
       const intent = { signerXonly: fundingKeyXonly(address), intendedRedeemHex, deployerAddress: address, stakeSompi, creatorFunding:true };
-      const { txid } = reviewedFunding(prep, intent);
-      const quote = deployDebitQuote(prep.deploy_plan, stakeSompi);
+      const { txid, transaction } = reviewedFunding(prep, intent);
+      const quote = deployDebitQuote(prep.deploy_plan, stakeSompi, transaction);
       setPendingSign({
         prep, intent, txid, deadline, scope: review.scope,
         stakeSompi,
         stakeKas,
         feeSompi: quote.feeSompi,
+        changeSompi: quote.changeSompi,
+        platformSompi: quote.platformSompi,
         debitSompi: quote.debitSompi,
         p2sh: prep.p2sh_address,
         lockLabel: lock.label,
@@ -616,12 +618,13 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
       setBusy(true);
       const { prep, intent, stakeSompi } = quoted;
       const { intendedRedeemHex } = intent;
-      if (reviewedFunding(prep, intent).txid !== quoted.txid) {
+      const refreshed = reviewedFunding(prep, intent);
+      if (refreshed.txid !== quoted.txid) {
         setPendingSign(null);
         throw new Error('The inputs changed after this quote. Review a new plan.');
       }
-      const again = deployDebitQuote(prep.deploy_plan, stakeSompi);
-      if (again.feeSompi !== quoted.feeSompi || again.debitSompi !== quoted.debitSompi || prep.p2sh_address !== quoted.p2sh) {
+      const again = deployDebitQuote(prep.deploy_plan, stakeSompi, refreshed.transaction);
+      if (again.changeSompi !== quoted.changeSompi || again.feeSompi !== quoted.feeSompi || again.debitSompi !== quoted.debitSompi || prep.p2sh_address !== quoted.p2sh) {
         setError('The fee changed after it was shown. Nothing was signed.');
         setPendingSign(null);
         return;
@@ -716,6 +719,8 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
         kas: quoted.stakeKas,
         stakeSompi: quoted.stakeSompi,
         feeSompi: quoted.feeSompi,
+        changeSompi: quoted.changeSompi,
+        platformSompi: quoted.platformSompi,
         debitSompi: quoted.debitSompi,
         redeem_script_hex: sub.redeem_script_hex || prep.redeem_script_hex || null,
         lockLabel: quoted.lockLabel,
@@ -813,7 +818,9 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
           <div className="break-all">{pendingSign.scope.net}, {pendingSign.intent.deployerAddress}</div>
           <div>{pendingSign.lockLabel}{pendingSign.deadline ? `, DAA ${pendingSign.deadline}` : ''}</div>
           <div data-deploy-quote="amount">amount {amountText} KAS</div>
-          <div data-deploy-quote="fee">fee {feeText} KAS</div>
+          <div data-deploy-quote="fee">Network fee {feeText} KAS</div>
+          <div data-deploy-quote="platform">Platform charge {exactKasFromSompi(pendingSign.platformSompi)} KAS</div>
+          <div data-deploy-quote="change">Change to your wallet {exactKasFromSompi(pendingSign.changeSompi)} KAS</div>
           <div data-deploy-quote="debit">debit {debitText} KAS</div>
           <div className="break-all" data-deploy-quote="p2sh">covenant {pendingSign.p2sh}</div>
         </div>
@@ -907,7 +914,9 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
             )}
           </div>
           <div data-deploy-receipt="amount">amount {exactKasFromSompi(done.stakeSompi)} KAS</div>
-          <div data-deploy-receipt="fee">fee {exactKasFromSompi(done.feeSompi)} KAS</div>
+          <div data-deploy-receipt="fee">Network fee {exactKasFromSompi(done.feeSompi)} KAS</div>
+          {done.platformSompi != null && <div data-deploy-receipt="platform">Platform charge {exactKasFromSompi(done.platformSompi)} KAS</div>}
+          {done.changeSompi != null && <div data-deploy-receipt="change">Change to your wallet {exactKasFromSompi(done.changeSompi)} KAS</div>}
           <div data-deploy-receipt="debit">debit {exactKasFromSompi(done.debitSompi)} KAS</div>
           <div className="flex items-center gap-1 min-w-0" data-deploy-receipt="p2sh">
             <span className="text-[#f7f8fa] shrink-0">covenant</span>
@@ -1297,7 +1306,7 @@ export default function BuildDeploy({ onNeedDaa, onFunded, compiled = null, sour
               aria-label={compiledFundClosed ? 'Stays closed' : 'KAS to lock'}
               disabled={Boolean(bindingClosed) || compiledFundClosed}
               aria-describedby={bindingClosed ? 'build-deploy-binding' : undefined}
-              className={`w-full min-w-0 rounded-2xl border border-white/12 bg-black/40 font-mono text-white outline-none placeholder:text-white/35 focus-visible:ring-2 focus-visible:ring-kaspa-green/50 disabled:cursor-not-allowed disabled:opacity-50 light:border-slate-200 light:bg-white light:text-slate-900 light:placeholder:text-slate-400 ${simple ? 'h-14 px-4 pr-16 text-[22px] tracking-tight' : 'h-9 px-3 pr-12 text-[12px]'}`}
+              className={`w-full min-w-0 rounded-2xl border border-white/12 bg-black/40 font-mono text-white outline-none placeholder:text-white/65 focus-visible:ring-2 focus-visible:ring-kaspa-green/50 disabled:cursor-not-allowed disabled:opacity-65 light:border-slate-300 light:bg-white light:text-slate-900 light:placeholder:text-slate-600 ${simple ? 'h-14 px-4 pr-16 text-[22px] tracking-tight' : 'h-9 px-3 pr-12 text-[12px]'}`}
             />
             {compiledFundClosed ? null : (
               <span className={`pointer-events-none absolute inset-y-0 right-4 flex items-center font-semibold tracking-[0.14em] text-[#49eacb] ${simple ? 'text-[13px]' : 'text-[11px]'}`}>

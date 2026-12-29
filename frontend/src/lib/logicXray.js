@@ -20,6 +20,19 @@ export function typedRanges(view) {
   return code===view.redeem?ranges:null;
 }
 
+// Four public participant slots give at most sixteen eligibility sets.
+// Evaluate overlapping groups together instead of summing their thresholds.
+function minimumSigners(path) {
+  const slots=path.stack.filter(item=>item.who);
+  const people=[...new Set(slots.flatMap(item=>item.who))];
+  let minimum=people.length;
+  for(let mask=0;mask<2**people.length;mask++) {
+    const allowed=people.filter((id,i)=>mask&(1<<i));
+    if(allowed.length<minimum && slots.every(slot=>[slot.who].flat().filter(id=>allowed.includes(id)).length>=(slot.required||1)))minimum=allowed.length;
+  }
+  return minimum;
+}
+
 export function pathEffects(project,view,index) {
   const path=project.paths[index],compiled=view.paths?.[index];
   if(!path || !compiled || compiled.parts.length!==path.rules.length)return null;
@@ -49,7 +62,15 @@ export function pathEffects(project,view,index) {
   if(group('next').length)cautions.push('The next locking script is fixed. Keep its matching redeem script for recovery.');
   if(view.paths.every(p=>p.renew))
     cautions.push('Every path returns to this lock. No path here releases funds to a different lock.');
-  if(view.paths.length>1&&times.length)cautions.push('This deadline alone does not close the other paths.');
+  if(view.paths.length>1){
+    const others=view.paths.filter(path=>path!==compiled);
+    if(times.length || others.some(path=>path.lock!=='0'||path.sequence!=='0')) {
+      cautions.push('This deadline alone does not close the other paths. A refund and a claim may compete once both sets of conditions hold.');
+    }
+    const required=minimumSigners(compiled);
+    const weaker=view.paths.flatMap((p,i)=>minimumSigners(p)<required?[i+1]:[]);
+    if(weaker.length)cautions.push('Path '+weaker.join(', ')+' can use fewer signer slots. Check its timing and remaining conditions.');
+  }
   if(!compiled.renew&&recipients.length&&!exact&&compiled.minOutput==='0'&&!compiled.feeCap)
     cautions.push('A fixed destination alone does not reserve a minimum payment.');
   return {fields,cautions,selectors:compiled.controls.map(x=>x?'01':'empty')};

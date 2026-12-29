@@ -1,3 +1,4 @@
+import { recoveryLockFixture } from './recoveryLockFixture.js';
 import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -49,7 +50,9 @@ const PK_B = hex(schnorr.getPublicKey('22'.repeat(32)));
 const PK_C = hex(schnorr.getPublicKey('33'.repeat(32)));
 
 // UTXO amounts arrive from the public node as EXACT decimal strings (never through Number()).
-const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: '300000000' };
+const singleScript = '20'+PK_A+'ac';
+const singleLock = recoveryLockFixture(singleScript);
+const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: '300000000', scriptHex:singleLock.scriptHex };
 
 const disabledButtons = (html) => (html.match(/<button[^>]*disabled[^>]*>/g) || []);
 
@@ -87,7 +90,8 @@ const ORACLE_ESCROW_KIT = {
   tx_id: 'feedface00000000000000000000000000000000000000000000000000001234:0',
 };
 
-const MAINNET_SINGLESIG_KIT = { ...SINGLESIG_KIT, network: 'mainnet', address: 'kaspa:qrmain' };
+const MAINNET_SINGLESIG_KIT = { ...SINGLESIG_KIT, network:'mainnet', tx_id:UTXO.txid+':0',
+  address:singleLock.address, redeem_script_hex:singleScript };
 
 describe('Recover page - key-no-leak posture', () => {
   it('states the trustless / never-transmits-a-private-key guarantee', () => {
@@ -172,16 +176,18 @@ describe('ClaimFlow - no dead ends: an action that cannot complete is never enab
   // 1. CHANNEL COOPERATIVE CLOSE. The redeemer requires player2's signature unconditionally, so a
   //    single-key close could never succeed. The close now COLLECTS the second signature, and is
   //    blocked (with the reason) until it verifies against a committed player key.
+  const channelLock = recoveryLockFixture(`20${PK_A}ad20${PK_B}ac`);
   const CHANNEL_KIT = {
+    tx_id:UTXO.txid,
     redeem_kind: 'channel',
     // [player1 OpCheckSigVerify, player2 OpCheckSig] - the two committed participant keys.
     redeem_script_hex: `20${PK_A}ad20${PK_B}ac`,
-    address: 'kaspa:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxpwqv8e5a',
+    address:channelLock.address,
     network: 'mainnet',
   };
 
   it('offers the second-signature surface and blocks the close until that signature is supplied', () => {
-    const html = renderClaimFlow(CHANNEL_KIT, devWallet(), [UTXO]);
+    const html = renderClaimFlow(CHANNEL_KIT, devWallet(), [{...UTXO,scriptHex:channelLock.scriptHex}]);
     expect(html).toMatch(/Both parties sign this close/i);
     // The exact message the other party must sign is shown, so nobody signs blind.
     expect(html).toMatch(/the exact message both parties sign/i);
@@ -238,13 +244,16 @@ describe('ClaimFlow - no dead ends: an action that cannot complete is never enab
   // 7. A quorum that cannot be reached even counting the local seat is a dead end too. The count
   //    is conservative (your own key contributes at most one member seat), so it never over-blocks.
   it('blocks a multisig whose quorum cannot be met even counting the local seat', () => {
+    const script = `52${['20' + PK_A, '20' + PK_B, '20' + PK_C].join('')}53ae`;
+    const lock = recoveryLockFixture(script);
     const kit = {
+      tx_id:UTXO.txid,
       redeem_kind: 'multisig:3',
-      redeem_script_hex: `52${['20' + PK_A, '20' + PK_B, '20' + PK_C].join('')}53ae`,
-      address: 'kaspa:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxpwqv8e5a',
+      redeem_script_hex: script,
+      address:lock.address,
       network: 'mainnet',
     };
-    const html = renderClaimFlow(kit, devWallet(), [UTXO]);
+    const html = renderClaimFlow(kit, devWallet(), [{...UTXO,scriptHex:lock.scriptHex}]);
     expect(html).toMatch(/2-of-3 multisig and 0 member signature\(s\) are pasted/);
     expect(html).toMatch(/Even counting your own seat/i);
     expect(disabledButtons(html).length).toBeGreaterThan(0);
@@ -253,7 +262,7 @@ describe('ClaimFlow - no dead ends: an action that cannot complete is never enab
 
 describe('ClaimFlow - one claim spends ONE coin, and says so', () => {
   it('states that a multi-coin address needs one claim per coin', () => {
-    const two = [UTXO, { txid: '8'.repeat(64), index: 1, amountSompi: '150000000' }];
+    const two = [UTXO, { ...UTXO, txid: '8'.repeat(64), index: 1, amountSompi: '150000000' }];
     const html = renderClaimFlow(MAINNET_SINGLESIG_KIT, devWallet(), two);
     expect(html).toMatch(/spends exactly ONE of them/i);
     expect(html).toMatch(/This transaction spends/i);

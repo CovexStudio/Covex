@@ -74,3 +74,54 @@ describe('legacy event observation options', () => {
     expect(panel(1, 'guess_cent', 20)).toContain('Import a signed round');
   });
 });
+
+it('keeps new entries on retired built-in routes closed and preserves the existing refund path', () => {
+  const waiting = row({phase:0});
+  const match={...waiting,kind:'tic_match',current_coin:{...waiting.current_coin,unspent:true}};
+  const html=renderToStaticMarkup(<TicPlayPanel row={match} daa={5000} />);
+  expect(html).toContain('New joins are closed');
+  expect(html).not.toContain('Join with');
+  expect(html).toContain('Return the amount to the creator');
+  expect(html).toContain('1.975 KAS');
+  for (const unspent of [undefined, null, false, 'true']) {
+    const unread={...match,current_coin:{...match.current_coin,unspent}};
+    const held=renderToStaticMarkup(<TicPlayPanel row={unread} daa={5000} />);
+    expect(held).not.toContain('Return the amount to the creator');
+  }
+  for(const kind of ['price_event','pool_event','guess_cent','guess_pips']) {
+    const html=renderToStaticMarkup(<EventDepositPanel kind={kind} row={{...row({phase:0}),kind,ctor_values:{close_daa:1000}}} daa={1000}/>);
+    expect(html).toContain('New deposits are closed');
+    expect(html).not.toMatch(/Sign the (deposit|guess)|Open for (deposits|guesses)/);
+  }
+});
+
+it('shows the exact last receipt payout, including remainder and fee, and distinguishes local submissions', () => {
+  const txid='ef'.repeat(32);
+  const receipt={covenant_id:'ab'.repeat(32),tx_id:'cc'.repeat(32),index:1,value_sompi:50000000,
+    redeem_hex:'6b08'+'00'.repeat(8)+'0864'+'00'.repeat(7)+'20'+PK0+'6c',submitted_tx_id:txid};
+  const paint=()=>renderToStaticMarkup(<EventDepositPanel kind="price_event" daa={50} row={{
+    ...row({phase:4,total_h:100,total_b:0,n_h:1,n_b:0,claimed:0,prop_side:-1}),
+    current_coin:{tx_id:'bd'.repeat(32),index:0,value_sompi:100000003},
+    receipts:[receipt],ctor_values:{threshold_e8:5000000},
+  }}/>);
+  const html=paint();
+  expect(html).toContain('Net payout 1.47500003 KAS');
+  expect(html).toContain('0.5 KAS receipt');
+  expect(html).toContain('0.025 KAS network fee');
+  expect(html).not.toContain('Check confirmation');
+  vi.stubGlobal('localStorage',{getItem:key=>key==='covex.event.receipts.v1'?JSON.stringify([{...receipt,value_sompi:70000000}]):null});
+  try {
+    expect(paint()).toContain('Check confirmation');
+    expect(paint()).toContain('Net payout 1.47500003 KAS');
+    expect(paint()).not.toContain('0.7 KAS receipt');
+    expect(paint()).toContain('title="'+txid+'"');
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('describes the reveal window without promising an automatic tic match result', () => {
+  const seated = { ...row({ phase: 4, o_pk: PK1 }), kind: 'tic_match' };
+  const rendered = renderToStaticMarkup(<TicPlayPanel row={seated} daa={8000} entryClosed />);
+  expect(rendered).toContain('6,000 DAA');
+  expect(rendered).toContain('Forfeit after the reveal window');
+  expect(rendered).not.toMatch(/automatic|Forfeit now/);
+});

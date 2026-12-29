@@ -3,6 +3,7 @@
  * After a joiner sits, broadcast the host color reveal from names-hall.
  * Walks the origin coin. Does not print secrets.
  */
+import { homePath } from './operator-paths.mjs';
 import { readFileSync } from 'node:fs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { hexToBytes, bytesToHex } from '../src/lib/redeemer/covenantRedeemer.js';
@@ -14,9 +15,9 @@ import { walkChessMatch } from '../src/lib/chessLiveWalk.js';
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const META = '/home/kasparov/.kaspa-wallets/studio-board-grid.meta.json';
-const SECRET = '/home/kasparov/.kaspa-wallets/studio-board-grid.secret';
-const HOST_PATH = '/home/kasparov/.kaspa-wallets/names-hall.json';
+const META = homePath('.kaspa-wallets/studio-board-grid.meta.json');
+const SECRET = homePath('.kaspa-wallets/studio-board-grid.secret');
+const HOST_PATH = homePath('.kaspa-wallets/names-hall.json');
 const DEADLINE_MS = 6 * 60 * 60 * 1000;
 
 function sleep(ms) {

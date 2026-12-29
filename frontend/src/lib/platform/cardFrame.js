@@ -14,6 +14,7 @@
 // so a card can load graphics libraries (three.js, PixiJS, p5, regl), its own modules, images and
 // fonts from them: <script type="module" src="{{site}}/cover/main.js">. The frame still has no
 // network beyond those same-origin files and cannot leave the card.
+import { instanceAmount } from './eventCoins.js';
 import { uint64 } from '../exactUint.js';
 import { kasText } from './kindView.js';
 import { apiUrl } from '../apiBase.js';
@@ -52,7 +53,7 @@ export function cardData(row, { tier = 'Free', reducedMotion = false } = {}) {
   let stale = !!(row?.coinsUnread || row?.snapshot?.problem);
   let sompi = 0n;
   for (const i of live) {
-    const value = uint64(i.value);
+    const value = instanceAmount(i);
     if (i.unspent_from || value === null) { stale = true; break; }
     sompi += value;
   }
@@ -71,10 +72,10 @@ export function cardData(row, { tier = 'Free', reducedMotion = false } = {}) {
     stale, locked,
     assets: [{ symbol: 'KAS', decimals: 8, amount: stale ? null : sompi.toString(), text: locked }],
     counts: stale ? { open: null, live: null, done: null } : { open: Number(c.open || 0), live: Number(c.live || 0), done: Number(c.done || 0) },
-    coins: stale ? null : live.length + childCoins,
+    coins: stale ? null : live.length + childCoins + Math.max(0, Math.floor(Number(row?.extra_coins) || 0)),
     instances: stale ? [] : insts.slice(0, 200).map((i) => ({
       contract: String(i.contract || ''), covenant_id: i.covenant_id || null, txid: String(i.txid || ''), index: Number(i.index || 0),
-      value: String(i.value ?? '0'), state_hex: String(i.state_hex || ''), unspent: i.unspent !== false,
+      value: String(instanceAmount(i) ?? '0'), state_hex: String(i.state_hex || ''), unspent: i.unspent !== false,
     })),
     tier: String(tier || 'Free'),
     site: siteFolder(p),

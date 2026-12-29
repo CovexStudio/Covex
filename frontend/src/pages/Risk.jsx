@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { Link } from 'react-router-dom';
 
 /* Risk Disclosure, v1.8, effective 2026-12-10.
@@ -9,12 +10,12 @@ function H2({ children }) {
 
 export default function Risk() {
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="risk" className="relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Risk</p>
           <h1 className="h-display text-white light:text-slate-900"><span className="text-kaspa-green light:text-teal-700">Risk</span> Disclosure</h1>
-          <p className="mt-4 font-mono text-[12px] uppercase tracking-[0.16em] text-[#8b919a] light:text-slate-500">
+          <p className="doc-version mt-4 font-mono text-[12px] uppercase tracking-[0.08em] text-[#adb8c6] light:text-slate-500">
             Version 1.8. Effective 2026-12-10.
           </p>
         </header>
@@ -44,7 +45,7 @@ export default function Risk() {
             remove it. Check who the signers are and what happens if they stay silent.
           </p>
 
-          <H2>Creators and other players</H2>
+          <H2>Creators and participants</H2>
           <p>
             Covex does not check who a creator is or whether an event description is honest. Only the
             covenant code counts. In shared spends and games, the other people involved may never sign,
@@ -70,7 +71,7 @@ export default function Risk() {
             Kaspa is a public network. Congestion, fee spikes, reorganizations and protocol changes can
             delay or affect transactions. Covenants on Kaspa are new. The compiler, the wallet and Covex
             itself are experimental and provided as is, without warranty. Laws on digital assets and
-            games of chance differ by country, and following yours is up to you.
+            games decided by chance vary by country. You are responsible for following the rules where you take part.
           </p>
           <p>
             See also the{' '}

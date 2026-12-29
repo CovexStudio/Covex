@@ -3,15 +3,42 @@
 // in the event's coins) and the same newest first tie break as every other event. Nothing a
 // creator sends sets a position, a slot or a URL: the URL comes from the event id Covex assigns.
 import { kasText, phaseOf, stateOf } from './kindView.js';
+import { instanceAmount } from './eventCoins.js';
+import { safeUint, uint64 } from '../exactUint.js';
+import { exactKasFromSompi } from '../deployQuote.js';
 
 export const eventPath = (id, covenantId = '') => `/studio/c/${String(id).toLowerCase()}${covenantId ? `/${String(covenantId).toLowerCase()}` : ''}`;
 export const isEventId = (v) => /^[0-9a-f]{64}$/.test(String(v || '').toLowerCase());
 
 /** Locked sompi across the event's unspent coins. */
 export function lockedSompi(instances) {
-  let n = 0n;
-  for (const i of instances || []) if (i && i.unspent !== false) { try { n += BigInt(i.value ?? 0); } catch { /* skip */ } }
-  return n;
+  if (!Array.isArray(instances)) return null;
+  let total = 0n;
+  const seen = new Set();
+  for (const coin of instances) {
+    if (!coin || coin.unspent_from || typeof coin.unspent !== 'boolean') return null;
+    // Legacy preview data can lack both fields. Never guess a missing index.
+    if ('txid' in coin || 'index' in coin) {
+      const index = safeUint(coin.index);
+      if (typeof coin.txid !== 'string' || !/^[a-f0-9]{64}$/i.test(coin.txid) ||
+          index === null || index > 0xffffffff) return null;
+      const key = coin.txid.toLowerCase() + ':' + index;
+      if (seen.has(key)) return null;
+      seen.add(key);
+    }
+    if (!coin.unspent) continue;
+    const value = instanceAmount(coin);
+    if (value === null) return null;
+    total += value;
+  }
+  return uint64(total);
+}
+
+export function creatorBalanceFields(value) {
+  const sompi = uint64(value);
+  return sompi === null
+    ? { sompi: null, tvl_kas: null, coinsUnread: true }
+    : { sompi: String(sompi), tvl_kas: exactKasFromSompi(sompi) };
 }
 
 /** Open, live and done counts from the event's own declared phases. */
@@ -19,7 +46,7 @@ export function eventCounts(project, instances) {
   const counts = { open: 0, live: 0, done: 0 };
   const kind = project?.record?.kind;
   for (const inst of instances || []) {
-    if (kind?.instance && inst.contract !== kind.instance) continue;
+    if (!inst || (kind?.instance && inst.contract !== kind.instance)) continue;
     const ph = phaseOf(kind, stateOf(project, inst), inst);
     if (ph) counts[ph] += 1;
   }
@@ -27,15 +54,15 @@ export function eventCounts(project, instances) {
 }
 
 /** One Explore row, shaped like every other row the shared sort reads. */
-export function creatorEventRow(project, instances = []) {
+export function creatorEventRow(project, instances) {
   const sompi = lockedSompi(instances);
+  if (!Array.isArray(instances)) instances = [];
   return {
     kind: 'creator_event',
     project,
     instances,
     creator_address: String(project?.owner_address || ''),
-    tvl_kas: Number(sompi) / 1e8,
-    sompi: Number(sompi),
+    ...creatorBalanceFields(sompi),
     timestamp: Number(project?.created_at || 0),
     counts: eventCounts(project, instances),
   };
@@ -50,7 +77,9 @@ export function eventCardFacts(row) {
   if (c.open) parts.push(`${c.open} open`);
   if (c.live) parts.push(`${c.live} live`);
   const count = parts.join(', ');
-  const status = line && count ? `${line}, ${count}` : line || count || `${kasText(BigInt(row.sompi || 0))} locked`;
+  const value = row.coinsUnread ? null : uint64(row.sompi);
+  const balance = value === null ? 'Balance unavailable' : `${kasText(value)} locked`;
+  const status = line && count ? `${line}, ${count}` : line || count || balance;
   return { status, action: String(p.record?.kind?.action || '').trim() || 'Open', to: eventPath(p.id) };
 }
 
@@ -109,12 +138,12 @@ export function replacedByNewer(project, projects) {
 export function eventListNote(row, projects, spent) {
   const p = row?.project || {};
   const newer = replacedByNewer(p, projects);
-  const holds = BigInt(row?.sompi || 0) > 0n;
+  const held = row?.coinsUnread ? null : uint64(row?.sompi);
   if (spent) {
     if (newer) return 'Spent. Replaced by a newer version.';
     return 'Spent. Every coin of this event is spent.';
   }
-  if (newer && holds) return `Replaced by a newer version. Still holds ${kasText(BigInt(row.sompi || 0))} until its own covenant rules release it.`;
+  if (newer && held) return `Replaced by a newer version. Still holds ${kasText(held)} until its own covenant rules release it.`;
   if (newer) return 'Replaced by a newer version.';
   return '';
 }

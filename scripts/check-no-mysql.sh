@@ -41,25 +41,32 @@ fi
 grep -q '"postgres"' <<<"$SQLX_BLOCK" \
   || bad "sqlx no longer enables \"postgres\" - this guard is checking the wrong thing"
 
-# --- 2. the actual build graph ------------------------------------------------------------------
-# The declaration could be right while a transitive dependency enables the feature anyway, so ask
-# cargo what it would really compile. This is the assertion that cannot be talked around.
-if command -v cargo >/dev/null 2>&1; then
-  TREE=$(cd backend && cargo tree -e normal 2>/dev/null)
-  if [ -z "$TREE" ]; then
-    # A cargo failure must not read as "clean". Exit 2 = could not check, distinct from pass/fail.
-    echo "MYSQL GUARD: cargo tree produced no output - cannot verify the build graph"
-    exit 2
-  fi
-  N=$(grep -c 'sqlx-mysql' <<<"$TREE")
-  if [ "$N" -ne 0 ]; then
-    bad "sqlx-mysql appears $N time(s) in the compiled dependency graph"
-    bad "  -> the cargo audit ignore of RUSTSEC-2023-0071 is now hiding a REACHABLE vulnerability"
-  fi
-else
-  echo "MYSQL GUARD: cargo not on PATH - cannot verify the build graph"
-  exit 2
+if grep -qE '"sqlite(-unbundled)?"' <<<"$SQLX_BLOCK"; then
+  bad "sqlx enables SQLite, Covex is Postgres-only"
 fi
 
-[ "$fail" -eq 0 ] && echo "MYSQL GUARD: clean - declared postgres-only, and sqlx-mysql is not in the build graph"
+# Check host and deployment builds, then the union across targets including
+# build dependencies, tests and optional backend features. Do not rely on the
+# driver declaration alone or treat a failed cargo invocation as an empty tree.
+for target in host x86_64-unknown-linux-gnu all; do
+  args=(-e normal)
+  if [[ $target == all ]]; then
+    args=(--all-features -e normal,build,dev --target all)
+  elif [[ $target != host ]]; then
+    args+=(--target "$target")
+  fi
+  if ! tree=$(cd backend && cargo tree --locked --prefix none --format '{p}' "${args[@]}") ||
+     ! grep -q '^sqlx-postgres ' <<<"$tree"; then
+    echo "DATABASE GUARD: could not verify the Postgres graph for $target"
+    exit 2
+  fi
+  for driver in sqlx-mysql sqlx-sqlite libsqlite3-sys rsa; do
+    if grep -q "^$driver " <<<"$tree"; then
+      bad "$driver appears in the $target build graph. Review RustSec advisories."
+    fi
+  done
+done
+if [[ $fail == 0 ]]; then
+  echo "DATABASE GUARD: Postgres-only on host, deployment target and combined feature graph"
+fi
 exit "$fail"

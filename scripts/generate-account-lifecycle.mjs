@@ -291,6 +291,7 @@ function collapse(src) {
 const schemaSrc = read(SCHEMA);
 const TABLE_LEVEL = /^(PRIMARY|UNIQUE|CONSTRAINT|FOREIGN|CHECK|EXCLUDE)\b/i;
 const tables = {};
+const migrationChecks = new Set();
 for (const m of schemaSrc.matchAll(/CREATE TABLE IF NOT EXISTS app\.(\w+)\s*\(([\s\S]*?)\n\);/g)) {
   const cols = [];
   for (const raw of m[2].split('\n')) {
@@ -312,14 +313,24 @@ for (const m of schemaSrc.matchAll(/CREATE INDEX IF NOT EXISTS (\w+)\s+ON app\.(
 }
 const migDir = path.join(ROOT, MIGRATIONS);
 const migrationFiles = readdirSync(migDir).filter((f) => /\.sql$/.test(f) && f !== path.basename(SCHEMA)).sort(cmp);
+// These additive changes must remain readable by the previous binary.
+// Scan them after ordinary SQLx migrations, in backend startup order.
+migrationFiles.push(...readdirSync(path.join(migDir, 'rolling'))
+  .filter((f) => /\.sql$/.test(f)).sort().map((f) => `rolling/${f}`));
 const WRITE_VERB = /\b(INSERT INTO|UPDATE|DELETE FROM|MERGE INTO)\s+(?:app\.)?(\w+)/gi;
 for (const f of migrationFiles) {
   const r = `${MIGRATIONS}/${f}`;
   const src = read(r).split('\n').map((l) => l.replace(/--.*$/, '')).join('\n');
-  for (const m of src.matchAll(/ALTER TABLE\s+(?:app\.)?(\w+)\s+([\s\S]*?);/g)) {
-    const t = m[1];
+  for (const m of src.matchAll(/\bALTER\s+TABLE\s+(?:app\.)?(\w+)\s+([\s\S]*?);/gi)) {
+    const t = m[1].toLowerCase();
     if (!ANCHOR_TABLES.includes(t)) continue;
     const body = ws(m[2]);
+    // Do not mistake a second ALTER action for part of a column or CHECK.
+    // Hide quoted text before counting parentheses and top-level commas.
+    const shape = body.replace(/'(?:''|[^'])*'|"(?:""|[^"])*"/g, '?');
+    if (/['"]/.test(shape) || splitTopEarly(shape).length !== 1 || /,$/.test(shape)) {
+      die(2, `CANNOT VERIFY: ${r} carries a malformed or multi-action ALTER TABLE on ${t}`);
+    }
     let am;
     if ((am = body.match(/^ADD COLUMN(?: IF NOT EXISTS)?\s+(\w+)\s+(.*)$/i))) {
       const def = am[2];
@@ -331,6 +342,15 @@ for (const f of migrationFiles) {
       const col = tables[t].columns.find((c) => c.name === am[1]);
       if (!col) die(2, `CANNOT VERIFY: ${r} sets a default on ${t}.${am[1]}, which is not a column`);
       col.default = am[2].trim();
+    } else if ((am = shape.match(/^ADD CONSTRAINT ([a-z_][a-z0-9_]*) CHECK\s*\((.+)\)(?: NOT VALID)?$/i))) {
+      const key = t + '.' + am[1].toLowerCase();
+      if (!am[2].trim() || balanced(shape, shape.indexOf('(')) !== shape.lastIndexOf(')') || migrationChecks.has(key)) {
+        die(2, `CANNOT VERIFY: ${r} has a malformed or duplicate CHECK on ${key}`);
+      }
+      migrationChecks.add(key);
+    } else if ((am = shape.match(/^VALIDATE CONSTRAINT ([a-z_][a-z0-9_]*)$/i))) {
+      const key = t + '.' + am[1].toLowerCase();
+      if (!migrationChecks.has(key)) die(2, `CANNOT VERIFY: ${r} validates unknown CHECK ${key}`);
     } else {
       die(2, `CANNOT VERIFY: ${r} alters ${t} in a shape this generator does not apply: ${body}`);
     }
@@ -628,9 +648,13 @@ const entitlementFns = clientSpans.filter((s) => {
   if (s.name === readFn.name) return false;
   if (!new RegExp(`export\\s+function\\s+${s.name}\\b`).test(clientSrc.slice(Math.max(0, s.at - 20), s.at + s.name.length + 12))) return false;
   const body = clientMask.masked.slice(s.bodyOpen, s.bodyClose);
-  return new RegExp(`\\b${readFn.name}\\s*\\(`).test(body) && clientConsts.some((c) => new RegExp(`\\b${c.name}\\b`).test(body));
+  // The header also reads the state but returns display metadata. The
+  // entitlement decision returns a scalar selected by the state comparison.
+  const decision = body.match(/\breturn\s+([^;{}]+?)\?\s*[\w$]+\.[\w$]+\s*:/);
+  return !!decision && new RegExp(`\\b${readFn.name}\\s*\\(`).test(body)
+    && clientConsts.some((c) => new RegExp(`\\b${c.name}\\b`).test(decision[1]));
 });
-if (entitlementFns.length !== 1) die(2, `CANNOT VERIFY: expected exactly one exported function in ${CLIENT} that calls ${readFn.name} and decides on a state constant, found ${entitlementFns.length}`);
+if (entitlementFns.length !== 1) die(2, `CANNOT VERIFY: expected exactly one exported function in ${CLIENT} that calls ${readFn.name} and selects a value by a state constant, found ${entitlementFns.length}`);
 const entitlementFn = entitlementFns[0];
 const entitlementRule = ws(stripComments(clientSrc.slice(entitlementFn.bodyOpen + 1, entitlementFn.bodyClose), 'js'));
 const wireStates = sorted(wireArms.map((a) => a.state));
@@ -787,14 +811,24 @@ function parseWrite(sql) {
     const colOpen = tm[0].length - 1;
     const colClose = balanced(sql, colOpen);
     if (colClose < 0) return null;
-    const vm = /\bVALUES\s*\(/i.exec(sql.slice(colClose));
-    if (!vm) return null;
-    const valOpen = colClose + vm.index + vm[0].length - 1;
-    const valClose = balanced(sql, valOpen);
-    if (valClose < 0) return null;
     const cols = splitTop(sql.slice(colOpen + 1, colClose));
-    const vals = splitTop(sql.slice(valOpen + 1, valClose));
-    const rest = sql.slice(valClose + 1);
+    const source = sql.slice(colClose + 1).trim();
+    const vm = /^VALUES\s*\(/i.exec(source);
+    // A guarded INSERT SELECT has the same positional binds as VALUES.
+    // Accept only bind parameters and a single anti-duplicate predicate.
+    const select = /^SELECT (\$\d+(?:\s*,\s*\$\d+)*) WHERE (NOT EXISTS \(SELECT 1 FROM (?:app\.)?(\w+) WHERE \w+\s*=\s*\$\d+(?: AND \w+\s*=\s*\$\d+)*\))$/i.exec(source);
+    let vals, rest;
+    if (vm) {
+      const valOpen = vm[0].length - 1;
+      const valClose = balanced(source, valOpen);
+      if (valClose < 0) return null;
+      vals = splitTop(source.slice(valOpen + 1, valClose));
+      rest = source.slice(valClose + 1);
+    } else if (select && select[3] === tm[1]) {
+      vals = splitTop(select[1]);
+      rest = '';
+    } else return null;
+    if (cols.length !== vals.length) return null;
     const conflict = rest.match(/ON CONFLICT\s*\(([^)]*)\)\s*DO (UPDATE SET (.*?)|NOTHING)(?:\s+WHERE\s+(.*))?$/i);
     const assignments = {};
     cols.forEach((c, i) => { if (vals[i] !== undefined) assignments[c] = vals[i]; });
@@ -806,7 +840,7 @@ function parseWrite(sql) {
       conflict_assignments: conflict && conflict[3] ? setAssignments(conflict[3]) : {},
       conflict_key: conflict ? splitTop(conflict[1]) : [],
       update_columns: conflict && conflict[3] ? Object.keys(setAssignments(conflict[3])) : [],
-      where: conflict && conflict[4] ? conflict[4].trim() : null,
+      where: select ? select[2] : conflict && conflict[4] ? conflict[4].trim() : null,
     };
   }
   if ((m = sql.match(/^UPDATE (?:app\.)?(\w+)\s+SET\s+(.*?)(?:\s+WHERE\s+(.*))?$/i))) {
@@ -820,6 +854,25 @@ function parseWrite(sql) {
 }
 const writes = [];
 const reads = [];
+// Model nonrecursive, read-only CTEs with a source table in every arm.
+// A write, a missing source or a shadowed schema table cannot hide here.
+function readCtes(sql) {
+  if (!/^WITH /i.test(sql) || /;|\b(?:WITH|UPDATE|INSERT|DELETE|MERGE)\b/i.test(sql.slice(5))) return null;
+  let tail = sql.slice(5);
+  const aliases = new Set();
+  while (tail) {
+    const m = /^(\w+) AS\s*\(/i.exec(tail);
+    if (!m || aliases.has(m[1]) || Object.hasOwn(tables, m[1].toLowerCase())) return null;
+    const end = balanced(tail, m[0].length - 1);
+    if (end < 0 || !/^SELECT .+? FROM (?:app\.)?\w+\b/i.test(tail.slice(m[0].length, end).trim())) return null;
+    aliases.add(m[1]);
+    tail = tail.slice(end + 1).trim();
+    if (/^SELECT .+? FROM (?:app\.)?\w+\b/i.test(tail)) return aliases;
+    if (!tail.startsWith(',')) return null;
+    tail = tail.slice(1).trim();
+  }
+  return null;
+}
 for (const r of rustFiles) {
   const f = rust[r];
   for (const s of f.strings) {
@@ -848,14 +901,15 @@ for (const r of rustFiles) {
     // refuse rather than disappear: a cross-check fed a silently shortened input is the
     // shape of a gate that cannot fail (the check rule).
     const readTouched = sorted(new Set([...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:app\.)?(\w+)/gi)].map((m) => m[1]).filter((t) => ANCHOR_TABLES.includes(t))));
-    const isSelect = /^SELECT\b/i.test(sql);
+    const aliases = readCtes(sql);
+    const isSelect = /^SELECT\b/i.test(sql) || !!aliases;
     if (readTouched.length && !isSelect) die(2, `CANNOT VERIFY: a statement reading ${readTouched.join(', ')} in ${r}:${f.line(s.start)} does not begin with a form this generator classifies: ${sql}`);
     if (isSelect) {
       // EVERY table a read names, not only the anchored ones. Filtering here would make the
       // anchor check below self-fulfilling: it would be comparing the anchor with a set the
       // anchor itself selected (the check rule, a gate whose input its own caller filters).
       const from = sorted(new Set([...sql.matchAll(/\b(?:FROM|JOIN)\s+(?:app\.)?(\w+)/gi)].map((m) => m[1])));
-      for (const t of from) reads.push({ table: t, sql, file: r, line: f.line(s.start), fn: fn ? fn.name : null });
+      for (const t of from) if (!aliases?.has(t)) reads.push({ table: t, sql, file: r, line: f.line(s.start), fn: fn ? fn.name : null });
     }
   }
 }

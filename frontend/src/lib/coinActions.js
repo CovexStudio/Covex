@@ -1,6 +1,12 @@
-// coinActions.js - what this browser last sent to a listed covenant coin, so its page can say
-// "cancelled", "paid to the heir" or "sent, waiting for the node" instead of "Not in the live list"
-// while the listing catches up. Only public facts (action, transaction id, amounts) are kept.
+import { uint64 } from './exactUint.js';
+
+// Local history records a submitted plan. Confirmation and the active
+// outpoint must be verified independently before another action.
+function storedAmount(value) {
+  const amount = uint64(value);
+  if (amount === null) return null;
+  return amount <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(amount) : String(amount);
+}
 
 const STORE = 'covex.coinActions.v1';
 const KEEP_MS = 14 * 86400 * 1000;
@@ -24,18 +30,20 @@ function readAll() {
 /** Remember one sent step. `plan` is the server plan the wallet signed (public data). */
 export function rememberCoinAction(covenantId, { action, txId, plan, kind, now = Date.now() } = {}) {
   const id = String(covenantId || '').toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(id) || !action || !txId) return null;
+  if (!/^[0-9a-f]{64}$/.test(id) || !action ||
+      typeof txId !== 'string' || !/^[0-9a-f]{64}$/i.test(txId)) return null;
   const outs = Array.isArray(plan?.outputs) ? plan.outputs : [];
   const ends = !plan?.successor;
   const rec = {
     action: String(action),
+    network: 'mainnet',
     kind: kind ? String(kind) : '',
     txId: String(txId).toLowerCase(),
     at: now,
     ends,
     // A step that ends the covenant pays the fee vault first (output 0) and the receiver second.
-    feeSompi: ends && outs.length >= 2 ? Number(outs[0]?.value_sompi) || 0 : 0,
-    paidSompi: ends && outs.length >= 2 ? Number(outs[1]?.value_sompi) || 0 : 0,
+    feeSompi: ends && outs.length >= 2 ? storedAmount(outs[0]?.value_sompi) : null,
+    paidSompi: ends && outs.length >= 2 ? storedAmount(outs[1]?.value_sompi) : null,
   };
   try {
     const all = readAll();
@@ -60,9 +68,8 @@ export function lastCoinAction(covenantId) {
 }
 
 /**
- * What the page should say for a covenant id that is not in the live list:
- * 'ended' (cancel, trigger, payout went through), 'pending' (a step that keeps the coin
- * was sent in the last few minutes), or null (nothing known here).
+ * Classify the submitted plan for older callers. 'ended' means the plan
+ * has no successor. This hint never establishes settlement or releases a lock.
  */
 export function coinActionState(rec, now = Date.now()) {
   if (!rec) return null;

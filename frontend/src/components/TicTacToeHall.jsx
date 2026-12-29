@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TttHallContext, useTttHall } from './tttHallContext.js';
-export { useTttHall };
 import { useWallet } from '../components/WalletContext';
 import { toast } from '../components/ToastContext';
 import { Button } from '../components/ui/Button';
-import { apiUrl } from '../lib/apiBase';
+import useHallClock from './useHallClock.js';
 import { fundingKeyXonly } from '../lib/redeemer/intendedDeployRedeem';
 import { siteUrl } from '../lib/siteOrigin.js';
 import EventChrome from '../components/EventChrome.jsx';
@@ -15,11 +14,11 @@ import { broadcastTransaction } from '../wallet/core/broadcast.js';
 import { hexToBytes, bytesToHex } from '../lib/redeemer/covenantRedeemer.js';
 import { fetchTttOrigin, walkTttMatch } from '../lib/tttLiveWalk.js';
 import {
-  CLOCK_DAA, DAA_PER_SEC, FEE_BPS, MIN_STAKE_KAS, PHASE, CELL,
+  CLOCK_DAA, DAA_PER_SEC, FEE_BPS, MIN_STAKE_KAS, CELL,
   decodeState, feeSompi, winnerSompi, legalCells, positionOutcome, clocksAfterMove,
 } from '../lib/tttPacked.js';
 import {
-  planFundSeeking, planJoin, planSeatHouse, planMove, planClaim,
+  planFundSeeking, planJoin, planSeatHouse, planMove, planClaim, verifiedGridCoin,
   walletTxJson, signaturesFromWallet, restTransaction,
 } from '../lib/tttPageSpend.js';
 import { TTT_FENCE_NOTE, UNSAFE_TTT_FENCED } from '../lib/tttFence.js';
@@ -48,6 +47,9 @@ function normAddr(a) {
 function sameAddr(a, b) {
   return !!a && !!b && normAddr(a) === normAddr(b);
 }
+function readGridState(hex) {
+  try { return hex ? decodeState(hexToBytes(hex)) : null; } catch { return null; }
+}
 function clockLabel(leftDaa) {
   const sec = Math.max(0, Math.floor(Number(leftDaa || 0) / DAA_PER_SEC));
   const m = Math.floor(sec / 60);
@@ -62,7 +64,7 @@ export function TttHallProvider({ children, tableId = '' }) {
   } = useWallet();
   const me = normAddr(address);
   const [params, setParams] = useSearchParams();
-  const [daa, setDaa] = useState(null);
+  const { daa, clockNotice, requireDaa } = useHallClock(4000);
   const [stake, setStake] = useState('1');
   const [busy, setBusy] = useState(false);
   const [matches, setMatches] = useState(loadMatches);
@@ -71,9 +73,16 @@ export function TttHallProvider({ children, tableId = '' }) {
   const hostTx = pinned ? String(tableId).split(':')[0].toLowerCase() : (params.get('m') || '');
   const match = hostTx ? (matches.find((m) => m.hostTx === hostTx) || null) : null;
 
-  const state = useMemo(() => {
-    try { return match?.stateHex ? decodeState(hexToBytes(match.stateHex)) : null; } catch { return null; }
-  }, [match?.stateHex]);
+  const stateHex = match?.stateHex;
+  const deployTx = match?.deployTx;
+  const state = readGridState(stateHex);
+
+  // A read or wallet prompt can outlive the account, table or board that opened it.
+  const currentView = useRef(null);
+  useLayoutEffect(() => {
+    currentView.current = { me, hostTx, deployTx, stateHex };
+    return () => { currentView.current = null; };
+  }, [me, hostTx, deployTx, stateHex]);
 
   const myMark = me && match?.x && sameAddr(match.x, me)
     ? 'x'
@@ -85,27 +94,13 @@ export function TttHallProvider({ children, tableId = '' }) {
   const ticking = state && daa != null ? clocksAfterMove(state, daa) : null;
   const xLeft = ticking ? ticking.xLeft : (state ? state.xLeft : CLOCK_DAA);
   const oLeft = ticking ? ticking.oLeft : (state ? state.oLeft : CLOCK_DAA);
-  const canMark = !!match && match.status === 'live' && !!myMark && outcome.kind === 'play' && state?.turn === myMark;
+  const canMark = daa != null && !!match && match.status === 'live' && !!myMark && outcome.kind === 'play' && state?.turn === myMark;
   const cells = legalCells(state || { phase: 0, board: [] });
-  const canClaim = !!match && match.status === 'live' && state && (
+  const canClaim = daa != null && !!match && match.status === 'live' && state && (
     outcome.kind === 'win' || (daa != null && (state.turn === 'x' ? xLeft <= 0 : oLeft <= 0))
   );
 
   const [lobby, setLobby] = useState([]);
-
-  useEffect(() => {
-    let stop = false;
-    const tick = async () => {
-      try {
-        const d = await fetch(apiUrl('/status')).then((r) => r.json());
-        const n = Number(d?.node_sync?.mainnet?.tip_daa);
-        if (!stop && Number.isFinite(n) && n > 0) setDaa(n);
-      } catch { /* keep */ }
-    };
-    tick();
-    const id = setInterval(tick, 4000);
-    return () => { stop = true; clearInterval(id); };
-  }, []);
 
   const upsert = (row) => {
     if (!row?.hostTx) return;
@@ -125,18 +120,22 @@ export function TttHallProvider({ children, tableId = '' }) {
   }, [hostTx]);
 
   useEffect(() => {
-    if (!pinned || !hostTx) return undefined;
+    if (!pinned || !hostTx || busy) return undefined;
     let stop = false;
+    let issued = 0;
+    let applied = 0;
     const pull = async () => {
+      const request = ++issued;
       try {
         const origin = await fetchTttOrigin(hostTx);
-        if (stop || !origin) return;
+        if (stop || request <= applied || !origin) return;
         const row = await walkTttMatch({
           ...origin,
           fetchUtxos: (addr) => fetchAddressUtxos(addr, 'mainnet'),
           fetchTxs: (addr) => fetchAddressTransactions(addr, 'mainnet'),
         });
-        if (stop || !row?.hostTx) return;
+        if (stop || request <= applied || row?.hostTx !== hostTx) return;
+        applied = request;
         upsert({
           ...row,
           marks: (loadMatches().find((m) => m.hostTx === row.hostTx) || {}).marks || row.marks,
@@ -146,23 +145,30 @@ export function TttHallProvider({ children, tableId = '' }) {
     pull();
     const id = setInterval(pull, 8000);
     return () => { stop = true; clearInterval(id); };
-  }, [pinned, hostTx]);
+  }, [pinned, hostTx, busy]);
 
-  async function submitPlan(plan) {
+  async function submitPlan(plan, payerAddr) {
+    function assertCurrent() {
+      requireDaa();
+      const view = currentView.current;
+      if (!view || view.hostTx !== hostTx || view.deployTx !== deployTx || view.stateHex !== stateHex
+        || ((me || view.me) && !sameAddr(view.me, payerAddr))) {
+        throw new Error('The table or account changed. Review the current grid before retrying.');
+      }
+    }
     const indexes = [...new Set([
       ...(plan.buyerIndexes || []),
       ...(plan.p2shCheckSigIndex == null ? [] : [plan.p2shCheckSigIndex]),
     ])];
+    assertCurrent();
     const signed = await signTransactionInputs(walletTxJson(plan), indexes);
+    assertCurrent();
     const signatures = signaturesFromWallet(signed, plan);
-    return broadcastTransaction(restTransaction(plan, signatures));
+    return broadcastTransaction(restTransaction(plan, signatures), { accountAddress: indexes.length ? payerAddr : undefined });
   }
 
   async function payer(action) {
-    if (typeof prepareWalletWindow === 'function' && !prepareWalletWindow()) {
-      toast.error('Allow pop-ups for covex.studio, then press the button again.');
-      return;
-    }
+    requireDaa();
     return payerFromClick({
       address,
       canSignCovenant,
@@ -186,7 +192,7 @@ export function TttHallProvider({ children, tableId = '' }) {
     try {
       const payerAddr = await payer('open a grid table');
       const utxos = await fetchAddressUtxos(payerAddr, 'mainnet');
-      const now = daa || 0;
+      const now = requireDaa();
       const xKey = hexToBytes(fundingKeyXonly(payerAddr));
       let plan;
       if (house) {
@@ -213,7 +219,7 @@ export function TttHallProvider({ children, tableId = '' }) {
         });
       }
       toast.info('Approve the open-table spend in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const row = {
         hostTx: id,
         hostP2sh: plan.address,
@@ -267,10 +273,10 @@ export function TttHallProvider({ children, tableId = '' }) {
         },
         redeemHex: match.redeemHex,
         oKey: hexToBytes(fundingKeyXonly(payerAddr)),
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the join spend in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       upsert({
         ...match,
         hostTx: pinned ? match.hostTx : id,
@@ -297,21 +303,17 @@ export function TttHallProvider({ children, tableId = '' }) {
     setBusy(true);
     try {
       const payerAddr = await payer('mark a square');
-      const amount = BigInt(Math.round((Number(match.stakeKas) * 2 + Number(match.rakeKas || 0)) * 1e8));
+      if (!payerAddr) return;
+      const covenant = await verifiedGridCoin(match, fetchAddressUtxos);
       const plan = planMove({
         fromAddress: payerAddr,
-        covenant: {
-          txid: match.deployTx,
-          index: 0,
-          amount,
-          scriptHex: match.scriptHex,
-        },
+        covenant,
         redeemHex: match.redeemHex,
         cell,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the hop in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const applied = plan.applied;
       upsert({
         ...match,
@@ -338,22 +340,18 @@ export function TttHallProvider({ children, tableId = '' }) {
     setBusy(true);
     try {
       const payerAddr = await payer('claim the grid');
+      if (!payerAddr) return;
+      const covenant = await verifiedGridCoin(match, fetchAddressUtxos);
       const utxos = await fetchAddressUtxos(payerAddr, 'mainnet');
-      const amount = BigInt(Math.round((Number(match.stakeKas) * 2 + Number(match.rakeKas || 0)) * 1e8));
       const plan = planClaim({
         utxos,
         fromAddress: payerAddr,
-        covenant: {
-          txid: match.deployTx,
-          index: 0,
-          amount,
-          scriptHex: match.scriptHex,
-        },
+        covenant,
         redeemHex: match.redeemHex,
-        nowDaa: daa || 0,
+        nowDaa: requireDaa(),
       });
       toast.info('Approve the claim in your wallet.');
-      const id = await submitPlan(plan);
+      const id = await submitPlan(plan, payerAddr);
       const rakeKas = Number(plan.houseSompi) / 1e8;
       const next = {
         ...match,
@@ -410,7 +408,7 @@ export function TttHallProvider({ children, tableId = '' }) {
   const value = {
     MIN_STAKE_KAS, CLOCK_DAA, FEE_BPS, CELL,
     me, hostTx, match, state, myMark, isHost, canMark, canClaim, cells, outcome,
-    xLeft, oLeft, daa, stake, setStake, busy, lobby, stats, tvlKas,
+    xLeft, oLeft, daa, clockNotice, stake, setStake, busy, lobby, stats, tvlKas,
     lockedTotal, seatKas, feeKas, winKas, pinned,
     create, join, mark, claim, copyTable, setParams, clockLabel, kas,
   };
@@ -424,20 +422,19 @@ export function TttHallProvider({ children, tableId = '' }) {
 
 export function TttHallChrome() {
   const hall = useTttHall();
-  const covenant = useMemo(() => {
-    if (!hall) return null;
-    return {
-      name: 'Tic-tac-toe',
-      network: 'mainnet',
-      tx_id: hall.match?.deployTx || '',
-      address: hall.match?.hostP2sh || '',
-      redeem_kind: 'tictactoe_grid',
-      redeem_script_hex: hall.match?.redeemHex || '',
-      current_balance_kas: hall.lockedTotal,
-      description: 'Two equal sides. Three in a row. The script pays the side that wins under the rules. 2% fee, paid to the event’s fee vault.',
-    };
-  }, [hall?.match?.deployTx, hall?.match?.hostP2sh, hall?.match?.redeemHex, hall?.lockedTotal]);
-  if (!covenant) return null;
+  const match = hall?.match;
+  const lockedTotal = hall?.lockedTotal;
+  const covenant = useMemo(() => ({
+    name: 'Tic-tac-toe',
+    network: 'mainnet',
+    tx_id: match?.deployTx || '',
+    address: match?.hostP2sh || '',
+    redeem_kind: 'tictactoe_grid',
+    redeem_script_hex: match?.redeemHex || '',
+    current_balance_kas: lockedTotal,
+    description: 'Two equal sides. Three in a row. The script pays the side that wins under the rules. 2% fee, paid to the event’s fee vault.',
+  }), [match, lockedTotal]);
+  if (!hall) return null;
   return <EventChrome covenant={covenant} />;
 }
 
@@ -487,8 +484,8 @@ export function TttHallLobby() {
   const hall = useTttHall();
   if (!hall) return null;
   const {
-    daa, hostTx, match, me, isHost, busy, stake, setStake, lobby, stats, tvlKas,
-    create, join, copyTable, setParams, kas, MIN_STAKE_KAS, winKas, feeKas, lockedTotal, CLOCK_DAA, pinned,
+    daa, hostTx, match, isHost, busy, stake, setStake, lobby, stats, tvlKas,
+    create, join, copyTable, setParams, kas, MIN_STAKE_KAS, feeKas, lockedTotal, CLOCK_DAA, pinned,
   } = hall;
   return (
     <div className="space-y-4">
@@ -496,6 +493,7 @@ export function TttHallLobby() {
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#86868b]">Live on this device</p>
         <p className="mt-1 font-mono text-2xl font-semibold text-[#f7f8fa]">{Number(stats.played || 0)} games</p>
         <p className="mt-1 text-sm text-[#c8c8cc]">{kas(tvlKas)} locked in open tables, DAA {daa != null ? daa.toLocaleString() : '…'}</p>
+        {hall.clockNotice && <p role="status" className="mt-1 text-sm text-[#c8c8cc]">{hall.clockNotice}</p>}
         <p className="mt-2 text-sm text-[#c8c8cc]">{CLOCK_DAA.toLocaleString()} DAA a side, 2% house fee</p>
       </div>
 

@@ -162,7 +162,10 @@ async fn refresh_once(
         }
     };
     if !batch.is_empty() {
-        debug!("Balance refresher: {} fresh-deploy follow-up rows", batch.len());
+        debug!(
+            "Balance refresher: {} fresh-deploy follow-up rows",
+            batch.len()
+        );
     }
     for row in db::stalest_unchecked_covenants(db, network, BATCH).await? {
         if !batch.iter().any(|(t, _)| *t == row.0) {

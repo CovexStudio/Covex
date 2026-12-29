@@ -90,7 +90,7 @@ export default function LocalGallery({ empty }) {
     <div className={first ? 'library-empty library-gate local-start' : 'local-start local-compact'}>
       <div className="library-empty-copy">
         {first && <h2>Design before funding</h2>}
-        <p>Design your page on the canvas or edit the code. Your work stays in this browser until you export a copy.</p>
+        <p>Drafts are saved in this browser. Export a copy to move your project to another device. <Link to="/activity">Manage draft visibility</Link></p>
         <div className="local-actions">
           <button ref={start} type="button" className="open-work" onClick={()=>setMode('new')}>Start blank</button>
           <button ref={importButton} type="button" className="local-secondary" onClick={()=>setMode('import')}>Import project</button>

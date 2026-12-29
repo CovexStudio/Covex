@@ -1,14 +1,12 @@
 // pure helpers of /studio/manage (a creator's own events).
 import { p2pkLock } from './covenantKit.js';
 
-const SOMPI = 100000000n;
+import { lockedSompiFromKas } from '../deployQuote.js';
 
-/** KAS text ("1.25") to sompi. */
 export function kasToSompi(text) {
-  const t = String(text ?? '').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(t)) throw new Error('Write an amount like 1.25 (up to 8 decimals).');
-  const [a, b = ''] = t.split('.');
-  return BigInt(a) * SOMPI + BigInt((b + '00000000').slice(0, 8));
+  const n = lockedSompiFromKas(text);
+  if (n === null) throw new Error('Write an amount like 1.25 (up to 8 decimals).');
+  return n;
 }
 
 /** A lock for an output: "me", a kaspa: address (P2PK or P2SH) is not decoded here, so a script hex. */

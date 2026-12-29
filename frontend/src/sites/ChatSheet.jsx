@@ -1,97 +1,126 @@
 import { useDialog } from '../lib/useDialog.js';
-// ChatSheet.jsx (chat stream, t303u). The Covex page's own sheets for on-chain chat
-// (turn chat on, top up, sweep) and the chat keys card in Details. Drawn by Covex outside the
-// event's frame, the same on every event.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import SheetClose from './SheetClose.jsx';
 import { ChainId } from '../components/ChainId.jsx';
 import { kas } from '../lib/platform/txSign.js';
 import { chatIdbStore } from '../lib/platform/chat/keys.js';
 import { chatApi, chatAddress } from '../lib/platform/chat/net.js';
-import { sweepTx } from '../lib/platform/chat/tx.js';
-import { saveKey } from '../lib/platform/chat/keys.js';
+import { chatKeySummaries, chatLabel } from '../lib/platform/chat/review.js';
 
-const TITLE = { setup: 'Turn on chat for this event', topup: 'Top up your chat key', sweep: 'Move your chat key KAS back' };
+const TITLE = {
+  setup:'Turn on chat for this event', topup:'Top up your chat key',
+  sweep:'Return chat funds', forget:'Remove this chat key?', send:'Review message',
+};
 
 export function ChatSheet({ ask, onAnswer }) {
-  const dialog = useDialog({ open: true, onClose: () => onAnswer(false) });
+  const dialog = useDialog({ open:true, onClose:() => onAnswer(false), focusContainer:true });
   const { kind, info, project } = ask;
-  const per = info.cost ? BigInt(info.cost.per_message_sompi) : 0n;
+  const sending = kind === 'send';
+  const spending = sending || kind === 'sweep';
+  const removing = kind === 'forget';
   return (
     <div ref={dialog} className="ps-sheet-back" role="dialog" aria-modal="true" aria-labelledby="ps-chat-title">
-      <div className="ps-sheet">
+      <div className="ps-sheet ps-chat-review">
         <SheetClose onClose={() => onAnswer(false)} label="Close and decline" />
-        <h2 id="ps-chat-title" className="ps-sheet-title">{TITLE[kind] || 'Chat'}</h2>
-        {kind === 'setup' ? (
-          <>
-            <p className="ps-fine">{project} offers chat on Kaspa. Covex makes a chat key in this browser for this event and seat ({info.seat}). Covex Wallet then asks you twice: first to sign a short note that links the chat key to your wallet, so the other player can check it is you, then to send {kas(info.fund_sompi)} to the chat key.</p>
-            <p className="ps-fine">Each message is a small transaction from the chat key, about {kas(per)} in network fees, so no wallet window opens while you chat. Messages to the other player are encrypted so only the two of you can read them. The chat key cannot spend your wallet or the event covenant. You can move what is left back to your wallet at any time under Details.</p>
-          </>
-        ) : null}
-        {kind === 'topup' ? <p className="ps-fine">Covex Wallet asks you to send {kas(info.fund_sompi)} from your wallet to your chat key for this event. Each message costs about {kas(per)}.</p> : null}
-        {kind === 'sweep' ? <p className="ps-fine">The chat key sends {kas(info.balance_sompi)}, less a network fee, to your wallet {info.to}. Chat from this device stops until you top it up again.</p> : null}
+        <h2 id="ps-chat-title" className="ps-sheet-title">{TITLE[kind]}</h2>
+        <p><bdi>{project}</bdi></p>
+        <p className="ps-fine">Room <bdi>{info.room}</bdi> · Seat <bdi>{info.seat}</bdi></p>
+        {kind === 'setup' && <>
+          <p>Covex stores the chat key in this browser. Your wallet will ask you to link the key to your account, then review a transfer of {kas(info.fund_sompi)} plus the network fee.</p>
+          <p className="ps-fine">You review each message here and in your wallet. Messages cost about {kas(info.cost.per_message_sompi)} each. The event interface sees your text. Open messages are public. Direct messages are encrypted before publication.</p>
+        </>}
+        {kind === 'topup' && <p>Transfer {kas(info.fund_sompi)} to this chat key. Your wallet will show the network fee before you sign.</p>}
+        {sending && <>
+          <p>{info.open ? 'Anyone can read this message on Kaspa.' : 'Direct message. The event interface sees this text before encryption. The transaction remains public.'}</p>
+          <blockquote dir="auto">{info.text}</blockquote>
+        </>}
+        {removing && <p>Removing this key from this browser cannot be undone. You may lose access to earlier direct messages and future payments to this address. Keep a recovery copy before continuing.</p>}
+        {(info.from || spending) && <dl>
+          {spending && <>
+            <dt>Chat balance before</dt><dd>{kas(info.balance_sompi)}</dd>
+            {kind === 'sweep' && <><dt>Wallet receives</dt><dd>{kas(info.amount_sompi)}</dd></>}
+            <dt>Network fee</dt><dd>{kas(info.fee_sompi)}</dd>
+            <dt>Chat balance after</dt><dd>{kas(info.remaining_sompi)}</dd>
+          </>}
+          {info.from && <><dt>Chat address</dt><dd dir="ltr">{info.from}</dd></>}
+          {info.to && <><dt>{sending ? 'Recipient' : 'Your wallet'}</dt><dd dir="ltr">{info.to}</dd></>}
+          {sending && !info.open && <><dt>Recipient chat key</dt><dd dir="ltr">{info.recipient}</dd></>}
+        </dl>}
+        {spending && <p className="ps-fine">Approving in Covex Wallet authorizes this chat transaction on Kaspa mainnet. The browser will submit it after approval.</p>}
         <div className="ps-sheet-actions">
           <button type="button" className="cs-btn cs-btn-ghost" onClick={() => onAnswer(false)}>Decline</button>
-          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{kind === 'sweep' ? 'Move it back' : 'Continue to Covex Wallet'}</button>
+          <button type="button" className="cs-btn" onClick={() => onAnswer(true)}>{removing ? 'Remove this key' : 'Continue to Covex Wallet'}</button>
         </div>
       </div>
     </div>
   );
 }
 
-/** Details card: what chat on this event is, and the chat keys this device keeps for it. */
-export function ChatKeys({ projectId }) {
-  const store = useMemo(() => chatIdbStore(), []);
+export function ChatKeys({ projectId, viewer, onSweep, onCheckReturn, keyStore, recoveryOnly = false }) {
+  const store = useMemo(() => keyStore || chatIdbStore(), [keyStore]);
   const api = useMemo(() => chatApi(projectId), [projectId]);
-  const [rows, setRows] = useState([]);
-  const [used, setUsed] = useState(false);
-  const [note, setNote] = useState('');
-  const load = useCallback(async () => {
-    try {
-      const keys = (await store.keys()).filter((k) => String(k).startsWith(`${projectId}|k|`));
-      const out = [];
-      for (const k of keys) {
-        const r = await store.get(k);
-        if (!r) continue;
-        let bal = 0n;
-        try { bal = (await api.utxos(r.xonly)).reduce((s, c) => s + BigInt(c.amount), 0n); } catch { bal = 0n; }
-        out.push({ ...r, bal });
+  const [inventory,setInventory] = useState(null);
+  const [revision,reload] = useState(0);
+  const [pending,setPending] = useState(false);
+  const [note,setNote] = useState('');
+  useEffect(()=>{
+    let active=true;
+    async function read(){
+      const usage=recoveryOnly ? null : api.summary().catch(()=>null);
+      try {
+        const rows=await chatKeySummaries(projectId,store,api,viewer);
+        // A public count is optional. Local recovery must work even when
+        // the summary endpoint never responds.
+        const summary=rows.length ? null : await usage;
+        if(active)setInventory({rows,viewer,used:summary?.messages>0 || summary?.links>0,projectId});
+      } catch {
+        if(active)setInventory({rows:[],viewer,error:'Chat keys could not be read on this device.',projectId});
       }
-      setRows(out);
-    } catch { setRows([]); }
-    api.summary().then((s) => setUsed(!!s && (s.messages > 0 || s.links > 0))).catch(() => {});
-  }, [store, api, projectId]);
-  useEffect(() => { load(); }, [load]);
-  if (!rows.length && !used) return null;
-  const sweep = async (r) => {
+    }
+    read();
+    return ()=>{active=false;};
+  },[projectId,store,api,revision,viewer,recoveryOnly]);
+  if(inventory?.projectId!==projectId || inventory.viewer!==viewer)return recoveryOnly
+    ? <p className="ps-fine" role="status">Checking this device for chat keys…</p> : null;
+  const {rows,used,error}=inventory;
+  if(!rows.length && !used && !error)return recoveryOnly
+    ? <p className="ps-fine" role="status">No matching chat keys were found in this browser.</p> : null;
+  const recover=async row=>{
+    if(pending)return;
     setNote('');
+    setPending(true);
     try {
-      const coins = await api.utxos(r.xonly);
-      const { body, amount } = sweepTx({ coins, chatPriv: r.priv, toXonly: r.player });
-      const sent = await api.relay(body);
-      if (!sent.txid) throw new Error(sent.error);
-      await saveKey(store, { ...r, coins: [], coinsAt: Date.now() });
-      setNote(`Sent ${kas(amount)} back to your wallet.`);
-      load();
-    } catch (e) { setNote(String(e?.message || e).slice(0, 240)); }
+      const request={room:row.room,seat:row.seat,xonly:row.xonly};
+      if(row.returnId){
+        await onCheckReturn({...request,txid:row.returnId});
+        setNote('The indexed transaction matches the return to your wallet.');
+        return;
+      }
+      const result=await onSweep(request);
+      setNote(result.txid ? 'Return submitted for '+kas(result.swept_sompi)+'. Check the wallet for confirmation.' : 'No confirmed funds to return.');
+    } catch (e) { setNote(String(e?.message || e).slice(0,240)); }
+    finally { setPending(false); reload(v=>v+1); }
   };
   return (
     <article className="ed-card">
       <h4 className="ed-h4">Chat on Kaspa</h4>
-      <p className="ps-fine">This event offers chat on Kaspa. Each message is a small transaction from a chat key kept in the sender's browser. Messages between two players are encrypted so only they can read them, and each chat key is linked to a player by that player's own wallet signature. Chat never touches the covenant.</p>
-      {rows.length ? (
-        <ul className="ps-list">
-          {rows.map((r) => (
-            <li key={`${r.room}|${r.seat}`} className="ps-item">
-              <div className="ps-item-name">Chat key, seat {r.seat}</div>
-              <ChainId value={chatAddress(r.xonly)} label="Chat key" />
-              <span className="ps-fine">{kas(r.bal)}</span>
-              {r.bal > 0n && r.player ? <button type="button" className="cs-btn cs-btn-ghost cs-btn-sm" onClick={() => sweep(r)}>Move back to wallet</button> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {note ? <p className="ps-fine" role="status">{note}</p> : null}
+      <p className="ps-fine">Each message pays a network fee from a separate chat key. Anyone can read open messages. The event interface sees direct messages before encryption.</p>
+      {rows.map(r=><div key={r.xonly} className="ps-item">
+        <div className="ps-item-name">Room <bdi>{chatLabel(r.room)}</bdi> · Seat <bdi>{chatLabel(r.seat)}</bdi></div>
+        <ChainId value={chatAddress(r.xonly)} label="Chat key" />
+        {r.unindexedBind && <p role="status">The chat key link is unconfirmed. Do not fund it again. Check the balance and return the funds to your wallet.</p>}
+        <span className="ps-fine">{r.balance===null ? 'Balance unavailable' : kas(r.balance)}</span>
+        {r.returnId && <>
+          <p className="ps-fine">A previous return is unresolved. Check its public transaction ID with the Kaspa indexer before trying again.</p>
+          <ChainId value={r.returnId} label="Return transaction" />
+          <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>recover(r)}>Check previous return</button>
+        </>}
+        {r.blocked && <p role="status">Review account receipts in <a className="ed-link" href="/activity">Activity</a> and refresh this balance before signing.</p>}
+        {r.balance>0n && !r.blocked && r.linked && <button type="button" className="cxd-terminal-link" aria-disabled={pending} aria-busy={pending} onClick={event=>{event.currentTarget.focus();recover(r);}}>Review return to wallet</button>}
+      </div>)}
+      {error && <p role="status">{error}</p>}
+      {(error || rows.length>0) && <button type="button" className="cxd-terminal-link" disabled={pending} onClick={()=>reload(v=>v+1)}>Refresh chat balances</button>}
+      {note && <p className="ps-fine" role="status">{note}</p>}
     </article>
   );
 }

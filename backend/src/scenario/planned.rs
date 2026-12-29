@@ -7,8 +7,7 @@ use kaspa_consensus_core::{subnets::SubnetworkId, tx::*};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{path::Path, process::Stdio, time::Duration};
-use tokio::io::AsyncReadExt;
+use std::{path::Path, time::Duration};
 
 type Response = (StatusCode, Json<Value>);
 const CONTEXT: &str = "p2sh-v1-funding";
@@ -28,6 +27,7 @@ pub struct Exit {
 }
 
 struct Pair {
+    budget: u16,
     complete: Vec<u8>,
     missing: Vec<u8>,
 }
@@ -144,6 +144,7 @@ fn prepare(req: Exit) -> Result<Pair, &'static str> {
     let complete = encode(&signable)?;
     signable.tx.inputs[0].signature_script.drain(..66);
     Ok(Pair {
+        budget: req.budget,
         complete,
         missing: encode(&signable)?,
     })
@@ -151,25 +152,13 @@ fn prepare(req: Exit) -> Result<Pair, &'static str> {
 
 // A malformed replay, unrecognized diagnostic or process failure cannot count
 // as the negative control. Never include a witness or child output in a reply.
-async fn check(engine: &Path, wire: &[u8]) -> Option<&'static str> {
-    let mut child = tokio::process::Command::new(engine)
-        .arg("replay2")
-        .arg(hex::encode(wire))
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .ok()?;
-    let mut stderr = child.stderr.take()?.take(4097);
-    let mut buf = Vec::new();
-    let (status, read) = tokio::join!(child.wait(), stderr.read_to_end(&mut buf));
-    if read.ok()? > 4096 {
+async fn check(engine: &Path, wire: &[u8], budget: u16) -> Option<&'static str> {
+    let oracle::ToccataExecOutcome::Finished(out) = oracle::replay2_at(engine, wire, budget).await
+    else {
         return None;
-    }
-    let message = std::str::from_utf8(&buf).ok()?.trim();
-    match (status.ok()?.code()?, message) {
+    };
+    let message = std::str::from_utf8(&out.stderr).ok()?.trim();
+    match (out.status.code()?, message) {
         (0, "") => Some("accepted"),
         (1, s)
             if [
@@ -200,8 +189,8 @@ async fn check(engine: &Path, wire: &[u8]) -> Option<&'static str> {
 }
 
 async fn execute(pair: Pair, engine: &Path) -> Option<Response> {
-    let result = check(engine, &pair.complete).await?;
-    let missing = check(engine, &pair.missing).await?;
+    let result = check(engine, &pair.complete, pair.budget).await?;
+    let missing = check(engine, &pair.missing, pair.budget).await?;
     Some((
         StatusCode::OK,
         Json(json!({

@@ -1,3 +1,4 @@
+import { assertOpcodeOperation } from './opcodePolicy.js';
 // Unsigned bind, fund intent, and spend plan for a compiled redeem.
 // Nothing here signs, posts a fund, calls prepare_spend, or stamps an engine check.
 // silverc output alone stays Compiled (unchecked).
@@ -175,6 +176,8 @@ export function unsignedPlan({ compile, amountSompi, blockedReason = '' } = {}) 
   const bytes = redeemBytes(redeemHex);
   if (!bytes) return blank('The redeem hex is not even-length hex, so the plan stays closed.');
 
+  try { assertOpcodeOperation(redeemHex,{network:'mainnet',operation:'fund'}); }
+  catch (error) { return blank(error.message); }
   const witness = witnessSlots(compile.abi ?? compile);
   if (witness.slots.some((slot) => slot.secret) || witness.reason === 'This plan refuses a signing-secret field.') {
     return blank(witness.reason);

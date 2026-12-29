@@ -66,6 +66,8 @@
 .activity-center .ac-filters input::placeholder {color:var(--ac-muted)}
 .activity-center .ac-reminder {font-size:14px}
 .activity-center .ac-soon {color:var(--ac-warn);font-size:14px;font-weight:600}
+.activity-center .ac-line strong.ac-soon {display:block;margin:4px 0 2px}
+.activity-center .ac-line .ac-soon + span time {display:inline}
 @media(max-width:550px){
   .activity-center .ac-filters {grid-template-columns:minmax(0,1fr)}
   .activity-center .ac-filters :is(input,select) {font-size:16px}
@@ -82,4 +84,18 @@
 .activity-center .ac-card {min-width:0}
 .activity-center .ac-wallet summary {font:500 14px/1.5 Inter,system-ui,sans-serif}
 .activity-center .ac-line > * {min-width:0; max-width:100%}
+.activity-center .ac-line a {scroll-margin-block:0.5rem}
 .activity-center .ac-line .ac-link code {overflow-wrap:anywhere}
+.activity-center .ac-receipts li {border-top:1px solid var(--ac-border);padding-block:14px}
+.activity-center .ac-receipts li:last-child {padding-bottom:0}
+.activity-center .ac-receipts li .ac-line {padding-top:0}
+.activity-center .ac-receipts .ac-soon {color:var(--ac-warn)}
+
+.activity-center .ac-visibility {margin-top:12px;border-block:1px solid var(--ac-border)}
+.activity-center .ac-visibility summary {font:inherit;font-weight:600;line-height:44px;color:var(--ac-accent)}
+.activity-center .ac-visibility label {display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--ac-border);cursor:pointer}
+.activity-center .ac-visibility .ac-draft-name {min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.activity-center .ac-visibility label small {color:var(--ac-muted);font-size:13px}
+.activity-center .ac-visibility label>span:last-child {display:flex;font-size:13px;align-items:center;gap:9px;min-height:44px;color:inherit}
+.activity-center .ac-visibility input {width:19px;height:19px;accent-color:var(--ac-accent)}
+.activity-center .ac-visibility [role="status"]:empty {margin:0}

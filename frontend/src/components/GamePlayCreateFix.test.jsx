@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ctorMapOf, registerInstance } from './GamePlay.jsx';
+import { ctorMapOf, registerInstance } from '../lib/gameRegistration.js';
 import { estimateSpendFee, NETWORK_FEE_SOMPI } from '../lib/gamePlay.js';
 
 describe('create fixes (mainnet creates)', () => {

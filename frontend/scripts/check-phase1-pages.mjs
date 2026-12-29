@@ -25,6 +25,10 @@ async function intercept(route) {
   if (live) return route.continue();
   if (![siteUrl,walletUrl].includes(url.origin) || /^\/(api|ws)(\/|$)/.test(url.pathname))
     return route.fulfill({ status:503, json:{error:'Offline test'} });
+  // The DAG viewer has its own document. It must never boot a nested copy of the app.
+  if (url.origin === siteUrl && /^\/dag(?:\/|$)/.test(url.pathname)) {
+    return route.fulfill({status:404, contentType:'text/html', body:'<!doctype html><title>DAG unavailable offline</title>'});
+  }
   const dir = url.origin === siteUrl ? root : wallet;
   const file = resolve(dir,'.'+(request.isNavigationRequest()?'/index.html':url.pathname));
   if (!file.startsWith(dir+sep) || !existsSync(file) || !(await fs.stat(file)).isFile()) return route.fulfill({ status:404 });

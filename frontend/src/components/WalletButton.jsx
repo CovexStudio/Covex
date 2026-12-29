@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { createPortal } from 'react-dom';
 import './walletMenuPortal.css';
 import { explorerAddressUrl } from '../lib/explorer';
-import { registerDrawerOpener, walletBalanceText, narrowBalanceText } from '../lib/walletButtonHelpers.js';
+import { registerDrawerOpener, walletBalanceText, narrowBalanceText, mobileEventUrl } from '../lib/walletButtonHelpers.js';
 import { Link } from 'react-router-dom';
 import { useWallet, NETWORK_LABELS, walletCovenantBadge, walletsForDevice, IN_BROWSER_KEY_EVIDENCE } from './WalletContext';
 import { isAccepted } from '../lib/legalGate';
@@ -161,16 +161,16 @@ export function CovenantSignerExplainer({ wallets, network }) {
 // which brings you back to this event.
 function EventLinkHelp() {
   const [done, setDone] = useState('');
-  const url = typeof window !== 'undefined' ? window.location.href : '';
-  const copy = async () => { try { await navigator.clipboard.writeText(url); setDone('Link copied'); } catch { setDone('Copy failed, select the address bar instead'); } };
+  const url = typeof window !== 'undefined' ? mobileEventUrl(window.location) : '';
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setDone('Link copied'); } catch { setDone('Copy failed. Try sharing again.'); } };
   const share = async () => { try { await navigator.share({ url, title: document.title }); } catch { /* cancelled */ } };
   return (
     <div className="wallet-connect-notice" style={{ marginBottom: 12 }}>
-      <p className="text-xs text-gray-300 light:text-slate-600">Covex Wallet opens in a new tab. After you approve, that tab closes and you are back on this event. Browser extension wallets cannot connect from a phone yet. To use one, open this event on a computer.</p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <p className="text-xs text-gray-300 light:text-slate-600">Covex Wallet opens in a new tab. After you approve, that tab closes and you are back here. Browser extension wallets cannot connect from a phone yet. To use one, open Covex on a computer.</p>
+      {url && <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" onClick={copy} className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-3 text-xs text-white light:text-slate-900">{done || 'Copy event link'}</button>
         {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? <button type="button" onClick={share} className="inline-flex min-h-11 items-center rounded-xl border border-white/15 px-3 text-xs text-white light:text-slate-900">Share event link</button> : null}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -601,7 +601,7 @@ export default function WalletButton({ fullLabel = false, prominent = false } = 
               : null}
           <span className="wallet-account-data">
             <span className="wallet-account-id" dir="ltr" aria-hidden="true">
-              {address.length>22?<><span>{address.slice(0,address.indexOf(':')+6)}</span>{' '}<span>{address.slice(-8)}</span></>:address}
+              {address.length>22?<><span>{address.slice(0,address.indexOf(':')+6)}</span>…<span>{address.slice(-8)}</span></>:address}
             </span>
             <span className="wallet-account-value">
               {longEstimate && <span className="wallet-account-short">Estimated</span>}

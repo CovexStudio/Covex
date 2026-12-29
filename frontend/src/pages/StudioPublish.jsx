@@ -24,7 +24,8 @@ import { ownerHistory, publicationHints } from '../lib/platform/publicationHints
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { renderCover, renderCoverSvg, sampleCoverValues, svgCoverProblem, svgViewBox, loadSvgCover, isSvgCover, SVG_COVER_TYPE } from '../lib/platform/movingCover.js';
 import VectorCover from '../lib/platform/VectorCover.jsx';
-import WalletStorageMeter, { draftStorageBytes } from '../components/WalletStorageMeter.jsx';
+import WalletStorageMeter from '../components/WalletStorageMeter.jsx';
+import { draftStorageBytes } from '../lib/planCapacity.js';
 import { readMine, factsBody } from '../lib/platform/myCovenants.js';
 import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import '../sites/projectSite.css';

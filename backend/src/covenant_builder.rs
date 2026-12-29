@@ -2463,7 +2463,9 @@ pub fn select_utxos_for<T>(
         if sum >= target_sompi {
             break;
         }
-        sum = sum.saturating_add(amount_of(u));
+        sum = sum
+            .checked_add(amount_of(u))
+            .ok_or("The selected input total exceeds the supported sompi range.")?;
         selected.push(u);
     }
     if sum < target_sompi {
@@ -2509,14 +2511,19 @@ pub fn select_utxos_with_fee<T>(
 ) -> Result<(Vec<&T>, u64), String> {
     // Start from the floor fee (1 input, locked outputs + change).
     let mut fee = scaled_fee(1, non_change_outputs + 1, payload_bytes);
-    let mut selected = select_utxos_for(utxos, locked_sompi.saturating_add(fee), &amount_of)?;
+    let target = |fee| {
+        locked_sompi
+            .checked_add(fee)
+            .ok_or("The locked amount and fee exceed the supported sompi range.")
+    };
+    let mut selected = select_utxos_for(utxos, target(fee)?, &amount_of)?;
     loop {
         let next_fee = scaled_fee(selected.len(), non_change_outputs + 1, payload_bytes);
         if next_fee <= fee {
             break;
         }
         fee = next_fee;
-        let next = select_utxos_for(utxos, locked_sompi.saturating_add(fee), &amount_of)?;
+        let next = select_utxos_for(utxos, target(fee)?, &amount_of)?;
         if next.len() == selected.len() {
             // Fee grew but no extra input was needed: selection is stable.
             selected = next;
@@ -3482,7 +3489,8 @@ fn resolve_oracle_xonly(custom_hex: &Option<String>) -> BResult<[u8; 32]> {
 /// away in an intermediate f64. Legacy response numbers are display-only.
 fn deploy_stake_sompi(raw: &serde_json::value::RawValue) -> BResult<u64> {
     use kaspa_consensus_core::constants::MAX_SOMPI;
-    const FORMAT: &str = "Enter stake_kas as a positive KAS amount with at most eight decimal places.";
+    const FORMAT: &str =
+        "Enter stake_kas as a positive KAS amount with at most eight decimal places.";
     const RANGE: &str = "The stake must be between one sompi and the maximum KAS supply.";
     let token = raw.get();
     if token.len() > 128 {
@@ -3504,7 +3512,12 @@ fn deploy_stake_sompi(raw: &serde_json::value::RawValue) -> BResult<u64> {
         Some(fields) => fields,
         None => (mantissa, ""),
     };
-    if whole.is_empty() || !whole.bytes().chain(fraction.bytes()).all(|b| b.is_ascii_digit()) {
+    if whole.is_empty()
+        || !whole
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
         return Err(FORMAT.into());
     }
     let digits = format!("{whole}{fraction}");
@@ -3533,8 +3546,11 @@ fn exact_deploy_stake_accepts_numbers_and_strings_without_sompi_rounding() {
         deploy_stake_sompi(&raw)
     };
     for (text, expected) in [
-        ("1", 100_000_000), ("1.0", 100_000_000), ("1e-8", 1),
-        ("0.0000000100", 1), ("1.23E+1", 1_230_000_000),
+        ("1", 100_000_000),
+        ("1.0", 100_000_000),
+        ("1e-8", 1),
+        ("0.0000000100", 1),
+        ("1.23E+1", 1_230_000_000),
         ("90071992.54740993", 9_007_199_254_740_993),
         ("29000000000", 2_900_000_000_000_000_000),
     ] {
@@ -3542,8 +3558,19 @@ fn exact_deploy_stake_accepts_numbers_and_strings_without_sompi_rounding() {
         assert_eq!(parse(&format!("\"{text}\"")), Ok(expected));
     }
     for text in [
-        "0", "-1", "1e-9", "2.000000001", "0.000000005", "1e9999",
-        "29000000000.00000001", "null", "true", "[]", "{}", r#""NaN""#, r#""2..1""#,
+        "0",
+        "-1",
+        "1e-9",
+        "2.000000001",
+        "0.000000005",
+        "1e9999",
+        "29000000000.00000001",
+        "null",
+        "true",
+        "[]",
+        "{}",
+        r#""NaN""#,
+        r#""2..1""#,
     ] {
         assert!(parse(text).is_err(), "{text}");
     }
@@ -3587,7 +3614,11 @@ pub struct P2shDeployRequest {
 /// The 32-byte hash a hashlock or HTLC stores. hash_hex is that commitment.
 /// preimage_hex is hashed when a client still sends the secret. Both may be
 /// present only when they name the same hash.
-fn lock_commitment(kind: &str, hash_hex: Option<&str>, preimage_hex: Option<&str>) -> BResult<[u8; 32]> {
+fn lock_commitment(
+    kind: &str,
+    hash_hex: Option<&str>,
+    preimage_hex: Option<&str>,
+) -> BResult<[u8; 32]> {
     let posted = match hash_hex.map(str::trim).filter(|value| !value.is_empty()) {
         Some(value) => {
             let bytes = hex::decode(value).map_err(|err| format!("bad hash_hex: {err}"))?;
@@ -3600,7 +3631,10 @@ fn lock_commitment(kind: &str, hash_hex: Option<&str>, preimage_hex: Option<&str
         }
         None => None,
     };
-    let from_preimage = match preimage_hex.map(str::trim).filter(|value| !value.is_empty()) {
+    let from_preimage = match preimage_hex
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
         Some(value) => {
             let preimage = hex::decode(value).map_err(|err| format!("bad preimage_hex: {err}"))?;
             Some(blake2b256(&preimage))
@@ -3608,9 +3642,9 @@ fn lock_commitment(kind: &str, hash_hex: Option<&str>, preimage_hex: Option<&str
         None => None,
     };
     match (posted, from_preimage) {
-        (Some(hash), Some(hashed)) if hash != hashed => {
-            Err(format!("{kind} hash_hex does not match blake2b256 of preimage_hex"))
-        }
+        (Some(hash), Some(hashed)) if hash != hashed => Err(format!(
+            "{kind} hash_hex does not match blake2b256 of preimage_hex"
+        )),
         (Some(hash), _) => Ok(hash),
         (None, Some(hashed)) => Ok(hashed),
         (None, None) => Err(format!("{kind} requires hash_hex or preimage_hex")),
@@ -4262,13 +4296,25 @@ pub async fn p2sh_deploy_handler(
     // balance, not their single biggest coin. All selected UTXOs are the deployer's own
     // P2PK, so the one deployer key signs every input (sign_with_multiple_v2 below).
     let (selected, fee) =
-        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| u.utxo_entry.amount) {
+        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| {
+            u.utxo_entry.amount
+        }) {
             Ok(v) => v,
             Err(e) => return err(e),
         };
-    let total_input: u64 = selected.iter().map(|u| u.utxo_entry.amount).sum();
+    let Some(total_input) = selected
+        .iter()
+        .try_fold(0u64, |sum, u| sum.checked_add(u.utxo_entry.amount))
+    else {
+        return err("The input total exceeds the supported sompi range.".into());
+    };
     let deployer_script = selected[0].utxo_entry.script_public_key.clone();
-    let mut change = total_input - stake_sompi - fee;
+    let Some(mut change) = total_input
+        .checked_sub(stake_sompi)
+        .and_then(|v| v.checked_sub(fee))
+    else {
+        return err("The selected inputs cannot cover the amount and fee.".into());
+    };
     // Fold a dust-sized change back into the fee rather than emitting an unspendable output.
     if change > 0 && change < DUST_THRESHOLD {
         change = 0;
@@ -4348,6 +4394,9 @@ pub async fn p2sh_deploy_handler(
     signed.tx.finalize();
     let rpc_tx = RpcTransaction::from(&signed.tx);
 
+    if !crate::wrpc::paired_mainnet(&client).await {
+        return Json(crate::node_status::freshness_refusal());
+    }
     match client.submit_transaction(rpc_tx, false).await {
         Ok(tx_id) => {
             let tx_id_str = tx_id.to_string();
@@ -4529,14 +4578,19 @@ pub async fn p2sh_spend_handler(
     // and we DERIVE the P2SH address from the redeem - so a wrong script simply fails the
     // on-chain UTXO lookup; the caller proves they hold the real redeem. This is the
     // trustless interaction path: Covex only assembles the tx, the caller's key signs it.
-    let cov = match db::get_p2sh_covenant(&db, &req.deploy_tx_id).await {
-        Some(c) => {
+    let cov = match db::try_get_p2sh_covenant(&db, &req.deploy_tx_id).await {
+        Err(_) => {
+            return err(
+                "The recovery record could not be read. Retry before preparing a spend.".into(),
+            )
+        }
+        Ok(Some(c)) => {
             if let Some(spent) = &c.spent_tx_id {
                 return err(format!("covenant already spent in tx {spent}"));
             }
             c
         }
-        None => {
+        Ok(None) => {
             let rh = match req.redeem_script_hex.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
                 Some(h) => h.to_string(),
                 None => return err(format!(
@@ -5069,6 +5123,9 @@ pub async fn p2sh_spend_handler(
     }
     let rpc_tx = RpcTransaction::from(&signable.tx);
 
+    if !crate::wrpc::paired_mainnet(&client).await {
+        return Json(crate::node_status::freshness_refusal());
+    }
     match client.submit_transaction(rpc_tx, false).await {
         Ok(tx_id) => {
             let spent_id = tx_id.to_string();
@@ -5095,6 +5152,59 @@ pub async fn p2sh_spend_handler(
 // over the 32-byte hash); submit-signed assembles that signature into the satisfier and
 // broadcasts. Covex only constructs and relays the tx - it is fully removable from the key
 // path, which is what makes a mainnet spend trustless (no raw key sent to the server).
+// Compare the entire selected set to one bounded node read. Removing each
+// match also prevents a repeated outpoint from funding two inputs.
+fn same_wallet_inputs(
+    inputs: &[TransactionInput],
+    entries: &[UtxoEntry],
+    live: &[kaspa_rpc_core::RpcUtxosByAddressesEntry],
+) -> bool {
+    if inputs.is_empty() || inputs.len() != entries.len() {
+        return false;
+    }
+    let mut by_point = std::collections::HashMap::with_capacity(live.len());
+    for row in live {
+        let point = (row.outpoint.transaction_id, row.outpoint.index);
+        if by_point.insert(point, &row.utxo_entry).is_some() {
+            return false;
+        }
+    }
+    inputs.iter().zip(entries).all(|(input, expected)| {
+        let point = &input.previous_outpoint;
+        by_point
+            .remove(&(point.transaction_id, point.index))
+            .is_some_and(|actual| {
+                actual.amount > 0
+                    && actual.amount == expected.amount
+                    && actual.script_public_key == expected.script_public_key
+                    && actual.block_daa_score == expected.block_daa_score
+                    && actual.is_coinbase == expected.is_coinbase
+            })
+    })
+}
+
+fn wallet_session_fresh(created_at: i64, now: i64) -> bool {
+    created_at > 0 && (0..600).contains(&(now - created_at))
+}
+
+/// The caller must compare the returned coins with the exact approval.
+pub(crate) async fn wallet_observation(
+    client: &KaspaRpcClient,
+    address: Address,
+) -> Option<Vec<kaspa_rpc_core::RpcUtxosByAddressesEntry>> {
+    if address.prefix != Prefix::Mainnet || !crate::wrpc::paired_mainnet(client).await {
+        return None;
+    }
+    let live = tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        client.get_utxos_by_addresses(vec![address]),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    (client.is_connected() && crate::node_status::submission_ready()).then_some(live)
+}
+
 struct PendingWalletSpend {
     network: String,
     unsigned_tx: Transaction,
@@ -5193,9 +5303,16 @@ pub struct WalletPrepareRequest {
     pub signature_hex: Option<String>,
     #[serde(default)]
     pub inputs: Option<Vec<crate::silverscript_spend::InputSignature>>,
+    /// Optional upper bound for a compiled preview. Never an engine measurement.
+    #[serde(default)]
+    pub compute_budget: Option<u16>,
     /// KX2: a signed Koracle round the compiled entry carries as arguments.
     #[serde(default)]
     pub koracle: Option<crate::silverscript_spend::KoracleRound>,
+    // Legacy kinds accept client metadata. Compiled previews must never
+    // silently drop an alternate amount, signature or output declaration.
+    #[serde(flatten)]
+    extra_fields: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
 }
 
 /// POST /covenant/p2sh/prepare-spend - build the unsigned spend + return the sighash the
@@ -5225,16 +5342,131 @@ pub const NONCUSTODIAL_WALLET_KINDS: &[&str] = &[
     "timedecay",
 ];
 
+// A compiled preview is still tied to the coin the wallet named. Resolve
+// omitted fields from the indexed record, but never replace a conflicting
+// field with a different value and continue as if the wallet reviewed it.
+fn bind_compiled_preview(
+    req: &mut WalletPrepareRequest,
+    stored: Option<&db::P2shCovenant>,
+) -> Result<(), &'static str> {
+    if !req.extra_fields.is_empty() {
+        return Err("The compiled preview contains an unrecognized field.");
+    }
+    if req.network != "mainnet" || stored.is_some_and(|coin| coin.network != req.network) {
+        return Err("The compiled preview requires the same mainnet network as the funded output.");
+    }
+    if req.deploy_tx_id.len() != 64
+        || !req.deploy_tx_id.bytes().all(|b| b.is_ascii_hexdigit())
+        || req
+            .outpoint_hex
+            .as_deref()
+            .is_some_and(|id| !id.eq_ignore_ascii_case(&req.deploy_tx_id))
+    {
+        return Err("The outpoint transaction must match the deployment.");
+    }
+    if req.branch.is_some()
+        || req.split_destination_addr.is_some()
+        || req.fee_destination_addr.is_some()
+        || req.covenant_fee_bps.unwrap_or(0) != 0
+    {
+        return Err("A compiled preview takes a named entry and a single destination.");
+    }
+    if let Some(coin) = stored {
+        if coin.tx_id != req.deploy_tx_id
+            || coin.spent_tx_id.is_some()
+            || req
+                .outpoint_index
+                .is_some_and(|index| index != coin.outpoint_index)
+            || req
+                .input_amount
+                .is_some_and(|amount| amount != coin.amount_sompi)
+            || req
+                .redeem_script_hex
+                .as_deref()
+                .is_some_and(|script| !script.eq_ignore_ascii_case(&coin.redeem_script_hex))
+            || req.redeem_kind.as_deref().is_some_and(|kind| {
+                kind != coin.redeem_kind
+                    && !(matches!(kind, "compiled" | "silverscript")
+                        && matches!(coin.redeem_kind.as_str(), "compiled" | "silverscript"))
+            })
+        {
+            return Err("The compiled input does not match the saved recovery record.");
+        }
+        let redeem =
+            hex::decode(&coin.redeem_script_hex).map_err(|_| "The saved script is invalid.")?;
+        let derived = p2sh_address(&redeem, Prefix::Mainnet)
+            .map_err(|_| "The saved script has no address.")?;
+        if derived.to_string() != coin.p2sh_address {
+            return Err("The saved script does not match the funded address.");
+        }
+        req.redeem_script_hex = Some(coin.redeem_script_hex.clone());
+        req.outpoint_index = Some(coin.outpoint_index);
+        req.input_amount = Some(coin.amount_sompi);
+    } else if req.outpoint_index.is_none() {
+        return Err("Name the output index for an external compiled coin.");
+    }
+    req.outpoint_hex = Some(req.deploy_tx_id.clone());
+    let destination = Address::try_from(req.destination_addr.as_str())
+        .map_err(|_| "The destination address is invalid.")?;
+    if destination.prefix != Prefix::Mainnet {
+        return Err("The destination must be a mainnet address.");
+    }
+    let script = hex::encode(kaspa_txscript::pay_to_address_script(&destination).script());
+    if req
+        .output_script_hex
+        .as_deref()
+        .is_some_and(|supplied| !supplied.eq_ignore_ascii_case(&script))
+    {
+        return Err("The output script does not match the destination address.");
+    }
+    req.output_script_hex = Some(script);
+    Ok(())
+}
+
 pub async fn prepare_spend_handler(
     Extension(db): Extension<db::Db>,
-    Json(req): Json<WalletPrepareRequest>,
+    Json(mut req): Json<WalletPrepareRequest>,
 ) -> Json<serde_json::Value> {
-    let err = |m: String| Json(serde_json::json!({ "success": false, "error": m }));
+    let err = |m: String| {
+        Json(serde_json::json!({
+            "success": false, "error": m, "reason": m, "submit": false,
+            "submitted": false, "broadcast": false, "exec_verified": false
+        }))
+    };
+    // Resolve alternate hex casing before lookup. A stored spend marker
+    // must not be bypassed by presenting the same id as an external coin.
+    if req.deploy_tx_id.len() == 64 && req.deploy_tx_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        req.deploy_tx_id.make_ascii_lowercase();
+    }
     let (redeem_hex, redeem_kind, src_tx_id, outpoint_index, p2sh_address) =
-        match db::get_p2sh_covenant(&db, &req.deploy_tx_id).await {
-            Some(c) => {
+        match db::try_get_p2sh_covenant(&db, &req.deploy_tx_id).await {
+            Err(_) => {
+                return err(
+                    "The recovery record could not be read. Retry before preparing a spend.".into(),
+                )
+            }
+            Ok(Some(c)) => {
                 if let Some(s) = &c.spent_tx_id {
                     return err(format!("covenant already spent in tx {s}"));
+                }
+                if matches!(
+                    c.redeem_kind.split(':').next(),
+                    Some("compiled" | "silverscript")
+                ) {
+                    if let Err(reason) = bind_compiled_preview(&mut req, Some(&c)) {
+                        return err(reason.into());
+                    }
+                    return Json(
+                        crate::silverscript_spend::prepare_from_wallet_request(&req).await,
+                    );
+                }
+                if matches!(
+                    req.redeem_kind
+                        .as_deref()
+                        .and_then(|kind| kind.split(':').next()),
+                    Some("compiled" | "silverscript")
+                ) {
+                    return err("This recovery record does not describe a compiled lock.".into());
                 }
                 (
                     c.redeem_script_hex,
@@ -5244,7 +5476,7 @@ pub async fn prepare_spend_handler(
                     c.p2sh_address,
                 )
             }
-            None => {
+            Ok(None) => {
                 let rh = match req.redeem_script_hex.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
                     Some(h) => h.to_string(),
                     None => return err("no covenant stored; supply redeem_script_hex (single-sig) for wallet-side signing".into()),
@@ -5289,7 +5521,10 @@ pub async fn prepare_spend_handler(
         ));
     }
     if kind_base == "silverscript" || kind_base == "compiled" {
-        return Json(crate::silverscript_spend::prepare_from_wallet_request(&req));
+        if let Err(reason) = bind_compiled_preview(&mut req, None) {
+            return err(reason.into());
+        }
+        return Json(crate::silverscript_spend::prepare_from_wallet_request(&req).await);
     }
     if !NONCUSTODIAL_WALLET_KINDS.contains(&kind_base.as_str()) {
         return err(format!(
@@ -5393,7 +5628,8 @@ pub async fn prepare_spend_handler(
         .map(|s| s.split(':').filter_map(|x| x.parse::<u64>().ok()).collect())
         .unwrap_or_default();
     let td_after = kind_base == "timedecay" && branch == "after";
-    if kind_base == "timedecay" && !branch.is_empty() && !matches!(branch.as_str(), "now" | "after") {
+    if kind_base == "timedecay" && !branch.is_empty() && !matches!(branch.as_str(), "now" | "after")
+    {
         return err(format!(
             "unknown timedecay branch '{branch}' (expected now or after)"
         ));
@@ -5576,9 +5812,8 @@ pub async fn prepare_spend_handler(
         Ok(a) => a,
         Err(e) => return err(format!("bad p2sh address: {e}")),
     };
-    let utxos = match client.get_utxos_by_addresses(vec![p2sh]).await {
-        Ok(u) => u,
-        Err(e) => return err(format!("UTXO fetch failed: {e}")),
+    let Some(utxos) = wallet_observation(&client, p2sh).await else {
+        return Json(crate::node_status::freshness_refusal());
     };
     let utxo = match utxos.iter().find(|u| {
         u.outpoint.transaction_id.to_string() == src_tx_id && u.outpoint.index == outpoint_index
@@ -5863,7 +6098,11 @@ pub async fn prepare_spend_handler(
         } else {
             None
         })
-        .or(if td_after { td_parts.get(3).copied() } else { None })
+        .or(if td_after {
+            td_parts.get(3).copied()
+        } else {
+            None
+        })
         .unwrap_or(0);
     let unsigned = Transaction::new_non_finalized(
         0,
@@ -5886,6 +6125,9 @@ pub async fn prepare_spend_handler(
         block_daa_score: utxo.utxo_entry.block_daa_score,
         is_coinbase: utxo.utxo_entry.is_coinbase,
     };
+    if !same_wallet_inputs(&unsigned.inputs, std::slice::from_ref(&entry), &utxos) {
+        return err("The current lock differs from the selected output. Refresh it before preparing a spend.".into());
+    }
     let signable = SignableTransaction::with_entries(unsigned.clone(), vec![entry.clone()]);
     let mut reused = SigHashReusedValues::new();
     let sig_hash =
@@ -5907,7 +6149,11 @@ pub async fn prepare_spend_handler(
                 deploy_tx_id: src_tx_id.clone(),
                 kind: redeem_kind.clone(),
                 branch_refund,
-                winner_is_a: if kind_base == "timedecay" { !td_after } else { sel_winner_is_a },
+                winner_is_a: if kind_base == "timedecay" {
+                    !td_after
+                } else {
+                    sel_winner_is_a
+                },
                 member_pubkeys: member_pubkeys.clone(), // also read below for spend_plan.total (multisig N)
                 created_at: now_ts,
             },
@@ -6045,6 +6291,9 @@ pub async fn submit_signed_handler(
             None => return err("unknown or expired session_id (call prepare-spend first; sessions last 10 minutes)".into()),
         }
     };
+    if !wallet_session_fresh(pending.created_at, chrono::Utc::now().timestamp()) {
+        return Json(crate::node_status::freshness_refusal());
+    }
     let parse_sig = |h: &str| -> Option<[u8; 64]> {
         hex::decode(h.trim().trim_start_matches("0x"))
             .ok()
@@ -6156,44 +6405,29 @@ pub async fn submit_signed_handler(
         Ok(c) => c,
         Err(e) => return err(e),
     };
-    // Re-check the outpoint at submit time. A session can sit open for up to 10 minutes; the
-    // covenant UTXO may have been spent in the meantime (a refund, a race, a double-claim).
-    // Broadcasting then fails deep in the node with an opaque message, so confirm the exact
-    // outpoint is still live and return a clear UTXO-already-spent error first.
-    let spent_outpoint = pending.unsigned_tx.inputs[0].previous_outpoint;
-    let p2sh_prefix = prefix_for_network(&pending.network);
-    match kaspa_txscript::extract_script_pub_key_address(
+    // The original outpoint and its complete signed context must still match.
+    let Ok(address) = kaspa_txscript::extract_script_pub_key_address(
         &pending.entry.script_public_key,
-        p2sh_prefix,
+        prefix_for_network(&pending.network),
+    ) else {
+        return err("Could not verify the lock address.".into());
+    };
+    let Some(live) = wallet_observation(&client, address).await else {
+        return Json(crate::node_status::freshness_refusal());
+    };
+    if !same_wallet_inputs(
+        &pending.unsigned_tx.inputs,
+        std::slice::from_ref(&pending.entry),
+        &live,
     ) {
-        Ok(p2sh_addr) => match client.get_utxos_by_addresses(vec![p2sh_addr]).await {
-            Ok(live) => {
-                let still_live = live.iter().any(|u| {
-                    u.outpoint.transaction_id == spent_outpoint.transaction_id
-                        && u.outpoint.index == spent_outpoint.index
-                });
-                if !still_live {
-                    return err(format!(
-                        "UTXO already spent: the covenant output {}:{} is no longer in the live UTXO set (spent since prepare-spend). Refresh and prepare a new spend.",
-                        spent_outpoint.transaction_id, spent_outpoint.index
-                    ));
-                }
-            }
-            // A transient node read error must not let a stale spend through silently; the node
-            // is the final authority, so surface the failure rather than broadcasting blind.
-            Err(e) => {
-                return err(format!(
-                    "could not re-check the covenant UTXO before broadcast: {e}"
-                ))
-            }
-        },
-        Err(e) => {
-            return err(format!(
-                "could not derive the covenant P2SH address to re-check the UTXO: {e}"
-            ))
-        }
+        return Json(crate::node_status::freshness_refusal());
     }
     let rpc_tx = RpcTransaction::from(&signable.tx);
+    if !crate::wrpc::paired_mainnet(&client).await
+        || !wallet_session_fresh(pending.created_at, chrono::Utc::now().timestamp())
+    {
+        return Json(crate::node_status::freshness_refusal());
+    }
     match client.submit_transaction(rpc_tx, false).await {
         Ok(tx_id) => {
             let tx_id_str = tx_id.to_string();
@@ -6406,12 +6640,8 @@ pub async fn prepare_deploy_handler(
         Ok(c) => c,
         Err(e) => return err(e),
     };
-    let utxos = match client
-        .get_utxos_by_addresses(vec![owner_addr.clone()])
-        .await
-    {
-        Ok(u) => u,
-        Err(e) => return err(format!("UTXO fetch failed: {e}")),
+    let Some(utxos) = wallet_observation(&client, owner_addr.clone()).await else {
+        return Json(crate::node_status::freshness_refusal());
     };
     if utxos.is_empty() {
         return err("no UTXOs for the deployer address (fund it first)".into());
@@ -6421,13 +6651,25 @@ pub async fn prepare_deploy_handler(
     // selected UTXO is the deployer's own P2PK, so the browser signs each input with the
     // same key (one signature per input).
     let (selected, fee) =
-        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| u.utxo_entry.amount) {
+        match select_utxos_with_fee(&utxos, stake_sompi, 1, 34 + redeem.len() as u64, |u| {
+            u.utxo_entry.amount
+        }) {
             Ok(v) => v,
             Err(e) => return err(e),
         };
-    let total_input: u64 = selected.iter().map(|u| u.utxo_entry.amount).sum();
+    let Some(total_input) = selected
+        .iter()
+        .try_fold(0u64, |sum, u| sum.checked_add(u.utxo_entry.amount))
+    else {
+        return err("The input total exceeds the supported sompi range.".into());
+    };
     let deployer_script = selected[0].utxo_entry.script_public_key.clone();
-    let mut change = total_input - stake_sompi - fee;
+    let Some(mut change) = total_input
+        .checked_sub(stake_sompi)
+        .and_then(|v| v.checked_sub(fee))
+    else {
+        return err("The selected inputs cannot cover the amount and fee.".into());
+    };
     if change > 0 && change < DUST_THRESHOLD {
         change = 0;
     }
@@ -6477,6 +6719,15 @@ pub async fn prepare_deploy_handler(
             is_coinbase: u.utxo_entry.is_coinbase,
         })
         .collect();
+    let owner_script = kaspa_txscript::pay_to_address_script(&owner_addr);
+    if entries.iter().any(|e| e.script_public_key != owner_script)
+        || !same_wallet_inputs(&unsigned.inputs, &entries, &utxos)
+    {
+        return err(
+            "The selected funding outputs are inconsistent. Refresh them before preparing a lock."
+                .into(),
+        );
+    }
     let signable = SignableTransaction::with_entries(unsigned.clone(), entries.clone());
     // Compute the sighash for EVERY input. Each input commits the SAME outputs (SIG_HASH_ALL)
     // but its own outpoint, so the per-input sighashes differ; the browser signs each.
@@ -6642,6 +6893,9 @@ pub async fn submit_deploy_handler(
             None => return err("unknown or expired session_id (call prepare-deploy first; sessions last 10 minutes)".into()),
         }
     };
+    if !wallet_session_fresh(pending.created_at, chrono::Utc::now().timestamp()) {
+        return Json(crate::node_status::freshness_refusal());
+    }
     let num_inputs = pending.unsigned_tx.inputs.len();
     // Normalize both submit forms into index -> 64-byte signature. The multi-input form is
     // {signatures:[{index, signature_hex}]}; the back-compat single-input form is a lone
@@ -6694,7 +6948,21 @@ pub async fn submit_deploy_handler(
         Ok(c) => c,
         Err(e) => return err(e),
     };
+    let Ok(address) = Address::try_from(pending.deployer_addr.as_str()) else {
+        return err("Could not verify the funding address.".into());
+    };
+    let Some(live) = wallet_observation(&client, address).await else {
+        return Json(crate::node_status::freshness_refusal());
+    };
+    if !same_wallet_inputs(&pending.unsigned_tx.inputs, &pending.entries, &live) {
+        return Json(crate::node_status::freshness_refusal());
+    }
     let rpc_tx = RpcTransaction::from(&signable.tx);
+    if !crate::wrpc::paired_mainnet(&client).await
+        || !wallet_session_fresh(pending.created_at, chrono::Utc::now().timestamp())
+    {
+        return Json(crate::node_status::freshness_refusal());
+    }
     match client.submit_transaction(rpc_tx, false).await {
         Ok(tx_id) => {
             let tx_id_str = tx_id.to_string();
@@ -6810,6 +7078,35 @@ pub struct ClaimCovenantInput {
     pub nonce: Option<String>,
 }
 
+/// A fresh address read is exact per outpoint. An address total cannot establish
+/// a deploy amount. A bare transaction ID can refer to a nonzero output, so never
+/// guess zero or choose between two deposits, even when their amounts agree.
+fn observed_claim_funding(
+    txid: &str,
+    index: Option<u32>,
+    indexed_amount: Option<u64>,
+    address: &Address,
+    lock: &ScriptPublicKey,
+    live: &[kaspa_rpc_core::RpcUtxosByAddressesEntry],
+) -> Option<(u32, u64)> {
+    let mut matching = live.iter().filter(|row| {
+        row.outpoint.transaction_id.to_string() == txid
+            && index.is_none_or(|i| i == row.outpoint.index)
+    });
+    let row = matching.next()?;
+    let amount = row.utxo_entry.amount;
+    if matching.next().is_some()
+        || row.address.as_ref().is_some_and(|a| a != address)
+        || &row.utxo_entry.script_public_key != lock
+        || indexed_amount.is_some_and(|expected| expected != amount)
+        || amount == 0
+        || i64::try_from(amount).is_err()
+    {
+        return None;
+    }
+    Some((row.outpoint.index, amount))
+}
+
 /// POST /covenant/p2sh/claim - "Claim & activate" an elsewhere-created covenant.
 ///
 /// The caller supplies the covenant's REDEEM SCRIPT (and optional metadata). We recompute the P2SH
@@ -6837,6 +7134,7 @@ pub struct ClaimCovenantInput {
 /// A claim never clears a spend marker under any proof, and it never writes `is_active`.
 pub async fn claim_covenant_handler(
     Extension(db): Extension<db::Db>,
+    Extension(client): Extension<Arc<KaspaRpcClient>>,
     Json(input): Json<ClaimCovenantInput>,
 ) -> Json<serde_json::Value> {
     let err = |m: String| Json(serde_json::json!({ "ok": false, "error": m }));
@@ -6846,26 +7144,45 @@ pub async fn claim_covenant_handler(
     };
     let cov = match db::get_covenant_by_txid(&db, &input.covenant_id).await {
         Ok(Some(c)) => c,
-        _ => return err("covenant not found".into()),
+        Ok(None) => return err("covenant not found".into()),
+        Err(_) => return err("The covenant could not be read. Retry the claim.".into()),
     };
+    if is_mainnet(&cov.network) && !matches!(cov.network.as_str(), "mainnet" | "mainnet-1") {
+        return err("The funding network could not be verified.".into());
+    }
     // The covenant's on-chain lock is aa20<blake2b256(redeem)>87. Recompute it from the supplied
     // redeem script; it MUST equal the indexed script for the claim to be valid.
-    let expected_lock = hex::encode(p2sh_script_pubkey(&redeem).script());
+    let lock = p2sh_script_pubkey(&redeem);
+    let expected_lock = hex::encode(lock.script());
     if !expected_lock.eq_ignore_ascii_case(cov.script_hex.trim()) {
         return err(format!(
             "this redeem script does not produce the covenant's on-chain commitment (lock mismatch: indexed {}, from your script {})",
             cov.script_hex, expected_lock
         ));
     }
-    // p2sh_covenants is keyed by the BARE txid; normalize through the one copy of that rule so
-    // the row we read is the row we later write.
-    let txid = db::p2sh_key_for(&input.covenant_id).to_string();
-    let outpoint: u32 = input
-        .covenant_id
-        .split(':')
-        .nth(1)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
+    let address = match p2sh_address(&redeem, prefix_for_network(&cov.network)) {
+        Ok(address) if address.to_string() == cov.address => address,
+        _ => return err("The indexed address does not match this lock and network.".into()),
+    };
+    // Resolve the canonical transaction before reading or writing its recovery row.
+    // A genesis alias must not create a second row under the alias. A requested :0
+    // remains a constraint even when the lookup matched a bare transaction ID.
+    let txid = db::p2sh_key_for(&cov.tx_id).to_string();
+    let indexed_outpoint = match cov.tx_id.split_once(':') {
+        Some((_, suffix)) => match suffix.parse::<u32>() {
+            Ok(index) if index.to_string() == suffix => Some(index),
+            _ => return err("The indexed output number is invalid.".into()),
+        },
+        None => None,
+    };
+    let requested_outpoint = indexed_outpoint.or_else(|| {
+        input
+            .covenant_id
+            .trim()
+            .strip_suffix(":0")
+            .filter(|id| id.eq_ignore_ascii_case(&txid))
+            .map(|_| 0)
+    });
     // THE KIND COMES FROM THE SCRIPT, NOT FROM THE REQUEST.
     //
     // This used to be `input.kind`, taken verbatim from the request body and never compared to
@@ -6922,7 +7239,11 @@ pub async fn claim_covenant_handler(
     let signer = input.signer_address.as_deref().unwrap_or("").trim();
     let sig = input.signature.as_deref().unwrap_or("").trim();
     let nonce = input.nonce.as_deref().unwrap_or("").trim();
-    let existing = db::get_p2sh_covenant(&db, &txid).await;
+    let existing = match db::try_get_p2sh_covenant(&db, &txid).await {
+        Ok(row) => row,
+        Err(_) => return err("The recovery record could not be read. Retry the claim.".into()),
+    };
+    let redeem_lc = hex::encode(&redeem);
 
     let owner = match existing.as_ref() {
         // Case (a): a custody record already exists for this covenant. The hash match is
@@ -6977,6 +7298,20 @@ pub async fn claim_covenant_handler(
                     "only the wallet recorded as this covenant's owner can re-claim it".into(),
                 );
             }
+            let same_network = row.network == cov.network
+                || (matches!(row.network.as_str(), "mainnet" | "mainnet-1")
+                    && matches!(cov.network.as_str(), "mainnet" | "mainnet-1"));
+            if !same_network
+                || row.p2sh_address != cov.address
+                || !row.redeem_script_hex.eq_ignore_ascii_case(&redeem_lc)
+                || requested_outpoint.is_some_and(|index| index != row.outpoint_index)
+                || row.amount_sompi == 0
+                || cov
+                    .amount_sompi
+                    .is_some_and(|amount| amount != row.amount_sompi)
+            {
+                return err("The recorded funding output conflicts with this claim. Verify the transaction and output before retrying.".into());
+            }
             match crate::verify_deployer_address_control_signature(
                 signer,
                 sig,
@@ -7024,34 +7359,54 @@ pub async fn claim_covenant_handler(
             .unwrap_or_else(|| cov.creator_addr.clone()),
     };
 
-    let redeem_lc = input
-        .redeem_script_hex
-        .trim()
-        .trim_start_matches("0x")
-        .to_lowercase();
+    // A legacy floating-point display amount, a caller-supplied amount and the
+    // current address balance are never evidence of this output's value. Existing
+    // signed claims keep their recorded amount. New claims need an exact amount
+    // and index from the same observation or a fresh, unique node match.
+    let (outpoint, amount) = match (&existing, indexed_outpoint, cov.amount_sompi) {
+        (Some(row), _, _) => (row.outpoint_index, row.amount_sompi),
+        (None, Some(index), Some(amount)) if amount > 0 => (index, amount),
+        _ => {
+            let Some(live) = wallet_observation(&client, address.clone()).await else {
+                return err("The exact funding output could not be verified. Retry when the node is available or after the transaction is re-indexed.".into());
+            };
+            let Some(funding) = observed_claim_funding(
+                &txid,
+                requested_outpoint,
+                cov.amount_sompi,
+                &address,
+                &lock,
+                &live,
+            ) else {
+                return err("No unique matching unspent output with the exact amount was found. Verify the transaction and output before retrying.".into());
+            };
+            funding
+        }
+    };
     // The CLAIM writer, not the deploy writer: it preserves spent_tx_id and refuses a spent row
     // outright, so a claim can never un-spend a covenant even if one raced past the check above.
     match db::claim_p2sh_covenant(
         &db,
         &txid,
-        &cov.network,
+        existing.as_ref().map_or(cov.network.as_str(), |row| row.network.as_str()),
         &cov.address,
         &redeem_lc,
         &kind,
-        cov.amount_sompi,
+        amount,
         outpoint,
         &owner,
+        existing.as_ref(),
     )
     .await
     {
         Ok(0) => {
             return err(
-                "this covenant was spent while the claim was in flight; it cannot be marked spendable again"
+                "The recovery record changed or was spent during this claim. Refresh the covenant before retrying."
                     .into(),
             )
         }
         Ok(_) => {}
-        Err(e) => return err(format!("could not record the claim: {e}")),
+        Err(_) => return err("The claim could not be recorded. Refresh the covenant before retrying.".into()),
     }
     let kind_base = kind.split(':').next().unwrap_or(&kind).to_string();
     let ctype = format!("p2sh-{kind_base}");
@@ -7065,8 +7420,7 @@ pub async fn claim_covenant_handler(
     // `existing.is_some()` is exactly "this claim was signed by the recorded owner": case (a) is
     // the only branch that reaches here with a row, and it returns early on every failure. Only
     // that branch may relabel the covenant's category; neither branch may touch `is_active`.
-    let _ =
-        db::set_claimed_metadata(&db, &input.covenant_id, &desc, &ctype, existing.is_some()).await;
+    let _ = db::set_claimed_metadata(&db, &cov.tx_id, &desc, &ctype, existing.is_some()).await;
     // Not "claimed + activated" any more: this route does not set is_active, so saying it did
     // would put a false statement in the operator's log as well as in the comments.
     info!(
@@ -7080,7 +7434,9 @@ pub async fn claim_covenant_handler(
         "covenant_id": input.covenant_id,
         "redeem_kind": kind,
         "p2sh_address": cov.address,
-        "message": "Verified: this redeem script matches the on-chain commitment. The covenant is now redeemable and fully interactable.",
+        "outpoint_index": outpoint,
+        "amount_sompi": amount.to_string(),
+        "message": "The redeem script matches the indexed lock. Verify the unspent output before signing.",
     }))
 }
 
@@ -7106,6 +7462,265 @@ pub fn p2sh_routes() -> Router {
 mod tests {
     use super::*;
 
+    #[sqlx::test(migrations = false)]
+    async fn compiled_wallet_preview_binds_the_recovery_coin_and_destination(
+        pool_opts: sqlx::postgres::PgPoolOptions,
+        conn_opts: sqlx::postgres::PgConnectOptions,
+    ) {
+        let pool = pool_opts
+            .max_connections(1)
+            .connect_with(conn_opts.options([("search_path", "app,public")]))
+            .await
+            .unwrap();
+        sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+            .execute(&pool)
+            .await
+            .unwrap();
+        db::apply_test_migrations(&pool).await;
+        let id = "1a".repeat(32);
+        let redeem = "7604aabbccdd87637551676a68";
+        let address = p2sh_address(&hex::decode(redeem).unwrap(), Prefix::Mainnet)
+            .unwrap()
+            .to_string();
+        let destination = Address::new(Prefix::Mainnet, kaspa_addresses::Version::PubKey, &[7; 32]);
+        let spk = kaspa_txscript::pay_to_address_script(&destination);
+        let body = serde_json::json!({
+            "network":"mainnet", "deploy_tx_id":id, "outpoint_hex":id, "outpoint_index":7,
+            "destination_addr":destination.to_string(), "output_script_hex":hex::encode(spk.script()),
+            "input_amount":2345678901_u64, "output_amount":2345578901_u64, "redeem_kind":"compiled",
+            "redeem_script_hex":redeem, "entry":"pay", "dispatch_tag":"aabbccdd",
+        });
+        let prepare = |body: serde_json::Value| {
+            let db = pool.clone();
+            async move {
+                prepare_spend_handler(Extension(db), Json(serde_json::from_value(body).unwrap()))
+                    .await
+                    .0
+            }
+        };
+        let external = prepare(body.clone()).await;
+        assert_eq!(external["success"], true, "{external}");
+        db::insert_p2sh_covenant(
+            &pool,
+            &id,
+            "mainnet",
+            &address,
+            redeem,
+            "compiled",
+            2_345_678_901,
+            7,
+            "synthetic",
+        )
+        .await
+        .unwrap();
+        let stored = prepare(body.clone()).await;
+        assert_eq!(stored["success"], true, "{stored}");
+        assert_eq!(stored["sighash"], external["sighash"]);
+        assert_eq!(stored["submit"], false);
+        let mut missing_index = body.clone();
+        missing_index["deploy_tx_id"] = serde_json::json!("3b".repeat(32));
+        missing_index["outpoint_hex"] = missing_index["deploy_tx_id"].clone();
+        missing_index
+            .as_object_mut()
+            .unwrap()
+            .remove("outpoint_index");
+        assert_eq!(prepare(missing_index).await["success"], false);
+        let mut missed = vec![];
+        for (field, value) in [
+            (
+                "redeem_script_hex",
+                serde_json::json!("7604aabbccdd87637552676a68"),
+            ),
+            ("outpoint_hex", serde_json::json!("3b".repeat(32))),
+            ("outpoint_index", serde_json::json!(6)),
+            ("computeBudget", serde_json::json!(0)),
+            ("signature", serde_json::json!("malformed")),
+            ("outputs", serde_json::json!([])),
+            ("fee_destination_addr", serde_json::json!(address)),
+            ("branch", serde_json::json!("refund")),
+            ("input_amount", serde_json::json!(2_345_678_902_u64)),
+            ("network", serde_json::json!("mainnet-future")),
+            ("output_script_hex", serde_json::json!("51")),
+            ("destination_addr", serde_json::json!(address)),
+            ("redeem_kind", serde_json::json!("hashlock")),
+            ("covenant_fee_bps", serde_json::json!(1)),
+            ("split_destination_addr", serde_json::json!(address)),
+        ] {
+            let mut other = body.clone();
+            other[field] = value;
+            let response = prepare(other).await;
+            if response["success"] != false
+                || !response["sighash"].is_null()
+                || response["submit"] != false
+                || response["submitted"] != false
+                || response["broadcast"] != false
+                || response["exec_verified"] != false
+            {
+                missed.push(field);
+            }
+        }
+        let mut alternate = body.clone();
+        alternate["deploy_tx_id"] = serde_json::json!(id.to_uppercase());
+        alternate["input_amount"] = serde_json::json!(2_345_678_902_u64);
+        if prepare(alternate).await["success"] != false {
+            missed.push("alternate case");
+        }
+        let mut unpriced = body.clone();
+        unpriced["deploy_tx_id"] = serde_json::json!("3c".repeat(32));
+        unpriced["outpoint_hex"] = unpriced["deploy_tx_id"].clone();
+        unpriced["redeem_script_hex"] = serde_json::json!("7604aabbccdd87637500676a68");
+        unpriced["compute_budget"] = serde_json::json!(65535);
+        if prepare(unpriced).await["success"] != false {
+            missed.push("compute_budget");
+        }
+        assert!(
+            missed.is_empty(),
+            "accepted conflicting spend fields: {missed:?}"
+        );
+        let mut inherited = body.clone();
+        for field in [
+            "outpoint_index",
+            "outpoint_hex",
+            "input_amount",
+            "redeem_script_hex",
+            "redeem_kind",
+        ] {
+            inherited.as_object_mut().unwrap().remove(field);
+        }
+        assert_eq!(prepare(inherited).await["sighash"], stored["sighash"]);
+        db::mark_p2sh_spent(&pool, &id, "synthetic").await.unwrap();
+        let other_id = "cc".repeat(32);
+        db::insert_p2sh_covenant(
+            &pool,
+            &other_id,
+            "mainnet",
+            &address,
+            redeem,
+            "hashlock",
+            2_345_678_901,
+            7,
+            "synthetic",
+        )
+        .await
+        .unwrap();
+        let mut wrong_kind = body.clone();
+        wrong_kind["deploy_tx_id"] = serde_json::json!(other_id);
+        wrong_kind["outpoint_hex"] = serde_json::json!(other_id);
+        let refused = prepare(wrong_kind).await;
+        assert_eq!(refused["success"], false);
+        assert!(refused["reason"]
+            .as_str()
+            .unwrap()
+            .contains("compiled lock"));
+        let mut case_variant = body;
+        case_variant["deploy_tx_id"] = serde_json::json!(id.to_uppercase());
+        assert_eq!(prepare(case_variant).await["success"], false);
+    }
+
+    #[test]
+    fn claim_precision_legacy_observation_binds_exactly_one_matching_output() {
+        use kaspa_rpc_core::{RpcTransactionOutpoint, RpcUtxoEntry, RpcUtxosByAddressesEntry};
+        let redeem = [0x51];
+        let address = p2sh_address(&redeem, Prefix::Mainnet).unwrap();
+        let lock = p2sh_script_pubkey(&redeem);
+        let amount = 9_007_199_254_740_993;
+        let txid = "0".repeat(64);
+        let row = RpcUtxosByAddressesEntry {
+            address: Some(address.clone()),
+            outpoint: RpcTransactionOutpoint {
+                transaction_id: Default::default(),
+                index: 3,
+            },
+            utxo_entry: RpcUtxoEntry::new(amount, lock.clone(), 42, false),
+        };
+        let observed = |index, expected, rows: &[RpcUtxosByAddressesEntry]| {
+            observed_claim_funding(&txid, index, expected, &address, &lock, rows)
+        };
+        let single = std::slice::from_ref(&row);
+        assert_eq!(observed(None, None, single), Some((3, amount)));
+        assert_eq!(observed(Some(3), Some(amount), single), Some((3, amount)));
+        assert_eq!(observed(Some(0), None, single), None);
+        assert_eq!(observed(None, Some(amount - 1), single), None);
+        assert_eq!(observed(None, None, &[]), None);
+        assert_eq!(observed(Some(3), None, &[row.clone(), row.clone()]), None);
+        let mut other = row.clone();
+        other.outpoint.index = 7;
+        let two = [other, row.clone()];
+        assert_eq!(observed(None, None, &two), None);
+        assert_eq!(observed(Some(7), None, &two), Some((7, amount)));
+        let mut bad = row.clone();
+        bad.address = Some(p2sh_address(&redeem, Prefix::Testnet).unwrap());
+        assert_eq!(observed(None, None, &[bad]), None);
+        let mut bad = row.clone();
+        bad.utxo_entry.script_public_key = p2sh_script_pubkey(&[0x52]);
+        assert_eq!(observed(None, None, &[bad]), None);
+        let mut bad = row.clone();
+        bad.utxo_entry.amount = 0;
+        assert_eq!(observed(None, None, &[bad]), None);
+        let mut bad = row.clone();
+        bad.utxo_entry.amount = u64::MAX;
+        assert_eq!(observed(None, None, &[bad]), None);
+        assert_eq!(
+            observed_claim_funding(&"7".repeat(64), None, None, &address, &lock, single),
+            None
+        );
+    }
+
+    #[test]
+    fn b4_recheck_rejects_repeated_moved_reorged_or_altered_inputs() {
+        use kaspa_rpc_core::{RpcTransactionOutpoint, RpcUtxoEntry, RpcUtxosByAddressesEntry};
+        let script = ScriptPublicKey::from_vec(0, vec![0x51]);
+        let input = TransactionInput {
+            previous_outpoint: TransactionOutpoint {
+                transaction_id: Default::default(),
+                index: 3,
+            },
+            signature_script: vec![],
+            sequence: 0,
+            sig_op_count: 1,
+        };
+        let row = RpcUtxosByAddressesEntry {
+            address: None,
+            outpoint: RpcTransactionOutpoint {
+                transaction_id: Default::default(),
+                index: 3,
+            },
+            utxo_entry: RpcUtxoEntry::new(700, script.clone(), 42, false),
+        };
+        let entry = UtxoEntry::new(700, script.clone(), 42, false);
+        let matches = |rows: &[RpcUtxosByAddressesEntry]| {
+            same_wallet_inputs(
+                std::slice::from_ref(&input),
+                std::slice::from_ref(&entry),
+                rows,
+            )
+        };
+        assert!(matches(std::slice::from_ref(&row)));
+        assert!(!matches(&[]));
+        assert!(!matches(&[row.clone(), row.clone()]));
+        assert!(!same_wallet_inputs(
+            &[input.clone(), input.clone()],
+            &[entry.clone(), entry.clone()],
+            std::slice::from_ref(&row)
+        ));
+        let mut moved = row.clone();
+        moved.outpoint.index = 4;
+        assert!(!matches(&[moved]));
+        for altered in [
+            RpcUtxoEntry::new(701, script.clone(), 42, false),
+            RpcUtxoEntry::new(700, script.clone(), 43, false),
+            RpcUtxoEntry::new(700, script.clone(), 42, true),
+            RpcUtxoEntry::new(700, ScriptPublicKey::from_vec(0, vec![0x52]), 42, false),
+        ] {
+            let mut changed = row.clone();
+            changed.utxo_entry = altered;
+            assert!(!matches(&[changed]));
+        }
+        assert!(wallet_session_fresh(100, 699));
+        assert!(!wallet_session_fresh(100, 700));
+        assert!(!wallet_session_fresh(100, 99));
+    }
+
     #[test]
     fn t274_submit_signed_accepts_the_wallet_signature_shape() {
         // The wallet signer answers {index, signature_hex}; the lock coin spend used to be refused with
@@ -7116,13 +7731,15 @@ mod tests {
             "signature_hex": sig,
             "signatures": [{ "index": 0, "signature_hex": sig }],
         });
-        let req: WalletSubmitRequest = serde_json::from_value(body).expect("wallet shape is accepted");
+        let req: WalletSubmitRequest =
+            serde_json::from_value(body).expect("wallet shape is accepted");
         let list = req.signatures.expect("signatures kept");
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].signer_xonly, "");
         let named: WalletSubmitRequest = serde_json::from_value(serde_json::json!({
             "session_id": "s", "signatures": [{ "signer_xonly": "ab", "signature_hex": sig }]
-        })).unwrap();
+        }))
+        .unwrap();
         assert_eq!(named.signatures.unwrap()[0].signer_xonly, "ab");
     }
     use kaspa_consensus_core::subnets::SubnetworkId;
@@ -7176,8 +7793,8 @@ mod tests {
     #[test]
     fn prepare_author_fields_name_entries_and_hash_the_source() {
         let redeem = vec![
-            118, 4, 240, 199, 98, 111, 135, 99, 117, 118, 130, 89, 159, 105, 117, 118, 1, 100,
-            159, 105, 117, 81, 103, 106, 104,
+            118, 4, 240, 199, 98, 111, 135, 99, 117, 118, 130, 89, 159, 105, 117, 118, 1, 100, 159,
+            105, 117, 81, 103, 106, 104,
         ];
         let absent = deploy_author_fields(&redeem, None, None);
         assert!(absent.get("exec_verified").is_none());
@@ -7215,7 +7832,10 @@ mod tests {
         assert_eq!(named["compiled_entries"][0]["name"], "spend");
         assert_eq!(named["compiled_entries"][0]["args"][0]["name"], "amount");
         assert_eq!(named["compiled_entries"][0]["args"][0]["type"], "int");
-        assert_eq!(named["abi_sha256"], sha256_hex(&serde_json::to_vec(&abi).unwrap()));
+        assert_eq!(
+            named["abi_sha256"],
+            sha256_hex(&serde_json::to_vec(&abi).unwrap())
+        );
         assert_eq!(named["source_sha256"], sha256_hex(source.as_bytes()));
 
         let two = serde_json::json!({"contracts": {"A": {}, "B": {}}});
@@ -7235,7 +7855,10 @@ mod tests {
         assert!(flat_named.get("exec_verified").is_none());
         assert!(flat_named["author_refused"].is_null());
         assert_eq!(flat_named["compiled_entries"][0]["name"], "spend");
-        assert_eq!(flat_named["compiled_entries"][0]["args"][0]["name"], "amount");
+        assert_eq!(
+            flat_named["compiled_entries"][0]["args"][0]["name"],
+            "amount"
+        );
         assert_eq!(flat_named["compiled_entries"][0]["args"][0]["type"], "int");
 
         let bare: PrepareDeployRequest = serde_json::from_value(serde_json::json!({
@@ -7602,6 +8225,15 @@ mod tests {
     }
 
     /// Fee-aware selection converges fee<->input-count and errors only on total shortfall.
+    #[test]
+    fn b5_funding_selection_refuses_saturated_amounts() {
+        let over = [u64::MAX - 1, 2];
+        assert!(select_utxos_for(&over, u64::MAX, |v| *v).is_err());
+        assert!(select_utxos_with_fee(&[u64::MAX], u64::MAX, 1, 128, |v| *v).is_err());
+        let exact = [u64::MAX - 1, 1];
+        assert_eq!(select_utxos_for(&exact, u64::MAX, |v| *v).unwrap().len(), 2);
+    }
+
     #[test]
     fn select_utxos_with_fee_converges_and_covers_locked_plus_fee() {
         // Fixture amounts sized for the MASS-BASED fee era: a real funding fee is a few
@@ -8061,8 +8693,18 @@ mod tests {
 
         let honest = sign(0, 1, plain.clone());
         crate::toccata_oracle::assert_v2(&honest, 0, true, "production marker singlesig");
-        let crossed = shaped(1, 1, plain.clone(), honest.tx.inputs[0].signature_script.clone());
-        crate::toccata_oracle::assert_v2(&crossed, 0, false, "version 1 copy of a version 0 signature");
+        let crossed = shaped(
+            1,
+            1,
+            plain.clone(),
+            honest.tx.inputs[0].signature_script.clone(),
+        );
+        crate::toccata_oracle::assert_v2(
+            &crossed,
+            0,
+            false,
+            "version 1 copy of a version 0 signature",
+        );
         crate::toccata_oracle::assert_v2(
             &sign(0, 0, plain.clone()),
             0,
@@ -8108,7 +8750,12 @@ mod tests {
         let bound_sig = build_p2sh_signature_script(&bound_unsigned, 0, &kp, &bound, &[]).unwrap();
         let mut bound_tx = bound_unsigned;
         bound_tx.tx.inputs[0].signature_script = bound_sig;
-        crate::toccata_oracle::assert_v2(&bound_tx, 0, true, "winner binding signed by the builder");
+        crate::toccata_oracle::assert_v2(
+            &bound_tx,
+            0,
+            true,
+            "winner binding signed by the builder",
+        );
 
         let stranger = test_keypair(44).x_only_public_key().0.serialize();
         let redirect = vec![out(INPUT - FEE, p2pk(&stranger))];
@@ -8134,7 +8781,12 @@ mod tests {
             build_p2sh_signature_script(&redirect_unsigned, 0, &kp, &bound, &[]).unwrap();
         let mut redirect_tx = redirect_unsigned;
         redirect_tx.tx.inputs[0].signature_script = redirect_sig;
-        crate::toccata_oracle::assert_v2(&redirect_tx, 0, false, "winner binding rejects a redirect");
+        crate::toccata_oracle::assert_v2(
+            &redirect_tx,
+            0,
+            false,
+            "winner binding rejects a redirect",
+        );
     }
 
     /// `redeem_multisig` is kaspa-txscript `ScriptBuilder`: OP_m, one 32-byte push
@@ -8338,12 +8990,8 @@ mod tests {
         };
         let mut now_tx = signable_for(0);
         let mut reused = SigHashReusedValues::new();
-        let sighash = calc_schnorr_signature_hash(
-            &now_tx.as_verifiable(),
-            0,
-            SIG_HASH_ALL,
-            &mut reused,
-        );
+        let sighash =
+            calc_schnorr_signature_hash(&now_tx.as_verifiable(), 0, SIG_HASH_ALL, &mut reused);
         let msg = secp256k1::Message::from_digest_slice(sighash.as_bytes().as_slice()).unwrap();
         let mut sigs = HashMap::new();
         for kp in [&kp1, &kp2] {
@@ -8366,12 +9014,8 @@ mod tests {
         crate::toccata_oracle::assert_v2(&now_tx, 0, true, "wallet timedecay now");
         let mut after_tx = signable_for(lock_daa);
         let mut reused = SigHashReusedValues::new();
-        let sighash = calc_schnorr_signature_hash(
-            &after_tx.as_verifiable(),
-            0,
-            SIG_HASH_ALL,
-            &mut reused,
-        );
+        let sighash =
+            calc_schnorr_signature_hash(&after_tx.as_verifiable(), 0, SIG_HASH_ALL, &mut reused);
         let msg = secp256k1::Message::from_digest_slice(sighash.as_bytes().as_slice()).unwrap();
         let sig: [u8; 64] = *kp3.sign_schnorr(msg).as_ref();
         let mut late = HashMap::new();
@@ -8391,7 +9035,10 @@ mod tests {
         after_tx.tx.inputs[0].signature_script = late_script;
         crate::toccata_oracle::assert_v2(&after_tx, 0, true, "wallet timedecay after");
         let mut short = HashMap::new();
-        short.insert(hex::encode(pks[0]), *sigs.get(&hex::encode(pks[0])).unwrap());
+        short.insert(
+            hex::encode(pks[0]),
+            *sigs.get(&hex::encode(pks[0])).unwrap(),
+        );
         let mut short_tx = signable_for(0);
         short_tx.tx.inputs[0].signature_script = assemble_noncustodial_satisfier(
             "timedecay",
@@ -8422,7 +9069,9 @@ mod tests {
         let a = side_a.x_only_public_key().0.serialize();
         let b = side_b.x_only_public_key().0.serialize();
         let redeem = redeem_oracle_escrow(&o, &a, &b).unwrap();
-        let spend = |winner: &secp256k1::Keypair, oracle_kp: &secp256k1::Keypair, side_a_branch: bool| {
+        let spend = |winner: &secp256k1::Keypair,
+                     oracle_kp: &secp256k1::Keypair,
+                     side_a_branch: bool| {
             let tx = Transaction::new_non_finalized(
                 0,
                 vec![TransactionInput {
@@ -8457,7 +9106,8 @@ mod tests {
                 SIG_HASH_ALL,
                 &mut reused,
             );
-            let msg = secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
+            let msg =
+                secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
             let wsig: [u8; 64] = *winner.sign_schnorr(msg).as_ref();
             let osig: [u8; 64] = *oracle_kp.sign_schnorr(msg).as_ref();
             let mut body = push65(&wsig);
@@ -8537,21 +9187,24 @@ mod tests {
                 is_coinbase: false,
             }];
             let mut signable = SignableTransaction::with_entries(tx, entries);
-            signable.tx.inputs[0].signature_script =
-                p2sh_sigscript(redeem.clone(), body).unwrap();
+            signable.tx.inputs[0].signature_script = p2sh_sigscript(redeem.clone(), body).unwrap();
             signable
         };
-        let sigs = |signable: &SignableTransaction, keys: &[&secp256k1::Keypair]| -> Vec<[u8; 64]> {
-            let mut reused = SigHashReusedValues::new();
-            let sig_hash = calc_schnorr_signature_hash(
-                &signable.as_verifiable(),
-                0,
-                SIG_HASH_ALL,
-                &mut reused,
-            );
-            let msg = secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
-            keys.iter().map(|kp| *kp.sign_schnorr(msg).as_ref()).collect()
-        };
+        let sigs =
+            |signable: &SignableTransaction, keys: &[&secp256k1::Keypair]| -> Vec<[u8; 64]> {
+                let mut reused = SigHashReusedValues::new();
+                let sig_hash = calc_schnorr_signature_hash(
+                    &signable.as_verifiable(),
+                    0,
+                    SIG_HASH_ALL,
+                    &mut reused,
+                );
+                let msg =
+                    secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
+                keys.iter()
+                    .map(|kp| *kp.sign_schnorr(msg).as_ref())
+                    .collect()
+            };
         let claim = |winner: &secp256k1::Keypair, side_a_branch: bool| {
             let blank = spend(vec![], 0);
             let pair = sigs(&blank, &[winner, &oracle]);
@@ -8568,8 +9221,18 @@ mod tests {
             body.push(OpFalse);
             spend(body, sequence)
         };
-        crate::toccata_oracle::assert_v2(&claim(&side_a, true), 0, true, "refundable escrow side A");
-        crate::toccata_oracle::assert_v2(&claim(&side_b, false), 0, true, "refundable escrow side B");
+        crate::toccata_oracle::assert_v2(
+            &claim(&side_a, true),
+            0,
+            true,
+            "refundable escrow side A",
+        );
+        crate::toccata_oracle::assert_v2(
+            &claim(&side_b, false),
+            0,
+            true,
+            "refundable escrow side B",
+        );
         crate::toccata_oracle::assert_v2(
             &claim(&side_b, true),
             0,
@@ -8637,21 +9300,24 @@ mod tests {
                 is_coinbase: false,
             }];
             let mut signable = SignableTransaction::with_entries(tx, entries);
-            signable.tx.inputs[0].signature_script =
-                p2sh_sigscript(redeem.clone(), body).unwrap();
+            signable.tx.inputs[0].signature_script = p2sh_sigscript(redeem.clone(), body).unwrap();
             signable
         };
-        let sigs = |signable: &SignableTransaction, keys: &[&secp256k1::Keypair]| -> Vec<[u8; 64]> {
-            let mut reused = SigHashReusedValues::new();
-            let sig_hash = calc_schnorr_signature_hash(
-                &signable.as_verifiable(),
-                0,
-                SIG_HASH_ALL,
-                &mut reused,
-            );
-            let msg = secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
-            keys.iter().map(|kp| *kp.sign_schnorr(msg).as_ref()).collect()
-        };
+        let sigs =
+            |signable: &SignableTransaction, keys: &[&secp256k1::Keypair]| -> Vec<[u8; 64]> {
+                let mut reused = SigHashReusedValues::new();
+                let sig_hash = calc_schnorr_signature_hash(
+                    &signable.as_verifiable(),
+                    0,
+                    SIG_HASH_ALL,
+                    &mut reused,
+                );
+                let msg =
+                    secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
+                keys.iter()
+                    .map(|kp| *kp.sign_schnorr(msg).as_ref())
+                    .collect()
+            };
         let payout = |oracle_kp: &secp256k1::Keypair, winner_kp: &secp256k1::Keypair| {
             let blank = spend(vec![], 0);
             let pair = sigs(&blank, &[oracle_kp, winner_kp]);
@@ -8667,7 +9333,12 @@ mod tests {
             body.push(OpFalse);
             spend(body, sequence)
         };
-        crate::toccata_oracle::assert_v2(&payout(&oracle, &winner), 0, true, "enforced refundable payout");
+        crate::toccata_oracle::assert_v2(
+            &payout(&oracle, &winner),
+            0,
+            true,
+            "enforced refundable payout",
+        );
         let outsider = test_keypair(98);
         crate::toccata_oracle::assert_v2(
             &payout(&outsider, &winner),
@@ -8728,8 +9399,10 @@ mod tests {
         let h_a = blake2b256(win);
         let h_b = blake2b256(lose);
         let min_sequence: u64 = 100;
-        let yes = redeem_conditional_pool(&owner_pk, 0, &h_a, &h_b, &fee_pk, FEE, min_sequence).unwrap();
-        let no = redeem_conditional_pool(&other_pk, 1, &h_a, &h_b, &fee_pk, FEE, min_sequence).unwrap();
+        let yes =
+            redeem_conditional_pool(&owner_pk, 0, &h_a, &h_b, &fee_pk, FEE, min_sequence).unwrap();
+        let no =
+            redeem_conditional_pool(&other_pk, 1, &h_a, &h_b, &fee_pk, FEE, min_sequence).unwrap();
         let p2pk = |key: &[u8; 32]| {
             let mut raw = Vec::with_capacity(34);
             raw.push(0x20);
@@ -8762,7 +9435,9 @@ mod tests {
          -> SignableTransaction {
             let mut inputs = Vec::new();
             let mut entries = Vec::new();
-            for (i, ((redeem, amount, sequence), body)) in legs.iter().zip(bodies.iter()).enumerate() {
+            for (i, ((redeem, amount, sequence), body)) in
+                legs.iter().zip(bodies.iter()).enumerate()
+            {
                 inputs.push(TransactionInput {
                     previous_outpoint: TransactionOutpoint {
                         transaction_id: kaspa_hashes::Hash::from_bytes([13u8; 32]),
@@ -8798,13 +9473,10 @@ mod tests {
             let blanks = legs.iter().map(|_| Vec::new()).collect();
             let blank = build(legs.to_vec(), outputs.to_vec(), blanks);
             let mut reused = SigHashReusedValues::new();
-            let sig_hash = calc_schnorr_signature_hash(
-                &blank.as_verifiable(),
-                idx,
-                SIG_HASH_ALL,
-                &mut reused,
-            );
-            let msg = secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
+            let sig_hash =
+                calc_schnorr_signature_hash(&blank.as_verifiable(), idx, SIG_HASH_ALL, &mut reused);
+            let msg =
+                secp256k1::Message::from_digest_slice(sig_hash.as_bytes().as_slice()).unwrap();
             *kp.sign_schnorr(msg).as_ref()
         };
         let settle = |outputs: Vec<TransactionOutput>,
@@ -8832,23 +9504,88 @@ mod tests {
         let honest = settle(honest_out, win, &owner, &fee_kp, win, &fee_kp);
         crate::toccata_oracle::assert_v2(&honest, 0, true, "conditional pool claim");
         crate::toccata_oracle::assert_v2(&honest, 1, true, "conditional pool concede");
-        let bad_claim = settle(vec![pay(HONEST, &owner_pk)], lose, &owner, &fee_kp, win, &fee_kp);
-        crate::toccata_oracle::assert_v2(&bad_claim, 0, false, "conditional pool claim with the other preimage");
-        let bad_owner = settle(vec![pay(HONEST, &owner_pk)], win, &outsider, &fee_kp, win, &fee_kp);
-        crate::toccata_oracle::assert_v2(&bad_owner, 0, false, "conditional pool claim with a non-owner signature");
-        let bad_fee = settle(vec![pay(HONEST, &owner_pk)], win, &owner, &outsider, win, &fee_kp);
-        crate::toccata_oracle::assert_v2(&bad_fee, 0, false, "conditional pool claim with a non-fee signature");
-        let redirected = settle(vec![pay(HONEST, &other_pk)], win, &owner, &fee_kp, win, &fee_kp);
-        crate::toccata_oracle::assert_v2(&redirected, 0, false, "conditional pool claim redirected");
+        let bad_claim = settle(
+            vec![pay(HONEST, &owner_pk)],
+            lose,
+            &owner,
+            &fee_kp,
+            win,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &bad_claim,
+            0,
+            false,
+            "conditional pool claim with the other preimage",
+        );
+        let bad_owner = settle(
+            vec![pay(HONEST, &owner_pk)],
+            win,
+            &outsider,
+            &fee_kp,
+            win,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &bad_owner,
+            0,
+            false,
+            "conditional pool claim with a non-owner signature",
+        );
+        let bad_fee = settle(
+            vec![pay(HONEST, &owner_pk)],
+            win,
+            &owner,
+            &outsider,
+            win,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &bad_fee,
+            0,
+            false,
+            "conditional pool claim with a non-fee signature",
+        );
+        let redirected = settle(
+            vec![pay(HONEST, &other_pk)],
+            win,
+            &owner,
+            &fee_kp,
+            win,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &redirected,
+            0,
+            false,
+            "conditional pool claim redirected",
+        );
         crate::toccata_oracle::assert_v2(
             &redirected,
             1,
             true,
             "conditional pool concede does not bind the recipient",
         );
-        let short = settle(vec![pay(HONEST - 1, &owner_pk)], win, &owner, &fee_kp, win, &fee_kp);
-        crate::toccata_oracle::assert_v2(&short, 0, false, "conditional pool claim one sompi short");
-        crate::toccata_oracle::assert_v2(&short, 1, false, "conditional pool concede one sompi short");
+        let short = settle(
+            vec![pay(HONEST - 1, &owner_pk)],
+            win,
+            &owner,
+            &fee_kp,
+            win,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &short,
+            0,
+            false,
+            "conditional pool claim one sompi short",
+        );
+        crate::toccata_oracle::assert_v2(
+            &short,
+            1,
+            false,
+            "conditional pool concede one sompi short",
+        );
         let one = {
             let legs = vec![(yes.clone(), IN0, 0u64)];
             let outputs = vec![pay(HONEST, &owner_pk)];
@@ -8865,11 +9602,40 @@ mod tests {
             win,
             &fee_kp,
         );
-        crate::toccata_oracle::assert_v2(&two_out, 0, false, "conditional pool claim with a second output");
-        crate::toccata_oracle::assert_v2(&two_out, 1, false, "conditional pool concede with a second output");
-        let bad_concede = settle(vec![pay(HONEST, &owner_pk)], win, &owner, &fee_kp, lose, &fee_kp);
-        crate::toccata_oracle::assert_v2(&bad_concede, 1, false, "conditional pool concede with the other preimage");
-        let bad_concede_fee = settle(vec![pay(HONEST, &owner_pk)], win, &owner, &fee_kp, win, &outsider);
+        crate::toccata_oracle::assert_v2(
+            &two_out,
+            0,
+            false,
+            "conditional pool claim with a second output",
+        );
+        crate::toccata_oracle::assert_v2(
+            &two_out,
+            1,
+            false,
+            "conditional pool concede with a second output",
+        );
+        let bad_concede = settle(
+            vec![pay(HONEST, &owner_pk)],
+            win,
+            &owner,
+            &fee_kp,
+            lose,
+            &fee_kp,
+        );
+        crate::toccata_oracle::assert_v2(
+            &bad_concede,
+            1,
+            false,
+            "conditional pool concede with the other preimage",
+        );
+        let bad_concede_fee = settle(
+            vec![pay(HONEST, &owner_pk)],
+            win,
+            &owner,
+            &fee_kp,
+            win,
+            &outsider,
+        );
         crate::toccata_oracle::assert_v2(
             &bad_concede_fee,
             1,
@@ -13912,7 +14678,7 @@ mod covenant_onchain_suite;
 #[path = "../../covenant/onchain_kip10.rs"]
 mod covenant_onchain_kip10;
 
-#[cfg(all(test, covex_private_sources))]
+#[cfg(all(test, covex_private_sources))] #[rustfmt::skip]
 #[path = "../../covenant/onchain_raffle.rs"]
 mod covenant_onchain_raffle;
 

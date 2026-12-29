@@ -79,7 +79,8 @@ describe('what counts as a creator-written detail', () => {
 
 describe('the Studio routes through that contract', () => {
   it('the connect gate does not number itself like Lock, Interface, and Share', () => {
-    expect(src).toContain('Studio builds the interface for this saved covenant. The build steps are not on this screen. This screen waits for the deployer wallet.');
+    expect(src).toContain('Design and publish the public page for this covenant.');
+    expect(src).toContain('Page edits leave the covenant’s spending rules unchanged.');
     expect(src).not.toContain('The rail above names Lock, Interface, and Share.');
     expect(src).toContain('Use the deployer wallet');
     expect(src).toContain('Connect the wallet that deployed this covenant');
@@ -92,8 +93,11 @@ describe('the Studio routes through that contract', () => {
     expect(src).toContain('studio-gate-actions mt-2 grid grid-cols-3 gap-1.5 sm:mt-3 sm:gap-2');
     expect(css).toContain('.studio-gate-actions { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }');
     expect(src).toContain('mt-2 inline-flex min-h-11 items-center text-[14px] font-semibold text-[#49eacb] underline underline-offset-4 sm:mt-5');
-    expect(src).toContain('inline-flex min-h-11 items-center text-kaspa-green text-sm underline">Retry');
-    expect(src).toContain('inline-flex min-h-11 items-center text-kaspa-green text-sm underline">Back to Explorer');
+    expect(src).toContain('<CovenantUnavailable studio reason={loadFailure}');
+    expect(src).toContain('onRetry={() => setFetchNonce((n) => n + 1)}');
+    expect(src).toContain("setLoadFailure(error?.httpStatus === 404 ? 'missing' : 'unreadable')");
+    expect(src).toContain('.then(readStudioSettings)');
+    expect(src).toContain('.then(readCovenantDetail)');
     expect(src).not.toContain('min-h-[72vh] max-w-3xl items-center px-4 py-16');
   });
 

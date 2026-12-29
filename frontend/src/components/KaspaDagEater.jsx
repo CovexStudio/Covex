@@ -83,6 +83,8 @@ function place(el, pos) {
 }
 
 function homeSpot(size) {
+  // A new viewport can reflow the headline before the drift cache expires.
+  textCache.at = -Infinity;
   return clampPos({
     x: window.innerWidth * 0.58,
     y: window.innerHeight * 0.40,
@@ -216,20 +218,10 @@ export default function KaspaDagEater() {
   const [showHero, setShowHero] = useState(true);
   const active = onHome && desktop && showHero;
 
+  // The Home route owns this component. Leaving it unmounts the entire
+  // animation, so a return gets fresh state without resetting a live render.
   useEffect(() => {
-    sizeRef.current = BASE_PX;
-    eatenCountRef.current = 0;
-    setSize(BASE_PX);
-    setEatenCount(0);
-    setFiat([]);
-    targetRef.current = null;
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!onHome) {
-      setShowHero(false);
-      return undefined;
-    }
+    if (!onHome) return undefined;
     let frame = 0;
     const update = () => {
       frame = 0;
@@ -277,14 +269,30 @@ export default function KaspaDagEater() {
       publish({ x: 0, y: 0 }, sizeRef.current, false);
       return undefined;
     }
-    const start = homeSpot(sizeRef.current);
-    anchorRef.current = start;
-    posRef.current = start;
-    targetRef.current = start;
-    const el = rootRef.current;
-    if (el) place(el, start);
-    publish(start, sizeRef.current, true);
-    return undefined;
+    const position = () => {
+      const start = homeSpot(sizeRef.current);
+      anchorRef.current = start;
+      posRef.current = start;
+      targetRef.current = start;
+      if (rootRef.current) place(rootRef.current, start);
+      publish(start, sizeRef.current, true);
+    };
+    // A desktop resize need not change the breakpoint or the pause state.
+    // Reposition independently of the animation so a held disc stays still.
+    position();
+    window.addEventListener('resize', position);
+    // The responsive root font can settle after the viewport resize event.
+    // Observe the text boxes, never the moving ornament itself.
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(position) : null;
+    if (observer) {
+      for (const node of document.querySelectorAll('.covex-first-screen h1, .covex-first-screen .lede, .covex-community-cta')) {
+        observer.observe(node);
+      }
+    }
+    return () => {
+      window.removeEventListener('resize', position);
+      observer?.disconnect();
+    };
   }, [active, pathname]);
 
   useEffect(() => {
@@ -292,10 +300,10 @@ export default function KaspaDagEater() {
       publish({ x: 0, y: 0 }, sizeRef.current, false);
       return undefined;
     }
+    if (paused || motionReduce()) return undefined;
     let last = performance.now();
     let raf = 0;
     let flying = [];
-    const held = paused || motionReduce();
     const tick = (now) => {
       const dt = Math.min(0.034, Math.max(0, (now - last) / 1000));
       last = now;
@@ -304,32 +312,30 @@ export default function KaspaDagEater() {
       let pos = posRef.current;
       const anchor = anchorRef.current || pos;
 
-      if (!held) {
-        let target = targetRef.current;
-        if (!target || Math.hypot(target.x - pos.x, target.y - pos.y) < 6) {
-          target = driftTarget(nextSize, anchor);
-        }
-        targetRef.current = target;
-        const aimX = target.x - pos.x;
-        const aimY = target.y - pos.y;
-        const aim = Math.hypot(aimX, aimY) || 1;
-        const head = headRef.current;
-        head.x = 1;
-        head.y = 0;
-        const step = Math.min(aim, SPEED_PX * dt);
-        const next = clampPos({
-          x: pos.x + (aimX / aim) * step,
-          y: pos.y + (aimY / aim) * step,
-        }, nextSize);
-        const fromHome = Math.hypot(next.x - anchor.x, next.y - anchor.y);
-        pos = fromHome <= LEASH + 1 ? next : clampPos({
-          x: anchor.x + ((next.x - anchor.x) / fromHome) * LEASH,
-          y: anchor.y + ((next.y - anchor.y) / fromHome) * LEASH,
-        }, nextSize);
+      let target = targetRef.current;
+      if (!target || Math.hypot(target.x - pos.x, target.y - pos.y) < 6) {
+        target = driftTarget(nextSize, anchor);
       }
+      targetRef.current = target;
+      const aimX = target.x - pos.x;
+      const aimY = target.y - pos.y;
+      const aim = Math.hypot(aimX, aimY) || 1;
+      const head = headRef.current;
+      head.x = 1;
+      head.y = 0;
+      const step = Math.min(aim, SPEED_PX * dt);
+      const next = clampPos({
+        x: pos.x + (aimX / aim) * step,
+        y: pos.y + (aimY / aim) * step,
+      }, nextSize);
+      const fromHome = Math.hypot(next.x - anchor.x, next.y - anchor.y);
+      pos = fromHome <= LEASH + 1 ? next : clampPos({
+        x: anchor.x + ((next.x - anchor.x) / fromHome) * LEASH,
+        y: anchor.y + ((next.y - anchor.y) / fromHome) * LEASH,
+      }, nextSize);
 
       const mouth = mouthLocal(nextSize);
-      if (!held && now >= nextFiatAt.current && flying.length < MAX_FIAT) {
+      if (now >= nextFiatAt.current && flying.length < MAX_FIAT) {
         const kind = FIAT[fiatSeq.current % FIAT.length];
         const start = FIAT_STARTS[fiatSeq.current % FIAT_STARTS.length];
         fiatSeq.current += 1;
@@ -423,7 +429,8 @@ export default function KaspaDagEater() {
           <FiatCoin coin={coin} />
         </span>
       ))}
-      <div className="kaspa-lockup kaspa-eater-chomp" data-testid="kaspa-lockup">
+      <div className="kaspa-lockup kaspa-eater-chomp" data-testid="kaspa-lockup"
+        style={{ animationPlayState: paused ? 'paused' : 'running' }}>
         <KaspaDisc />
         <span className="kaspa-k-stage">
           <span className="kaspa-k-upright">

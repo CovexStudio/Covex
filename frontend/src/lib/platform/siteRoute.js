@@ -85,6 +85,24 @@ export function shareLink(origin, id, covenantId, page, params) {
 /** The share image of an event, generated from its cover. `path` is apiUrl('/og-event/<id>/card.png'). */
 export const shareImageUrl = (origin, path) => (/^https?:/.test(path) ? path : `${origin}${path}`);
 
+// Old kits sent identical requests for card previews and copies. An
+// ambiguous request may read the addresses but cannot write the clipboard.
+export async function shareEventCard({ url, image }, options, notify) {
+  const result = { url, image, copied: false };
+  if (options?.copy !== true) return result;
+  if (!url) {
+    notify('The address is available after publication.');
+    return result;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    result.copied = true;
+  } catch {
+    notify('Could not copy the event link. Copy the address from your browser.');
+  }
+  return result;
+}
+
 /** Where a shared event address /covenant/e/<id>[/<covenant id>]?... sends a person: the event page, same page and values. */
 export function shareRedirectTarget(id, covenantId, search) {
   const hex = /^[0-9a-fA-F]{64}$/;

@@ -27,3 +27,8 @@ html.light .cx-surface { background: #fff; border-color: #e2e8f0; box-shadow: 0 
 html.light .cx-eyebrow { color: #0f766e; }
 
 .lx-code .lx-code-head > button.lx-code-copy:focus-visible {outline-offset:-3px!important}
+
+pre:is(.lx-code-body, .api-code)[tabindex="0"]:focus-visible {
+  outline: 2px solid #49eacb;
+  outline-offset: -3px;
+}

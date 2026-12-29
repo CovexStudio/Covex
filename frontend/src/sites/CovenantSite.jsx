@@ -2,19 +2,17 @@ import { ExplorerLink } from '../components/ExplorerLink.jsx';
 import CoinNote from '../components/CoinNote.jsx';
 // CovenantSite.jsx - one full site per covenant kind (, 2026-11-25).
 //
-// /c/:kind is the kind's site: moving cover, live block score, a board or chart, the guided
-// Create flow, how it works and pays, every live and finished instance, and a Terminal with
-// the contract. /c/:kind/:covenantId is one instance: its chain state, its board or chart with
-// the wallet actions, its history read from the chain, and its script. The listing only holds
-// coins the node shows unspent with a covenant id; nothing is made up, signed or sent here
-// without the player's wallet, and the covenant on Kaspa decides every outcome.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+// Existing instances remain available for play, recovery and settlement.
+// New events start in Studio. The fixed Details sheet displays script evidence.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { apiUrl } from '../lib/apiBase';
 import { useWallet } from '../components/WalletContext';
 import { siteGames, useTemplates } from '../components/ExploreCovenantGames.jsx';
 import CovexGamePlay from '../components/CovexGamePlay.jsx';
 import { CreatorFeePanel, EventDepositPanel, TicPlayPanel } from '../components/GamePlay.jsx';
+import { coinTotal, guessQuote, unitAmount } from '../lib/eventAmountDisplay.js';
+import { safeUint } from '../lib/exactUint.js';
 import { feePercent, kasText, shortId } from '../lib/covenantGames.js';
 import SiteHeroArt from './SiteHeroArt.jsx';
 import { openWallet } from './SiteCreateFlow.jsx';
@@ -24,16 +22,18 @@ import {
   CountdownRing, MiniBoard, PoolBars, PracticeCheckers, PracticeConnect4, PracticeTic, PriceChart, SideBar, Ticker,
 } from './siteBoards.jsx';
 import {
-  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, chartPrice, countdown, durationText, feeRangeText,
-  eventTitle, findRow, koraclePoints, liveDaa, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
+  EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, boardGuide, chartPrice, countdown, durationText, legacyBoard,
+  eventTitle, findRow, koraclePoints, nextDeadline, siteEntry, sitePhaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
-  isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
+  templateBalance, templateSettlement, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, siteTabLabels,
   creatorOf,
 } from './siteKinds.js';
 import CovenantDetails from '../components/details/CovenantDetails.jsx';
 import { tabFromHash, watchTabBar } from '../lib/tabBarScroll.js';
-import { formatDaaDeadline, getDaaRate, observeDaa } from '../lib/daa.js';
-import { coinActionState, lastCoinAction } from '../lib/coinActions.js';
+import { formatDaaDeadline, getDaaRate } from '../lib/daa.js';
+import { useGameClock } from '../lib/gameClock.js';
+import { TemplateRead } from '../lib/removedPages.js';
+import { lastCoinAction } from '../lib/coinActions.js';
 import { setPageTitleOverride, clearPageTitleOverride } from '../lib/pageTitle.js';
 import { ChainId } from '../components/ChainId.jsx';
 import SiteBackBar from './SiteBackBar.jsx';
@@ -46,6 +46,9 @@ import './eventPremium.css';
 import './eventPass4.css';
 import './eventLayout.css';
 
+
+// All panels share the same estimate timestamp, including the expanded price history.
+const ReadingTime = createContext(null);
 
 function useJson(path, { every = 0, enabled = true } = {}) {
   const [state, setState] = useState({ body: null, error: '', at: 0 });
@@ -68,21 +71,6 @@ function useJson(path, { every = 0, enabled = true } = {}) {
     return () => { ctrl.abort(); if (t) clearInterval(t); };
   }, [path, every, enabled]);
   return state;
-}
-
-/** The DAA score, moving at the measured rate from the last listing read. */
-function useLiveDaa(base) {
-  const [at, setAt] = useState(() => Date.now());
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setAt(Date.now());
-    if (base != null) observeDaa(base, Date.now());
-  }, [base]);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  return liveDaa(base, at, now);
 }
 
 /** Switches: the block DAA score of each armed coin, read from the node, so every list can say
@@ -131,7 +119,7 @@ function useChainHistory(row, enabled) {
           if (!res.ok) throw new Error('The Kaspa API did not return this transaction yet.');
           const t = await res.json();
           const outs = Array.isArray(t.outputs) ? t.outputs : [];
-          hops.push({ tx_id: tx, time: Number(t.block_time) || null, accepted: t.is_accepted !== false, value: Number(outs[0]?.amount || 0), outputs: outs.length, inputs: Array.isArray(t.inputs) ? t.inputs.length : 0 });
+          hops.push({ tx_id: tx, time: Number(t.block_time) || null, accepted: t.is_accepted !== false, value: outs[0]?.amount, outputs: outs.length, inputs: Array.isArray(t.inputs) ? t.inputs.length : 0 });
           if (dead) return;
           setState({ loading: true, hops: hops.slice(), error: '' });
           if (tx === genesis) break;
@@ -148,15 +136,6 @@ function useChainHistory(row, enabled) {
   return state;
 }
 
-function CopyText({ text, label = 'Copy' }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button type="button" className="cs-copy" onClick={() => { navigator.clipboard?.writeText(String(text || '')).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); }).catch(() => {}); }}>
-      {done ? 'Copied' : label}
-    </button>
-  );
-}
-
 function WalletPill({ quiet = false }) {
   const { address } = useWallet();
   // quiet: next to a solid primary button, so connecting reads as the second step, not a rival one.
@@ -171,10 +150,12 @@ function WalletPill({ quiet = false }) {
   );
 }
 
-function Hero({ kind, game, row, daa, onLive, counts }) {
+function Hero({ kind, game, row, daa, observation, onLive, counts }) {
   const copy = SITE_COPY[kind];
-  const fee = feePercent(row?.fee_bps ?? game?.fee?.default_bps);
+  const bps = row ? row.fee_bps ?? row.state?.fee_bps ?? row.ctor_values?.fee_bps : game?.fee?.default_bps;
+  const fee = safeUint(bps) !== null ? feePercent(bps) : '';
   const boardGame = isBoardGame(kind) && !row;
+  const guide = boardGame && boardGuide(kind);
   return (
     <section className={`cs-hero${boardGame ? ' cs-hero-boarded' : ''}`} aria-labelledby="cs-title">
       <div className="cs-hero-bg" aria-hidden="true">
@@ -185,40 +166,41 @@ function Hero({ kind, game, row, daa, onLive, counts }) {
       </div>
       <div className="cs-hero-in">
         <div className="cs-hero-copy">
-        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${phaseLabel(kind, row)}` : ''}</p>
+        <p className="cs-kicker">{kindLabel(kind)}{row ? `, ${daa == null ? 'last indexed as ' : ''}${sitePhaseLabel(kind, row, daa != null)}` : ''}</p>
         <h1 id="cs-title" className="cs-title">{eventTitle(kind, row, game)}</h1>
-        <p className="cs-lede">{copy.hero}</p>
+        <p className="cs-lede">{legacyBoard(kind, row) ? 'Pre-v5 match. Check the original board and the actions available for this coin.' : copy.hero}</p>
         <dl className="cs-hero-facts">
-          <div><dt>DAA score</dt><dd className="cs-mono"><Ticker value={daa} /></dd></div>
+          <div><dt>DAA score</dt><dd className="cs-mono">{daa == null ? 'Unavailable' : <Ticker key={observation} value={daa} />}</dd></div>
           {fee ? <div><dt>Creator fee</dt><dd>{fee}</dd></div> : null}
-          {row ? <div><dt>In the covenant</dt><dd>{kasText(row.current_coin?.value_sompi) || '0 KAS'}</dd></div> : <><div><dt>Live</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
+          {row ? <div><dt>In the covenant</dt><dd>{templateBalance(kind, row, daa != null)}</dd></div> : <><div><dt>{daa == null ? 'Last indexed' : 'Live'}</dt><dd>{counts.live}</dd></div><div><dt>Finished</dt><dd>{counts.finished}</dd></div></>}
         </dl>
         <div className="cs-hero-cta">
           {/* built-in kinds take no new events, so the hero only opens what exists. */}
           {row ? (
-            <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{heroPrimaryLabel(kind, row)}</button>
+            <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{siteEntry(kind, row, daa != null)?.action ?? heroPrimaryLabel(kind, row)}</button>
           ) : (
             <button type="button" className="cs-btn cs-btn-solid" onClick={onLive}>{heroSecondaryLabel(kind, null)}</button>
           )}
         </div>
         </div>
-        {boardGame ? <div className="cs-hero-board"><StartBoard kind={kind} /></div> : null}
-        {boardGame ? <StartFlow joinHint="Or join an open game in the lobby and match that amount." /> : null}
+        {boardGame ? <div className="cs-hero-board"><StartBoard kind={kind} caption={kind === 'tic_match' ? 'Empty grid for reference. Open an existing match to see its moves.' : undefined} /></div> : null}
+        {boardGame ? <StartFlow joinHint={guide.joinHint} steps={guide.steps} /> : null}
       </div>
     </section>
   );
 }
 
 function StatePanel({ kind, row, daa }) {
-  const stats = rowStats(kind, row);
+  const nowMs = useContext(ReadingTime);
+  const stats = rowStats(kind, row, daa != null);
   const dl = nextDeadline(kind, row, daa);
   const cd = dl ? countdown(dl[1], daa) : null;
-  const due = dl ? formatDaaDeadline(dl[1], daa, Date.now()) : { daa: '', utc: '' };
+  const due = dl ? formatDaaDeadline(dl[1], daa, nowMs) : { daa: '', utc: '' };
   return (
-    <section className="cs-panel cs-state" aria-label="Live state from the chain">
+    <section className="cs-panel cs-state" aria-label={daa == null ? 'Last indexed state' : 'Live state from the chain'}>
       <div className="cs-panel-head">
-        <p className="cs-label">Live from the chain</p>
-        <span className={`cs-badge cs-badge-${row.placement}`}>{phaseLabel(kind, row)}</span>
+        <p className="cs-label">{daa == null ? 'Last indexed state' : 'Live from the chain'}</p>
+        <span className={`cs-badge cs-badge-${row.placement}`}>{sitePhaseLabel(kind, row, daa != null)}</span>
       </div>
       <dl className="cs-stats">
         {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="cs-mono">{v}</dd></div>)}
@@ -286,31 +268,34 @@ function EventStats({ kind, row, points }) {
     return (
       <>
         {points.length > 0 && <PriceChart points={points} lines={line > 0 ? [line] : []} />}
-        {row ? <SideBar higher={Number(st.total_h || 0) * 1e6} lower={Number(st.total_b || 0) * 1e6} nHigh={Number(st.n_h || 0)} nLow={Number(st.n_b || 0)} /> : null}
+        {row ? <SideBar higher={unitAmount(st.total_h)} lower={unitAmount(st.total_b)} nHigh={safeUint(st.n_h)} nLow={safeUint(st.n_b)} /> : null}
       </>
     );
   }
   const isPips = row?.kind === 'guess_pips' || kind === 'guess_pips';
-  const best = Number(st.best_set) === 1 ? (isPips ? Number(st.best_pips) / 10000 : Number(st.best_cents) / 100) : null;
-  const fixed = isPips && cv.stake != null ? Number(cv.stake) * 1e6 : 0;
+  const bestSet = safeUint(st.best_set);
+  const best = bestSet === 1 ? guessQuote(isPips ? st.best_pips : st.best_cents, isPips) : null;
+  const fixed = isPips ? unitAmount(cv.stake) : null;
   return (
     <>
-      {points.length > 0 && <PriceChart points={points} lines={best ? [best] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />}
-      {row ? <div className="cs-guess"><span>Pool</span><strong className="cs-mono">{kasText(Number(st.pool || 0) * 1e6) || '0 KAS'}</strong>{fixed ? <span>{kasText(fixed)} / guess</span> : null}{best != null ? <span>closest guess ${best.toFixed(isPips ? 4 : 2)}</span> : <span>no closest guess yet</span>}</div> : null}
+      {points.length > 0 && <PriceChart points={points} lines={best ? [Number(best)] : []} label={best ? 'KAS-USD, signed price rounds, line = closest guess' : 'KAS-USD, signed price rounds'} />}
+      {row ? <div className="cs-guess"><span>Pool</span><strong className="cs-mono">{kasText(unitAmount(st.pool)) || 'Unavailable'}</strong>{isPips ? <span>{fixed ? kasText(fixed) : 'Unavailable'} / guess</span> : null}{best != null ? <span>closest guess ${best}</span> : <span>{bestSet === 0 ? 'no closest guess yet' : 'closest guess unavailable'}</span>}</div> : null}
     </>
   );
 }
 
 function KoracleNote({ points }) {
+  const nowMs = useContext(ReadingTime);
   const last = points[points.length - 1];
   if (!last) return <p className="cs-fine">No signed price round is archived yet.</p>;
-  const age = Math.max(0, Math.round(Date.now() / 1000 - last[0]));
+  const age = Math.max(0, Math.round(nowMs / 1000 - last[0]));
   return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the signed price at settlement.</p>;
 }
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
  * deadlines, or how to get there. No browser clock: every number here is read from the chain. */
 function SwitchCheckIn({ game, daa }) {
+  const nowMs = useContext(ReadingTime);
   const { address } = useWallet();
   const mine = address ? xonlyOfAddress(address) : '';
   const rows = [...(game?.waiting || []), ...(game?.active || [])];
@@ -327,11 +312,11 @@ function SwitchCheckIn({ game, daa }) {
         <ul className="cs-sw-mine">
           {own.map((r) => {
             const dl = nextDeadline('dead_switch', r, daa);
-            const due = dl ? formatDaaDeadline(dl[1], daa, Date.now()) : null;
+            const due = dl ? formatDaaDeadline(dl[1], daa, nowMs) : null;
             return (
               <li key={r.covenant_id}>
                 <span className="cs-sw-mine-main">
-                  <b>{kasText(r.current_coin?.value_sompi) || '0 KAS'} locked</b>
+                  <b>{kasText(r.current_coin?.value_sompi) || 'Unavailable'} locked</b>
                   <span className="cs-fine">{due ? `Heir can be paid from ${[due.daa, due.utc].filter(Boolean).join(', ')}` : 'Reading when the heir can be paid'}</span>
                 </span>
                 <Link to={sitePath('dead_switch', r.covenant_id)} className="cs-btn cs-btn-solid cs-btn-sm">Check in</Link>
@@ -350,15 +335,16 @@ function SwitchCheckIn({ game, daa }) {
 
 /** The Switches tab side panel: what is armed and the next moment an heir can be paid. */
 function SwitchSummary({ rows, daa }) {
-  const locked = rows.reduce((n, r) => n + Number(r.current_coin?.value_sompi || 0), 0);
+  const nowMs = useContext(ReadingTime);
+  const locked = coinTotal(rows);
   const next = rows.map((r) => nextDeadline('dead_switch', r, daa)).filter(Boolean).sort((x, y) => x[1] - y[1])[0];
-  const due = next ? formatDaaDeadline(next[1], daa, Date.now()) : null;
+  const due = next ? formatDaaDeadline(next[1], daa, nowMs) : null;
   return (
     <aside className="cs-panel cs-sw-summary" aria-label="Switches at a glance">
       <p className="cs-label">At a glance</p>
       <dl className="cs-stats">
         <div><dt>Armed</dt><dd className="cs-mono">{rows.length}</dd></div>
-        <div><dt>Locked</dt><dd className="cs-mono">{kasText(locked) || '0 KAS'}</dd></div>
+        <div><dt>Locked</dt><dd className="cs-mono">{kasText(locked) || 'Unavailable'}</dd></div>
       </dl>
       <p className="cs-fine">{due ? `The next heir can be paid from ${[due.daa, due.utc].filter(Boolean).join(', ')}, unless its holder checks in first.` : rows.length ? 'Reading when each heir can be paid.' : 'No switch is armed yet.'}</p>
 
@@ -368,26 +354,28 @@ function SwitchSummary({ rows, daa }) {
 }
 
 function SwitchLive({ row, history, daa }) {
+  const nowMs = useContext(ReadingTime);
   const st = row.state || {};
   const coinTime = history.hops[0]?.time;
   const interval = Number(st.interval);
   const base = Number(row.coin_daa);
-  if (base > 0 && interval > 0 && daa != null && Number.isFinite(Number(daa))) {
+  if (daa == null) return <CountdownRing progress={0} big="Unknown" small="Waiting for a fresh chain reading" />;
+  if (base > 0 && interval > 0 && Number.isFinite(Number(daa))) {
     const target = base + interval;
     const leftDaa = Math.max(0, target - Number(daa));
     const p = Math.min(1, 1 - leftDaa / interval);
-    const due = formatDaaDeadline(target, daa, Date.now());
+    const due = formatDaaDeadline(target, daa, nowMs);
     const small = leftDaa ? [due.daa, due.utc, 'until anyone can pay the heir'].filter(Boolean).join(', ') : `anyone can pay the heir now, ${due.daa}`;
     return <CountdownRing progress={p} big={leftDaa ? durationText(leftDaa) : 'Due'} small={small} tone={p < 0.66 ? 'ok' : p < 1 ? 'warn' : 'due'} />;
   }
   if (!coinTime || !interval) {
     return <CountdownRing progress={0} big={durationText(interval)} small={history.loading ? 'reading the coin age' : 'interval'} />;
   }
-  const ageS = Math.max(0, Date.now() / 1000 - coinTime / 1000);
+  const ageS = Math.max(0, nowMs / 1000 - coinTime / 1000);
   const leftDaa = Math.max(0, interval - ageS * getDaaRate());
   const p = Math.min(1, (ageS * getDaaRate()) / interval);
   const targetDaa = daa != null && Number.isFinite(Number(daa)) ? Number(daa) + leftDaa : 0;
-  const due = targetDaa ? formatDaaDeadline(targetDaa, daa, Date.now()) : { daa: '', utc: '' };
+  const due = targetDaa ? formatDaaDeadline(targetDaa, daa, nowMs) : { daa: '', utc: '' };
   const small = leftDaa
     ? [due.daa, due.utc, 'until anyone can pay the heir'].filter(Boolean).join(', ')
     : 'anyone can pay the heir now';
@@ -398,13 +386,17 @@ function JoinOffer({ offer, fee }) {
   return (
     <div className="cs-offer">
       <div className="cs-offer-amt"><span className="cs-label">To join</span><b className="cs-mono">{kasText(offer.total)}</b></div>
-      <p>{offer.text}, {offer.fee}. Whoever wins gets both deposits{fee ? `, less the ${fee} fee` : ''}, paid by the script.</p>
+      <p>{offer.text}, {offer.fee}. The payout uses the remaining balance after {fee ? `the ${fee} event fee` : 'the event fee'} and network fees.</p>
     </div>
   );
 }
 
-function PlayTab({ kind, game, row, daa, history, onStart }) {
+function PlayTab({ kind, game, row, daa, observedDaa, history, onStart, refresh }) {
   if (row) {
+    const settlement = templateSettlement(kind, row, daa != null);
+    const spent = settlement?.state === 'spent';
+    const unavailable = settlement?.state === 'unavailable';
+    const belowMinimum = ticBelowMinimum(kind, row);
     return (
       <div className="cs-play-grid">
         <div className="cs-play-main">
@@ -414,16 +406,34 @@ function PlayTab({ kind, game, row, daa, history, onStart }) {
           {kind === 'dead_switch' ? <section className="cs-panel cs-center" aria-label="Countdown"><SwitchLive row={row} history={history} daa={daa} /></section> : null}
           <section className="cs-panel cs-actions-panel" aria-label="Your actions">
             <div className="cs-panel-head"><p className="cs-label">{actionSectionLabel(kind)}</p><WalletPill /></div>
-            {row.placement === 'waiting' && joinOffer(kind, row) && !ticBelowMinimum(kind, row) ? <JoinOffer offer={joinOffer(kind, row)} fee={feePercent(row.state?.fee_bps)} /> : null}
-            {ticBelowMinimum(kind, row) ? (
+            {!spent && !unavailable && kind !== 'tic_match' && row.placement === 'waiting' && joinOffer(kind, row) ? <JoinOffer offer={joinOffer(kind, row)} fee={feePercent(row.state?.fee_bps)} /> : null}
+            {belowMinimum && !spent ? (
               <div className="cs-alert" role="status">
-                <b>This match cannot be joined.</b> It was opened with {kasText(Number(row.state.amount) * 1000000)}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. Open a new match from 1 KAS.
+                <b>This match cannot be joined.</b> It was opened with {kasText(unitAmount(row.state.amount)) || 'an unknown amount'}, below the script minimum of 1 KAS. The script checks that minimum in every step, so join, cancel and refund are all refused for this coin. New matches are closed here.
               </div>
             ) : null}
-            {GAME_KIND_SET.has(kind) ? <CovexGamePlay game={game} row={row} /> : null}
-            {kind === 'tic_match' && !ticBelowMinimum(kind, row) ? <TicPlayPanel row={row} daa={daa} /> : null}
-            {EVENT_KIND_SET.has(kind) ? <EventDepositPanel kind={row.kind || kind} title={eventTitle(kind, row, game)} row={row} daa={daa} /> : null}
-            <p className="cs-fine">{GAME_KIND_SET.has(kind) ? 'Every action is signed in your wallet and checked against the covenant on Kaspa. Approving it in the wallet sends it.' : 'Every action is signed in your wallet, checked against the covenant on Kaspa, and only sent when you tap Send.'}</p>
+            {GAME_KIND_SET.has(kind) && !spent && !unavailable ? <CovexGamePlay game={game} row={row} /> : null}
+            {spent ? (
+              <div role="status" data-settlement="spent">
+                <p className="cs-panel-lede">Output spent</p>
+                <p className="cs-fine">The indexed coin can no longer be used. Open Transactions to trace its history, then check the spending transaction for any successor.</p>
+              </div>
+            ) : unavailable ? (
+              <div role="status" data-settlement="unavailable">
+                <p className="cs-panel-lede">Balance unavailable</p>
+                <p className="cs-fine">We could not verify the current output and its state. Check the transaction and refresh before taking action.</p>
+                <button type="button" className="cs-btn cs-btn-ghost" onClick={refresh}>Refresh balance</button>
+              </div>
+            ) : null}
+            {settlement?.state === 'refund' ? (
+              <p className="cs-panel-lede" data-settlement="refund">
+                {settlement.outstanding == null ? 'Refund phase' : `${settlement.outstanding} outstanding receipt${settlement.outstanding === 1 ? '' : 's'}`}. Check the recipient before reviewing a refund.
+              </p>
+            ) : null}
+            {settlement?.state === 'remaining' && <p className="cs-panel-lede">No outstanding receipts. The covenant still holds a balance.</p>}
+            {kind === 'tic_match' && !belowMinimum && !spent && !unavailable ? <TicPlayPanel entryClosed row={row} daa={observedDaa} /> : null}
+            {EVENT_KIND_SET.has(kind) && !spent && !unavailable ? <EventDepositPanel entryClosed kind={row.kind || kind} title={eventTitle(kind, row, game)} row={row} daa={observedDaa} /> : null}
+            {!belowMinimum && !spent && !unavailable && <p className="cs-fine">{GAME_KIND_SET.has(kind) ? 'A wallet approval submits a signed move. Actions that need no signature can be sent immediately. Check confirmation before acting again.' : 'Check the recipient and network fee. If a signature is required, review it in your wallet. Select Send to submit.'}</p>}
           </section>
         </div>
         <aside className="cs-play-side"><StatePanel kind={row.kind || kind} row={row} daa={daa} /></aside>
@@ -435,7 +445,7 @@ function PlayTab({ kind, game, row, daa, history, onStart }) {
       <div className="cs-play-main">
         <section className="cs-panel" aria-label={EVENT_KIND_SET.has(kind) ? 'KAS price' : kind === 'dead_switch' ? 'Check in' : isBoardGame(kind) ? 'Starting position' : 'Practice board'}>
           {EVENT_KIND_SET.has(kind) ? <EventVisual kind={kind} row={null} /> : null}
-          {isBoardGame(kind) ? <StartBoard kind={kind} /> : null}
+          {isBoardGame(kind) ? <StartBoard kind={kind} caption={kind === 'tic_match' ? 'Empty grid for reference. Open an existing match to see its moves.' : undefined} /> : null}
           {kind === 'dead_switch' ? <SwitchCheckIn game={game} daa={daa} onStart={onStart} /> : null}
           {isBoardGame(kind) ? (
             <details className="cs-practice-more">
@@ -471,13 +481,25 @@ const LOBBY_GLYPH = { price_event: '▲▼', pool_event: '▮▯▮', guess_cent
 
 function Lobby({ kind, game, daa, current, onStart }) {
   const rows = allRows(game);
-  const open = rows.filter((r) => r.placement === 'waiting');
-  const live = rows.filter((r) => r.placement === 'active');
-  const done = rows.filter((r) => r.placement === 'finished');
+  const review = rows.filter(r => GAME_KIND_SET.has(kind) && (
+    templateSettlement(kind, r, daa != null)?.state !== 'available' ||
+    (legacyBoard(kind, r) && r.placement !== 'finished')));
+  const held = new Set(review);
+  const available = rows.filter(r => !held.has(r));
+  const open = available.filter((r) => r.placement === 'waiting');
+  const live = available.filter((r) => r.placement === 'active');
+  const done = available.filter((r) => r.placement === 'finished');
   const ev = EVENT_KIND_SET.has(kind);
   const sw = kind === 'dead_switch';
+  const tic = kind === 'tic_match';
   const line = (r) => {
-    const l = lobbyRow(kind, r, daa);
+    const info = lobbyRow(kind, r, daa);
+    const entry = siteEntry(kind, r, daa != null);
+    const l = entry ? { ...info, ...entry, joinable:false } : info;
+    if (templateSettlement(kind, r, daa != null)?.state === 'unavailable') {
+      const previous = kasText(r.current_coin?.value_sompi);
+      l.stake = previous ? `Last indexed ${previous}` : 'Balance unavailable';
+    }
     return (
       <li key={r.covenant_id}>
         <Link to={sitePath(kind, r.covenant_id)} className={`cs-lob-row${r.covenant_id === current ? ' cs-lob-on' : ''}${l.joinable ? ' cs-lob-join' : ''}`} data-placement={r.placement}>
@@ -486,7 +508,7 @@ function Lobby({ kind, game, daa, current, onStart }) {
             <span className="cs-lob-top"><b className="cs-lob-stake cs-mono">{l.stake}</b><span className={`cs-lob-status cs-lob-${r.placement}`}>{l.status}</span></span>
             <span className="cs-lob-meta">{l.time ? <span>{l.time}</span> : null}<span className="cs-lob-pair"><span className="cs-lob-k">{sw ? 'Holder' : 'Opened by'}</span>{l.creator ? <ChainId value={l.creator} kind="pubkey" /> : <span className="cs-mono">unknown</span>}</span><span className="cs-lob-pair"><span className="cs-lob-k">Covenant</span><ChainId value={r.covenant_id} kind="id" /></span></span>
           </span>
-          <span className={`cs-btn ${l.joinable || (ev && l.action === 'Enter') ? 'cs-btn-solid' : 'cs-btn-ghost'} cs-btn-sm cs-lob-go`}>{l.action}</span>
+          <span className={`cs-btn ${l.joinable ? 'cs-btn-solid' : 'cs-btn-ghost'} cs-btn-sm cs-lob-go`}>{l.action}</span>
         </Link>
       </li>
     );
@@ -502,25 +524,26 @@ function Lobby({ kind, game, daa, current, onStart }) {
       <div className="cs-lob-head">
         <div>
           <p className="cs-label">{listSectionLabel(kind)}, read from the chain</p>
-          <h2 className="cs-lob-title">{ev ? 'Live events' : sw ? 'Switches' : 'Open tables'}</h2>
+          <h2 className="cs-lob-title">{ev ? 'Events' : sw ? 'Switches' : tic ? 'Matches' : 'Open tables'}</h2>
         </div>
         {/* no built-in create button; new events are made in Studio. */}
       </div>
-      <p className="cs-fine">{ev ? 'Enter any event that is open for deposits. Each entry is signed in your wallet, checked against the covenant on Kaspa, and then sent.' : sw ? 'Every switch on chain, with the time left before the heir can be paid.' : 'Join any open table with the same deposit as its opener.'}</p>
+      <p className="cs-fine">{ev ? 'New deposits are closed. Choose an event to review its history and available actions.' : sw ? 'Check each listed switch and when the heir can be paid.' : tic ? 'New matches and joins are closed. Open an existing match to check its status.' : 'Check the deposit, move reserve and network fee before joining an eligible table.'}</p>
       {ev ? (
         <>
-          {group('Open for entries', [...open, ...live.filter((r) => Number(r.state?.phase) === 0)], 'No event is open here.')}
+          {group('Deposits closed', [...open, ...live.filter((r) => Number(r.state?.phase) === 0)], 'No events in this stage.')}
           {group('Settling', live.filter((r) => Number(r.state?.phase) !== 0), 'Nothing is settling.')}
         </>
       ) : (
         <>
-          {group(sw ? 'Armed' : 'Waiting for an opponent', sw ? [...open, ...live] : open.filter((r) => !ticBelowMinimum(kind, r)), sw ? 'No switch yet.' : 'No open table here.')}
+          {group(sw ? 'Armed' : tic ? 'Unmatched' : 'Waiting for an opponent', sw ? [...open, ...live] : open.filter((r) => !ticBelowMinimum(kind, r)), sw ? 'No switch yet.' : tic ? 'No unmatched games.' : 'No open table here.')}
           {sw ? null : group('In play', live, 'No match in play right now.')}
           {/* Old tic tac toe coins opened below the 1 KAS script minimum: shown for the record, never as open tables. */}
           {!sw && open.some((r) => ticBelowMinimum(kind, r)) ? group('Below the 1 KAS minimum, cannot be joined', open.filter((r) => ticBelowMinimum(kind, r)), '') : null}
         </>
       )}
-      {done.length ? group('Finished, payout open', done, '') : null}
+      {review.length ? group('Check status', review, '') : null}
+      {done.length ? group(ev ? 'Closed events' : tic ? 'Finished matches' : 'Finished, payout open', done, '') : null}
     </section>
   );
   return sw ? <div className="cs-sw-grid">{lobby}<SwitchSummary rows={[...open, ...live]} daa={daa} onStart={onStart} /></div> : lobby;
@@ -535,8 +558,8 @@ function InstanceList({ kind, game, compact = false, current }) {
       <Link to={sitePath(kind, r.covenant_id)} className={`cs-inst${r.covenant_id === current ? ' cs-inst-on' : ''}`} data-placement={r.placement}>
         <MiniBoard kind={kind} state={r.state} />
         <span className="cs-inst-main">
-          <span className="cs-inst-phase"><span className={`cs-live-dot cs-dot-${r.placement}`} aria-hidden="true" />{phaseLabel(kind, r)}</span>
-          <span className="cs-inst-value">{kasText(r.current_coin?.value_sompi) || '0 KAS'}{feePercent(r.fee_bps) ? `, fee ${feePercent(r.fee_bps)}` : ''}</span>
+          <span className="cs-inst-phase"><span className={`cs-live-dot cs-dot-${r.placement}`} aria-hidden="true" />{sitePhaseLabel(kind, r)}</span>
+          <span className="cs-inst-value">{kasText(r.current_coin?.value_sompi) || 'Unavailable'}{feePercent(r.fee_bps) ? `, fee ${feePercent(r.fee_bps)}` : ''}</span>
           <span className="cs-inst-id"><ChainId value={r.covenant_id} kind="id" /></span>
         </span>
         <span className="cs-inst-go" aria-hidden="true">→</span>
@@ -553,27 +576,32 @@ function InstanceList({ kind, game, compact = false, current }) {
   );
 }
 
-function HowTab({ kind, game }) {
+function HowTab({ kind, row }) {
+  const bps = row?.fee_bps ?? row?.state?.fee_bps ?? row?.ctor_values?.fee_bps;
+  const rate = safeUint(bps) !== null ? feePercent(bps) : '';
   const copy = SITE_COPY[kind];
+  const steps = legacyBoard(kind, row) ? [
+    ['Original match', 'Check the indexed coin on the board and follow its history under Transactions.'],
+    ['Waiting', 'This version cannot take a second player. The opener can cancel an unmatched game.'],
+    ['In play', 'The original move fee limit is too low for the current network. Covex cannot prepare new moves on this version.'],
+    ['Finished', 'If the match already has a result, check the remaining coin before requesting the payout.'],
+  ] : copy.how;
   return (
     <div className="cs-how">
       <ol className="cs-how-steps">
-        {copy.how.map(([t, d], n) => (
-          <li key={t} className="cs-how-step" style={{ '--i': n }}>
-            <span className="cs-how-n">{n + 1}</span>
+        {steps.map(([t, d], n) => (
+          <li key={t} className="cs-how-step">
+            <span aria-hidden="true" className="cs-how-n">{n + 1}</span>
             <h3>{t}</h3>
             <p>{d}</p>
           </li>
         ))}
       </ol>
-      <section className="cs-panel cs-payout" aria-label="Payout">
-        <p className="cs-label">Payout</p>
-        <p className="cs-panel-lede">{copy.payout}</p>
-        <ul className="cs-facts">
-          <li>Fee: {feeRangeText(kind, game?.fee)}, set by the event creator when the event was published. {feeVaultLine(kind)}</li>
-          <li>Every step and payout is a Kaspa transaction the covenant checks. Covex does not decide the outcome.</li>
-          <li>Keyless steps (claims, timeouts, triggers, settles and payouts) are sent automatically by the payout sender, after the same engine check.</li>
-        </ul>
+      <section className="cs-payout" aria-label="Payout">
+        <h3>Payout</h3>
+        <p>{copy.payout}</p>
+        <p>{rate ? `The listed event fee is ${rate}.` : 'Check the event fee on the original contract.'} Network fees are separate.</p>
+        <p>Some steps need no signature. A deadline alone never confirms a payout. Verify the transaction on Kaspa.</p>
       </section>
     </div>
   );
@@ -590,7 +618,7 @@ function HistoryTab({ row, history }) {
               <span className="cs-history-n cs-mono">{history.hops.length - n}</span>
               <span className="cs-history-main">
                 <ExplorerLink kind="txid" value={h.tx_id} network={h.network ?? row?.network ?? 'mainnet'}><ChainId value={h.tx_id} kind="txid" copy={false} /></ExplorerLink>
-                <span>{h.tx_id === row.genesis_tx_id ? 'Created' : n === 0 ? 'Current coin' : 'Move'}, {kasText(h.value) || '0 KAS'}, {h.inputs} in, {h.outputs} out</span>
+                <span>{h.tx_id === row.genesis_tx_id ? 'Created' : n === 0 ? 'Last indexed coin' : 'Move'}, {kasText(h.value) || 'Unavailable'}, {h.inputs} in, {h.outputs} out</span>
               </span>
               <span className="cs-history-time">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
             </li>
@@ -604,141 +632,42 @@ function HistoryTab({ row, history }) {
   );
 }
 
-const SOURCE_OF = { price_event: ['price_event.sil', 'price_receipt.sil'], pool_event: ['pool_event.sil', 'pool_receipt.sil'], guess_cent: ['guess_pips.sil', 'guess_cent.sil', 'guess_receipt.sil'], tic_match: ['tic_match.sil'], connect4: ['connect4.sil', 'fee_vault.sil'], checkers: ['checkers.sil', 'fee_vault.sil'], dead_switch: ['dead_switch.sil', 'fee_vault.sil'] };
-
-async function sha256Hex(text) {
-  if (!globalThis.crypto?.subtle) return '';
-  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function SourceView({ kind }) {
-  const files = SOURCE_OF[kind] || [];
-  const [file, setFile] = useState(files[0]);
-  const [src, setSrc] = useState({ text: '', sha: '', error: '' });
-  const [pins, setPins] = useState(null);
-  useEffect(() => {
-    fetch('/covenant-src/manifest.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then(setPins).catch(() => setPins(null));
-  }, []);
-  useEffect(() => {
-    if (!file) return undefined;
-    let dead = false;
-    setSrc({ text: '', sha: '', error: '' });
-    fetch(`/covenant-src/${file}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('missing'))))
-      .then(async (text) => { const sha = await sha256Hex(text); if (!dead) setSrc({ text, sha, error: '' }); })
-      .catch(() => { if (!dead) setSrc({ text: '', sha: '', error: 'The source file could not be read.' }); });
-    return () => { dead = true; };
-  }, [file]);
-  const pin = pins?.files?.[file];
-  return (
-    <div className="cs-src">
-      <div className="cs-src-tabs" role="tablist" aria-label="Contract files">
-        {files.map((f) => <button key={f} type="button" role="tab" aria-selected={f === file} className={`cs-src-tab${f === file ? ' cs-src-tab-on' : ''}`} onClick={() => setFile(f)}>{f}</button>)}
-      </div>
-      <p className="cs-fine cs-mono cs-break">
-        sha256 {src.sha || '...'}{pin && src.sha ? (pin === src.sha ? '  matches the published source' : '  differs from the published source') : ''}
-      </p>
-      <pre className="cs-code">{src.error || src.text || 'Loading...'}</pre>
-    </div>
-  );
-}
-
-function TerminalTab({ kind, game, row }) {
-  const t = game?.tables?.[0] || {};
-  const lines = row ? [
-    ['covenant_id', row.covenant_id],
-    ['script hash', row.template_hash || t.template_hash || ''],
-    ['genesis_tx', row.genesis_tx_id],
-    ['coin', `${row.current_coin?.tx_id}:${row.current_coin?.index}`],
-    ['address', row.current_coin?.address || ''],
-    ['value', kasText(row.current_coin?.value_sompi)],
-    ['unspent', String(row.current_coin?.unspent)],
-    ['script', `${Math.round(String(row.redeem_hex || '').length / 2)} bytes`],
-    ['fee_bps', String(row.fee_bps ?? '')],
-  ] : [
-    ['contract', t.contract || ''],
-    ['code hash', t.template_hash || 'one compile (constants in the code)'],
-    ['entries', (t.move_entries || []).join(', ')],
-    ['join', t.join_entry || ''],
-    ['state', (t.state_fields || []).join(', ')],
-    ['ctor', (t.public_ctor || []).join(', ')],
-    ['fee.chain', contractFeeText(kind)],
-    ['fee.site', `${feeRangeText(kind, game?.fee)}, set by the event creator at publish; paid into the fee vault of the event's original creator`],
-    ['listing', 'unspent coins with a covenant id, checked on the node'],
-    ['live', `${(game?.waiting || []).length} waiting, ${(game?.active || []).length} ${EVENT_KIND_SET.has(kind) || kind === 'dead_switch' ? 'live' : 'in play'}, ${(game?.finished || []).length} finished`],
-  ];
-  return (
-    <div className="cs-term-wrap">
-      <div className="cs-term" role="region" aria-label="Terminal">
-        <div className="cs-term-bar" aria-hidden="true"><span /><span /><span /><em>{row ? `covex instance ${shortId(row.covenant_id)}` : `covex event ${kind}`}</em></div>
-        <pre className="cs-term-body">{lines.map(([k, v]) => `${k.padEnd(12, ' ')} ${v}`).join('\n')}</pre>
-      </div>
-      {row ? (
-        <section className="cs-panel" aria-label="Script and state">
-          <div className="cs-panel-head"><p className="cs-label">Redeem script, hex</p><CopyText text={row.redeem_hex} /></div>
-          <pre className="cs-code cs-code-hex">{row.redeem_hex}</pre>
-          <p className="cs-label cs-label-gap">State on chain</p>
-          <pre className="cs-code">{JSON.stringify(row.state, null, 2)}</pre>
-          {row.ctor_values ? <><p className="cs-label cs-label-gap">Constructor values</p><pre className="cs-code">{JSON.stringify(row.ctor_values, null, 2)}</pre></> : null}
-        </section>
-      ) : null}
-      <section className="cs-panel" aria-label="SilverScript source">
-        <p className="cs-label">SilverScript source</p>
-        <SourceView kind={kind} />
-      </section>
-    </div>
-  );
-}
-
-
-/** A covenant id that is not in the live list: say what this browser knows (cancelled, paid,
- *  just sent) before falling back to the plain message. Re-reads the remembered step every few
- *  seconds so a pending step turns into the live coin or the plain message by itself. */
-function GoneCoin({ kind, game, covenantId }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 3000); return () => clearInterval(t); }, []);
+// A browser record can locate a transaction. Only a fresh complete node
+// lookup can show that the last indexed output was spent. Neither proves
+// that a particular recipient was paid or rules out a successor output.
+function GoneCoin({ kind, game, covenantId, spent = false, refresh }) {
+  const refreshStatus = useContext(TemplateRead);
   const rec = lastCoinAction(covenantId);
-  const st = coinActionState(rec, now);
-  const sw = kind === 'dead_switch';
-  const what = sw ? 'switch' : isPlayGame(kind) ? 'game' : 'coin';
-  const txLink = rec ? <ExplorerLink kind="txid" value={rec.txId} network={rec.network ?? 'mainnet'} className="cs-mono"><ChainId value={rec.txId} kind="txid" copy={false} /></ExplorerLink> : null;
-  if (st === 'ended') {
-    const cancelled = rec.action === 'cancel';
-    const label = cancelled ? 'Cancelled' : rec.action === 'trigger' ? 'Paid to the heir' : 'Finished';
-    const exact = (n) => `${(Number(n) / 1e8).toLocaleString('en-US', { maximumFractionDigits: 8 })} KAS`;
-    const money = rec.paidSompi ? `${exact(rec.paidSompi)} went ${cancelled ? 'back to the holder' : rec.action === 'trigger' ? 'to the heir' : 'to the receiver'}${rec.feeSompi ? ` and ${exact(rec.feeSompi)} (the event fee) to the event fee vault` : ''}.` : '';
-    return (
-      <section className="cs-panel cs-panel-wide cs-gone" role="status" data-gone="ended">
-        <div className="cs-panel-head"><p className="cs-label">{label}</p><span className="cs-badge cs-badge-finished">{cancelled ? 'Cancelled' : 'Finished'}</span></div>
-        <p className="cs-panel-lede">This {what} is {cancelled ? 'cancelled' : 'finished'} and its coin is spent, so it is no longer listed. {money}</p>
-        <dl className="cs-ids">
-          <div><dt>{cancelled ? 'Cancel' : 'Payout'}</dt><dd>{txLink}</dd></div>
-          <div><dt>Covenant</dt><dd><ChainId value={covenantId} kind="id" /></dd></div>
-        </dl>
-        <Link to={sitePath(kind)} className="cs-btn cs-btn-ghost">All {game.title} instances</Link>
-      </section>
-    );
-  }
-  if (st === 'pending') {
-    const step = rec.action === 'check_in' ? 'check in' : rec.action.replace(/_/g, ' ');
-    return (
-      <section className="cs-panel cs-panel-wide cs-gone" role="status" data-gone="pending" aria-busy="true">
-        <div className="cs-panel-head"><p className="cs-label">Sent, waiting for the node</p><span className="cs-badge cs-badge-waiting">Pending</span></div>
-        <p className="cs-panel-lede">Your {step} was sent. The new coin of this {what} shows here once the node lists it, usually within a minute. Nothing else to sign.</p>
-        <dl className="cs-ids">
-          <div><dt>Sent</dt><dd>{txLink}</dd></div>
-          <div><dt>Covenant</dt><dd><ChainId value={covenantId} kind="id" /></dd></div>
-        </dl>
-      </section>
-    );
-  }
+  const tx = typeof rec?.txId === 'string' && /^[a-f0-9]{64}$/i.test(rec.txId) &&
+    (!rec.network || rec.network === 'mainnet') ? rec.txId : null;
   return (
-    <section className="cs-panel cs-panel-wide cs-gone" role="status" data-gone="unknown">
-      <p className="cs-label">Not in the live list</p>
-      <p className="cs-panel-lede">The covenant <ChainId value={covenantId} kind="id" /> is not listed as an unspent {game.title} coin right now. It may be {sw ? 'cancelled, paid to the heir,' : 'spent, finished and paid,'} or not confirmed yet.</p>
-      <Link to={sitePath(kind)} className="cs-btn cs-btn-ghost">All {game.title} instances</Link>
+    <section className="cs-panel cs-panel-wide cs-gone" role="status" data-gone={spent ? 'spent' : 'unknown'}>
+      <h2 className="cs-label">{spent ? 'Last indexed output spent' : 'Balance unavailable'}</h2>
+      <p className="cs-panel-lede">{spent
+        ? 'The last indexed coin has been consumed. Check the transaction for a new output and the amounts each recipient received.'
+        : 'No current coin could be verified for this covenant. Check your transaction before trying again.'}</p>
+      {tx && <p className="cs-fine">This browser saved a transaction ID. Confirmation and payment still need to be checked.</p>}
+      <dl className="cs-ids">
+        {tx && <div><dt>Saved ID</dt><dd><ExplorerLink kind="txid" value={tx} network="mainnet" className="cs-mono"><ChainId value={tx} kind="txid" copy={false} /></ExplorerLink></dd></div>}
+        <div><dt>Covenant</dt><dd><ChainId value={covenantId} kind="id" /></dd></div>
+      </dl>
+      <div className="flex flex-wrap gap-3">
+        {!spent && <button type="button" className="cs-btn cs-btn-ghost" onClick={() => { refreshStatus?.(); refresh?.(); }}>Refresh balance</button>}
+        <Link to="/tool" className="cs-btn cs-btn-ghost">Offline recovery tool</Link>
+        {game ? <Link to={sitePath(kind)} className="cs-btn cs-btn-ghost">All {game.title} instances</Link> : <Link to="/" className="cs-btn cs-btn-ghost">Back to Explore</Link>}
+      </div>
     </section>
+  );
+}
+
+export function RemovedTemplateStatus({ kind, covenantId, spent, refresh }) {
+  return (
+    <main className="cs-site" style={{ '--cs-accent':'#49EACB' }}>
+      <div className="mx-auto max-w-3xl px-4 py-24">
+        <h1 className="mb-6 text-2xl font-semibold">Covenant status</h1>
+        <GoneCoin kind={kind} covenantId={covenantId} spent={spent} refresh={refresh} />
+      </div>
+    </main>
   );
 }
 
@@ -747,8 +676,8 @@ export default function CovenantSite() {
   const kind = siteKindOf(params.kind);
   const covenantId = params.covenantId ? String(params.covenantId).toLowerCase() : '';
   const [search] = useSearchParams();
-  const { hash: urlHash } = useLocation();
-  const { body, loading, error } = useTemplates();
+  const { hash: urlHash, key: locationKey } = useLocation();
+  const { body, loading, error, clock, refresh } = useTemplates();
   const games = useMemo(() => siteGames(body), [body]);
   const gameAll = games.find((g) => g.key === kind) || null;
   // v8: ?event=<listing id> shows one creator's event: its lobby lists only games paying its vault.
@@ -769,35 +698,46 @@ export default function CovenantSite() {
     return { ...gameBase, waiting: (gameBase.waiting || []).map(add), active: (gameBase.active || []).map(add) };
   }, [gameBase, coinDaa, kind]);
   const row = useMemo(() => (game ? findRow(game, covenantId) : null), [game, covenantId]);
-  const daa = useLiveDaa(body?.virtual_daa_score);
+  const { daa:estimate, nowMs } = useGameClock(clock, 250);
+  const degraded = body?.registry_error || body?.degraded || body?.complete === false ||
+    body?.node_read === false || (body?.network !== undefined && body.network !== 'mainnet') ||
+    game?.tables?.some(t => t.instances_error);
+  const daa = degraded ? null : estimate;
   // Details is the fixed control at the top right now, so the bar leaves it out.
   const tabs = siteTabLabels(kind, { instance: !!covenantId }).filter(([id]) => id !== 'terminal').filter(([id]) => id !== 'create');
   const homeTab = covenantId ? 'play' : 'games';
   // ?tab= wins; a #details (or #create, #how, #history) fragment names a tab too.
   const urlTab = search.get('tab') || tabFromHash(urlHash) || null;
-  const [tabState, setTabState] = useState(urlTab || homeTab);
-  useEffect(() => { if (urlTab) setTabState(urlTab); }, [urlTab]);
+  const [choice, setChoice] = useState(null);
+  const tabState = choice?.key === locationKey ? choice.tab : urlTab || homeTab;
   const tab = tabs.some(([id]) => id === tabState) ? tabState : homeTab;
   const history = useChainHistory(row, !!row && (tab === 'history' || kind === 'dead_switch'));
   // The tab lives in the URL for sharing, written with replaceState so the shell's
   // scroll-to-top on every router navigation does not throw the reader back to the hero.
   const go = useCallback((id) => {
-    setTabState(id);
+    setChoice({ key: locationKey, tab: id });
     if (typeof window === 'undefined') return;
     const u = new URL(window.location.href);
-    if (id === (window.location.pathname.split('/').filter(Boolean).length > 3 ? 'play' : 'games')) u.searchParams.delete('tab'); else u.searchParams.set('tab', id);
+    if (id === homeTab) u.searchParams.delete('tab'); else u.searchParams.set('tab', id);
     u.hash = '';
     window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}`);
-    window.requestAnimationFrame(() => document.getElementById('cs-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  }, []);
-  // A shared ?tab=create (or Details) link should open on the form, not the hero.
+    // A sticky tab can already be in view while the new panel starts
+    // above it. Target the panel and respect the measured scroll padding.
+    window.requestAnimationFrame(() => document.getElementById('cs-tab-panel')?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    }));
+  }, [homeTab, locationKey]);
+  // Visit a shared tab once. A new copy of the indexed row arrives on
+  // every poll, even when the user has since scrolled back to the hero.
+  const hasGame = !!game;
   useEffect(() => {
-    if (!urlTab || !game) return undefined;
+    if (!urlTab || !hasGame) return undefined;
     const t = window.requestAnimationFrame(() => {
-      document.getElementById('cs-tabs')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      document.getElementById('cs-tab-panel')?.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
     return () => window.cancelAnimationFrame(t);
-  }, [urlTab, game, covenantId]);
+  }, [urlTab, hasGame, locationKey]);
   // The tab bar scrolls sideways on a phone. Keep the active tab fully inside it on first paint
   // (including a #details or ?tab= link) and on every switch. Only the bar moves, never the page.
   useEffect(() => {
@@ -805,12 +745,15 @@ export default function CovenantSite() {
     return watchTabBar(document.querySelector('.cs-tabs-in'));
   }, [tab, game]);
   const rows = allRows(game);
-  const counts = heroCounts(kind, rows); // Live leaves out a stuck coin the script refuses
+  const counts = heroCounts(kind, GAME_KIND_SET.has(kind)
+    ? rows.filter(r => templateSettlement(kind, r, true)?.state === 'available' && (!legacyBoard(kind, r) || r.placement === 'finished'))
+    : rows); // Live leaves out a stuck coin the script refuses
   const accent = siteAccentOf(SITE_COPY[kind]?.accent);
 
   const [top, setTop] = useState(0);
   const [tabsH, setTabsH] = useState(0);
   useEffect(() => {
+    const footer = document.querySelector('footer.site-footer');
     const measure = () => {
       const h = document.querySelector('.site-header');
       const cs = h ? getComputedStyle(h) : null;
@@ -820,12 +763,25 @@ export default function CovenantSite() {
       const nextTabsH = tabsEl ? Math.round(tabsEl.getBoundingClientRect().height) : 0;
       setTabsH(nextTabsH);
       const site = document.querySelector('.cs-site');
-      const backH = site ? (parseFloat(getComputedStyle(site).getPropertyValue('--cs-back-h')) || 52) : 52;
+      // A short guide still needs enough scroll range to move its hero
+      // clear of the sticky controls. Count any visible footer only once.
+      site?.style.setProperty('--cs-footer-h', `${Math.floor(footer?.getBoundingClientRect().height || 0)}px`);
+      const measured = site && parseFloat(getComputedStyle(site).getPropertyValue('--cs-back-h'));
+      const backH = Number.isFinite(measured) ? measured : 52;
       document.documentElement.style.scrollPaddingTop = `${headerH + backH + nextTabsH + 8}px`;
     };
     measure();
+    // The responsive header can finish changing after the resize event.
+    // Reconcile both rows before computing the space for a focused action.
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const header = document.querySelector('.site-header');
+    const tabsEl = document.getElementById('cs-tabs');
+    if (header) observer?.observe(header);
+    if (tabsEl) observer?.observe(tabsEl);
+    if (footer) observer?.observe(footer);
     window.addEventListener('resize', measure);
     return () => {
+      observer?.disconnect();
       window.removeEventListener('resize', measure);
       document.documentElement.style.scrollPaddingTop = '';
     };
@@ -835,6 +791,9 @@ export default function CovenantSite() {
     return () => clearPageTitleOverride();
   }, [game, row, kind]);
 
+  if (covenantId && !loading && !game && (EVENT_KIND_SET.has(kind) || kind === 'tic_match')) {
+    return <RemovedTemplateStatus kind={kind} covenantId={covenantId} refresh={refresh} />;
+  }
   if (params.kind === 'chess') return <Navigate to="/studio/games/chess" replace />;
   if (!kind) return <Navigate to="/" replace />;
   if (params.kind !== kind) return <Navigate to={`${sitePath(kind, covenantId)}${search.toString() ? `?${search}` : ''}`} replace />;
@@ -844,18 +803,23 @@ export default function CovenantSite() {
   if (moved && !loading && rows.length === 0 && (game.legacy || []).length === 0) return <Navigate to={game.movedTo} replace />;
 
   return (
-    <main className="cs-site" data-site-kind={kind} data-theme={siteThemeOf(kind)} data-board-game={isBoardGame(kind) ? '1' : undefined} style={{ '--cs-accent': accent, '--cs-top': `${top}px`, '--cs-tabs-h': `${tabsH}px` }}>
+    <main className="cs-site" data-site-kind={kind} data-theme={siteThemeOf(kind)} data-template="1" data-board-game={isBoardGame(kind) ? '1' : undefined} style={{ '--cs-accent': accent, '--cs-top': `${top}px`, '--cs-tabs-h': `${tabsH}px` }}>
       <SiteBackBar details={game && (row || eventListing) ? <CovenantDetails kind={row?.kind || kind} row={row} title={eventTitle(kind, row, game)} game={game} /> : null} />
-      {moved ? <p className="cs-moved" role="note"><Link to={game.movedTo}>This game has a new page.</Link> Games opened here before can still be played, finished and claimed here.</p> : null}
+      {moved ? <p className="cs-moved" role="note"><Link to={game.movedTo}>This game has a new page.</Link> Open the original match to check its status and any remaining actions.</p> : null}
       <CoinNote ids={[covenantId, row?.covenant_id, row?.genesis_tx_id]} />
       {!game ? (
         <div className="cs-loading" role="status">
           <span className="cs-skel" />
           <p>{loading ? 'Reading the listed events' : error || 'This covenant is not open here.'}</p>
+          {!loading && <>
+            <p>Check the original transaction and your recovery record before relying on a balance or settlement.</p>
+            <button className="cs-btn" type="button" onClick={refresh}>Check again</button>
+          </>}
         </div>
       ) : (
-        <>
-          <Hero kind={kind} game={game} row={row} daa={daa} counts={counts} onStart={() => go('create')} onLive={() => go(row ? 'play' : 'games')} />
+        <ReadingTime.Provider value={nowMs}>
+          {daa == null && <p className="cs-fine" role="status">Clock unavailable. Showing the last indexed state while we check the chain again.</p>}
+          <Hero kind={kind} game={game} row={row} daa={daa} observation={clock?.nowDaa} counts={counts} onStart={() => go('create')} onLive={() => go(row ? 'play' : 'games')} />
           <nav id="cs-tabs" className="cs-tabs" aria-label={`${game.title} sections`}>
             <div className="cs-tabs-in" role="tablist">
               {tabs.map(([id, label]) => (
@@ -863,22 +827,22 @@ export default function CovenantSite() {
               ))}
             </div>
           </nav>
-          <div className="cs-body" role="tabpanel">
-            {covenantId && !row ? <GoneCoin kind={kind} game={game} covenantId={covenantId} /> : null}
-            {tab === 'play' && (!covenantId || row) ? <PlayTab kind={kind} game={game} row={row} daa={daa} history={history} onStart={() => go('create')} /> : null}
+          <div className="cs-body" role="tabpanel" id="cs-tab-panel">
+            {covenantId && !row ? <GoneCoin kind={kind} game={game} covenantId={covenantId} refresh={refresh} /> : null}
+            {tab === 'play' && (!covenantId || row) ? <PlayTab kind={kind} game={game} row={row} daa={daa} observedDaa={daa == null ? null : clock.nowDaa} refresh={refresh} history={history} onStart={() => go('create')} /> : null}
             {tab === 'create' ? (
               <section className="cs-panel cs-panel-create" aria-label="New events" data-create-retired="1">
                 <p className="cs-label">New events are made in Studio</p>
-                <p className="cs-fine">This page is kept so everything opened here before can still be played, finished, refunded and claimed. Nothing new can be opened from it. To make an event, write its covenant and its interface in Studio.</p>
-                <p><Link to="/sandbox" className="cs-btn cs-btn-solid">Open Studio</Link></p>
+                <p className="cs-fine">Open an existing event to check its history and remaining actions. To make a new event, write its covenant and interface in Studio.</p>
+                <p><Link to="/studio" className="cs-btn cs-btn-solid">Open Studio</Link></p>
               </section>
             ) : null}
-            {tab === 'how' ? <HowTab kind={kind} game={game} /> : null}
+            {tab === 'how' ? <HowTab kind={kind} row={row} /> : null}
             {tab === 'games' || tab === 'play' ? <CreatorFeePanel kind={kind} rows={rows} /> : null}
             {tab === 'games' ? <Lobby kind={kind} game={game} daa={daa} current={row?.covenant_id} onStart={() => go('create')} /> : null}
             {tab === 'history' && row ? <HistoryTab row={row} history={history} /> : null}
           </div>
-        </>
+        </ReadingTime.Provider>
       )}
     </main>
   );

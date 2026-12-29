@@ -1,12 +1,13 @@
 import { tierKeyFor } from '../lib/tierPalette.js';
 import { DiscoveryCard, DiscoveryTools, SavedFilter } from './DiscoveryTools.jsx';
-import { mainnetCreator } from '../lib/eventDiscovery.js';
+import { listingPage, mainnetCreator, mergeListingRows } from '../lib/eventDiscovery.js';
 import { readNowDaaFromStatus, isNowDaaUsable } from '../lib/composer/nowDaa.js';
 import { useEventDiscovery } from '../lib/useEventDiscovery.js';
 import CreatorEventCard from '../sites/CreatorEventCard.jsx'; // Studio events in the one events list
-import { useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
+import { currentListing, useCreatorEvents } from '../lib/platform/useCreatorEvents.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { syncHeaderScroll } from '../lib/scrollToHash.js';
 import { ChainId } from '../components/ChainId.jsx';
 import MotionStaggerGrid from '../components/MotionStaggerGrid';
 
@@ -36,9 +37,10 @@ import AutoLoadSentinel from '../components/AutoLoadSentinel.jsx';
 const countExplorerCards = () => (typeof document === 'undefined' ? 0 : document.querySelectorAll('#explorer-results a[href^="/covenant/"]').length);
 import CovenantCardSkeleton from '../components/ui/CovenantCardSkeleton';
 import { Button } from '../components/ui/Button';
-import { readCovenantsResponse, formatHoldingKas } from '../lib/explorerResponse';
+import { formatHoldingKas } from '../lib/explorerResponse';
+import { usePlacementClock } from '../lib/usePlacementClock.js';
 import { ACTIVE_PLACEMENT_RANKS, sortExplorerCovenants } from '../lib/explorerSort.js';
-import { applyCreatorPlacement, creatorAddressOf, isGenericExploreTitle, lookupCreatorPlacements, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
+import { applyCreatorPlacement, creatorAddressOf, currentCreatorPlacements, isGenericExploreTitle, lookupCreatorPlacements, readPlacementStatus, publishedSiteTvl, chainTvlKas, sortPublicEvents, uniqueExploreRows } from '../lib/eventOrder.js';
 import { EMPTY_MARK } from '../siteRules.js';
 
 import { useLiveBalances } from '../lib/useLiveBalances';
@@ -78,9 +80,10 @@ import {
   overlayStatusOnStudioLive,
 } from '../lib/eventLifecycle.js';
 import { adaptLegacyStudioDocument } from '../lib/studioDocument.js';
-import { readStudioConfigByAlias } from '../lib/studioConfigAlias.js';
+import { readStudioConfigByAlias, studioConfigAliases, studioConfigIds } from '../lib/studioConfigAlias.js';
 import { exploreAllowed } from '../lib/exploreAllowlist.js';
-import { exploreEventListed, useExploreEvents } from '../lib/exploreEvents.js';
+import { explorePageKey, exploreRowId, matchesExploreId } from '../lib/explorePageKey.js';
+import { exploreEventListed, listedPageId, useExploreEvents } from '../lib/exploreEvents.js';
 import { exploreCardHits } from '../lib/exploreCardSearch.js'; // search finds the cards the grid shows
 import { coverFactsFromRow } from '../lib/studioCover.jsx';
 
@@ -166,11 +169,13 @@ const MARKET_POOLS = {
     black_address: 'kaspa:ppmnvkfy5srd0gqjfgq4wvxzmpq6me45uwzyl0e535gsx9nx9626vd0gjzt36',
   },
 };
+// Only output zero has an implicit bare spelling. Never discard an
+// explicit sibling index when looking up art, house rules or metadata.
 function bareTx(id) {
-  return String(id || '').split(':')[0];
+  return explorePageKey(id)?.key || '';
 }
 function isClosedPlayEvent(c) {
-  const id = bareTx(c && c.tx_id);
+  const id = exploreRowId(c);
   if (!id) return false;
   if (MARKET_PAIR_HIDDEN_TX.has(id) || MARKET_PAIR_HIDDEN_TX.has(c.tx_id)) return true;
   const ct = String(c?.covenant_type || '').toLowerCase();
@@ -180,7 +185,7 @@ function isClosedPlayEvent(c) {
 }
 
 function isHiddenMarketPair(c, catalog) {
-  const id = bareTx(c && c.tx_id);
+  const id = exploreRowId(c);
   if (!id) return false;
   if (MARKET_PAIR_HIDDEN_TX.has(c.tx_id) || MARKET_PAIR_HIDDEN_TX.has(id)) return true;
   if (catalog) {
@@ -192,13 +197,13 @@ function isHiddenMarketPair(c, catalog) {
   return false;
 }
 function isPublishedExploreSite(c) {
-  const id = bareTx(c && c.tx_id);
+  const id = exploreRowId(c);
   if (id && HOUSE_COVENANT_IDS.has(id)) return false;
   return c?.has_custom_ui === true || c?.custom_ui_source === 'creator';
 }
 
 function explorerDisplayName(c, catalog) {
-  const id = bareTx(c && c.tx_id);
+  const id = exploreRowId(c);
   const st = catalog && catalog[id];
   const fromPage = coverTitleFromConfig({
     name: st?.name,
@@ -378,10 +383,7 @@ function fetchMainnetPaidStatus(addr, signal, priority = 1) {
     apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=mainnet`),
     { signal },
     { priority, timeoutMs: 4000 },
-  ).then((paid) => {
-    if (!paid || !paid.ok) return null;
-    return paid.json();
-  }).catch((error) => {
+  ).then((paid) => readPlacementStatus(paid, addr)).catch((error) => {
     if (signal?.aborted || error?.name === 'AbortError') throw error;
     return null;
   });
@@ -525,7 +527,7 @@ function studioCatalogIds(covenants, eventIndex) {
     out.push(id);
   }
   for (const c of covenants || []) {
-    const id = bareTx(c && c.tx_id);
+    const id = exploreRowId(c);
     if (!id || seen.has(id)) continue;
     seen.add(id);
     if (MARKET_PAIR_HIDDEN_TX.has(id)) continue;
@@ -540,7 +542,7 @@ function studioCatalogIds(covenants, eventIndex) {
   flagged.sort((a, b) => b.amount - a.amount || b.ts - a.ts);
   const boards = [];
   for (const c of covenants || []) {
-    const id = bareTx(c && c.tx_id);
+    const id = exploreRowId(c);
     if (!id || !seen.has(id)) continue;
     const kind = `${c?.redeem_kind || ''} ${c?.covenant_type || ''}`.toLowerCase();
     if (/chess_clock|tictactoe_grid/.test(kind) && !out.includes(id) && !boards.includes(id)) boards.push(id);
@@ -596,7 +598,7 @@ const EXPLORE_RETIRED_DEMO_IDS = new Set([
   '092e63d24b0823859d9abadeb3ff7a03f064b0c3d848ae7df8e98caff6215fbf',
   '2b20f536627a7554be076f6bc81705fdfa8e61a4d0e5c708577be6a3e4b5ed22',
 ]);
-// A row renders only once its creator is known, so a house row without
+// Wait for the creator lookup so a Covex listing without
 // creator_addr cannot flash as a card before its detail answers.
 const isHouseRow = (row) => creatorPending(row) || isHouseCovenant(withResolvedCreator(row));
 const fetchCovenantDetail = (id, signal) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal }, { priority: 1, timeoutMs: 5000 })
@@ -613,49 +615,56 @@ function useStudioCatalog(covenants, eventIndex) {
   const [map, setMap] = useState({});
   const [settledKey, setSettledKey] = useState(null);
   const askedRef = useRef(new Set());
-  const key = studioCatalogIds(covenants, eventIndex).join(',');
+  // A detail read can prove a different binding for a legacy bare ID.
+  // Cache by the actual lookup paths so an earlier answer cannot cross
+  // outputs after pagination or a detail refresh.
+  const queue = useMemo(() => {
+    const aliases = studioConfigAliases(covenants);
+    const ids = studioCatalogIds(covenants, eventIndex);
+    const keys = new Map(ids.map(id => [id, studioConfigIds(id, aliases).join('|')]));
+    return { aliases, ids, keys, signature:[...keys.values()].join(',') };
+  }, [covenants, eventIndex]);
   useEffect(() => {
-    const ids = key ? key.split(',').filter(Boolean) : [];
+    const { ids, keys, aliases } = queue;
     const named = new Set(NAMED_STUDIO_COVENANT_IDS);
     // Read once per visit, never from storage: an id already read on this page
     // load is current, anything new is read now with the rest of its wave.
     // Keep only a small wave in the pacer. Retain completed IDs on pagination,
     // never mark a cancelled or throttled lookup as an answered page.
     return listingReads(async signal => {
-      const pending = ids.filter((id) => !named.has(id) && !askedRef.current.has(id));
+      const pending = ids.filter((id) => !named.has(id) && !askedRef.current.has(keys.get(id)));
       for (let i = 0; i < pending.length; i += 4) {
         const need = pending.slice(i, i + 4);
         const recs = {};
         await Promise.all(need.map(async (id) => {
-          const d = await readStudioConfigByAlias(id, (path) => fetchJsonTimed(apiUrl(path), 5000, 2, signal));
+          const d = await readStudioConfigByAlias(id, (path) => fetchJsonTimed(apiUrl(path), 5000, 2, signal), aliases);
           if (signal.aborted) return;
-          recs[id] = d ? (parseStudioConfig(d) || { absent: true }) : { missing: true };
+          recs[keys.get(id)] = d ? (parseStudioConfig(d) || { absent: true }) : { missing: true };
         }));
         if (signal.aborted) return;
-        for (const id of need) if (!recs[id].missing) askedRef.current.add(id);
+        for (const [key, rec] of Object.entries(recs)) if (!rec.missing) askedRef.current.add(key);
         setMap((prev) => ({ ...prev, ...recs }));
       }
-      if (!signal.aborted) setSettledKey(key);
+      if (!signal.aborted) setSettledKey(queue.signature);
     });
-  }, [key]);
+  }, [queue]);
   return useMemo(() => {
-    const ids = key ? key.split(',').filter(Boolean) : [];
     const current = {};
-    for (const id of ids) {
-      if (map[id]) current[id] = map[id];
+    for (const [id, key] of queue.keys) {
+      if (map[key]) current[id] = map[key];
     }
     // Hidden from Object.entries so pool projection does not treat the queue
     // itself as a studio document.
-    Object.defineProperty(current, 'queueKey', { value: key });
+    Object.defineProperty(current, 'queueKey', { value: queue.ids.join(',') });
     // True once every Studio page this list needs has answered on this visit.
-    Object.defineProperty(current, 'settled', { value: settledKey === key });
+    Object.defineProperty(current, 'settled', { value: settledKey === queue.signature });
     // Named published sites are enough to partition Interactive. Extra configs
     // fill in behind first paint so a cold visit is not held on 80 paced reads.
     Object.defineProperty(current, 'ready', {
-      value: STUDIO_PREFETCH_IDS.every((id) => !!map[id]),
+      value: STUDIO_PREFETCH_IDS.every((id) => !!current[id]),
     });
     return current;
-  }, [key, map, settledKey]);
+  }, [queue, map, settledKey]);
 }
 
 function catalogPreviewHtml(catalog, txId) {
@@ -717,7 +726,7 @@ export function marketVolumesFromLiveBalances(pools, liveBalances) {
 export const hasStudioUI = (covenant, catalog) => {
   if (!covenant) return false;
   if (isHiddenMarketPair(covenant, catalog)) return false;
-  const id = bareTx(covenant.tx_id);
+  const id = exploreRowId(covenant);
   const rec = catalog && id ? catalog[id] : null;
   // An empty catalog read is not proof the page is missing. List has_custom_ui
   // still means a published TERMINAL row, and that is enough to show the site.
@@ -900,6 +909,9 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 }
 
 
+// A browser can finish restoring the Studio dialog's scroll position after
+// Back has already mounted Home. Remember just the last shortcut in this tab.
+// Ordinary history, fragments and the visitor's next input stay in charge.
 let shortcutReturn;
 function useProjectShortcuts() {
   const {key,hash} = useLocation();
@@ -927,6 +939,7 @@ function useProjectShortcuts() {
       if (top >= 64 && bottom <= window.innerHeight) return;
       const position = Math.max(0, window.scrollY + top - saved.inset);
       window.scrollTo({top:position, behavior:'instant'});
+      syncHeaderScroll(document);
     };
     // Event cards can arrive after Back has already restored the page.
     const observer = new ResizeObserver(repair);
@@ -965,6 +978,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const [error, setError] = useState(null);
   // Bumped by the error-panel "Try again" button to re-run the covenant-list fetch effect.
   const [reloadKey, setReloadKey] = useState(0);
+  const [retryState, setRetryState] = useState('idle');
+  const retryButton = useRef(null);
+  const retrying = retryState === 'pending';
 
   const firstScreenRef = useRef(null);
   useLayoutEffect(() => {
@@ -974,10 +990,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
     const fit = () => {
       const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
       const top = section.getBoundingClientRect().top + window.scrollY;
-      const next = Math.max(240, Math.ceil(viewport - top));
+      // On a tall phone let the directory follow the content instead of
+      // stretching the distance between creation and discovery.
+      const ceiling = window.innerWidth < 768 ? 644 : window.innerWidth < 1024 ? 780 : 940;
+      const next = Math.max(240, Math.min(ceiling, Math.ceil(viewport - top)));
       const px = `${next}px`;
-      // Fill the first viewport. Let the headline and community link
-      // grow past it on short screens instead of covering the directory.
       if (section.style.minHeight !== px) section.style.minHeight = px;
     };
     const schedule = () => {
@@ -1041,7 +1058,12 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // from stats.total so the Network snapshot card never shows the spent count.
   const [listTotal, setListTotal] = useState(0);
 
-  const [placementByAddress, setPlacementByAddress] = useState({});
+  const [checkedPlacements, setPlacementByAddress] = useState({});
+  const placementNow = usePlacementClock([...covenants, ...Object.values(checkedPlacements)]);
+  const placementByAddress = useMemo(
+    () => currentCreatorPlacements(checkedPlacements, placementNow),
+    [checkedPlacements, placementNow],
+  );
 
   const [marketCatalogueRows] = useState([]);
   const [marketCatalogueVerified] = useState(false);
@@ -1142,20 +1164,21 @@ export default function Explorer({ exploreOnly = false } = {}) {
     const failed = (err) => {
       if (signal.aborted) return;
       setError(readErrorMessage(err));
+      // The status speaks a new failure. Attaching the same text as a
+      // description while the button has focus makes Orca say it twice.
+      setRetryState(document.activeElement === retryButton.current ? 'failed' : 'idle');
       setLoading(false);
     };
     const acceptPage = (data) => {
       if (signal.aborted) return null;
-      const { error: respError, covenants: list, total } = readCovenantsResponse(data);
-      if (respError) {
-        // A 200 carrying {error} is a backend failure, NOT an empty network. Surface it
-        // honestly instead of rendering the "no covenants yet" state over a hidden error.
-        setError(respError);
-        setCovenants([]);
-        setLoading(false);
-        return null;
+      const page = listingPage(data, 0, FETCH_LIMIT, kaspaNetwork);
+      // The retry button disappears on success. Never move a visitor who
+      // continued to another control while waiting for the response.
+      if (retryButton.current && document.activeElement === retryButton.current) {
+        searchInputRef.current?.focus();
       }
-      return { list, total };
+      setRetryState(previous => previous === 'pending' ? 'complete' : 'idle');
+      return page;
     };
     if (showSpentHistory) {
       pacedFetch(buildListUrl(0), { signal }, { priority: 0 })
@@ -1163,9 +1186,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
         .then(data => {
           const page = acceptPage(data);
           if (!page) return;
-          setCovenants(page.list);
-          setListTotal(page.total || page.list.length);
-          setHasMore(page.total > page.list.length);
+          setCovenants(page.rows);
+          setListTotal(page.total);
+          setHasMore(page.more);
           setLoading(false);
         })
         .catch(failed);
@@ -1178,10 +1201,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
         if (!interactivePage) return;
         setInteractiveOffset(0);
         setIndexedOffset(0);
-        setInteractiveHasMore(interactivePage.total > interactivePage.list.length);
+        setInteractiveHasMore(interactivePage.more);
         setIndexedHasMore(false);
-        setCovenants(interactivePage.list);
-        setListTotal(interactivePage.total || interactivePage.list.length);
+        setCovenants(interactivePage.rows);
+        setListTotal(interactivePage.total);
         setHasMore(false);
         setLoading(false);
       })
@@ -1220,17 +1243,18 @@ export default function Explorer({ exploreOnly = false } = {}) {
             _isNew: true,
           };
           const insert = (cov) => setCovenants((prev) => {
-            if (!cov.tx_id) return prev;
-            const existing = prev.find((c) => c.tx_id === cov.tx_id);
+            const id = exploreRowId(cov);
+            if (!id) return prev;
+            const existing = prev.find((c) => exploreRowId(c) === id);
             if (existing && existing.address && !cov.address) return prev;
-            return [cov, ...prev.filter((c) => c.tx_id !== cov.tx_id)].slice(0, 240);
+            return [cov, ...prev.filter((c) => exploreRowId(c) !== id)].slice(0, 240);
           });
           if (d.covenant_id) {
             pacedFetch(apiUrl(`/covenants/${encodeURIComponent(d.covenant_id)}?network=${kaspaNetwork}`), { signal: controller.signal }, { priority: 2 })
               .then((r) => (r.ok ? r.json() : null))
               .then((full) => {
                 const row = full && (full.covenant || full);
-                if (mounted && row && row.tx_id) insert({ ...row, _isNew: true });
+                if (mounted && matchesExploreId(row, d.covenant_id)) insert({ ...row, _isNew: true });
                 else if (mounted) insert(slim);
               })
               .catch(() => { if (mounted) insert(slim); });
@@ -1255,17 +1279,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
       .then(explorerJson)
       .then(data => {
         if (signal?.aborted) return;
-        const more = (Array.isArray(data.covenants) ? data.covenants : []);
-        setCovenants(prev => {
-          const seen = new Set(prev.map(c => c.tx_id));
-          return [...prev, ...more.filter(c => !seen.has(c.tx_id))];
-        });
+        const page = listingPage(data, nextOffset, FETCH_LIMIT, kaspaNetwork);
+        setCovenants(prev => mergeListingRows(prev, page.rows));
         setOffset(nextOffset);
-        setHasMore((data.total || 0) > nextOffset + more.length);
+        setHasMore(page.more);
       })
       .catch((err) => { if (!signal?.aborted) setError(readErrorMessage(err)); })
       .finally(() => { if (!signal?.aborted) setLoadingMore(false); });
-  }, [offset, buildListUrl, hasMore, loadingMore]);
+  }, [offset, buildListUrl, hasMore, loadingMore, kaspaNetwork]);
 
   const loadMoreSection = useCallback((klass) => {
     const isInteractive = klass === 'interactive';
@@ -1279,23 +1300,19 @@ export default function Explorer({ exploreOnly = false } = {}) {
       .then(explorerJson)
       .then(data => {
         if (signal?.aborted) return;
-        const more = Array.isArray(data.covenants) ? data.covenants : [];
-        const append = (prev) => {
-          const seen = new Set(prev.map(c => c.tx_id));
-          return [...prev, ...more.filter(c => !seen.has(c.tx_id))];
-        };
+        const page = listingPage(data, nextOffset, FETCH_LIMIT, kaspaNetwork);
         if (isInteractive) {
           setInteractiveOffset(nextOffset);
-          setInteractiveHasMore((data.total || 0) > nextOffset + more.length);
+          setInteractiveHasMore(page.more);
         } else {
           setIndexedOffset(nextOffset);
-          setIndexedHasMore((data.total || 0) > nextOffset + more.length);
+          setIndexedHasMore(page.more);
         }
-        setCovenants(append);
+        setCovenants(prev => mergeListingRows(prev, page.rows));
       })
       .catch((err) => { if (!signal?.aborted) setError(readErrorMessage(err)); })
       .finally(() => { if (!signal?.aborted) setLoadingMore(false); });
-  }, [interactiveHasMore, indexedHasMore, interactiveOffset, indexedOffset, loadingMore, sectionUrl]);
+  }, [interactiveHasMore, indexedHasMore, interactiveOffset, indexedOffset, loadingMore, sectionUrl, kaspaNetwork]);
 
   // Run the creator-address search path for a given address, on a given network.
   // Shared by the raw-address branch and the KNS-resolved-owner branch.
@@ -1307,7 +1324,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       .then(explorerJson)
       .then(d => {
         if (generation !== searchGeneration.current) return;
-        const matches = Array.isArray(d.covenants) ? d.covenants : [];
+        const matches = listingPage(d, 0, 200, net).rows;
         setSearchResults({ type: 'wallet', query: addr, data: matches });
         if (matches.length === 0) setSearchError(`No covenants found for wallet: ${truncMiddle(addr, 18, 6)}`);
         setSearchLoading(false);
@@ -1446,7 +1463,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       const standing = [];
       const extraFetches = extraIds.map((id) => pacedFetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal }, { priority: 0 })
         .then((r) => (r.ok ? r.json() : {}))
-        .then((d) => d.covenant || null)
+        .then((d) => matchesExploreId(d.covenant, id) ? d.covenant : null)
         .catch(() => null));
       return Promise.all([
         pacedFetch(apiUrl(`/covenants?network=${net}&q=${encodeURIComponent(expanded)}&limit=100`), { signal }, { priority: 0 }).then(explorerJson),
@@ -1454,8 +1471,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
       ])
         .then(([d, ...extra]) => {
           if (generation !== searchGeneration.current) return;
-          const merged = mergeSearchRows(localHits, extra.filter(Boolean), Array.isArray(d.covenants) ? d.covenants : [])
-            .filter((row) => !isOutdatedSearchId(row?.tx_id) && !HOUSE_COVENANT_IDS.has(bareTx(row?.tx_id)) && !isHouseRow(row));
+          const merged = mergeSearchRows(localHits, extra.filter(Boolean), listingPage(d, 0, 100, net).rows)
+            .filter((row) => !idFallback || !/^[a-f0-9]{64}(?::|$)/i.test(term) || matchesExploreId(row, term))
+            .filter((row) => !isOutdatedSearchId(exploreRowId(row)) && !HOUSE_COVENANT_IDS.has(bareTx(row?.tx_id)) && !isHouseRow(row));
           const matches = rankSearchRows(merged, studioCatalogRef.current, term);
           setSearchResults({ type: 'keyword', query: term, data: matches, standing });
           if (matches.length === 0 && standing.length === 0) {
@@ -1497,7 +1515,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
           .then((r) => explorerJson(r, true))
           .then(d => {
             if (generation !== searchGeneration.current) return;
-            if (!d.covenant) return tryNext(i + 1);
+            if (!matchesExploreId(d.covenant, q)) return tryNext(i + 1);
             setSearchResults({ type: 'covenant', data: [d.covenant], query: q });
             setSearchLoading(false);
             return undefined;
@@ -1587,14 +1605,14 @@ export default function Explorer({ exploreOnly = false } = {}) {
     if (projection && ['quarantined', 'unavailable'].includes(projection.publication_section)) {
       return false;
     }
-    if (covenantIsEventPublication(c, studioCatalog[bareTx(c?.tx_id)], eventIndex)
+    if (covenantIsEventPublication(c, studioCatalog[exploreRowId(c)], eventIndex)
       && !projection
       && marketCatalogueVerified) {
       return false;
     }
     return isPublishedCovenantCatalogueEligible(
       c,
-      studioCatalog[bareTx(c?.tx_id)],
+      studioCatalog[exploreRowId(c)],
       hiddenMarketPublicationIndex,
       marketCatalogueVerified,
     );
@@ -1606,7 +1624,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       (paidCreatorRows || []).filter((row) => row?.has_custom_ui === true || row?.custom_ui_source === 'creator'),
       covenants,
     ).filter((row) => !NAMED_STUDIO_COVENANT_IDS.includes(bareTx(row?.tx_id)) && !EXPLORE_RETIRED_DEMO_IDS.has(bareTx(row?.tx_id)) && !isHouseRow(row)),
-    // creatorVersion re-runs the house filter once a pending creator resolves.
+    // Recheck listing eligibility when creatorVersion changes after a lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [covenants, paidCreatorRows, creatorVersion],
   );
@@ -1624,7 +1642,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const notExploreNoise = (c) => !isExploreNoise({
     name: explorerDisplayName(c, studioCatalog),
     hasPage: c?.has_custom_ui === true || c?.custom_ui_source === 'creator' || hasStudioUI(c, studioCatalog) || isPublishedExploreSite(c),
-    description: studioCatalog?.[bareTx(c?.tx_id)]?.description || '',
+    description: studioCatalog?.[exploreRowId(c)]?.description || '',
   });
   const survivingCovenants = (includeRaw ? covenantOnly : covenantOnly.filter((c) => !isOpaqueP2sh(c))).filter(notExploreNoise);
 
@@ -1658,8 +1676,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
   const liveBalances = useLiveBalances(liveBalanceAddrs, kaspaNetwork);
   const [p2shFollow, setP2shFollow] = useState({});
   const followTargetsKey = survivingCovenants
-    .filter((c) => (hasStudioUI(c, studioCatalog) || isPublishedExploreSite(c)) && c.address)
-    .map((c) => `${bareTx(c.tx_id)}:${c.address}`)
+    .filter((c) => exploreRowId(c) && (hasStudioUI(c, studioCatalog) || isPublishedExploreSite(c)) && c.address)
+    .map((c) => `${exploreRowId(c)}:${c.address}`)
     .sort()
     .join('|');
   useEffect(() => {
@@ -1687,7 +1705,9 @@ export default function Explorer({ exploreOnly = false } = {}) {
           if (hop && hop.hop >= 1 && hop.amountSompi > 0n) {
             next[target.id] = {
               txId: hop.txId,
+              index: hop.index,
               address: hop.address,
+              amountSompi: hop.amountSompi,
               kas: Number(hop.amountSompi) / 1e8,
             };
           }
@@ -1733,8 +1753,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // falls back to the server state), so a slow node cannot empty the page. It can
   // only change WHICH covenants fill the tail, and the tail is the spare pool.
   const spentByEither = (c) => {
-    const id = bareTx(c && c.tx_id);
-    const pair = marketVolumes[c.tx_id] || marketVolumes[id];
+    const id = exploreRowId(c);
+    const pair = marketVolumes[id];
     if (pair && Number.isFinite(Number(pair.total)) && Number(pair.total) <= 0) return true;
     const hop = p2shFollow[id];
     if (hop && Number(hop.kas) > 0) return false;
@@ -1778,24 +1798,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
   // PAGE_SIZE and typically the whole fetched batch, and the scroll sentinel appends the next.
   const activeCovenants = liveActive;
   const tvlOf = (c) => chainTvlKas(c);
-  // The account lookup, including owners absent from the raw covenant
-  // index, has its own expiry. Recheck when the tab resumes as well.
-  const [placementNow, setPlacementNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const expiries = [...covenants, ...Object.values(placementByAddress)].map((c) => c?.placement_expires_at)
-      .filter((expiry) => Number.isSafeInteger(expiry) && expiry >= placementNow);
-    if (!expiries.length) return undefined;
-    const wake = () => setPlacementNow(Math.floor(Date.now() / 1000));
-    const delay = Math.min(2_147_483_647, (Math.min(...expiries) + 1) * 1000 - Date.now());
-    const timer = setTimeout(wake, Math.max(1, delay));
-    document.addEventListener('visibilitychange',wake);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange',wake);
-    };
-  }, [covenants, placementByAddress, placementNow]);
   const liveBalanceOf = (c) => {
-    const rec = studioCatalog[bareTx(c && c.tx_id)];
+    const rec = studioCatalog[exploreRowId(c)];
     const lockAddr = rec?.theme?.live_lock?.address;
     const lockLive = lockAddr ? liveBalances[lockAddr] : null;
     if (lockLive && lockLive.status === 'ok') return lockLive;
@@ -1836,7 +1840,8 @@ export default function Explorer({ exploreOnly = false } = {}) {
     .filter((c) => c.interactive && !isClosedPlayEvent(c))
     .map((c) => applyCreatorPlacement(c, placementByAddress));
   // Events deployed from Studio: the same rows, the same tier stamp and the same sort as the rest.
-  const creatorEventRows = creatorEvents.rows.map((row) => applyCreatorPlacement(row, placementByAddress));
+  const creatorEventRows = creatorEvents.rows.map((row) =>
+    currentListing(applyCreatorPlacement(row, placementByAddress), checkedAt, placementNow));
   const listedEvents = uniqueExploreRows(
     sortPublicEvents(
       [...creatorEventRows],
@@ -1844,8 +1849,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
       placementNow,
     ).map((item) => {
       if (item.kind !== 'covenant') return item;
-      const liveTx = studioCatalog[bareTx(item.covenant?.tx_id)]?.theme?.live_lock?.tx_id;
-      return liveTx ? { ...item, catalogLiveTx: liveTx } : item;
+      const id = exploreRowId(item.covenant);
+      if (!id) return item;
+      const liveTx = studioCatalog[id]?.theme?.live_lock?.tx_id;
+      const covenant = id.includes(':') ? { ...item.covenant, tx_id:id } : item.covenant;
+      return { ...item, covenant, catalogLiveTx:liveTx };
     }),
   ).filter((item) => {
     if (item.kind === 'event_template') return true;
@@ -1861,18 +1869,18 @@ export default function Explorer({ exploreOnly = false } = {}) {
     // Explore v4: GET /api/explore/events must name it too (deploy-record + TERMINAL by the deployer).
     if (!exploreEventListed(exploreEvents.ids, item.covenant?.tx_id)) return false;
     // a page that is not a Studio publish and whose coin is spent is not listed.
-    if (isRemovedPage(removedPages, [item.covenant?.tx_id])) return false;
+    if (isRemovedPage(removedPages, listedPageId(exploreEvents.ids, item.covenant?.tx_id))) return false;
     if (!showSpentHistory && PARTICIPATION_CLOSED.has(name)) return false;
     return true;
   });
-  const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents, tipDaa, checkedAt);
+  const directory = useEventDiscovery(true, creatorEvents.rows, listedEvents, tipDaa, checkedAt, placementNow);
   const browseDirectory = activeTab === 'explore';
   const publicEvents = browseDirectory ? directory.rows : listedEvents;
   // A matching listing title is not permission to subscribe to a price feed.
   const [showPrices, setShowPrices] = useState(false);
   const feedSymbols = publicEvents.flatMap((item) => {
     if (item.kind !== 'covenant') return [];
-    const name = explorerDisplayName(item.covenant, studioCatalog?.[bareTx(item.covenant.tx_id)]);
+    const name = explorerDisplayName(item.covenant, studioCatalog);
     const symbol = inferEventFeedSymbol({ name });
     return symbol ? [symbol] : [];
   });
@@ -1884,15 +1892,15 @@ export default function Explorer({ exploreOnly = false } = {}) {
       ? searchResults.data
       : searchResults.data.filter((c) => !isHiddenMarketPair(c, studioCatalog) && catalogueEligible(c));
   // Owner rule: search on Explore never surfaces a row the grid blocks.
-  const allowedSearchCovenants = visibleSearchCovenants.filter((c) => exploreAllowed(c, studioCatalog?.[bareTx(c?.tx_id)]));
+  const allowedSearchCovenants = visibleSearchCovenants.filter((c) => exploreAllowed(c, studioCatalog?.[exploreRowId(c)]));
   // a keyword search also reads the cards the grid shows right now (the same rows, no list of
   // its own), so a card on the page is never answered with No results.
   const searchCardHits = searchResults?.query
     ? exploreCardHits(
       publicEvents,
       searchResults.query,
-      { nameOf: (c) => explorerDisplayName(c, studioCatalog), descriptionOf: (c) => studioCatalog?.[bareTx(c?.tx_id)]?.description || '' },
-      new Set(allowedSearchCovenants.map((c) => bareTx(c?.tx_id))),
+      { nameOf: (c) => explorerDisplayName(c, studioCatalog), descriptionOf: (c) => studioCatalog?.[exploreRowId(c)]?.description || '' },
+      new Set(allowedSearchCovenants.map((c) => exploreRowId(c))),
     )
     : [];
 
@@ -2016,7 +2024,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       </>)}
 
       <div id="explorer-results" tabIndex={-1} onClickCapture={rememberShortcut} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14">
-        <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
+        <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed || !!error}
           home={!exploreOnly} lookup={!browseDirectory}>
           <form
             onSubmit={e=>{
@@ -2148,7 +2156,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                             featured={!!item.designed}
                             plain={!item.designed}
                             uniform
-                            pools={marketVolumes[c.tx_id] || marketVolumes[bareTx(c.tx_id)]}
+                            pools={marketVolumes[exploreRowId(c)]}
                             catalog={studioCatalog}
                             eventIndex={eventIndex}
                             tipDaa={tipDaa}
@@ -2171,7 +2179,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                           ownerAddress={address}
                           liveBalance={liveBalanceOf(c)}
                           featured={hasStudioUI(c, studioCatalog) || !!c.interactive}
-                          pools={marketVolumes[c.tx_id] || marketVolumes[bareTx(c.tx_id)]}
+                          pools={marketVolumes[exploreRowId(c)]}
                           catalog={studioCatalog}
                           tipDaa={tipDaa}
                           quote={quotes[inferEventFeedSymbol({ name: explorerDisplayName(c, studioCatalog) })]}
@@ -2188,7 +2196,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
         {/* EXPLORE TAB - all covenants, premium at top */}
         {activeTab === 'explore' && (
           <>
-            {listBusy && (
+            {listBusy && !retrying && (
               <div className="grid grid-cols-1 items-stretch gap-5 lg:gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-busy="true">
                 <span className="sr-only">Loading events</span>
                 {Array.from({ length: 6 }).map((_, i) => (
@@ -2196,19 +2204,35 @@ export default function Explorer({ exploreOnly = false } = {}) {
                 ))}
               </div>
             )}
-            {error && (
-              <div className="glass-panel rounded-2xl p-8 text-center border border-red-500/20">
-                <AlertTriangle size={32} className="mx-auto mb-3 text-red-400 light:text-red-600" aria-hidden="true" />
-                <p className="text-sm font-semibold text-red-400 light:text-red-600 mb-5">{error}</p>
+            {/* Keep one live region mounted before the first read. Keep the
+                retry control mounted and focusable throughout a manual retry. */}
+            <div className={error || retrying ? `glass-panel rounded-2xl p-8 text-center border ${retrying ? 'border-teal-500/20' : 'border-red-500/20'}` : 'sr-only'}>
+              {retrying
+                ? <Spinner size="lg" className="block mx-auto mb-3" aria-hidden="true" />
+                : error && <AlertTriangle size={32} className="mx-auto mb-3 text-red-400 light:text-red-600" aria-hidden="true" />}
+              <p role="status" id="covenant-read-status" aria-atomic="true" className={`text-sm font-semibold mb-5 ${retrying ? 'text-white light:text-slate-900' : 'text-red-400 light:text-red-600'}`}>
+                {retrying ? 'Refreshing covenants…' : error || (retryState === 'complete' ? 'Covenant list refreshed.' : '')}
+              </p>
+              {(error || retrying) && (
                 <button
                   type="button"
-                  onClick={() => setReloadKey((k) => k + 1)}
+                  ref={retryButton}
+                  aria-describedby={retrying || retryState === 'failed' ? undefined : 'covenant-read-status'}
+                  onBlur={() => {
+                    if (retryState === 'failed') setRetryState('idle');
+                  }}
+                  aria-disabled={retrying}
+                  onClick={() => {
+                    if (retrying) return;
+                    setRetryState('pending');
+                    setReloadKey((k) => k + 1);
+                  }}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-white/15 light:border-slate-300 bg-white/[0.03] light:bg-white text-white/85 light:text-slate-700 font-semibold text-sm hover:border-white/30 light:hover:border-slate-400 hover:bg-white/[0.06] light:hover:bg-slate-50 hover:text-white light:hover:text-slate-900 transition-[color,background-color,border-color,box-shadow] duration-150"
                 >
                   <Repeat size={15} aria-hidden="true" /> Try again
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             {/* Empty Kaspa view: covenants are live on Kaspa, but this view currently
                 indexes none for the selected filter. Invite the visitor to build the
                 first one rather than implying activity that is not there. */}
@@ -2271,7 +2295,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                   if (item.kind === 'creator_event') {
                                     if (browseDirectory) return (
                                       <DiscoveryCard key={item.project.id} item={item} directory={directory}>
-                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} eager={i < 6} />}
+                                        {bookmark => <CreatorEventCard row={item} bookmark={bookmark} phase={directory.phases.get(item.project.id)} eager={i < 6} />}
                                       </DiscoveryCard>
                                     );
                                     return <CreatorEventCard key={`event-${item.project.id}`} row={item} eager={i < 6} />;
@@ -2288,7 +2312,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
                                         featured={!!item.designed}
                                         plain={!item.designed}
                                         uniform
-                                        pools={marketVolumes[c.tx_id] || marketVolumes[bareTx(c.tx_id)]}
+                                        pools={marketVolumes[exploreRowId(c)]}
                                         catalog={studioCatalog}
                                         eventIndex={eventIndex}
                                         tipDaa={tipDaa}
@@ -2583,7 +2607,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
   // The card's funding state. A successful live read of the current lock
   // address wins; a published kit figure stands in until that hop answers.
   // Genesis empty is not spent for a hopped Studio site.
-  const recForHop = catalog && catalog[bareTx(c.tx_id)];
+  const recForHop = catalog && catalog[exploreRowId(c)];
   const namedKeep = HOUSE_COVENANT_IDS.has(bareTx(c.tx_id));
   const hop = hopAwareFunding({
     cov: (!recForHop && namedKeep) ? { ...c, funding_state: UNVERIFIED } : c,
@@ -2627,11 +2651,11 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
   // returns a typed readable identity, never `unknown` and never a machine id.
   const displayName = explorerDisplayName(c, catalog);
 
-  const st = catalog && catalog[bareTx(c.tx_id)];
-  const previewHtml = catalogPreviewHtml(catalog, c.tx_id);
+  const st = catalog && catalog[exploreRowId(c)];
+  const previewHtml = catalogPreviewHtml(catalog, exploreRowId(c));
   const posterBg = st && st.backgroundImage;
   // Every featured event uses the same card. Status sits in one corner on
-  // chess, draws, predictions, and studio locks. Indexed rows keep the record card.
+  // chess, draws, outcome events and Studio locks. Indexed rows keep the record card.
   if (featured || plain) {
     const creator = creatorAddressOf(c);
     const lockedLabel = volumeKas == null || !Number.isFinite(Number(volumeKas)) || (fundState === UNVERIFIED && !(Number(volumeKas) > 0))
@@ -2652,7 +2676,7 @@ export function CovenantCard({ covenant: c, liveBalance, ownerAddress, featured 
         hook={(st && st.description) || eventHook(displayName)}
         status={featuredStatus(displayName, eventStatus, fundingLabel(fundState))}
         foot={lockedLabel}
-        image={plain && !featured ? '' : cardPhoto(c.tx_id, posterBg)}
+        image={plain && !featured ? '' : cardPhoto(exploreRowId(c), posterBg)}
         creatorAddress={creator}
         creatorTier={c.creator_tier}
         live={live}

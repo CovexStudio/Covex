@@ -15,7 +15,8 @@ use serde_json::Value;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const LEGACY_PUBKEY_HEX: &str = "579fc9cd25c7f61a52f44739fbba5db6fa4bd8fd6e29737698324c518d83f2ac";
+pub const LEGACY_PUBKEY_HEX: &str =
+    "579fc9cd25c7f61a52f44739fbba5db6fa4bd8fd6e29737698324c518d83f2ac";
 pub const KEYS_URL: &str = "https://koracle.xyz/api/keys";
 pub const KEYS_SCHEMA: &str = "koracle-keys:v1";
 /// How long a fetched key list is used before it is fetched again.
@@ -48,7 +49,10 @@ pub fn parse_keys_document(body: &str) -> Result<Vec<String>, String> {
     if v.get("schema").and_then(Value::as_str) != Some(KEYS_SCHEMA) {
         return Err("keys document is not koracle-keys:v1".to_string());
     }
-    let rows = v.get("keys").and_then(Value::as_array).ok_or("keys document has no keys list")?;
+    let rows = v
+        .get("keys")
+        .and_then(Value::as_array)
+        .ok_or("keys document has no keys list")?;
     let mut out: Vec<String> = Vec::new();
     for row in rows {
         let status = row.get("status").and_then(Value::as_str).unwrap_or("");
@@ -60,7 +64,9 @@ pub fn parse_keys_document(body: &str) -> Result<Vec<String>, String> {
                 continue;
             }
         }
-        let Some(pk) = row.get("pubkey").and_then(Value::as_str) else { continue };
+        let Some(pk) = row.get("pubkey").and_then(Value::as_str) else {
+            continue;
+        };
         let pk = pk.trim().to_ascii_lowercase();
         if is_xonly_hex(&pk) && !out.contains(&pk) {
             out.push(pk);
@@ -88,11 +94,20 @@ struct Cache {
 
 fn cache() -> &'static Mutex<Cache> {
     static C: OnceLock<Mutex<Cache>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(Cache { published: None, fetched: None, attempted: None }))
+    C.get_or_init(|| {
+        Mutex::new(Cache {
+            published: None,
+            fetched: None,
+            attempted: None,
+        })
+    })
 }
 
 fn now_unix() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Stores a freshly read keys document. Returns the accepted list on success.
@@ -107,15 +122,22 @@ pub fn store_document(body: &str) -> Result<Vec<String>, String> {
 /// The Koracle pubkeys accepted right now. Never touches the network.
 pub fn accepted_pubkeys() -> Vec<String> {
     let c = cache().lock().unwrap_or_else(|e| e.into_inner());
-    let fresh_enough = c.fetched.map(|t| t.elapsed() <= KEYS_STALE_MAX).unwrap_or(false);
-    let published = if fresh_enough { c.published.as_deref() } else { None };
+    let fresh_enough = c
+        .fetched
+        .map(|t| t.elapsed() <= KEYS_STALE_MAX)
+        .unwrap_or(false);
+    let published = if fresh_enough {
+        c.published.as_deref()
+    } else {
+        None
+    };
     accepted_from(published, now_unix())
 }
 
 /// True when this pubkey (any case) is an accepted Koracle key right now.
 pub fn is_accepted(pubkey_hex: &str) -> bool {
     let k = pubkey_hex.trim().to_ascii_lowercase();
-    accepted_pubkeys().iter().any(|a| *a == k)
+    accepted_pubkeys().contains(&k)
 }
 
 async fn fetch_once() {
@@ -146,7 +168,10 @@ async fn fetch_once() {
 
 /// Refreshes the cached key list in the background every KEYS_TTL.
 pub fn spawn_refresher() {
-    if std::env::var("COVEX_KORACLE_KEYS_REFRESH").map(|v| v == "0").unwrap_or(false) {
+    if std::env::var("COVEX_KORACLE_KEYS_REFRESH")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
         return;
     }
     tokio::spawn(async move {
@@ -166,7 +191,10 @@ mod tests {
 
     #[test]
     fn live_document_lists_the_current_key() {
-        assert_eq!(parse_keys_document(LIVE).unwrap(), vec![LEGACY_PUBKEY_HEX.to_string()]);
+        assert_eq!(
+            parse_keys_document(LIVE).unwrap(),
+            vec![LEGACY_PUBKEY_HEX.to_string()]
+        );
     }
 
     #[test]
@@ -210,7 +238,10 @@ mod tests {
 
     #[test]
     fn unreachable_endpoint_falls_back_to_the_built_in_key() {
-        assert_eq!(accepted_from(None, LEGACY_KEEP_UNTIL + 10), vec![LEGACY_PUBKEY_HEX.to_string()]);
+        assert_eq!(
+            accepted_from(None, LEGACY_KEEP_UNTIL + 10),
+            vec![LEGACY_PUBKEY_HEX.to_string()]
+        );
         assert_eq!(LEGACY_KEEP_UNTIL, 1_799_193_600);
     }
 }

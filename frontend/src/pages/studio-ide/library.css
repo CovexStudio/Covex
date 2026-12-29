@@ -103,3 +103,10 @@
   .ide-root .ide-notice .ide-notice-x { position: relative; }
   .ide-root .ide-notice .ide-notice-x::after { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
 }
+
+.ide-build .build-title-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:0 12px}
+
+.studio-library .studio-roadmap {
+  display:inline-flex;align-items:center;min-height:44px;margin-top:24px;
+  color:var(--accent);font-size:14px;text-decoration:underline;text-underline-offset:4px;
+}

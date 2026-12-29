@@ -137,7 +137,8 @@ describe('the node answer', () => {
     expect(classifyBroadcastAnswer(422, { stage: 'check', reason: 'input 0 fails its script' }).outcome).toBe('refused');
     expect(classifyBroadcastAnswer(503, { stage: 'disabled' }).outcome).toBe('unavailable');
     expect(classifyBroadcastAnswer(404, null)).toEqual(expect.objectContaining({ outcome: 'unavailable', reason: NOT_LIVE_REASON, submitted: false }));
-    expect(classifyBroadcastAnswer(200, { may_submit: true, transaction_id: '12'.repeat(32) }, { checkOnly: true })).toEqual(expect.objectContaining({ outcome: 'checked', transactionId: '', submitted: false }));
+    expect(classifyBroadcastAnswer(200, { may_submit: true, transaction_id: '12'.repeat(32) }, { checkOnly: true })).toEqual(expect.objectContaining({ outcome: 'unknown', transactionId: '', submitted: false }));
+    expect(classifyBroadcastAnswer(200, { checked:true, may_submit:true, accepted:false, submitted:false, transaction_id:null }, {checkOnly:true})).toMatchObject({outcome:'checked', transactionId:'', submitted:false});
     expect(classifyBroadcastAnswer(422, { may_submit: false }, { checkOnly: true }).outcome).toBe('refused');
   });
 });
@@ -182,5 +183,49 @@ describe('sending', () => {
     expect(code).not.toMatch(/signPskt|schnorr|window\.kasware|broadcastTransaction|api\.kaspa\.org|muxFamily|cushionMarket|privateKey/);
     expect(code).not.toMatch(/apiUrl\(['"`]\/broadcast/);
     expect(code).not.toMatch(/extra_inputs/);
+  });
+});
+
+describe('A5 · legacy handoff cannot override contrary evidence', () => {
+  const validCheck = {checked:true, may_submit:true, submitted:false, accepted:false};
+  for (const invalid of [{checked:false},{error:'refused'},{accepted:true},{success:false},{submitted:true},{unknown:true}]) {
+    it('declines a conflicting check '+JSON.stringify(invalid),()=>{
+      expect(classifyBroadcastAnswer(200,{...validCheck,...invalid},{checkOnly:true}).outcome).not.toBe('checked');
+    });
+  }
+  it('keeps contradictory node acknowledgement uncertain',()=>{
+    for (const extra of [{pending:true},{status:'failed'},{is_accepted:false},{unknown:true},{reason:'rejected'},{error:'error'},{txid:'aa'.repeat(32)},{checked:false},{success:false}]) {
+      const out = classifyBroadcastAnswer(200,{submitted:true,accepted:true,transaction_id:ID,...extra});
+      expect(out.outcome).toBe('unknown');
+      expect(out.accepted).toBe(false);
+    }
+  });
+  it('does not interpret an empty response after dispatch as a refusal',()=>{
+    expect(classifyBroadcastAnswer(200,{}).outcome).toBe('unknown');
+  });
+});
+
+describe('A5 · legacy checks share the guarded relay', () => {
+  it.each([
+    [504,{unknown:true}],
+    [404,{submitted:true,accepted:true,transaction_id:ID}],
+    [200,{checked:true,may_submit:true,txId:ID}],
+  ])('does not call an ambiguous check a refusal or a success (%s)',(status,body)=>{
+    expect(classifyBroadcastAnswer(status,body,{checkOnly:true})).toMatchObject({outcome:'unknown',refetch:true});
+  });
+  it('includes the local lookup ID after a contradictory check and blocks a second POST', async()=>{
+    const h = handoff();
+    const made = signedBroadcastBody(h, walletSigned(h), {checkOnly:true});
+    made.body.transaction.inputs[0].previousOutpoint.index = 72;
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls++;
+      return new Response(JSON.stringify({unknown:true}),{status:504});
+    };
+    const first = await sendSignedCovenant(made,{fetchImpl});
+    expect(first).toMatchObject({outcome:'unknown',lookupId:expect.stringMatching(/^[0-9a-f]{64}$/)});
+    delete made.body.check_only;
+    await expect(sendSignedCovenant(made,{fetchImpl})).resolves.toMatchObject({outcome:'unknown',lookupId:first.lookupId});
+    expect(calls).toBe(1);
   });
 });

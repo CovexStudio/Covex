@@ -1,4 +1,4 @@
-// Only explicit non-submission permits switching transports. Each case
+// One selected transport per approval. Each case
 // builds its own outpoint because a prior acceptance reserves that coin.
 import { transactionIdFor } from '../../wallet/core/broadcast.js';
 import { restTransactionFromSigned } from './covenantRedeemer.js';
@@ -78,23 +78,31 @@ describe('broadcast - the site relay first', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('503 from the site (node down): the public endpoint is asked, succeeds, and no wRPC walk runs', async () => {
-    const fetchImpl = fakeFetch({ [SITE]: resp(503, { error: 'the node is not connected' }), [MAINNET_REST_BROADCAST_URL]: resp(200, { transactionId: TXID }) });
-    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl })).resolves.toBe(TXID);
-    expect(fetchImpl.calls).toEqual([SITE, MAINNET_REST_BROADCAST_URL]);
+  it.each([503,502,429,307])('HTTP %i cannot replay the body through a second transport', async status=>{
+    const fetchImpl=fakeFetch({[SITE]:resp(status,{submitted:false,error:'node unavailable'}), [MAINNET_REST_BROADCAST_URL]:resp(200,{transactionId:TXID})});
+    for(let attempt=0;attempt<2;attempt++){
+      await expect(broadcast(stubSignedTx(),'mainnet',{fetchImpl})).rejects.toMatchObject({outcomeUnknown:true, txid:TXID});
+    }
+    expect(fetchImpl.calls).toEqual([SITE]);
     expect(rpcConnects).toHaveLength(0);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0][0])).toMatch(/could not relay/);
   });
 
-  it('a lost reply stops immediately but a missing relay permits a public attempt', async () => {
+  it('succeeds on the public endpoint only when preselected', async()=>{
+    const fetchImpl=fakeFetch({[MAINNET_REST_BROADCAST_URL]:resp(200,{transactionId:TXID})});
+    await expect(broadcast(stubSignedTx(),'mainnet',{fetchImpl,restUrls:[MAINNET_REST_BROADCAST_URL]})).resolves.toBe(TXID);
+    expect(fetchImpl.calls).toEqual([MAINNET_REST_BROADCAST_URL]);
+    expect(rpcConnects).toHaveLength(0);
+  });
+
+  it('both a lost reply and a missing relay stop after the first attempted submission', async () => {
     const down = fakeFetch({ [SITE]: new TypeError('fetch failed'), [MAINNET_REST_BROADCAST_URL]: resp(200, { transactionId: TXID }) });
     await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: down })).rejects.toMatchObject({outcomeUnknown:true, txid:TXID});
     expect(down.calls).toEqual([SITE]);
     inputIndex++;
     TXID = transactionIdFor(restTransactionFromSigned(stubSignedTx()));
     const noApi = fakeFetch({ [SITE]: resp(404, 'not found'), [MAINNET_REST_BROADCAST_URL]: resp(200, { transactionId: TXID }) });
-    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: noApi })).resolves.toBe(TXID);
+    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: noApi })).rejects.toMatchObject({outcomeUnknown:true,txid:TXID});
+    expect(noApi.calls).toEqual([SITE]);
     expect(rpcConnects).toHaveLength(0);
   });
 
@@ -118,7 +126,8 @@ describe('broadcast - the site relay first', () => {
 
   it('a public rejection is final, and an ambiguous relay outage cannot be retried', async () => {
     const rejected = fakeFetch({ [SITE]: resp(503, {submitted:false}), [MAINNET_REST_BROADCAST_URL]: resp(400, FEE_REJECT_BODY) });
-    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: rejected })).rejects.toThrow(/required amount of 175500/);
+    await expect(broadcast(stubSignedTx(), 'mainnet', { fetchImpl: rejected, restUrls:[MAINNET_REST_BROADCAST_URL] })).rejects.toThrow(/required amount of 175500/);
+    expect(rejected.calls).toEqual([MAINNET_REST_BROADCAST_URL]);
     expect(rpcConnects).toHaveLength(0);
 
     const allDown = fakeFetch({ [SITE]: new TypeError('fetch failed'), [MAINNET_REST_BROADCAST_URL]: new TypeError('fetch failed') });

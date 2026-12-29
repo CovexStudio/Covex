@@ -10,9 +10,28 @@ import { ArgField } from './IdeArgs.jsx';
 import { entryList, coinOf, stateRows, stateFields, buildPlan, planFee, planMass, sendBody, walletSpend, sompiKas, kasSompi, MASS_LIMIT } from './ideTx.js';
 import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { kasText } from './ideChain.js';
+import { useStudioCopy } from './ideCanvasColor.js';
+import ManualCopy from './ManualCopy.jsx';
 
 const KINDS = [['state', 'Next state'], ['same', 'Same state'], ['address', 'Kaspa address'], ['script', 'Script']];
 const short = (h) => (h && h.length > 16 ? h.slice(0, 8) + '…' + h.slice(-6) : h || '');
+
+export function SentTransaction({ txid, entry, setToast }) {
+  const { copy, pending, blocked } = useStudioCopy(txid);
+  const copyId = async () => {
+    if (await copy()) setToast('Transaction ID copied.');
+  };
+  return (
+    <li>
+      <div className="ide-sent">
+        <span className="ide-vname">{entry}</span>
+        <button type="button" className="ide-chip ide-mono" aria-busy={pending}
+          aria-label={'Copy transaction ID ending in ' + txid.slice(-6)} onClick={copyId}>{short(txid)}</button>
+      </div>
+      {blocked && <ManualCopy text={txid} label="Full transaction ID" />}
+    </li>
+  );
+}
 
 export function StateView({ facts, redeem, title = 'State now' }) {
   const v = useMemo(() => stateRows(facts, redeem), [facts, redeem]);
@@ -204,10 +223,11 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       }
       if (!me) { window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); throw new Error('Connect Covex Wallet first.'); }
       if (!covexWallet) throw new Error('Covenant spends use Covex Wallet. Connect Covex Wallet.');
-      const { body } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly, signal });
-      if (!checkOnly) await sendBody(body, true, signal);
+      const { body, signedBy } = await walletSpend({ plan, wallet, project: meta?.name || facts?.contract, confirm: summary => reviews.ask('spend', { summary }, signal), checkOnly, signal });
+      const accountAddress = signedBy === 'wallet' ? me : undefined;
+      if (!checkOnly) await sendBody(body, true, signal, accountAddress);
       signal.throwIfAborted();
-      const r = await sendBody(body, checkOnly, signal);
+      const r = await sendBody(body, checkOnly, signal, accountAddress);
       if (checkOnly) {
         setResult({ kind: r.refused ? 'err' : 'ok', title: r.refused ? 'Execution rejected' : 'Execution check passed', text: r.refused ? r.message : 'The engine checked this transaction against current outputs. Nothing was submitted.' });
         log(r.refused ? 'error' : 'ok', 'Check of ' + (plan.entry || 'spend') + ': ' + (r.refused ? r.message : 'accepted'));
@@ -273,7 +293,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       ) : null}
 
       {view === 'sent' ? (
-        sent.length ? <ul className="ide-vlist">{sent.map((x) => <li key={x.txid} className="ide-sent"><span className="ide-vname">{x.entry}</span><button type="button" className="ide-chip ide-mono" onClick={() => { navigator.clipboard?.writeText(x.txid); setToast('Copied the transaction id.'); }}>{short(x.txid)}</button></li>)}</ul> : <p className="ide-fine">Nothing sent from Studio yet.</p>
+        sent.length ? <ul className="ide-vlist">{sent.map(x => <SentTransaction key={x.txid} txid={x.txid} entry={x.entry} setToast={setToast} />)}</ul> : <p className="ide-fine">Nothing sent from Studio yet.</p>
       ) : null}
 
       {view === 'build' ? (<>

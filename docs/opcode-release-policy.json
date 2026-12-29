@@ -1,0 +1,99 @@
+{
+  "schema": "covex.opcode-policy.v1",
+  "network": "mainnet",
+  "automatic_activation": false,
+  "review": {
+    "recorded_utc": "2026-12-26",
+    "owner": "Protocol and Wallet maintainers",
+    "status": "Denial checks only. No activation approval.",
+    "activation": "No enabled candidate mainnet rule in this profile.",
+    "fallback": "Preserve original bytes and pending references. Reconcile independently before retrying."
+  },
+  "pins": {
+    "released": {
+      "tag": "v2.3.0",
+      "commit": "2607c4629fe3eddad4e957247c6955358fc96e04",
+      "interpreter_sha256": "d69e5a00dbc0a27f07c244bc986eeb22069492b6f8151aa2847447ad4ed00ad4",
+      "parameters_sha256": "dde48b628f602de112eb999285901257347f74f7c3811caa8e8eb016e2ded233"
+    },
+    "branch": {
+      "name": "pq",
+      "commit": "2833a3ddf6eae9031b932ecfd3f51c5a0765f375",
+      "interpreter_sha256": "6b0d07414a159e290b6dcd7c384b22bf8b6e82ed289a11dcf34e6b0686206bdb",
+      "parameters_sha256": "bbd522e0a926a2cee34aec22cfcdbcc401ed93f790d5ecba08d2843848b15bab",
+      "candidate_activation": "never"
+    },
+    "incumbent": {
+      "native_matrix": "2.1.0",
+      "matrix_sha256": "e1000b85e7eb9cfab82e1ba8e8ccea0e239b7d8dfc35a9a01543d337383f4231",
+      "authoring_sha256": "1620bec1bf0d7a52cb9236303006148feb2c481e29707fff249c2ef358c61bbe",
+      "reference_vm": "2.0.1",
+      "vm_commit": "cfafeb4c093fa37a303f1b9f19c58f986b870ce3",
+      "silverc_sha256": "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f",
+      "sdk": "@onekeyfe/kaspa-wasm@1.0.2",
+      "sdk_integrity": "sha512-CcgpY724ygd3ndx+p+Qwh0j01vLPUTLNyLnExjOQNSSds0ASNZv7bJuyXQCxMXb6Kl7G5Z+1+PJVMy2ThDGlnw=="
+    }
+  },
+  "restricted": {
+    "OpSphincs": {
+      "byte": "db",
+      "owner": "Protocol and Wallet",
+      "next_check": "Verify parameter tags, signature limits, supported wallets and native metering.",
+      "enabled_for_new_value": false
+    },
+    "OpSigHash": {
+      "byte": "dc",
+      "owner": "Protocol and Wallet",
+      "next_check": "Compare reviewed signing scope with native transaction preimages.",
+      "enabled_for_new_value": false
+    },
+    "OpWotsC": {
+      "byte": "dd",
+      "owner": "Protocol and Wallet",
+      "next_check": "Prove single-use key protection across concurrent sends, retries and recovery.",
+      "enabled_for_new_value": false
+    },
+    "OpBlake2s": {
+      "byte": "e0",
+      "owner": "Protocol",
+      "next_check": "Compare encoding and native hash outputs, including byte limits.",
+      "enabled_for_new_value": false
+    },
+    "OpFieldAdd": {
+      "byte": "e1",
+      "owner": "Protocol",
+      "next_check": "Check operand types, field context, cost and boundary vectors.",
+      "enabled_for_new_value": false
+    },
+    "OpFieldSub": {
+      "byte": "e2",
+      "owner": "Protocol",
+      "next_check": "Check operand order, context, malformed inputs and metered cost.",
+      "enabled_for_new_value": false
+    },
+    "OpFieldMul": {
+      "byte": "e3",
+      "owner": "Protocol",
+      "next_check": "Check execution limits, operand size and metered cost.",
+      "enabled_for_new_value": false
+    },
+    "OpMerkleFold": {
+      "byte": "e4",
+      "owner": "Protocol",
+      "next_check": "Check path length, index binding, expected root and rejection cases.",
+      "enabled_for_new_value": false
+    },
+    "OpFieldDefine": {
+      "byte": "e5",
+      "owner": "Protocol",
+      "next_check": "Check explicit field selection and isolation across scripts.",
+      "enabled_for_new_value": false
+    },
+    "OpZkPrecompile.newFunding": {
+      "byte": "a6",
+      "owner": "Protocol",
+      "next_check": "Preserve historical records. Review old exit needs separately before any recovery change.",
+      "enabled_for_new_value": false
+    }
+  }
+}

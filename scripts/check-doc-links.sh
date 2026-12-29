@@ -65,6 +65,7 @@ for doc in $DOCS; do
     case "$t" in
       http://*|https://*|mailto:*|'#'*) continue ;;   # external / in-page anchors: out of scope
     esac
+    t=${t%%\?*}                                      # strip a download query, e.g. ?raw=true
     t=${t%%#*}                                        # strip any #fragment
     [ -n "$t" ] || continue
     checked=$((checked + 1))

@@ -60,10 +60,65 @@ describe('per viewer store for creator sites', () => {
     for (let i = 0; i < 8; i += 1) await h['store.set']({ key: `big${i}`, value: 'x'.repeat(16 * 1024 - 8) });
     await expect(h['store.set']({ key: 'more', value: 'x'.repeat(100) })).rejects.toThrow('KB in all');
   });
-  it('survives a broken store and says so', async () => {
-    const bad = { getItem: () => 'not json', setItem: () => { throw new Error('quota'); } };
+  it('reports a blocked write when the viewer has no saved settings', async () => {
+    const bad = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
     const h = storeHandlers({ projectId: PID, getViewer: () => 'v', storage: bad });
     expect(await h['store.get']({ key: 'k' })).toBeNull();
     await expect(h['store.set']({ key: 'k', value: 'v' })).rejects.toThrow('would not keep');
+  });
+  it.each([
+    ['interrupted', '{"theme":"day"}'], ['truncated', '{"theme":'], ['empty', ''],
+    ['array', '[]'], ['null', 'null'], ['non-text', '{"theme":"day","panel":7}'],
+    ['invalid key', '{"bad key":"day"}'],
+  ])('refuses to read or overwrite %s viewer settings', async (kind, initial) => {
+    let record = initial;
+    let interrupted = kind === 'interrupted';
+    let writes = 0;
+    const storage = {
+      getItem() { if (interrupted) throw Error('Read interrupted'); return record; },
+      setItem(_, value) { writes++; record = value; },
+    };
+    const h = storeHandlers({ projectId: PID, getViewer: () => '', storage });
+    await expect(h['store.set']({ key: 'page', value: '2' })).rejects.toThrow(/read/i);
+    await expect(h['store.get']({ key: 'theme' })).rejects.toThrow(/read/i);
+    await expect(h['store.keys']()).rejects.toThrow(/read/i);
+    await expect(h['store.delete']({ key: 'theme' })).rejects.toThrow(/read/i);
+    expect(writes).toBe(0);
+    expect(record).toBe(initial);
+    if (interrupted) {
+      interrupted = false;
+      await expect(h['store.set']({ key: 'page', value: '2' })).resolves.toBe(true);
+      expect(JSON.parse(record)).toEqual({ theme: 'day', page: '2' });
+    }
+  });
+  it('does not acknowledge discarded writes or deletes', async () => {
+    const storage = { getItem: () => '{"theme":"day"}', setItem() {} };
+    const h = storeHandlers({ projectId: PID, getViewer: () => '', storage });
+    await expect(h['store.set']({ key: 'theme', value: 'night' })).rejects.toThrow(/verify/i);
+    await expect(h['store.delete']({ key: 'theme' })).rejects.toThrow(/verify/i);
+  });
+  it('distinguishes an interrupted verification from a blocked write', async () => {
+    let record = '{"theme":"day"}';
+    let interrupted = false;
+    const storage = {
+      getItem() { if (interrupted) throw Error('Read interrupted'); return record; },
+      setItem(_, value) { record = value; interrupted = true; },
+    };
+    const h = storeHandlers({ projectId: PID, getViewer: () => '', storage });
+    await expect(h['store.set']({ key: 'page', value: '2' })).rejects.toThrow(/verify/i);
+    interrupted = false;
+    await expect(h['store.get']({ key: 'page' })).resolves.toEqual({ value: '2' });
+    expect(JSON.parse(record).theme).toBe('day');
+  });
+  it('leaves other page features available when browser storage access is denied', async () => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    try {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('blocked'); } });
+      const h = storeHandlers({ projectId: PID, getViewer: () => '' });
+      await expect(h['store.get']({ key: 'theme' })).rejects.toThrow(/read/i);
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+      else delete globalThis.localStorage;
+    }
   });
 });

@@ -58,13 +58,13 @@ export const SDK = [
     { name: 'Covex.chat.render(listEl, messages)', ret: 'void', info: 'Adds one unstyled li per message, text only.' },
     { name: 'Covex.chat.topUp(room, { seat, sompi })', ret: 'key', info: 'Sends more KAS to the chat key from Covex Wallet.' },
     { name: 'Covex.chat.sweep(room, { seat })', ret: '{ swept_sompi }', info: 'Sends what the chat key holds back to the player wallet.' },
-    { name: 'Covex.chat.mute(player, on)', ret: '{ muted }', info: 'Hides a player in this browser.' },
+    { name: 'Covex.chat.mute(player, on)', ret: '{ muted }', info: 'Mute a participant in this browser or pass false to unmute. You can mute up to 500 participants. At the limit, unmute someone before adding another.' },
   ] },
   { group: 'Storage', items: [
     { name: 'Covex.store.get(key)', ret: 'string | null', info: 'Reads a value saved for this visitor.' },
     { name: 'Covex.store.set(key, value)', ret: 'ok', info: 'Saves a text value up to 16 KB.' },
     { name: 'Covex.store.remove(key)', ret: 'ok', info: 'Deletes a saved value.' },
-    { name: 'Covex.store.keys()', ret: 'string[]', info: 'Every saved key.' },
+    { name: 'Covex.store.keys()', ret: '{ key, size }[]', info: 'Lists each saved key and the length of its text value in UTF-16 code units.' },
   ] },
   { group: 'Live updates', items: [
     { name: "Covex.live.on('tip', fn)", ret: 'stop()', info: 'fn({ daa, at }) on every new DAA score. Pushed by the Covex page, so the page never polls.' },
@@ -144,13 +144,13 @@ export const SDK = [
   { group: 'Event history', items: [
     { name: 'Covex.history.list(options)', ret: '{ items, next, total, state }', info: 'Indexed transactions, newest first. A null fee or sompi value is unknown. Rows with amounts_complete false are excluded from totals. Filter by before, address or kind (start, move, end). Limit 200.' },
     { name: 'Covex.history.all(options, max)', ret: '{ items, state }', info: 'The same through every page, up to max (1000 by default).' },
-    { name: 'Covex.history.stats()', ret: '{ stats }', info: 'Transactions, players, KAS deposited and received, first and last time, last 90 days.' },
-    { name: 'Covex.history.leaderboard(options)', ret: '{ rows }', info: 'Addresses ranked by received, deposited, moves or spent. Options: by, limit, since, until.' },
+    { name: 'Covex.history.stats()', ret: '{ stats, state }', info: 'Totals and daily activity for indexed transactions. Amounts are decimal sompi strings. The deposited total already includes unattributed_deposited. Transactions with missing addresses do not count toward received or address totals. See excluded_amounts for the number of records with incomplete amounts.' },
+    { name: 'Covex.history.leaderboard(options)', ret: '{ rows, by, state }', info: 'Rank addresses by received, deposited, moves or spent. Deposit shares are estimated from net contributions after change. Rows exclude transactions with unknown participants. Check state.unattributed_transactions for the count. Filter with by, limit, since and until.' },
   ] },
   { group: 'Event info in your design', items: [
     { name: 'Covex.page.info()', ret: '{ id, name, url, locked_sompi, instances, creator_address, cover_url, layout }', info: 'What Covex knows about this event, to place inside your own layout.' },
     { name: "Covex.page.on('info', fn)", ret: 'stop()', info: 'fn(info) again whenever value locked or the coin count changes.' },
-    { name: 'Covex.page.share()', ret: '{ url, image }', info: 'Copies the share address of the event (link previews show its card) and returns it with the image address.' },
+    { name: 'Covex.page.share()', ret: '{ url, image, copied }', info: 'Returns the event link and card image address. Show a copy confirmation only when copied is true.' },
     { name: 'Covex.page.shareCard()', ret: '{ url, image }', info: 'The share address and share image address, without copying.' },
     { name: 'Covex.page.details(part)', ret: 'ok', info: 'Opens the automatic Details sheet. part: code, rules, steps, coins or history.' },
     { name: 'Covex.openDetails(part)', ret: 'ok', info: 'Opens the Covex Details sheet from a control in your own header. part: code, rules, steps, coins or history. A visible data-covex="details" control, or <meta name="covex:details" content="own">, tells Covex your page has its own Details trigger.' },

@@ -37,6 +37,7 @@ struct Destination {
 }
 
 struct Plan {
+    budget: u16,
     wire: Vec<u8>,
     fee: u64,
     floor: u64,
@@ -155,6 +156,7 @@ fn prepare(req: Spend) -> Result<Plan, &'static str> {
     let wire = oracle::replay_blob_v2(&signable, &extra, 0)
         .map_err(|_| "Could not encode the transition.")?;
     Ok(Plan {
+        budget: req.budget,
         wire,
         fee: remaining,
         floor,
@@ -163,6 +165,18 @@ fn prepare(req: Spend) -> Result<Plan, &'static str> {
         transient,
         relay,
     })
+}
+
+async fn check(engine: &std::path::Path, plan: &Plan) -> Option<super::diagnostic::Outcome> {
+    let oracle::ToccataExecOutcome::Finished(out) =
+        oracle::replay2_at(engine, &plan.wire, plan.budget).await
+    else {
+        return None;
+    };
+    super::diagnostic::outcome(
+        out.status.code()?,
+        std::str::from_utf8(&out.stderr).ok()?.trim(),
+    )
 }
 
 pub(super) async fn simulate(req: Spend) -> Response {
@@ -187,11 +201,8 @@ pub(super) async fn simulate(req: Spend) -> Response {
         );
     };
     let trace = hex::encode(Sha256::digest(&plan.wire));
-    let Ok(Some(outcome)) = tokio::time::timeout(
-        Duration::from_secs(8),
-        multi::check_wire(&engine, "replay2", plan.wire),
-    )
-    .await
+    let Ok(Some(outcome)) =
+        tokio::time::timeout(Duration::from_secs(8), check(&engine, &plan)).await
     else {
         return unavailable();
     };
@@ -299,8 +310,8 @@ mod tests {
         for (redeem, expected) in [("5253935587", "accepted"), ("5253935487", "rejected")] {
             let mut s = sample();
             s.redeem = redeem.into();
-            let wire = prepare(s).unwrap().wire;
-            let ans = multi::check_wire(&engine, "replay2", wire).await.unwrap();
+            let plan = prepare(s).unwrap();
+            let ans = check(&engine, &plan).await.unwrap();
             assert_eq!(ans.result(), expected);
         }
     }

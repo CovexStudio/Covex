@@ -1,3 +1,4 @@
+import './docsReading.css';
 import { explorerBase } from '../lib/explorer.js';
 import BlockDagViz from '../components/BlockDagViz';
 import ToccataStatus from '../components/ToccataStatus';
@@ -27,9 +28,8 @@ const NEXT = [
   { kicker: 'Next consensus', title: 'DAGKnight', body: 'KIP-2 is still Proposed. It is a parameterless protocol from the GHOSTDAG authors: confirmation can follow the network as it is, instead of a latency picked in advance. kaspa.org/lore aims the hard fork at 25 to 40 millisecond blocks, and at netsplit-resilient proof of work. An older public target of the end of Q3 2026 passed without activation. There is no new date. GHOSTDAG still orders blocks.' },
   { kicker: 'Later rate', title: '100 blocks per second', body: 'kaspa.org/lore places a 10 millisecond block time on a 2027 hard fork. That is about 100 blocks per second. Lore says it would likely need changes to how miners point at DAG tips, and more node work. It is not a feature of DAGKnight, and it is not an activated parameter.' },
   { kicker: 'During a split', title: 'Progress, not only safety', body: 'Lore says DAGKnight can keep transactions that were confirmed before a netsplit final, but it does not let new transactions confirm while the split lasts. The 2027 writing on that page aims at practical progress with payment channels and hashrate-adaptive finality windows. That work is described, not shipped.' },
-  { kicker: 'Apps, not consensus', title: 'vProgs stay in construction', body: 'kaspa.org/build calls the vProgs runtime a source of patterns, not a stable external API. Full vProgs are a future direction for shared mutable state. Covenants, which you compile on Build, are the live path for one protected state that advances one step at a time.' },
   { kicker: 'Discussion only', title: 'A covenant clock that does not speed up', body: 'In early November 2026 Michael Sutton floated a script-visible clock that stays at 10 ticks per second even if the block rate rises. It is an early discussion. No KIP has been accepted, and Kaspa has not changed the clock.' },
-  { kicker: 'Node, after the tag', title: 'Commits past v2.1.0', body: 'The latest release is still rusty-kaspa v2.1.0, 22 September 2026. Master has moved since then, including chunked sync and signing limits, but those commits are not a tagged release until the project cuts one.' },
+  { kicker: 'Node releases', title: 'What a release changes', body: 'A new node binary can change how a wallet talks to the network. A proposed instruction still needs separate mainnet activation and review in Covex.' },
 ];
 
 const PAPERS = [
@@ -43,7 +43,7 @@ const PAPERS = [
   { title: 'KIP-14: The Crescendo Hardfork', subtitle: 'Michael Sutton. Status Active. The 1 to 10 block-per-second change and the parameter rescaling that goes with it.', href: 'https://github.com/kaspanet/kips/blob/master/kip-0014.md' },
   { title: 'KIP-17: Covenants and improved scripting', subtitle: 'The covenant script design: extended introspection, byte and arithmetic ops, and how the Rust node validates them. Live with Toccata.', href: 'https://github.com/kaspanet/kips/blob/master/kip-0017.md' },
   { title: 'KIP-22: Pay-to-Public-Key-Hash via P2SH', subtitle: 'Draft, 19 October 2026. Ori Newman. A wallet convention that hides the public key until spend. Not a consensus change and not a post-quantum signature.', href: 'https://github.com/kaspanet/kips/blob/kip22/kip-0022.md' },
-  { title: 'Rusty Kaspa', subtitle: 'The Rust node. v2.1.0 (22 September 2026) is the current release. Consensus stays GHOSTDAG at 10 blocks per second.', href: 'https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.1.0' },
+  { title: 'Rusty Kaspa', subtitle: 'The Rust node. Read the release notes for the v2.3.0 reference used by the Opcode Atlas.', href: 'https://github.com/kaspanet/rusty-kaspa/releases/tag/v2.3.0' },
 ];
 
 const SPECS = [
@@ -56,7 +56,7 @@ const SPECS = [
   { label: 'Hash algorithm', value: 'kHeavyHash', sub: 'Heavy hash and matrix multiply' },
   { label: 'Launch', value: '7 Nov 2021', sub: 'No premine, no pre-sale, no insider allocation' },
   { label: 'Confirmation', value: 'Seconds', sub: 'Probabilistic. Lore compares it with Bitcoin hour-scale confirmation' },
-  { label: 'Node', value: 'v2.1.0', sub: 'Released 22 September 2026. Toccata spend rules unchanged' },
+  { label: 'Node', value: 'v2.3.0', sub: 'Reference for the Opcode Atlas. Check active rules separately.' },
   { label: 'Covenants', value: 'Toccata', sub: 'Kaspa Script since 30 June 2026. SilverScript compiles to it' },
   { label: 'KIP-22 receive', value: 'P2PKH via P2SH', sub: 'Draft 19 October 2026. Hides the public key until spend. Not a post-quantum signature' },
   { label: 'Pruning', value: '~30 hours', sub: 'Pruning depth 1,080,000 blocks after Crescendo' },
@@ -65,7 +65,7 @@ const SPECS = [
 
 const RESOURCES = [
   { title: 'Kaspa lore', desc: 'The current official account: 10 blocks per second, Toccata live, DAGKnight next, 100 BPS in 2027', href: 'https://kaspa.org/lore' },
-  { title: 'Build on Kaspa', desc: 'Docs, the node release, SilverScript, and the line between covenants and vProgs', href: 'https://kaspa.org/build' },
+  { title: 'Build on Kaspa', desc: 'Docs, the node release, SilverScript, and guidance for covenant authors', href: 'https://kaspa.org/build' },
   { title: 'Toccata developer guide', desc: 'The Kaspa programmability stack: covenants, sequencing, SilverScript, and what is still moving', href: 'https://docs.kaspa.org/toccata' },
   { title: 'Programmability overview', desc: 'Choose covenants or Based apps before writing anything', href: 'https://docs.kaspa.org/programmability' },
   { title: 'Kaspa home', desc: 'The fair-launch proof and the project front door', href: 'https://kaspa.org' },
@@ -100,7 +100,7 @@ function Prose({ children }) {
 
 export default function WhatIsKaspaPage() {
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="whatiskaspa" className="relative pb-24">
       <article className="mx-auto w-full max-w-3xl px-5 sm:px-8">
         <header className="pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Kaspa</p>
@@ -200,7 +200,7 @@ export default function WhatIsKaspaPage() {
             <p className="py-4"><span className="font-semibold text-white light:text-slate-900">100 blocks per second, a 2027 target.</span> kaspa.org/lore places a 10 millisecond block time on a 2027 hard fork, and says that rate would likely need further changes to how miners point at DAG tips, plus more node work. It is not an activated parameter.</p>
           </div>
           <Prose>
-            Builder docs draw a second line. Covenants fit asset rules and one protected state that advances one step at a time. Based apps, and the fuller vProgs direction, are for shared mutable state. Kaspa's build page calls the vProgs runtime a source of patterns, not yet a stable external API. Covex is on the covenant side of that line.
+            A covenant can protect an asset as it moves from one output to the next. Check which spending rules the current network enforces before you fund it.
           </Prose>
           <p className="mt-2 flex flex-wrap gap-x-5 text-[15px]">
             <a href="https://kaspa.org/lore" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-[#49EACB] hover:underline">kaspa.org/lore</a>
@@ -227,7 +227,6 @@ export default function WhatIsKaspaPage() {
             <a href="https://kaspa.org/lore" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-[#49EACB] hover:underline">Lore: DAGKnight and 2027</a>
             <a href="https://kaspa.org/features" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-[#49EACB] hover:underline">Features: responsive consensus</a>
             <a href="https://github.com/kaspanet/kips/blob/master/kip-0002.md" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-[#49EACB] hover:underline">KIP-2 DAGKnight</a>
-            <a href="https://github.com/kaspanet/vprogs" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-[#49EACB] hover:underline">vProgs repository</a>
           </p>
         </section>
 
@@ -304,7 +303,7 @@ export default function WhatIsKaspaPage() {
             ))}
           </dl>
           <p className="mt-4 text-[13px] leading-relaxed text-[#9aa0a8] light:text-slate-600">
-            Sources: kaspa.org/lore and kaspa.org/build, the rusty-kaspa v2.1.0 release of 22 September 2026, KIP-14 and KIP-17, the Crescendo and Toccata activation records, docs.kaspa.org, and the post-Crescendo consensus parameters (k 124, pruning depth 1,080,000). Confirmation is probabilistic. A price is not part of this page.
+            Sources: kaspa.org/lore and kaspa.org/build, the rusty-kaspa v2.3.0 release, KIP-14 and KIP-17, the Crescendo and Toccata activation records, docs.kaspa.org, and the post-Crescendo consensus parameters (k 124, pruning depth 1,080,000). Confirmation is probabilistic. A price is not part of this page.
           </p>
         </section>
 

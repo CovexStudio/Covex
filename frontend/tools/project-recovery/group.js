@@ -11,8 +11,11 @@ import { computeBudgetP2sh, sigopsUpperBound, callFeeMass, tightCallFee } from '
 import { storageMass, MAX_STORAGE_MASS } from '../../src/lib/storageMass.js';
 import { previewSignPskt } from '../../src/wallet/ext/signPskt.js';
 
+import { MAX_RECORD, readProjectEvidence } from './evidence.js';
+import { readSpendJson } from '../../src/lib/spendJson.js';
+
 export const MAX_GROUP = 8;
-export const MAX_RECORD = 32768;
+export { MAX_RECORD };
 const network = 'mainnet'; // Existing v1 project format and address policy.
 const maxSompi = 2100000000000000000n;
 const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -31,7 +34,7 @@ const freeze = object => {
 };
 function parse(text) {
   check(typeof text === 'string' && text.length <= MAX_RECORD, 'Select a JSON record of at most 32 KiB.');
-  try { return JSON.parse(text); }
+  try { return readSpendJson(text, MAX_RECORD); }
   catch { throw Error('Unreadable record. Choose the original JSON file.'); }
 }
 
@@ -43,26 +46,6 @@ export function readGroupProject(source) {
   const sigops = sigopsUpperBound(bytes(program.redeem));
   check(sigops !== null && sigops <= 15n, 'This project exceeds the standard 15 signature checks per P2SH input.');
   return { project, program, keys, address, checksum: JSON.parse(source).checksum };
-}
-
-function coinsFor(text, count) {
-  const data = parse(text);
-  check(exact(data, ['network', 'coins']) && data.network === network && Array.isArray(data.coins) &&
-    data.coins.length === count, 'Supply one independent Kaspa mainnet coin record per input.');
-  const coins = new Map();
-  for (const c of data.coins) {
-    check(exact(c, ['txid', 'index', 'amountSompi', 'version', 'scriptHex', 'isCoinbase', 'covenantId']) &&
-      hash(c.txid) && uint32(c.index) && amount(c.amountSompi) && c.version === 0 && c.isCoinbase === false &&
-      c.covenantId === null && typeof c.scriptHex === 'string' && /^aa20[a-f0-9]{64}87$/.test(c.scriptHex),
-    'Use unbound v0 P2SH records, lowercase hex, exact decimal sompi, isCoinbase false and covenantId null.');
-    check(!coins.has(point(c)), 'The independent record repeats an outpoint.');
-    // The intent ID must not depend on key order in an external JSON object.
-    coins.set(point(c), {
-      txid: c.txid, index: c.index, amountSompi: c.amountSompi, version: 0,
-      scriptHex: c.scriptHex, isCoinbase: false, covenantId: null,
-    });
-  }
-  return coins;
 }
 
 function readLeg(row, coins, dest, count) {
@@ -146,7 +129,7 @@ function prepare(rows, record, recipient, answers) {
   const key = memberInputToXonly(recipient, network);
   check(encodeKaspaAddress(bytes(key)) === recipient, 'Verify the exact Kaspa payment address.');
   const dest = '20' + key + 'ac';
-  const coins = coinsFor(record, rows.length);
+  const { coins, snapshot } = readProjectEvidence(record, rows.length);
   const legs = rows.map(row => readLeg(row, coins, dest, rows.length));
   const cost = terms(legs, dest, legs.map(leg => witness(leg, answers)));
   const lockTime = legs.reduce((v, leg) => BigInt(leg.lock) > BigInt(v) ? leg.lock : v, '0');
@@ -164,7 +147,8 @@ function prepare(rows, record, recipient, answers) {
   const { digests } = previewSignPskt({ txJsonString, options: { signInputs: legs.map((_, i) => inputRequest(i)) } });
   const review = { format: 'covex-project-group-v1', network, legs, recipient, cost, tx, digests };
   const id = hex(sha256(new TextEncoder().encode(JSON.stringify(review))));
-  return freeze({ review, id, txJsonString });
+  snapshot.assertCurrent();
+  return freeze({ review, id, txJsonString, snapshot });
 }
 
 function collect(plan, signatures) {
@@ -186,7 +170,8 @@ function collect(plan, signatures) {
 }
 
 function session(plan, signatures) {
-  const { review, id, txJsonString } = plan;
+  const { review, id, txJsonString, snapshot } = plan;
+  snapshot.assertCurrent();
   const { legs, tx, cost } = review;
   const approvals = collect(plan, signatures);
   const groups = legs.flatMap((leg, index) => leg.slots.filter(s => s.keys).map(slot => ({
@@ -195,9 +180,12 @@ function session(plan, signatures) {
   const pending = groups.filter(g => g.signed.length < g.minimum);
   const missing = group => group.keys.filter(k => !group.signed.includes(k));
   const wanted = [...new Set(pending.flatMap(missing))];
-  const confirm = consent => check(consent === id, 'Review and confirm this exact spend first.');
+  const confirm = consent => {
+    snapshot.assertCurrent();
+    check(consent === id, 'Review and confirm this exact spend first.');
+  };
   return freeze({
-    id, review, groups, wanted, complete: !pending.length, count: signatures.length,
+    id, review, snapshot, groups, wanted, complete: !pending.length, count: signatures.length,
     request(pubkeyHex, consent) {
       confirm(consent);
       check(wanted.includes(pubkeyHex), 'Select a participant still needed on this transaction.');
@@ -205,6 +193,7 @@ function session(plan, signatures) {
       return { id, pubkeyHex, review, txJsonString, options: { signInputs: indexes.map(inputRequest) } };
     },
     merge(text) {
+      snapshot.assertCurrent();
       const file = parse(text);
       check(exact(file, ['id', 'signatures']) && file.id === id && Array.isArray(file.signatures) &&
         file.signatures.length > 0, 'Use a signature reply for the current review ID.');
@@ -225,6 +214,7 @@ function session(plan, signatures) {
       const checked = terms(legs, dest, scripts);
       check(JSON.stringify(checked) === JSON.stringify(cost) &&
         BigInt(checked.total) === BigInt(tx.outputs[0].value) + BigInt(cost.fee), 'The final payment or fee changed. Start over.');
+      snapshot.assertCurrent();
       return {
         network, check_only: true, transaction: {
           version: 1, inputs: tx.inputs.map((i, index) => ({

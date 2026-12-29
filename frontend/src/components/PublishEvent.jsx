@@ -80,9 +80,9 @@ export default function PublishEvent({ kind, title }) {
       setMsg('Source matches the coin. Sign in your wallet');
       const signed = await signTransactionInputs(req.txJsonString, [0], { covexReview: req.options.covexReview });
       const check = genesisBroadcastBody(req.txJsonString, signed, { checkOnly: true, address });
-      const c = await postJson('/covenant/broadcast', check);
+      const c = await postJson('/covenant/broadcast', check, undefined, { accountAddress: address });
       if (!(c.body?.checked === true && c.body?.may_submit === true)) throw new Error(c.body?.error || 'The engine check refused the event.');
-      const s = await postJson('/covenant/broadcast', { ...check, check_only: undefined });
+      const s = await postJson('/covenant/broadcast', { ...check, check_only: undefined }, undefined, { accountAddress: address });
       const txid = s.body?.transaction_id || s.body?.tx_id || s.body?.txid;
       if (!txid) throw new Error(s.body?.error || 'The network did not accept the event.');
       setMsg('Sent. Registering the event');

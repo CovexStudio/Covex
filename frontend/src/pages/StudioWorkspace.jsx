@@ -1,10 +1,10 @@
 import { Navigate, useParams } from 'react-router-dom';
 import StudioCanvas from './StudioCanvas.jsx';
+import { CovenantUnavailable } from '../components/CovenantUnavailable.jsx';
 
 function parseCovenantId(raw) {
   const s = String(raw || '').trim().toLowerCase().replace(/^0x/, '');
-  const m = s.match(/[0-9a-f]{64}/);
-  return m ? m[0] : '';
+  return /^[0-9a-f]{64}$/.test(s) ? s : '';
 }
 
 function lastCreatedId() {
@@ -21,5 +21,6 @@ export default function StudioWorkspace() {
   const { id } = useParams();
   const bound = parseCovenantId(id);
   if (bound) return <Navigate to={`/covenant/${bound}/studio`} replace />;
+  if (id) return <CovenantUnavailable studio reason="invalid" />;
   return <StudioCanvas lastLockId={lastCreatedId()} />;
 }

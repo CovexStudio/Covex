@@ -8,6 +8,11 @@ import { contractOf, planInput } from './platform/covenantKit.js';
 import { cleanPlan, walletRequest } from './platform/txSign.js';
 import { buildPartial, readPartial, addSignatures, toPortable, slotDigest } from './platform/partialSpend.js';
 
+export function sampleObservation() {
+  return {schema:'covex.unspent.v1', tipHash:'bc'.repeat(32), tipDaaScore:'1000000000',
+    observedAtMs:Date.now(), synced:true};
+}
+
 export function samplePartial() {
   const identity = role => sha256(new TextEncoder().encode('covex test key:' + role));
   const key = role => bytesToHex(schnorr.getPublicKey(identity(role)));
@@ -30,7 +35,8 @@ export function samplePartial() {
   const r = readPartial(partial);
   const spendText = JSON.stringify(partial);
   const evidence = {
-    network:'mainnet', spendId:partial.id, coins:r.u.tx.inputs.map(input => ({
+    network:'mainnet', spendId:partial.id, observation:sampleObservation(), coins:r.u.tx.inputs.map((input,i) => ({
+      unspent:true, blockDaaScore:i < 2 ? '10' : '5',
       txid:input.transactionId, index:input.index, amountSompi:input.utxo.amount, version:0,
       scriptHex:input.utxo.scriptPublicKey.slice(4), isCoinbase:false, covenantId:null,
     })),

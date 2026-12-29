@@ -3,9 +3,9 @@
 // The fee and the other details live on the site itself.
 import { Link } from 'react-router-dom';
 import { ChainId } from '../components/ChainId.jsx';
-import { kasText } from '../lib/covenantGames.js';
+import { kasText } from '../lib/gameAmounts.js';
 import SiteHeroArt from './SiteHeroArt.jsx';
-import { EVENT_KIND_SET, SITE_COPY, eventTitle, joinOffer, phaseLabel, sitePath, ticBelowMinimum, isPlayGame, createLabel } from './siteKinds.js';
+import { EVENT_KIND_SET, SITE_COPY, eventTitle, joinOffer, siteEntry, templateSettlement, sitePath, ticBelowMinimum, isPlayGame } from './siteKinds.js';
 import { siteAccentOf, siteThemeOf } from './siteTheme.js';
 import './covenantSite.css';
 import './siteThemes.css';
@@ -13,27 +13,34 @@ import './siteExploreCard.css';
 
 const TAGLINE = {
   price_event: 'Above or below the line',
-  pool_event: 'Pick the price range',
-  guess_cent: 'Guess the price to the cent',
+  pool_event: 'Four price ranges',
+  guess_cent: 'Closest price guesses',
   tic_match: 'Three in a row takes both deposits',
-  connect4: 'Four in a row takes both deposits',
-  checkers: 'Jump, crown, take both deposits',
-  dead_switch: 'Your KAS reaches your heir',
+  connect4: 'Four in a row',
+  checkers: 'Checkers matches',
+  dead_switch: 'Check-in and heir deadlines',
 };
 
 function cardFacts(kind, row, game) {
   if (!row) {
-    const nOpen = (game?.waiting || []).length; const nLive = (game?.active || []).length;
+    if (kind === 'tic_match') return { status:'Existing matches only', action:'View matches', to:sitePath(kind) };
+    const eligible = row => !row.legacy && templateSettlement(kind, row)?.state === 'available';
+    const nOpen = (game?.waiting || []).filter(eligible).length;
+    const nLive = (game?.active || []).filter(eligible).length;
     const ev = EVENT_KIND_SET.has(kind);
     const count = nOpen + nLive ? (ev ? `${nOpen + nLive} live now` : kind === 'dead_switch' ? `${nOpen + nLive} armed` : `${nOpen} open ${nOpen === 1 ? 'table' : 'tables'}, ${nLive} in play`) : '';
-    return { status: count ? `${TAGLINE[kind]}, ${count}` : TAGLINE[kind], action: kind === 'dead_switch' ? 'Open the switch' : ev || !isPlayGame(kind) ? 'View events' : 'Play now', to: sitePath(kind) };
+    return { status: count ? `${TAGLINE[kind]}, ${count}` : TAGLINE[kind], action: kind === 'dead_switch' ? 'Open the switch' : ev || !isPlayGame(kind) ? 'View events' : 'View tables', to: sitePath(kind) };
   }
-  if (!row) return { status: TAGLINE[kind], action: createLabel(kind), to: `${sitePath(kind)}?tab=create` };
-  const value = Number(row.current_coin?.value_sompi || 0);
+  const value = kasText(row.current_coin?.value_sompi);
+  const template = EVENT_KIND_SET.has(kind) || kind === 'tic_match';
+  const amount = value && row.current_coin?.unspent !== true
+    ? `last indexed ${value}` : value || 'Amount unavailable';
   const to = sitePath(kind, row.covenant_id);
-  if (row.placement === 'finished') return { status: `Finished, ${kasText(value) || ''}`, action: 'See the payout', to };
-  if (EVENT_KIND_SET.has(kind)) return { status: `${phaseLabel(kind, row)}, ${kasText(value) || '0 KAS'} in`, action: 'Take part', to };
-  if (kind === 'dead_switch') return { status: `${kasText(value) || ''} locked`, action: 'Open the switch', to };
+  const entry = siteEntry(kind, row);
+  if (entry?.stake) return { ...entry, to };
+  if (entry) return { ...entry, status: `${entry.status}, ${amount}`, to };
+  if (row.placement === 'finished') return { status: `Finished, ${amount}`, action: template ? 'See the payout status' : 'See the payout', to };
+  if (kind === 'dead_switch') return { status: value ? `${value} locked` : amount, action: 'Open the switch', to };
   if (ticBelowMinimum(kind, row)) return { status: 'Below the 1 KAS minimum', action: 'Details', to };
   const offer = joinOffer(kind, row);
   if (row.placement === 'waiting' && offer) return { status: `Waiting for a player, ${kasText(offer.stake)} deposit`, action: `Join for ${kasText(offer.total)}`, to };

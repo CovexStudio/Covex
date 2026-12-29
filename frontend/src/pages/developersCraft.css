@@ -29,3 +29,27 @@
 /* 960x540 and other short wide screens: the global root shrinks to fit the front page. On this page, text stays at 14px or more. */
 @media (min-width: 640px) and (max-height: 620px) { html:has(.dev-page) { font-size: 14pt; } }
 .dev-page .label-xs { font-size: 12px; }
+
+/* Keep the method and its review label together, including at larger text sizes. */
+.dev-page .api-section > ul { container-type: inline-size; }
+.dev-page .api-section > ul > li.flex { overflow-wrap: anywhere; }
+@container (max-width: 20rem) {
+  .dev-page .api-section > ul > li.flex {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding-block: .375rem;
+  }
+  .dev-page .api-section > ul > li.flex > span { font-size: .875rem; color: #b7c1cc; }
+}
+/* Give the endpoint its full last segment before wrapping longer paths. */
+@media (max-width: 379px) {
+  .dev-page .api-list .api-path { padding-inline: .375rem; gap: .375rem; }
+  .dev-page .api-list .api-method { min-width: 3ch; }
+}
+
+.api-wallet-example,
+.api-wallet-example code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

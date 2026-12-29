@@ -21,6 +21,8 @@
 // The same rules as the server's automated review (platform.rs review_svg) give the creator the
 // answer before deploying.
 import { kasText, stateOf } from './kindView.js';
+import { instanceAmount } from './eventCoins.js';
+import { uint64 } from '../exactUint.js';
 
 export const SVG_COVER_TYPE = 'image/svg+xml';
 export const SVG_COVER_MAX = 256 * 1024;
@@ -133,9 +135,11 @@ export function computeCoverValue(def, project, instances, data = null) {
     if (!inst || inst.unspent === false) continue;
     if (def.contract && inst.contract !== def.contract) continue;
     count += 1;
-    let v = null;
-    if (def.from === 'value') v = big(inst.value ?? 0);
-    else { const st = stateOf(project, inst); v = st ? big(st[def.from.slice(6)]) : null; }
+    let v;
+    if (def.from === 'value') {
+      v = instanceAmount(inst);
+      if (def.op !== 'count' && (inst.unspent_from || v === null)) return 'Unavailable';
+    } else { const st = stateOf(project, inst); v = st ? big(st[def.from.slice(6)]) : null; }
     if (v !== null) nums.push(v);
   }
   let r = 0n;
@@ -213,11 +217,11 @@ export const coverDataUrl = (svg) => `data:${SVG_COVER_TYPE};charset=utf-8,${enc
 
 /** The live values of an Explore row (creatorEventRow). */
 export function coverTokenValues(row, svgText = '') {
-  if (row?.coinsUnread) return {pot:'Unavailable',open:'-',live:'-',done:'-',coins:'-'};
+  const total = uint64(row?.sompi);
+  if (total === null || row.coinsUnread || row.snapshot?.problem) return {pot:'Unavailable',open:'-',live:'-',done:'-',coins:'-'};
   const c = row?.counts || {};
   const coins = (row?.instances || []).filter((i) => i && i.unspent !== false).length;
-  let pot = '0 KAS';
-  try { pot = kasText(BigInt(row?.sompi || 0)); } catch { /* keep 0 */ }
+  const pot = kasText(total);
   const own = svgText ? customCoverValues(svgText, row) : {};
   return { ...own, pot, open: String(c.open || 0), live: String(c.live || 0), done: String(c.done || 0), coins: String(coins) };
 }

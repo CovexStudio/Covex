@@ -30,8 +30,8 @@ describe('DAA reads used for action availability', () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('fetch', vi.fn((url, opts) => new Promise(resolve => requests.push({ ...opts, url, resolve }))));
   });
-  const start = (expected) => {
-    stop = watchCurrentDaa((v) => { reads.push(v); latest = v; }, expected);
+  const start = (expected, refreshMs) => {
+    stop = watchCurrentDaa((v) => { reads.push(v); latest = v; }, expected, refreshMs);
   };
   afterEach(() => {
     stop?.();
@@ -39,6 +39,54 @@ describe('DAA reads used for action availability', () => {
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+  it('checks reachability at mount even if the device reports no internet connection', async () => {
+    window.navigator = {onLine:false};
+    start('mainnet',4000);
+    expect(requests).toHaveLength(1);
+    requests[0].resolve(reply('mainnet',210,300));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest.state).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(4000);
+    requests[1].resolve(reply('mainnet',211));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(latest).toMatchObject({state:'live', nowDaa:211});
+    window.dispatchEvent(new Event('offline'));
+    expect(latest.state).toBe('unavailable');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(requests).toHaveLength(2);
+  });
+  it.each([4000, 15000])('invalidates an old table or draw reading on the next %i ms poll', async refreshMs => {
+    start('mainnet', refreshMs);
+    requests[0].resolve(reply('mainnet', 210));
+    await vi.advanceTimersByTimeAsync(refreshMs - 1);
+    expect(daaReached(latest, 210)).toBe(true);
+    expect(requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requests).toHaveLength(2);
+    requests[1].resolve({ ok:true, json:async () => ({network:'mainnet', node_connected:true, node_sync:{mainnet:{
+      connected:true, tip_daa:211, stalled:false, behind_daa:2001, scanned_unchanged_secs:301, last_ok_age_secs:2,
+    }}}) });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(daaReached(latest, 210)).toBeNull();
+    expect(latest.reason).toContain('2 seconds ago');
+  });
+  it('stays unavailable through offline focus and timer ticks until a new connection sample', async () => {
+    start();
+    window.dispatchEvent(new Event('offline'));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('pageshow'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    requests[0].resolve(reply('mainnet', 444));
+    await vi.advanceTimersByTimeAsync(61000);
+    expect(requests).toHaveLength(1);
+    expect(daaReached(latest, 444)).toBeNull();
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('pageshow'));
+    expect(requests).toHaveLength(2);
+    requests[1].resolve(reply('mainnet', 445));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(daaReached(latest, 445)).toBe(true);
   });
   it('cancels superseded checks, ignores late replies and reads the selected network only', async () => {
     start();

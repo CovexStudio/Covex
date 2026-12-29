@@ -15,14 +15,11 @@ use serde_json::{json, Value};
 /// process to hand a checked transaction to the bound submit helper.
 pub const SUBMIT_FLAG_ENV: &str = "COVEX_COVENANT_NODE_SUBMIT";
 
-const FLAG_OFF_REASON: &str =
-    "Node submit is off. The transaction was checked and was not sent.";
-const MISSING_SCRIPT_REASON: &str =
-    "A signature script is required. The transaction was not sent.";
+const FLAG_OFF_REASON: &str = "Node submit is off. The transaction was checked and was not sent.";
+const MISSING_SCRIPT_REASON: &str = "A signature script is required. The transaction was not sent.";
 const BAD_SIGNATURE_SCRIPT_REASON: &str =
     "The signature script is not hex. The transaction was not sent.";
-const NO_REDEEM_REASON: &str =
-    "The signature script has no redeem. The transaction was not sent.";
+const NO_REDEEM_REASON: &str = "The signature script has no redeem. The transaction was not sent.";
 const VERSION_REASON: &str =
     "A covenant submit on this route is version 1. The transaction was not sent.";
 const ENGINE_NOT_CHECKED_REASON: &str =
@@ -123,7 +120,7 @@ fn clean_hex(raw: &str) -> Option<Vec<u8>> {
         .trim_start_matches("0x")
         .trim_start_matches("0X")
         .to_ascii_lowercase();
-    if text.is_empty() || text.len() % 2 != 0 {
+    if text.is_empty() || !text.len().is_multiple_of(2) {
         return None;
     }
     hex::decode(&text).ok()
@@ -287,11 +284,13 @@ pub fn decide_covenant_node_submit(
 
 /// The helper body must still carry computeBudget and the output covenant
 /// binding, the two fields the pre-Toccata RpcTransaction conversion drops.
+#[cfg(test)]
 pub fn helper_body_preserves_v1_fields(original: &Value, helper_body: &Value) -> bool {
     let sent = helper_body.get("transaction").unwrap_or(&Value::Null);
     same_compute_budgets(original, sent) && same_covenants(original, sent)
 }
 
+#[cfg(test)]
 fn same_compute_budgets(original: &Value, sent: &Value) -> bool {
     let a = original.get("inputs").and_then(Value::as_array);
     let b = sent.get("inputs").and_then(Value::as_array);
@@ -304,6 +303,7 @@ fn same_compute_budgets(original: &Value, sent: &Value) -> bool {
     }
 }
 
+#[cfg(test)]
 fn same_covenants(original: &Value, sent: &Value) -> bool {
     let a = original.get("outputs").and_then(Value::as_array);
     let b = sent.get("outputs").and_then(Value::as_array);
@@ -376,8 +376,7 @@ mod tests {
     #[test]
     fn missing_signature_script_is_refused() {
         let tx = sample_tx("");
-        let decision =
-            decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
+        let decision = decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
         assert!(!decision.checked);
         assert!(!decision.may_submit);
         assert!(!decision.submitted);
@@ -387,8 +386,7 @@ mod tests {
     #[test]
     fn empty_signature_script_is_refused() {
         let tx = sample_tx("");
-        let decision =
-            decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
+        let decision = decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
         assert!(!decision.submitted);
         assert_eq!(decision.reason, MISSING_SCRIPT_REASON);
     }
@@ -447,8 +445,7 @@ mod tests {
     #[test]
     fn flag_off_after_engine_accept_does_not_submit_or_invent_an_id() {
         let tx = matching_client_script_tx();
-        let decision =
-            decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, false);
+        let decision = decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, false);
         assert!(decision.checked);
         assert!(!decision.may_submit);
         assert!(!decision.submitted);
@@ -463,8 +460,7 @@ mod tests {
     #[test]
     fn helper_body_keeps_compute_budget_and_covenant_binding() {
         let tx = matching_client_script_tx();
-        let decision =
-            decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, false);
+        let decision = decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, false);
         let sent = &decision.helper_body["transaction"];
         assert_eq!(sent["inputs"][0]["computeBudget"], json!(14));
         assert_eq!(
@@ -483,8 +479,7 @@ mod tests {
     #[test]
     fn enabled_flag_only_marks_may_submit_after_engine_accept_and_still_does_not_invent_an_id() {
         let tx = matching_client_script_tx();
-        let decision =
-            decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
+        let decision = decide_covenant_node_submit(&tx, &EngineAcceptance::Accepted, true);
         assert!(decision.checked);
         assert!(decision.may_submit);
         assert!(!decision.submitted);

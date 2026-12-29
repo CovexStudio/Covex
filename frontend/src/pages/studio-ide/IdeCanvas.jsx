@@ -652,9 +652,9 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, befo
     if (layerButton && filtered && k === 'escape') {
       e.preventDefault(); setLayerQuery(''); return;
     }
-    // Tab can enter a filtered result without changing a previous selection.
-    // Never edit a hidden selection from a different row, including a partial group.
-    if (layerButton && filtered && sel.length &&
+    // Tab moves focus independently of selection, with or without a filter.
+    // A row shortcut cannot edit another row or a partially hidden group.
+    if (layerButton && sel.length &&
         (k === 'delete' || k === 'backspace' || k === '[' || k === ']' ||
          (isMod(e) && ['x', 'g', 'd', 'h', 'l'].includes(k)))) {
       const focused = layerButton.closest('[data-id]')?.dataset.id;

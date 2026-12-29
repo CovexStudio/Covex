@@ -1,12 +1,14 @@
 import { apiUrl } from '../apiBase';
 import { redeemChannel } from '../composer/redeem';
+import { safeUint } from '../exactUint';
+import { kasToSompi } from '../gameAmounts';
 import { memberInputToXonly } from '../multiparty/kaspaAddress';
 
 const ID_RE = /^[0-9a-f]{64}$/;
 const SOMPI_PER_KAS = 100_000_000;
 const FINGERPRINT_FIELDS = [
   'hostTx', 'status', 'host', 'owner', 'joiner', 'white', 'black', 'hostXonly', 'joinerXonly',
-  'stakeKas', 'hostP2sh', 'redeemHex', 'redeemKind', 'lockDaa', 'deployTx', 'joinerFunded',
+  'stakeKas', 'feeBps', 'hostP2sh', 'redeemHex', 'redeemKind', 'lockDaa', 'deadlineDaa', 'deployTx', 'joinerFunded',
 ];
 
 function refuse(reason) {
@@ -23,12 +25,15 @@ function requireId(value, label) {
   return id;
 }
 
+// Legacy tables can carry decimal text. Never coerce an array or boolean into a deposit.
+function depositSompi(kas) {
+  return typeof kas === 'number' || typeof kas === 'string' ? kasToSompi(kas) : null;
+}
+
 function requireStake(kas) {
-  const amount = Number(kas);
-  const sompi = Math.round(amount * SOMPI_PER_KAS);
-  if (!Number.isFinite(amount) || !Number.isSafeInteger(sompi) || sompi < SOMPI_PER_KAS
-    || Math.abs(amount * SOMPI_PER_KAS - sompi) > 0.000001) {
-    refuse('the amount is invalid.');
+  const sompi = depositSompi(kas);
+  if (sompi === null || sompi < SOMPI_PER_KAS || sompi > 1000 * SOMPI_PER_KAS) {
+    refuse('the amount is invalid. Use 1 to 1,000 KAS with up to eight decimal places.');
   }
   return sompi;
 }
@@ -75,8 +80,8 @@ function assertSeekingSeat(row, connectedAddress, routeId) {
 }
 
 function expectedRedeem(row, hostKey, joinerKey) {
-  const lockDaa = Number(row.lockDaa);
-  if (!Number.isSafeInteger(lockDaa) || lockDaa <= 0) refuse('the timeout is invalid.');
+  const lockDaa = safeUint(row.lockDaa);
+  if (!lockDaa) refuse('the timeout is invalid.');
   return Array.from(redeemChannel({ p1: hostKey, p2: joinerKey, lock_daa: lockDaa }),
     (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -93,16 +98,16 @@ function assertIndexedChannel(covenant, deployTx, redeemHex, advertisedAddress, 
     || norm(covenant.redeem_script_hex) !== redeemHex) {
     refuse('the indexed address or redeem script differs from this table.');
   }
-  if (Math.round(Number(covenant.amount_kaspa_at_deploy) * SOMPI_PER_KAS) !== stakeSompi
+  if (depositSompi(covenant.amount_kaspa_at_deploy) !== stakeSompi
     || covenant.funding_state !== 'funded'
-    || Math.round(Number(covenant.current_balance_kas) * SOMPI_PER_KAS) !== stakeSompi) {
+    || depositSompi(covenant.current_balance_kas) !== stakeSompi) {
     refuse('the indexed host amount is missing or has a different amount.');
   }
   return indexedAddress;
 }
 
 function fingerprint(row) {
-  return JSON.stringify(FINGERPRINT_FIELDS.map((name) => row?.[name] ?? null));
+  return JSON.stringify(FINGERPRINT_FIELDS.map((name) => Object.hasOwn(row ?? {}, name) ? [row[name]] : []));
 }
 
 async function readJson(fetcher, url) {
@@ -113,6 +118,7 @@ async function readJson(fetcher, url) {
 
 async function verifyIndexedSeat({ row, id, hostKey, joinerKey, fetcher }) {
   const stakeSompi = requireStake(row.stakeKas);
+  if (Object.hasOwn(row, 'feeBps') && safeUint(row.feeBps) !== 200) refuse('the recorded fee must be 2%.');
   const redeemHex = expectedRedeem(row, hostKey, joinerKey);
   if (norm(row.redeemHex) !== redeemHex) refuse('the saved redeem script does not match the seats.');
   const deployTx = requireId(row.deployTx, 'the host deploy transaction');

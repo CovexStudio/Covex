@@ -13,8 +13,8 @@ const workspace = fileURLToPath(new URL('../../../', import.meta.url));
 const require = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const repos=['Covex','Covex-Wallet','covex-recovery'];
-const documents = repos.flatMap(repo=>['README.md','CONTRIBUTING.md','docs/index.md'].map(f=>repo+'/'+f));
-documents.push('Covex/docs/studio-projects.md','Covex/docs/guide-artwork.md','Covex/docs/logic-studio.md','Covex/docs/pending-outputs.md',
+const documents = repos.flatMap(repo=>['README.md','ABOUT.md','CONTRIBUTING.md','docs/index.md'].map(f=>repo+'/'+f));
+documents.push('Covex/docs/showcase/README.md','Covex/docs/studio-projects.md','Covex/docs/guide-artwork.md','Covex/docs/logic-studio.md','Covex/docs/pending-outputs.md',
   'Covex/docs/event-inspection.md','Covex/docs/event-embed.md',
   'Covex/docs/wallet-resume.md','covex-recovery/docs/project-recovery.md',
   'Covex-Wallet/docs/signing.md','Covex/docs/partial-recovery.md','Covex/docs/scenario-transactions.md',
@@ -89,6 +89,14 @@ try {
     const repo=doc.split('/')[0];
     const main=doc===repo+'/README.md';
     await page.setContent(`<!doctype html><base href="${local}${doc}"><style>${styles}</style><article>${html[index]}</article>`);
+    if(main) {
+      // A clipped caption or truncated GitHub link is plain text to Markdown.
+      // Checking only the surviving anchors silently misses both failures.
+      const broken=await page.locator('article p').evaluateAll(nodes=>nodes
+        .map(p=>p.textContent.trim()).filter(text=>
+          /^\*[^*]/.test(text) || /^[\w.-]*\/(?:blob|tree)\/[^ ]+\)/.test(text)));
+      assert.deepEqual(broken,[],doc+' has incomplete captions or link fragments: '+broken.join(' | '));
+    }
     const refs=await page.locator('a,img,source').evaluateAll(elements=>elements.map(el=>el.getAttribute('href')||el.getAttribute('src')||el.getAttribute('srcset')));
     for(const ref of refs) verify(doc,ref);
     assert.equal(await page.locator('h1').count(),1);

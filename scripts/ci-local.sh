@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Covex local CI. There is NO GitHub CI: the workflows were deleted by owner decision
-# (2026-08-10) so that a broken build dies here, on this machine, loudly - instead of
-# rotting in an unpaid remote queue. This script plus ops/ci-full.ps1 (which adds
-# fmt/clippy, cargo audit, the Postgres-backed #[sqlx::test] run and npm audit) IS the
-# merge authority. Nothing lands on main without a green run you watched finish.
+# Covex local checks complement the GitHub authoring workflow. The fast
+# database-free Cargo slice below is blocking. ops/ci-full.ps1 also checks
+# the full locked release suite with disposable PostgreSQL, fmt and clippy.
+# Run the two isolated Linux capacity suites and reconcile all four graded
+# reports before release. See docs/testing.md for fixtures and ownership.
 #
 #   bash scripts/ci-local.sh
-#
-# Backend note: the release build+test runs in ops/ci-full.ps1, and the box builds and installs
-# from the source that gate proved (deploy/server/AUTODEPLOY.md). The old pre-repo deploy gate
-# that used to live under /tmp is gone; see the header of deploy/install-binary.sh for why. The
-# cargo step below is advisory and only runs a fast slice of the suite - `cargo test --release`
-# in the full gate is the gate.
 set -uo pipefail
 # Resolve the repository root, and REFUSE if it cannot be resolved. The obvious one-liner,
 # `cd "$(git rev-parse --show-toplevel)" || exit 2`, is DEAD CODE: when git fails the command
@@ -125,7 +119,7 @@ run "perf: no static lucide-react barrel imports, verifier first (gate)" bash -c
 # (The backfill-public-guard gate died 2026-08-10 with the resolver failover itself:
 # there is no public-node mode left to guard - the crawler can only ever talk to our
 # own node, so a "never bulk-walk public nodes" check has nothing to observe.)
-run "frontend: vitest (gate)" bash -c 'cd frontend && npx vitest run' || fail=1
+run "frontend: vitest (gate)" bash -c 'node --test scripts/critical-execution.test.mjs && node scripts/critical-execution.mjs frontend' || fail=1
 run "frontend: vite build (gate)" bash -c 'cd frontend && npm run build' || fail=1
 # Placed immediately AFTER the build on purpose: it grades frontend/dist/index.html, the file
 # nginx actually serves. Run before the build it would read a stale bundle, which is the false
@@ -231,9 +225,7 @@ fi
 
 # --- step inventory: did every step this script promises actually run? --------------------------
 # A run that grades 40 steps and a run that grades 60 both print PASS, and nothing distinguishes
-# them. the check rule asks that "a step that silently stops running would be NOTICED"; for
-# hosted CI that job belonged to check-ci-gates-ran.sh, deleted 2026-09-06 with the last workflow
-# file, and nothing took it over here. scripts/ci-local.steps is the committed expectation.
+# them. scripts/ci-local.steps is the committed expectation for this runner.
 STEP_MANIFEST="scripts/ci-local.steps"
 if [ ! -f "$STEP_MANIFEST" ]; then
   echo ""

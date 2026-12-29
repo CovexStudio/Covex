@@ -1,3 +1,4 @@
+import { assertOpcodeOperation } from './opcodePolicy.js';
 // Covenant id and the unsigned version-1 state funding transaction.
 // The id is blake2b-256 keyed with "CovenantID" over the funding outpoint and
 // each authorized output's index, value, and script. The binding is not hashed.
@@ -146,6 +147,7 @@ export function buildStateFunding({ redeemHex, funding, feeSompi = 10000, seenOn
   if (!stateScript) {
     fail('This program does not fit one script element. This page does not build that transaction.');
   }
+  assertOpcodeOperation(normalizeScriptHex(redeemHex),{network:'mainnet',operation:'construct'});
   const txid = asHexId(funding?.txid, 'The funding transaction id');
   const index = Number(funding?.index);
   if (!Number.isInteger(index) || index < 0 || index > 0xffffffff) fail('The funding output index is not a whole number.');

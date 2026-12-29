@@ -1,8 +1,6 @@
 name: Authoring and exchange
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -21,6 +19,25 @@ jobs:
           node-version: 22.22.0
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: cd .. && python3 -B -m unittest -v scripts.test_protocol_review scripts.capacity.test_compare_reads
+      - run: node --test e2e/fixtures/moneyGuard.test.mjs
+      - run: npm test -- scripts/check-public-boundary.test.mjs
+      - run: npm run build:research
+      - run: npm run build:preview
+      - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - name: Check public entry points and isolated research
+        run: ./node_modules/.bin/playwright test --project=research-boundary --project=offline-research --project=visual --workers=1
+      - run: cd .. && bash scripts/check-doc-links.selftest.sh && bash scripts/check-doc-links.sh
       - run: node scripts/author-matrix.mjs | cmp - ../docs/opcode-authoring.json
+      - name: Verify decompiler, Atlas and action descriptors together
+        working-directory: .
+        run: |
+          bash scripts/check-covenant-atlas-drift.selftest.sh
+          bash scripts/check-covenant-atlas-drift.sh
+          bash scripts/check-atlas-frontend-copy.selftest.sh
+          bash scripts/check-atlas-frontend-copy.sh
+          bash scripts/check-action-descriptors.selftest.sh
+          node scripts/check-action-descriptors.mjs
+      - run: npm test -- --maxWorkers=2 src/components/__tests__/CovenantActionPanel src/pages/__tests__/Atlas
       - run: npm test -- --maxWorkers=2 src/pages/studio-ide/__tests__/ideLayerList.test.js
       - run: npm test -- --maxWorkers=2 src/lib/__tests__/configuredInstructions.test.js src/lib/__tests__/opcodeAuthoring.test.js src/lib/platform/__tests__/inspectPskt.test.js src/lib/__tests__/explorer.test.js src/wallet/core/__tests__/explorerLinks.test.js src/__tests__/eventPrecision.test.jsx

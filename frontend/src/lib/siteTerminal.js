@@ -262,6 +262,7 @@ export function buildSiteTerminalContext({
   mode = 'live',
   tipDaa = null,
   actions = [],
+  activityNotice = '',
   raffle = null,
   followAddress = '',
 } = {}) {
@@ -284,6 +285,7 @@ export function buildSiteTerminalContext({
     mode: mode === 'preview' ? 'preview' : 'live',
     tipDaa: tipDaa == null ? null : Number(tipDaa),
     actions: Array.isArray(actions) ? actions : [],
+    activityNotice,
     raffle: raffle && typeof raffle === 'object' ? raffle : null,
     followAddress: followAddress || raffle?.address || '',
   };
@@ -575,13 +577,14 @@ export function systemFacts(ctx) {
 
 function activityFacts(ctx) {
   const list = Array.isArray(ctx?.actions) ? ctx.actions : [];
-  if (!list.length) return [line('Activity', 'No indexed activity is on record for this coin.')];
-  return list.slice(-12).reverse().map((row, i) => {
+  if (!list.length) return [line('Activity', ctx?.activityNotice || 'No indexed activity is on record for this coin.')];
+  const rows = list.slice(-12).reverse().map((row, i) => {
     const when = row?.timestamp ? new Date(Number(row.timestamp) * 1000).toISOString() : '';
     const amt = row?.amount_kaspa > 0 ? ` ${row.amount_kaspa} KAS` : '';
     const detail = [row?.action, row?.detail, amt, when].filter(Boolean).join(', ');
     return line(`#${list.length - i}`, detail || 'activity');
   });
+  return ctx?.activityNotice ? [line('Activity', ctx.activityNotice), ...rows] : rows;
 }
 
 function notesFacts(ctx) {

@@ -31,7 +31,7 @@ export const SILVERC_REFUSED = Object.freeze([
     id: 'zk-precompile',
     surface: '0xa6',
     opcode: null,
-    sentence: 'zkVerify is not a rule: this compiler reports that function as not found. g16.verify compiles and emits opcode 0xa6. A compile is not a checked proof, and this page does not build one.',
+    sentence: 'The historical g16.verify rule emits opcode 0xa6. Keep it for inspection only. Remove proof verification before compiling a new lock.',
   },
 ]);
 

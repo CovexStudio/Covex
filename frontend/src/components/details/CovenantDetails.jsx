@@ -9,12 +9,14 @@ import {
   checkedListingSource, checkSource, listingFor, publishedSourceFile,
 } from '../../lib/covenantSpec/publishedFile.js';
 import { asSompi, checkedCompilation, matchContract, p2shOf } from '../../lib/covenantSpec/instanceProof.js';
+import { registryBuildIssue, versionsForRow } from '../../lib/legacySourceMatch.js';
 import { useInstanceEvidence } from './useInstanceEvidence.js';
 export { p2shOf };
 import { apiUrl } from '../../lib/apiBase';
-import { dropUnbackedOwnerClaim, durationOfDaa, extractSpec, humanName, kasOfSompi, noDash, summarize, visitorWords } from '../../lib/covenantSpec/extract.js';
+import { dropUnbackedOwnerClaim, durationOfDaa, humanName, kasOfSompi, noDash, summarize, visitorWords } from '../../lib/covenantSpec/extract.js';
 import { formatDaaDeadline, formatDaaTarget, observeDaa, tickDaa } from '../../lib/daa.js';
 import { ChainId } from '../ChainId.jsx';
+import { chessGameFee } from '../../lib/chessGameFee.js';
 import { keyHex } from '../../lib/keyHex.js';
 import CompiledCode, { SILVERC_PIN } from './CompiledCode.jsx';
 import { stripComments } from '../../lib/platform/stripComments.js';
@@ -167,24 +169,30 @@ function neutralWords(kind, text) {
 function EventListingSection({ listing, keyValues }) {
   const src = useListingSource(listing);
   const { spec: v8house } = useCovenantSpec(listing?.house ? '_listing' : '');
-  // v9: the house listing of this kind may be an EventListing v9 that Kaspa checks at every game start.
   const { spec: v9house } = useCovenantSpec(listing?.house && listing?.kind ? `_listing_${listing.kind}` : '');
-  const enforced = !!(v9house?.enforced && listing?.listing_cid_hex && v9house.listing_cid_hex === listing.listing_cid_hex);
-  const house = enforced ? v9house : v8house;
+
   const [focus, setFocus] = useState(0);
   if (!listing) return null;
   const third = !listing.house;
+  // A v9 listing is identified by both IDs. A different listing from the
+  // same kind cannot establish this event's fee rule. The v8 reference
+  // remains available for explicitly historical listings.
+  const legacyHouse = listing.legacy === true;
+  const house = legacyHouse ? v8house : v9house || v8house;
+  const bound = !legacyHouse && (listing.legacy === false || listing.legacy === undefined) &&
+    isHex64(listing.listing_id_hex) && isHex64(listing.listing_cid_hex) &&
+    v9house?.listing_id_hex === listing.listing_id_hex && v9house.listing_cid_hex === listing.listing_cid_hex;
   const text = third && src?.verified ? src.source : '';
-  let spec = null;
-  try { spec = text ? extractSpec(text) : null; } catch { spec = null; }
   const c = third
     ? (src?.verified ? { file: 'event_listing.sil', inline: text, source_sha256: src.source_sha256, source_url: `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`, bytes: new TextEncoder().encode(text).length } : null)
     : house?.versions?.[0] || null;
-  const shownSpec = third ? spec : c?.spec;
+  const houseChecked = listing.house === true && (legacyHouse || bound) &&
+    house?.silverc_sha256 === SILVERC_PIN && !registryBuildIssue(c);
+  const enforced = houseChecked && bound && v9house.enforced === true;
   return (
     <Section id="event" title={third ? 'This event: creator source' : 'This event'}>
       <div className="cd-badges">
-        {third ? <Badge ok={!!src?.verified}>{src == null ? 'Checking the source' : src.verified ? 'Verified source' : 'Source not verified'}</Badge> : <Badge ok={!!c?.verified}>{c?.verified ? 'Verified source' : 'Source not verified'}</Badge>}
+        {third ? <Badge ok={!!src?.verified}>{src == null ? 'Checking the source' : src.verified ? 'Verified source' : 'Source not verified'}</Badge> : <Badge ok={houseChecked}>{houseChecked ? 'Verified source' : 'Source not verified'}</Badge>}
         <Badge tone="key">{third ? 'Published by its creator' : 'House event'}</Badge>
         {listing.status ? <Badge tone={listing.status === 'open' ? 'open' : 'legacy'}>{listing.status === 'open' ? 'Open on chain' : `Listing ${listing.status}`}</Badge> : null}
       </div>
@@ -464,26 +472,52 @@ function kindsOf(kind, game) {
   return [...new Set(k)];
 }
 
+export function RegistryBuildNotice({ version, compilerMatches = true }) {
+  const issue = registryBuildIssue(version);
+  if (!version || (!issue && compilerMatches)) return null;
+  const pinned = version.pin_template_hash || version.template_hash;
+  const rebuilt = version.compiled_template_hash;
+  const mismatch = issue === 'mismatch';
+  return (
+    <div role="status" className="cd-proof">
+      <p className="cd-bad"><strong>{mismatch ? 'Archived build mismatch' : 'Build verification unavailable'}</strong></p>
+      <p>{mismatch
+        ? 'Rebuilding the published source produced a different code hash from the registry record.'
+        : 'The published build could not be verified against its registry record.'} Treat this source as a reference only. Check the exact funding output and script independently before relying on them.</p>
+      {mismatch ? <KV rows={[
+        ['Registry hash', <span key="registry" className="cd-mono cd-break">{pinned}</span>],
+        ['Rebuilt hash', <span key="rebuilt" className="cd-mono cd-break">{rebuilt}</span>],
+      ]} /> : null}
+    </div>
+  );
+}
+
 const UNAVAILABLE_SPEC = Object.freeze({ versions: [], linked: [] });
 
-export default function CovenantDetails({ kind: siteKind, row, title, game }) {
+export default function CovenantDetails({ kind: siteKind, row, title, game, chessTable, indexUnavailable = false }) {
   const kinds = row ? [siteKind] : kindsOf(siteKind, game);
   const [selKind, setSelKind] = useState('');
   const kind = row ? siteKind : (selKind || (kinds.length > 1 ? kinds[kinds.length - 1] : siteKind));
   const { spec: registry, error, reload } = useCovenantSpec(kind);
-  const kindSpec = registry || (error && row ? UNAVAILABLE_SPEC : null);
+  const historical = row?.legacy;
+  const available = registry || (error && row ? UNAVAILABLE_SPEC : null);
+  const kindSpec = useMemo(() => available && ({
+    ...available, versions: versionsForRow(available.versions, { legacy: historical }),
+  }), [available, historical]);
   const [pick, setPick] = useState(0);
   const [focus, setFocus] = useState({ c: null, line: 0 });
   const redeem = row?.redeem_hex || row?.current_coin?.redeem_hex || '';
-  const versions = kindSpec?.versions || [];
-  const matched = useMemo(() => (row ? matchContract(versions, redeem, row.template_hash) : null), [row, versions, redeem]);
+  const versions = kindSpec?.versions || UNAVAILABLE_SPEC.versions;
+  const compilerMatches = kindSpec?.silverc_sha256 === SILVERC_PIN;
+  const matched = useMemo(() => (row && compilerMatches ? matchContract(versions, redeem, row.template_hash) : null), [row, versions, redeem, compilerMatches]);
   const coin = useInstanceEvidence(row, kindSpec, matched, KASPA_API, SILVERC_PIN);
   const legacyHit = coin;
   const byHash = row?.template_hash ? versions.findIndex((v) => v.template_hash === row.template_hash) : -1;
   const vIdx = matched ? versions.indexOf(matched.version) : legacyHit.version ? versions.indexOf(legacyHit.version) : byHash >= 0 ? byHash : row?.legacy ? Math.max(0, versions.findIndex((v) => v.legacy)) : pick;
   const ver = versions[vIdx] || null;
   const contract = matched?.contract || ver;
-  const spec = contract?.spec || null;
+  const registryChecked = compilerMatches && !registryBuildIssue(contract);
+  const spec = registryChecked ? contract?.spec : null;
   const history = coin;
   const daaNow = useDaaNow();
   const eventListing = useEventListing(row, siteKind);
@@ -494,7 +528,8 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
   }, [row, daaNow]);
   const linked = [...(ver?.linked || []), ...(kindSpec?.linked || [])];
   const phases = { ...(spec?.phases || {}) };
-  const owner = row ? feeOwnerOf(row, kindSpec) : (kindSpec?.fee?.owner_pk_hex || '');
+  const chess = kind === 'chess' && row ? chessGameFee(row, chessTable) : null;
+  const owner = chess ? chess.recipient : row ? feeOwnerOf(row, registryChecked ? kindSpec : null) : (kindSpec?.fee?.owner_pk_hex || '');
   const keyValues = useMemo(() => {
     const out = {};
     const st = row?.state || {};
@@ -503,22 +538,31 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
     return out;
   }, [row]);
   const onLine = (c) => (line) => { setFocus({ c: c.source_sha256, line }); document.getElementById('cd-source')?.setAttribute('open', ''); };
-  const valueSompi = asSompi(row?.current_coin?.value_sompi ?? coin.amount);
-  const unspent = row?.current_coin?.unspent === true;
-  const tvl = asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
+  // Older Chess indexes substituted gross deposits when they couldn't
+  // observe the coin. In that case only use the transaction's own output.
+  const measured = asSompi(coin.amount);
+  const indexed = asSompi(row?.current_coin?.value_sompi);
+  const valueSompi = chess && row.current_coin?.unspent !== true ? measured
+    : chess && measured !== null && indexed !== null && indexed !== measured ? null
+      : asSompi(row?.current_coin?.value_sompi ?? coin.amount);
+  const unspent = !indexUnavailable && row?.current_coin?.unspent === true;
+  const tvl = indexUnavailable ? null : asSompi(row?.tvl_sompi ?? (unspent ? valueSompi : null));
   const feeAccrued = row?.fee_accrued_sompi ?? row?.accrued_fee_sompi ?? null;
-  const feeBps = row?.fee_bps ?? kindSpec?.fee?.default_bps;
+  const feeBps = chess ? chess.bps : row?.fee_bps ?? (registryChecked ? kindSpec?.fee?.default_bps : null);
 
   if (error && !row) return <div className="cd-wrap"><p className="cd-dim" role="status">{error}</p><button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>;
   if (!kindSpec) return <div className="cd-wrap"><p className="cd-dim">Reading the covenant spec</p></div>;
 
-  const legacyVerified = !!legacyHit.version;
-  const instanceVerified = !!(row && kindSpec.silverc_sha256 === SILVERC_PIN && (matched || legacyVerified) && coin.match && (contract?.verified || legacyVerified));
-  const templateVerified = kindSpec.silverc_sha256 === SILVERC_PIN && !!ver?.verified && linked.every((l) => l.verified);
+  // A fresh rebuild with this event's arguments can prove its output even
+  // when the archive has no reference build. It never authenticates the
+  // registry, associated programs, creator, fees or published rules.
+  const legacyVerified = compilerMatches && !!legacyHit.version && legacyHit.version === ver && coin.match;
+  const instanceVerified = !!(row && coin.match && ((registryChecked && matched) || legacyVerified));
+  const templateVerified = registryChecked && linked.every(l => !registryBuildIssue(l));
   // no written explanation, only the code, the chain facts and what the creator wrote.
   const creatorText = String(eventListing?.description || eventListing?.summary || '').trim();
   const codeHex = redeem || ver?.pin_redeem_hex || (contract?.suffix_hex != null && contract?.prefix_hex != null ? `${contract.prefix_hex}${'00'.repeat(Number(contract.state_len || 0))}${contract.suffix_hex}` : '');
-  const codeNote = redeem ? '' : ver?.pin_redeem_hex ? 'Built with the values the registry pins. Each event compiles its own values into the code.' : Number(contract?.state_len || 0) ? `The ${contract.state_len} state bytes are shown as zeros. Each coin carries its own state there.` : '';
+  const codeNote = !registryChecked ? 'Recorded bytes for comparison only. The published build remains unverified.' : redeem ? '' : ver?.pin_redeem_hex ? 'Built with the values the registry pins. Each event compiles its own values into the code.' : Number(contract?.state_len || 0) ? `The ${contract.state_len} state bytes are shown as zeros. Each coin carries its own state there.` : '';
   const sourceTarget = row ? coin.onchain || '' : (redeem ? p2shOf(redeem) : '');
 
   return (
@@ -526,6 +570,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
       <div className="cd-term">
         <div className="cd-head">
           <h3 className="cd-title">{title || kindSpec.title} <span className="cd-dim cd-mono">{contract?.contract || kindSpec.contract}</span></h3>
+          {indexUnavailable && <p role="status">Last known position. The index has yet to confirm the current result and spend status.</p>}
           {error && <div role="status">{error} <button type="button" className="cd-btn" onClick={reload}>Retry source lookup</button></div>}
           <div className="cd-badges">
             {row ? <Badge ok={instanceVerified}>{instanceVerified ? 'Source matches output' : coin.loading ? 'Checking the chain' : 'Source not matched yet'}</Badge> : <Badge ok={templateVerified}>{templateVerified ? 'Verified source' : 'Source not verified'}</Badge>}
@@ -545,14 +590,24 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
           ) : null}
         </div>
         <div className="cd-summary">
+          {legacyVerified && !registryChecked
+            ? <p className="cd-dim" role="status">Only this event’s source and output matched. The registry reference build is unverified.</p>
+            : <RegistryBuildNotice version={contract} compilerMatches={compilerMatches} />}
           {creatorText ? <><p className="cd-label">From the creator</p><p className="cd-creator">{creatorText}</p></> : null}
-          {row ? <p className="cd-instance-line">{unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>{feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : null}.{owner ? <> Fee owner key <ChainId value={owner} kind="pubkey" />.</> : null}</p> : null}
+          {row ? <p className="cd-instance-line">
+            {unspent ? 'Unspent output' : 'Recorded output'} <strong>{valueSompi === null ? 'Amount unavailable' : kasOfSompi(valueSompi)}</strong>
+            {feeBps != null ? <> with a fixed fee of <strong>{Number(feeBps) / 100}%</strong></> : chess ? '. Game fee unavailable' : null}.
+            {owner ? <span className="cd-fee-owner">
+              {chess?.vault ? 'Fee vault hash' : 'Fee owner key'}{' '}
+              <ChainId value={owner} kind={chess?.vault ? 'id' : 'pubkey'} label={chess?.vault ? 'Fee vault hash' : undefined} />
+            </span> : null}
+          </p> : null}
         </div>
       </div>
 
       <PublishedSource key={kind+':'+vIdx+':'+(row?.covenant_id||'')} legacy={{
         contract,redeem,compiler:kindSpec.silverc_sha256,verified:instanceVerified,
-        lockMatched:coin.match, checkedSource:legacyVerified, registryChecked:contract?.verified === true,
+        lockMatched:coin.match, checkedSource:legacyVerified, registryChecked,
         programMatched:!!matched || legacyVerified, historyError:history.historyError||history.gap,
         showMore:history.showMore,loading:history.loading, retry:history.retry,
         steps:history.hops.slice().reverse().map((h,i)=>({
@@ -565,12 +620,13 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
         <Section id="chain" title="Chain state">
           <KV rows={[
             ['covenant id', <span className="cd-mono cd-break" key="c">{row.covenant_id || 'not bound'}{row.covenant_id ? <Copy text={row.covenant_id} /> : null}</span>],
-            ['current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? '?'}</span>, row.current_coin?.unspent === false ? 'spent' : unspent ? 'reported unspent by the node' : 'spend status unavailable'],
+            [indexUnavailable ? 'last recorded coin' : 'current coin', <span key="t" className="cd-id-line"> <ChainId value={row.current_coin?.tx_id} kind="txid" />:{row.current_coin?.index ?? '?'}</span>, indexUnavailable ? 'spend status unavailable' : row.current_coin?.unspent === false ? 'spent' : unspent ? 'reported unspent by the node' : 'spend status unavailable'],
             row.current_coin?.address ? ['address', <ChainId key="a" value={row.current_coin.address} kind="address" />] : null,
             ['recorded amount', valueSompi === null ? 'Unavailable' : kasOfSompi(valueSompi)],
             tvl !== null ? ['value locked', kasOfSompi(tvl), row?.tvl_sompi != null ? 'reported by the event' : 'reported unspent'] : null,
             feeAccrued != null ? ['fee kept in the covenant', kasOfSompi(feeAccrued)] : null,
             feeBps != null ? ['fixed fee', `${Number(feeBps) / 100}% (${feeBps} basis points)`] : null,
+            chess?.vault ? ['fee vault hash', <ChainId key="v" value={owner} label="Fee vault hash" />, 'recorded on the game'] :
             owner ? ['fee owner public key', <ChainId key="o" value={owner} kind="pubkey" />, 'configured fee recipient'] : null,
             ['genesis', <ChainId key="g" value={row.genesis_tx_id} kind="txid" />],
             ['code id', (row.template_hash || ver?.template_hash || ver?.pin_template_hash) ? <ChainId key="th" value={row.template_hash || ver?.template_hash || ver?.pin_template_hash} kind="script" /> : <span key="th">one compile per instance</span>, matched ? `matched: ${matched.contract.role === 'main' ? matched.contract.contract : matched.contract.role}` : legacyVerified ? 'matched: compiled from this source' : ''],
@@ -578,8 +634,8 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
           <div className="cd-proof">
             <p className="cd-label">Proof chain</p>
             <ol>
-              <li className={contract?.verified ? 'cd-good' : 'cd-dim'}>
-                {contract?.verified ? 'The published build matches its registry record.' : 'The registry reference build is unverified. Check the individual event separately.'}
+              <li className={registryChecked ? 'cd-good' : 'cd-dim'}>
+                {registryChecked ? 'The published build matches its registry record.' : 'The registry reference build is unverified. Individual event checks are separate.'}
               </li>
               <li className={matched || legacyVerified ? 'cd-good' : 'cd-dim'}>
                 {matched ? 'The program bytes match the registered build. State size is ' + matched.contract.state_len + ' bytes.'
@@ -600,7 +656,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
 
       {codeHex ? (
         <Section id="compiled" title="Compiled code">
-          <CompiledCode hex={codeHex} name={contract?.contract || kindSpec.contract || kind} compiler={kindSpec.silverc_sha256 || 'Unknown'} hash={row?.template_hash || ver?.template_hash || ver?.pin_template_hash || ''} note={codeNote} entryNames={Object.keys(contract?.abi || {})} />
+          <CompiledCode hex={codeHex} name={contract?.contract || kindSpec.contract || kind} compiler={kindSpec.silverc_sha256 || 'Unknown'} hash={row?.template_hash || ver?.template_hash || ver?.pin_template_hash || ''} hashLabel={registryChecked ? 'Code hash' : 'Reported code hash'} note={codeNote} entryNames={registryChecked ? Object.keys(contract?.abi || {}) : []} />
         </Section>
       ) : null}
 
@@ -639,7 +695,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
       {linked.length ? (
         <Section id="linked" title="Linked covenants" count={linked.length} open={false}>
           {linked.map((l, i) => (
-            <LazyDetails key={`${l.role}-${i}`} summary={<>{l.role}: <span className="cd-mono">{l.contract || l.spec?.contract}</span> <Badge ok={l.verified}>{l.verified ? 'verified' : 'unverified'}</Badge></>}>
+            <LazyDetails key={`${l.role}-${i}`} summary={<>{l.role}: <span className="cd-mono">{l.contract || l.spec?.contract}</span> <Badge ok={compilerMatches && !registryBuildIssue(l)}>{compilerMatches && !registryBuildIssue(l) ? 'verified' : 'unverified'}</Badge></>}>
               {codeOf(l) ? <CompiledCode hex={codeOf(l)} name={l.contract || l.role} compiler={kindSpec.silverc_sha256 || 'Unknown'} hash={l.template_hash || l.compiled_template_hash || ''} /> : null}
               <SourceBlock c={l} focusLine={focus.c === l.source_sha256 ? focus.line : 0} />
             </LazyDetails>
@@ -649,7 +705,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
 
       {contract ? (
         <Section id="source" title="SilverScript source">
-          <ul className="cd-checklist">{(contract.checks || []).map((c, i) => <li key={i} className={c.ok ? 'cd-good' : 'cd-bad'}>{visitorWords(c.check)}{c.got ? <span className="cd-dim cd-mono"> {short(c.got, 12, 6)}</span> : null}</li>)}</ul>
+          <ul className="cd-checklist">{(Array.isArray(contract.checks) ? contract.checks.filter(Boolean) : []).map((c, i) => <li key={i} className={c.ok === true ? 'cd-good' : 'cd-bad'}>{visitorWords(c.check)}{c.got ? <span className="cd-dim cd-mono"> {short(c.got, 12, 6)}</span> : null}</li>)}</ul>
           <SourceBlock c={contract} focusLine={focus.c === contract.source_sha256 ? focus.line : 0} />
         </Section>
       ) : null}
@@ -662,7 +718,7 @@ export default function CovenantDetails({ kind: siteKind, row, title, game }) {
                 <li key={h.tx_id}>
                   <span className="cd-mono cd-dim">{history.hops.length - n}</span>
                   <ChainId value={h.tx_id} kind="txid" />
-                  <span>{h.isOrigin ? 'Created' : n === 0 ? 'Current output' : 'Previous output'} #{h.index}<br/>{h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'}<br/>{h.inputs} in, {h.outputs} out</span>
+                  <span>{h.isOrigin ? 'Created' : n !== 0 ? 'Previous output' : indexUnavailable ? 'Last recorded output' : 'Current output'} #{h.index}<br/>{h.value !== null ? kasOfSompi(h.value) : 'Amount unavailable'}<br/>{h.inputs} in, {h.outputs} out</span>
                   <span className="cd-dim">{h.time ? new Date(h.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</span>
                 </li>
               ))}

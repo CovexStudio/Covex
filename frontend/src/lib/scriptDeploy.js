@@ -1,3 +1,4 @@
+import { assertOpcodeOperation } from './opcodePolicy.js';
 // One unsigned deploy for a SilverScript compile or a raw redeem.
 // The compiler revision must be the pinned silverc. This module does not
 // broadcast, does not invent a transaction id, and does not fund.
@@ -87,6 +88,8 @@ function record({ source, redeemHex, compilerRevision, contractName, entrypoints
   if (!covenantTemplate && !stateOutputScriptHex(redeemHex)) {
     return fail('This program does not fit one script element. This page does not build that transaction.');
   }
+  try { assertOpcodeOperation(redeemHex,{network:'mainnet',operation:'construct'}); }
+  catch (error) { return fail(error.message); }
   const names = entrypoints.map((entry) => entry.name).join(', ');
   const listed = names || 'none';
   const sentence = source === 'silverscript'

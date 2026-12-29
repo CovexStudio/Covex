@@ -1,3 +1,8 @@
+import { DAY_DAA, feePercent, kasText, kasToSompi } from './gameAmounts.js';
+export { DAY_DAA, feePercent, kasText, kasToSompi };
+import { uint64 } from './exactUint.js';
+import { exactKasFromSompi, legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
+import { claimPoint } from './claim/claimOutput.js';
 // covenantGames.js - Explore "Covenant games" (/t20u, 2026-11-25).
 //
 // Pure helpers for the Explore section that lists the covenant templates Covex can open
@@ -18,7 +23,7 @@ export const GAME_KINDS = Object.freeze([
     rules: [
       'Colours are drawn at random on chain after a second player joins. Each player puts in the same game value.',
       'Clocks run on DAA. 10 minute and 30 minute tables.',
-      'A game is won by taking the king. A resign or a clock that runs out ends it too. A draw by offer and accept splits the game value, and the listed fee stays in the covenant.',
+      'A game is won by taking the king. A player can also resign or run out of time. An agreed draw splits the payout after applicable fees.',
     ],
   },
   {
@@ -110,11 +115,10 @@ export const GAME_KINDS = Object.freeze([
   },
 ]);
 
-export const DAY_DAA = 864000;
 /** The opening coin of an event, in units of 0.01 KAS (0.2 KAS). */
 export const EVENT_SEED_UNITS = 20;
 /**
- * The opening coin of a price event (Higher or lower, Price ranges): 1 KAS (audit
+ * The opening coin for higher/lower and range events is EVENT_OPEN_SOMPI (audit
  * docs-drafts/PRICE_MARKET_STORAGE_MASS_AUDIT.md). It pays the keyless close, propose and finalize
  * steps (about 0.025 KAS each on chain, up to 0.05 KAS if someone burns the most the script allows), and
  * what is left of it stays in the covenant with the event fee for the last payout. That coin is a
@@ -130,20 +134,39 @@ export function unixAtDaa(daa, nowDaa, nowUnix = Math.floor(Date.now() / 1000)) 
   return Math.floor(nowUnix + Math.max(0, Number(daa) - Number(nowDaa)) / 10);
 }
 
-/** "2%" for 200 bps, "0.5%" for 50, "" when unknown. */
-export function feePercent(bps) {
-  const n = Number(bps);
-  if (!Number.isFinite(n) || n < 0 || n > 5000 || !Number.isInteger(n)) return '';
-  const pct = n / 100;
-  return `${Number.isInteger(pct) ? pct : pct.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
-}
-
 /** Fee sentence for the detail and the terminal. */
 export function feeSentence(fee) {
   if (!fee || (fee.default_bps == null && fee.fixed_bps == null)) return 'No listed fee.';
   const d = feePercent(fee.fixed_bps ?? fee.default_bps);
   if (!d) return 'No listed fee.';
   return `Fee ${d}. It stays in the covenant.`;
+}
+
+// A hall may group several generations of chess contracts. The default on
+// an older table is not the fixed rate on a listed game (chess_tables.rs).
+function chessFee(fee) {
+  if (fee == null) return 'No listed fee.';
+  const unavailable = 'Fee unavailable. Check the game details.';
+  const rate = value => {
+    if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) return '';
+    return feePercent(value);
+  };
+  const fixed = fee.fixed_bps != null;
+  const percent = rate(fixed ? fee.fixed_bps : fee.default_bps);
+  if (!percent) return unavailable;
+  if (fee.listing != null && (!fixed || rate(fee.listing.fee_bps) !== percent)) return unavailable;
+  if (!fixed) return `Default fee ${percent}. Check the rate on the game.`;
+  if (percent === '0%') return 'Game fee 0%.';
+  return fee.listing != null
+    ? `Fee ${percent}. It goes to the event fee vault.`
+    : `Game fee ${percent}.`;
+}
+
+export function gameFeeSentence(game) {
+  if (game.key !== 'chess') return feeSentence(game.fee);
+  if (!game.tables?.length) return chessFee(game.fee);
+  const fees = new Set(game.tables.map(table => chessFee(table.fee)));
+  return fees.size === 1 ? [...fees][0] : 'Check the fee on each game.';
 }
 
 function arr(v) {
@@ -156,7 +179,7 @@ export const TIC_MAX_SOMPI = 10000000000000; // 100,000 KAS
 export const GUESS_PIPS_GAS_SOMPI = 20000000; // 0.2 KAS step reserve
 export const GUESS_STAKE_MIN_UNITS = 100; // 1 KAS
 export const GUESS_STAKE_MAX_UNITS = 10000000; // 100,000 KAS
-// KIP-9: the pay step keeps the 2% fee as its own covenant coin, so a pool with one guess must be
+// KIP-9: the pay step keeps two percent of the pool as its own covenant coin, so a pool with one guess must be
 // at least 5 KAS (fee coin 0.1 KAS, pay about 394,000 storage mass, limit 500,000).
 export const GUESS_PAY_POOL_MIN_UNITS = 500;
 
@@ -203,37 +226,82 @@ export function groupTemplates(body) {
   });
 }
 
-const KAS = 100000000;
-
-export function kasText(sompi) {
-  const n = Number(sompi);
-  if (!Number.isFinite(n) || n < 0) return '';
-  const k = n / KAS;
-  return `${k.toLocaleString('en-US', { maximumFractionDigits: k < 10 ? 4 : 2 })} KAS`;
-}
-
 export function shortId(id) {
   const s = String(id || '');
   return s.length > 16 ? `${s.slice(0, 8)}...${s.slice(-6)}` : s;
 }
 
-/** Sompi locked in one unspent instance coin. Finished or spent coins do not count. */
+/** A confirmed spent coin contributes zero. Unknown reads invalidate the subtotal. */
 export function instanceLockedSompi(row) {
   const coin = row?.current_coin;
-  if (!coin || coin.unspent === false) return 0;
-  const n = Number(coin.value_sompi);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  if (!coin || typeof coin !== 'object' || coin.unspent_from) return null;
+  if (coin.unspent === false) return 0n;
+  // Legacy template rows omitted the flag. An explicit null means a failed read.
+  if ('unspent' in coin && coin.unspent !== true) return null;
+  return uint64(coin.value_sompi);
 }
 
-/** On-chain TVL of one Explore event card: live waiting and in-play coins, or the server tvl_kas. */
-export function gameLiveTvlKas(game) {
-  const tables = Array.isArray(game?.tables) ? game.tables : [];
-  if (tables.length && tables.every((t) => t && t.tvl_kas != null && Number.isFinite(Number(t.tvl_kas)))) {
-    return tables.reduce((s, t) => s + (Number(t.tvl_kas) || 0), 0);
+function summarySompi(table) {
+  if (Object.hasOwn(table, 'tvl_sompi')) return uint64(table.tvl_sompi);
+  const kas = table.tvl_kas;
+  return lockedSompiFromKas(typeof kas === 'number' ? legacyKasDecimal(kas) : kas);
+}
+
+function liveTableSompi(table, rows, seen) {
+  if (!table || typeof table !== 'object') return null;
+  if (rows === undefined) return summarySompi(table);
+  if (!rows || typeof rows !== 'object') return null;
+  if (!('waiting' in rows) && !('active' in rows)) return summarySompi(table);
+  const { waiting, active } = rows;
+  if (!Array.isArray(waiting) || !Array.isArray(active)) return null;
+  if (!waiting.length && !active.length && ('tvl_sompi' in table || 'tvl_kas' in table)) {
+    return summarySompi(table);
   }
-  if (game?.tvl_kas != null && Number.isFinite(Number(game.tvl_kas))) return Number(game.tvl_kas);
-  const rows = [...(game?.waiting || []), ...(game?.active || [])];
-  return rows.reduce((s, r) => s + instanceLockedSompi(r), 0) / 1e8;
+  let sum = 0n;
+  for (const group of [waiting, active]) for (const row of group) {
+    const value = instanceLockedSompi(row);
+    if (value === null) return null;
+    const coin = row.current_coin;
+    // Older rows can lack a reference. Never infer index zero from a partial one.
+    if ('tx_id' in coin || 'txid' in coin || 'index' in coin || 'outpoint_index' in coin) {
+      const point = claimPoint(coin);
+      if (!point) return null;
+      const key = point.tx_id + ':' + point.index;
+      if (seen.has(key)) {
+        if (seen.get(key) !== value) return null;
+        continue;
+      }
+      seen.set(key, value);
+    }
+    sum += value;
+  }
+  return uint64(sum);
+}
+
+/** Prefer actual waiting and in-play outputs to approximate KAS summaries.
+ * Rows from the closed guess_cent template belong to the separate Legacy list. */
+export function gameLiveTvlSompi(game) {
+  if (!game || typeof game !== 'object' ||
+      ('tables' in game && !Array.isArray(game.tables))) return null;
+  const seen = new Map();
+  if (!game.tables?.length) return liveTableSompi(game, game, seen);
+  let total = 0n;
+  for (const table of game.tables) {
+    if (table?.kind === 'guess_cent') continue;
+    const value = liveTableSompi(table, table?.instances, seen);
+    if (value === null) return null;
+    total += value;
+  }
+  return uint64(total);
+}
+
+/** Preserve the legacy number only when it round-trips to the same sompi. */
+export function gameLiveTvlKas(game) {
+  const total = gameLiveTvlSompi(game);
+  if (total === null) return null;
+  const text = exactKasFromSompi(total);
+  const legacy = Number(text);
+  return lockedSompiFromKas(legacyKasDecimal(legacy)) === total ? legacy : text;
 }
 
 /** Newest instance timestamp on a grouped event, used only as a sort tie-break. */
@@ -250,11 +318,15 @@ export function gameNewestTimestamp(game) {
 /** One listed instance as plain text. Values come only from the server row. */
 export function instanceText(row) {
   if (!row) return '';
-  const value = row.current_coin?.value_sompi ?? row.deposit_sompi;
+  const current = Object.hasOwn(row, 'current_coin');
+  const value = current ? instanceLockedSompi(row) : row.deposit_sompi;
   const parts = [];
   if (row.table && row.kind === 'chess') parts.push(row.table);
   const v = kasText(value);
-  if (v) parts.push(`game value ${v}`);
+  if (current && row.current_coin?.unspent === false) parts.push('coin spent');
+  else if (current) parts.push(v ? `game value ${v}` : 'game value unavailable');
+  else if (v) parts.push(`deposit ${v}`);
+  else parts.push('game value unavailable');
   const f = feePercent(row.fee_bps);
   if (f) parts.push(`fee ${f}`);
   return parts.join(', ');
@@ -271,17 +343,9 @@ function intIn(v, lo, hi) {
 export function percentToBps(text) {
   const t = String(text ?? '').trim();
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
-  const bps = Math.round(Number(t) * 100);
+  const [whole, fraction = ''] = t.split('.');
+  const bps = Number(whole + fraction.padEnd(2, '0'));
   return bps >= 0 && bps <= 5000 ? bps : null;
-}
-
-/** KAS text to sompi (integer), or null. */
-export function kasToSompi(text) {
-  const t = String(text ?? '').trim();
-  if (!/^\d{1,9}(\.\d{1,8})?$/.test(t)) return null;
-  const [w, f = ''] = t.split('.');
-  const s = BigInt(w) * 100000000n + BigInt((f + '00000000').slice(0, 8));
-  return s > 0n && s <= 9007199254740991n ? Number(s) : null;
 }
 
 /** USD text ("0.03") to an e8 integer line, or null. */

@@ -244,9 +244,19 @@
       });
     });
   }
-  function kasText(sompi) {
-    var n = Number(sompi || 0) / 1e8;
-    return (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(2).replace(/\.?0+$/, '') : n.toFixed(4).replace(/\.?0+$/, '')) + ' KAS';
+  // Built-in balance and history slots never round through floating point.
+  function sompiInteger(value) {
+    if (typeof value === 'number' && !Number.isSafeInteger(value)) return null;
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') return null;
+    return /^\d+$/.test(String(value)) ? BigInt(value) : null;
+  }
+  function kasText(value) {
+    var amount = sompiInteger(value);
+    if (amount === null) return 'Amount unavailable';
+    var digits = String(amount).padStart(9, '0');
+    var fraction = digits.slice(-8).replace(/0+$/, '');
+    var whole = digits.slice(0, -8).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return whole + (fraction ? '.' + fraction : '') + ' KAS';
   }
   // Slots: data-covex="name|locked|share|details|byline|cover" is filled and wired by the kit.
   function fillSlots(info) {
@@ -256,7 +266,7 @@
       var el = els[i];
       var what = el.getAttribute('data-covex');
       if (what === 'name') el.textContent = info.name || '';
-      else if (what === 'locked') { if (info.locked_sompi !== null && info.locked_sompi !== undefined) el.textContent = kasText(info.locked_sompi); }
+      else if (what === 'locked') el.textContent = kasText(info.locked_sompi);
       else if (what === 'byline') el.textContent = 'by its creator';
       else if (what === 'cover' && info.cover_url) {
         if (el.tagName === 'IMG') { if (el.getAttribute('src') !== info.cover_url) el.setAttribute('src', info.cover_url); if (!el.getAttribute('alt')) el.setAttribute('alt', ''); }
@@ -269,11 +279,26 @@
     if (el.__covexWired || (what !== 'share' && what !== 'details')) return;
     el.__covexWired = true;
     if (!el.getAttribute('role') && el.tagName !== 'BUTTON' && el.tagName !== 'A') { el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0'); }
+    var attempt = 0, restoreTimer, original, feedback;
+    function restoreLabel() {
+      clearTimeout(restoreTimer);
+      if (feedback && el.firstChild === feedback && el.childNodes.length === 1) el.replaceChildren(original);
+      original = feedback = null;
+    }
     var go = function (e) {
       if (e && e.preventDefault) e.preventDefault();
       if (what === 'share') {
-        call('page.share').then(function () {
-          if (el.getAttribute('data-covex-copied') !== null) { var was = el.textContent; el.textContent = el.getAttribute('data-covex-copied') || 'Copied'; setTimeout(function () { el.textContent = was; }, 1400); }
+        var current = ++attempt;
+        restoreLabel();
+        call('page.share', { copy: true }).then(function (result) {
+          if (current !== attempt) return;
+          if (!result || result.copied !== true) return;
+          if (el.getAttribute('data-covex-copied') === null) return;
+          original = document.createDocumentFragment();
+          while (el.firstChild) original.appendChild(el.firstChild);
+          feedback = document.createTextNode(el.getAttribute('data-covex-copied') || 'Copied');
+          el.appendChild(feedback);
+          restoreTimer = setTimeout(restoreLabel, 1400);
         }, function () {});
       } else {
         var part = el.getAttribute('data-covex-part');
@@ -287,8 +312,7 @@
     var m = document.querySelector && document.querySelector('meta[name="' + name + '"]');
     return m ? String(m.getAttribute('content') || '') : undefined;
   }
-  // CC-111: tell the Covex page whether this event draws its own visible Details trigger, so the
-  // compact Covex Details icon steps aside instead of overlapping it.
+  // An event may offer its own shortcut. The host always keeps its trusted Details button.
   var lastChrome = null;
   function visibleDetailsTrigger() {
     if (!hasDom || !document.querySelectorAll) return false;
@@ -811,7 +835,6 @@
     }
   };
   function shortText(t, a, b) { t = String(t || ''); return t.length > a + b + 1 ? t.slice(0, a) + '\u2026' + t.slice(-b) : t; }
-  function kasText(v) { return format(v, { format: 'kas', decimals: 2 }) + ' KAS'; }
   function histRefresh(paint) {
     paint();
     liveOn('coin', function () { histCache = {}; paint(); });
@@ -851,7 +874,10 @@
         while (el.firstChild) el.removeChild(el.firstChild);
         if (!items.length) { if (empty) { var d = document.createElement('div'); d.className = 'covex-history-empty'; d.textContent = empty; el.appendChild(d); } return; }
         items.forEach(function (e) {
-          var moved = 0; (e.outputs || []).forEach(function (x) { try { moved += Number(x.sompi); } catch (z) { /* skip */ } });
+          var moved = Array.isArray(e.outputs) ? e.outputs.reduce(function (sum, x) {
+            var value = sompiInteger(x && x.sompi);
+            return value === null || sum === null ? null : sum + value;
+          }, BigInt(0)) : null;
           el.appendChild(rowOf('covex-history-row', [['covex-history-kind', e.kind || ''], ['covex-history-time', (e.daa ? 'DAA ' + e.daa + ', ' : '') + fmtTime(e.time, 'utc')], ['covex-history-tx', shortText(e.txid, 8, 6), e.txid], ['covex-history-amount', kasText(String(moved))]]));
         });
       }, function () { /* keep what is shown */ });
@@ -1017,8 +1043,9 @@
         if (lastInfo) { try { fn(lastInfo); } catch (e) { /* ignore */ } }
         return function () { infoFns = infoFns.filter(function (f) { return f !== fn; }); };
       },
-      share: function () { return call('page.share'); },
-      shareCard: function () { return call('page.share').then(function (r) { return { url: r && r.url, image: r && r.image }; }); },
+      share: function () { return call('page.share', { copy: true }); },
+      // Older hosts always copy on page.share. Only ask them for a link.
+      shareCard: function () { return call('page.link', { card: true, params: routeParams }).then(function (r) { return { url: r.url, image: r.image || '' }; }); },
       details: function (part) { return call('page.details', part ? { part: String(part) } : {}); },
       theme: function (vars) { return call('page.theme', vars || {}); },
       slots: function () { fillSlots(lastInfo); }

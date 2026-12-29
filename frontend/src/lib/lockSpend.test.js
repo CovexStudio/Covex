@@ -78,10 +78,12 @@ describe('one-recipient joint spends', () => {
     await expect(submit([a,b],{signal:globalThis.AbortSignal.abort()})).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
-  it.each(['lost','false','mismatch','alias'])('reserves the outpoint on a %s answer',async mode=>{
+  it.each(['lost','false','mismatch','alias','declined','duplicate'])('reserves the outpoint on a %s answer',async mode=>{
     const f=setup();
     const fetchImpl=vi.fn(async()=>{
       if(mode==='lost')throw new Error('dropped');
+      if(mode==='declined')return Response.json({...f.receipt,accepted:false});
+      if(mode==='duplicate')return Response.json({...f.receipt,duplicate:true});
       if(mode==='false')return Response.json({...f.receipt,success:false});
       return Response.json({...f.receipt,[mode==='alias'?'tx_id':'spend_tx_id']:'0'.repeat(64)});
     });

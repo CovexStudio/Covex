@@ -198,7 +198,8 @@ describe('the sheet cannot be turned into a double payment', () => {
       fileURLToPath(new URL('../../components/TierPaySheet.jsx', import.meta.url)),
       'utf8'
     );
-    expect(sheetSrc).toMatch(/className="tps-back" onClick=\{onCancel\} disabled=\{sending\}/);
+    expect(sheetSrc).toContain('const locked = sending || busy || !!extBusy;');
+    expect(sheetSrc).toMatch(/className="tps-back" onClick=\{onCancel\} disabled=\{locked\}/);
     expect(render({ sending: true })).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Waiting for your approval/);
   });
 });

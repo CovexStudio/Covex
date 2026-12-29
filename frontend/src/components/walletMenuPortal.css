@@ -36,7 +36,7 @@ html body button.wallet-account-trigger:is(:hover,[aria-expanded=true]) {
 }
 .wallet-account-data { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
 .wallet-account-id {
-  display:inline-flex;gap:7px;
+  display:inline-flex;gap:3px;
   font: 500 12px/1.2 'JetBrains Mono', ui-monospace, monospace;
   color: #b6c1cb;
   letter-spacing: 0;
@@ -57,7 +57,7 @@ html.light .wallet-account-id { color: #455668; }
 .ide-root.studio-desk .wallet-account-trigger .wallet-account-short { display: inline; }
 @media (max-width: 767px) {
   html body nav.site-header .site-header-tools .header-wallet-anchor button.wallet-account-trigger {
-    min-height: 40px !important; padding-inline: 3px !important; gap: 4px !important;
+    padding-inline: 3px !important; gap: 4px !important;
   }
   html body nav.site-header .site-header-tools button.wallet-account-trigger > img {
     display: block !important;
@@ -68,7 +68,7 @@ html.light .wallet-account-id { color: #455668; }
 }
 /* Reserve room for a long balance alongside both navigation controls. */
 @media (max-width: 390px) {
-  html body nav.site-header:has(.wallet-account-trigger) .site-logo img {
+  html body nav.site-header:has(.wallet-account-trigger) .site-logo :is(img, svg) {
     max-height: clamp(25px, 15vw - 23px, 34px) !important;
   }
 }

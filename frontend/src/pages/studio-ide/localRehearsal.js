@@ -1,9 +1,7 @@
 import { uint64 } from '../../lib/exactUint.js';
 import { checkedFlow } from '../../lib/platform/studioDraftScenes.js';
 import { sha256Hex } from '../../lib/platform/codec.js';
-export function programFingerprint({language,source,inputs=[]}) {
-  return sha256Hex(new TextEncoder().encode(JSON.stringify(['mainnet',language,source,inputs])));
-}
+import { programFingerprint } from './localProgram.js';
 
 export const defaults = checkedFlow([
   ['draft','Enter','pending','cancelled'],

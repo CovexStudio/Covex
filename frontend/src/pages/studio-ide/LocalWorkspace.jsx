@@ -1,14 +1,15 @@
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, FolderPlus, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Download, FolderPlus, RotateCcw } from '../../lib/routeIcons.js';
 
-import { createLocalDesign, exportDesign, isLocalProject, loadDesign, projectPath } from '../../lib/platform/studioDraftProject.js';
+import { blankDesign, createLocalDesign, exportDesign, isLocalProject, loadDesign, projectPath } from '../../lib/platform/studioDraftProject.js';
 import { loadSourceDraft, newSourceDraft, sourceLanguages } from '../../lib/sourceProject.js';
 import { sourceVisible } from '../../lib/studioAssociation.js';
 import './localStudio.css';
+import { localFiles } from './ideApi.js';
 import { sdkCompletions } from './ideSdk.js';
-import { changeFile, protectedRegions, editableRegion, preflightFiles } from './localEdits.js';
+import { changeFile, protectedRegions, editableRegion, preflightFiles, undoReplacement } from './localEdits.js';
 import { openTabDesign, releaseTabEdits, tabEditQueue } from './tabEdits.js';
 import { download } from './ideCanvasExport.js';
 import { CANVAS_FILE } from './ideCanvas.js';
@@ -17,6 +18,7 @@ import { previewDocument } from './localPreview.js';
 import LocalRehearsal from './LocalRehearsal.jsx';
 import IdeNotice from './IdeNotice.jsx';
 
+const LocalProgram = lazy(() => import('./LocalProgram.jsx'));
 const suggestions = sdkCompletions();
 const IdeCanvas = lazy(() => import('./IdeCanvas.jsx'));
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
@@ -50,6 +52,33 @@ export default function LocalWorkspace({ id, phone, owner, network }) {
 
 // Opening a historic URL must never mutate its original records. An interrupted
 // funding path stays with its original transaction and cannot create another.
+export function LegacyDesign({id, draft, page, remote=false}) {
+  const navigate = useNavigate();
+  const [error,setError] = useState('');
+  const [busy,setBusy] = useState(false);
+  async function copy() {
+    setBusy(true);
+    try {
+      const design = blankDesign(page?.meta?.name || draft.contract);
+      if (page?.files?.[index]) design.files = localFiles(page);
+      design.program = {language:draft.artifact?.language || 'silverscript',source:draft.source};
+      if (!Object.hasOwn(sourceLanguages,design.program.language)) throw Error('Open the original source in Build to check the language.');
+      exportDesign(design);
+      navigate(await createLocalDesign(design));
+    } catch (reason) { setError(reason.message); setBusy(false); }
+  }
+  return <Shell><div className="studio-restore">
+    <Link to="/studio?pick=1">Back to Studio</Link>
+    <h1>{draft.contract || 'Saved draft'}</h1>
+    <p>Make a local copy of the source and page files to design without funding. {remote?'Your signed-in workspace stays unchanged.':'Your original draft, arguments and review stay in Build.'}</p>
+    <div className="ide-row">
+      <button type="button" className="ide-btn ide-btn-mint" disabled={busy} onClick={copy}>Copy to Studio</button>
+      {!remote && <Link to={'/build?draft='+id} className="ide-btn">Original in Build</Link>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </div></Shell>;
+}
+
 function buildCopy(id, owner, network) {
   try {
     const file = sessionStorage.getItem(bridgeKey(id));
@@ -72,6 +101,7 @@ function DesignEditor({ initial, phone, owner, network }) {
   const [design,render] = useState(initial.design);
   const latest = useRef(design);
   const [state, report] = useState(initial.interrupted || 'saved');
+  const [frozen,setFrozen] = useState(initial.review);
   const [copying,setCopying] = useState(false);
   const busyCopy = useRef(false);
   const [saves] = useState(()=>tabEditQueue(initial,report));
@@ -120,6 +150,28 @@ function DesignEditor({ initial, phone, owner, network }) {
   function change(path,file) {
     update(changeFile(latest.current,path,file));
   }
+  function replace(kind,patch,path) {
+    const before=latest.current;
+    update(patch);
+    setUndo({kind,path,before,after:latest.current});
+  }
+  function restoreReplacement() {
+    try {
+      const restored=undoReplacement(latest.current,undo);
+      const {kind,path}=undo;
+      const question=kind==='file'?'Restore '+path+' to its previous state? Other edits will stay in place.'
+        :kind==='program'?'Restore the previous source and inputs? Your page files will stay in place.'
+        :'Restore the entire previous project, including the name, source, inputs and files?';
+      if (!window.confirm(question)) return;
+      update(restored);
+      setUndo(null);
+      if (kind==='program') { show('Source'); return; }
+      if (kind==='project' || path===CANVAS_FILE) memory.current=null;
+      if (kind==='project') { review({}); setPage(index); setScene(''); }
+      else review(prev=>{const next={...prev};delete next[path];return next;});
+      openFile(path && Object.hasOwn(restored.files,path)?path:index);
+    } catch (reason) { warn(reason.message); }
+  }
   function beforeWrite(changes) {
     try {
       preflightFiles(latest.current.files,changes.map(([path])=>path));
@@ -143,8 +195,7 @@ function DesignEditor({ initial, phone, owner, network }) {
   function resolve(path, apply) {
     const decision=conflicts[path];
     if (apply && latest.current.files[path]?.text===decision.old) {
-      setUndo(latest.current);
-      change(path,{text:decision.next});
+      replace('file',changeFile(latest.current,path,{text:decision.next}),path);
     }
     review(prev=>{const next={...prev};delete next[path];return next;});
   }
@@ -167,12 +218,11 @@ function DesignEditor({ initial, phone, owner, network }) {
     const before=latest.current;
     const remaining={...before.files};
     delete remaining[active];
-    setUndo(before);
     if (active===page) { setPage(index);setScene(''); }
     if (active===CANVAS_FILE) memory.current=null;
     review(prev=>{const next={...prev};delete next[active];return next;});
     openFile(index);
-    update({files:remaining});
+    replace('file',{files:remaining},active);
   }
   function saveAsset(path,bytes) {
     const names=Object.keys(latest.current.files);
@@ -200,7 +250,7 @@ function DesignEditor({ initial, phone, owner, network }) {
       if (!previous) return announce('No earlier saved edit yet.');
       if (before!==latest.current || initial.id!==previous.id || !alive.current) return;
       if (!window.confirm('Restore the previous saved edit? You can undo this replacement.')) return;
-      setUndo(before); review({}); update(previous.design); openFile(index); setPage(index);
+      memory.current=null; review({}); replace('project',previous.design); openFile(index); setPage(index); setScene('');
     } catch { warn('Could not read the previous version. Your current edits are unchanged.'); }
   }
   const exportProject = () => {
@@ -262,10 +312,14 @@ function DesignEditor({ initial, phone, owner, network }) {
         if (releaseTabEdits(id,latest.current)) navigate('/studio?pick=1',{replace:true});
       }}>Discard unsaved edits</button>
     </div>}
-    {undo && <div className="local-message"><button type="button" className="ide-btn" onClick={()=>{
-      if (!window.confirm('Replace current files with the backup from before your last replacement?')) return;
-      update(undo); setUndo(null); review({}); openFile(index); setPage(index);
-    }}>Undo replacement</button><button type="button" className="ide-btn" onClick={()=>setUndo(null)}>Keep changes</button></div>}
+    {undo && <div className="local-message">
+      <button type="button" className="ide-btn" onClick={restoreReplacement}>Undo replacement</button>
+      <button type="button" className="ide-btn" onClick={()=>{
+        try { download('studio-before-edit.json',exportDesign(undo.before),'application/json'); }
+        catch(reason) { warn(reason.message); }
+      }}>Export earlier project</button>
+      <button type="button" className="ide-btn" onClick={()=>setUndo(null)}>Keep changes</button>
+    </div>}
     {!!Object.keys(conflicts).length && <div className="local-message local-conflicts" role="alert">
       {Object.entries(conflicts).map(([path,d])=><div key={path}>
         <strong>Custom edits in {path} were preserved.</strong>
@@ -326,9 +380,10 @@ function DesignEditor({ initial, phone, owner, network }) {
           <button type="button" disabled={state!=='saved'} className="ide-btn ide-btn-mint" onClick={openBuild}>Open copy in Build</button>
           <span>Build opens a copy of the source. Your page and input values stay here. Compilation may send the source to the compiler.</span>
         </div>
+        <LocalProgram id={id} design={design} update={update} state={state} saves={saves} review={frozen} setReview={setFrozen} network={network}/>
         {changedSource && <details className="local-message"><summary>Compare with your last Build copy</summary>
           <pre>{sourceLanguages[draftFromBuild.language]}{'\n'}{draftFromBuild.source}</pre>
-          <button type="button" className="ide-btn" onClick={()=>{setUndo(design);update({program:{...program,...draftFromBuild}});}}>Use Build source</button>
+          <button type="button" className="ide-btn" onClick={()=>replace('program',{program:{...program,...draftFromBuild}})}>Use Build source</button>
         </details>}
         <IdeEditor path={'program.'+({silverscript:'sil',argent:'arg',script:'asm'}[program.language])} value={program.source}
           states={editorStates} onChange={source=>update({program:{...program,source}})}/>

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
+import { capturePath, homePath } from './operator-paths.mjs';
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync, copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ORIGIN = 'https://covex.studio';
 const STAMP = '20261020T153344Z';
-const OUTS = [
-  '/mnt/c/Users/User/Desktop/Covex_Looks_20261020',
-  '/home/kasparov/Desktop/Covex_Looks_20261020',
-];
+const OUTS = [...new Set([
+  capturePath('Covex_Looks_20261020'),
+  homePath('Desktop/Covex_Looks_20261020'),
+])];
 for (const out of OUTS) mkdirSync(out, { recursive: true });
 const OUT = OUTS.find((p) => existsSync(p)) || OUTS[0];
 const WELCOME = JSON.stringify({ terms: '1.3', risk: '1.3', privacyAck: '1.3', acceptedAt: Date.now() });

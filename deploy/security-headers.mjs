@@ -142,8 +142,8 @@ export const TOOL_SCRIPT_HASHES = Object.freeze([
 /* The tool pages' inline <style> elements: the signer's, the DAA converter's, the signer's
    landing page's. */
 export const TOOL_STYLE_HASHES = Object.freeze([
+  'sha256-USYauOhqyAE/ENB7QdrO2aT47jKT8ogwBuoY7fYaTeE=',
   'sha256-XFGbIQXdI+ELN1/rAbzYZHN0SJcqMJEUdKNUpKiPGXY=',
-  'sha256-9p70SgfD3s+67vFl/0kXV6POTzVRj1XzVolyWzQxm3Y=',
   'sha256-2DS/MV8GyqFEGJtU1NyjxUtsO7PvKkAlIFgMftHiRsY=',
   'sha256-E/c8OyHMSxTQ2Ft26ct87GAxX8047jkxqgGvVbOsUCQ=',
 ]);
@@ -236,7 +236,7 @@ export function reportOnlyCsp(variant) {
     "style-src 'self' 'unsafe-inline'",
     `style-src-elem 'self' ${styleHashes.map(q).join(' ')}`,
     "style-src-attr 'unsafe-inline'",
-    tools ? "img-src 'self'" : "img-src 'self' data:",
+    "img-src 'self'",
     "font-src 'self'",
     `connect-src 'self' ${THIRD_PARTY.chainApi} ${THIRD_PARTY.chainApiSocket} ${THIRD_PARTY.fallbackNodeSocket}`,
     tools ? "frame-src 'none'" : `frame-src 'self' ${THIRD_PARTY.hostedWalletFrame} ${THIRD_PARTY.videoFrames.join(' ')}`,

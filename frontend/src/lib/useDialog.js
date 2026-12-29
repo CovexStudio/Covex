@@ -14,7 +14,7 @@ import { useLayoutEffect, useRef } from 'react';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function useDialog({ open, onClose }) {
+export function useDialog({ open, onClose, focusContainer = false }) {
   const dialogRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
   const onCloseRef = useRef(onClose);
@@ -41,7 +41,9 @@ export function useDialog({ open, onClose }) {
     // Focus once, on open. A later parent render must not pull focus out of an input.
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (!root || !root.contains(active)) {
-      const first = focusables()[0];
+      // Long review dialogs must start at their heading, even when the first
+      // interactive control is well below the fold.
+      const first = focusContainer ? null : focusables()[0];
       if (first && typeof first.focus === 'function') {
         first.focus();
       } else if (root) {
@@ -82,7 +84,7 @@ export function useDialog({ open, onClose }) {
         details.shadowRoot?.querySelector('[data-covex-details-sheet]')?.focus({preventScroll:true});
       }
     };
-  }, [open]);
+  }, [open, focusContainer]);
 
   return dialogRef;
 }

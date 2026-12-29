@@ -1,22 +1,27 @@
+import './docsReading.css';
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { explorerTxUrl, explorerAddressUrl } from '@/lib/explorer';
 import { apiUrl } from '../lib/apiBase';
-import { isNodeBusy, NODE_CATCHING_UP, pacedFetch } from '../lib/edgeReadPace.js';
+import { NODE_CATCHING_UP } from '../lib/edgeReadPace.js';
+import { readTreasury, treasuryBalance, treasuryHistory, treasuryInflow } from '../lib/treasuryReads.js';
 import { MAINNET_TREASURY_ADDRESS, MAINNET_TREASURY_P2PK_ADDRESS } from '../config/treasury.js';
 import { tierKeyFor } from '../lib/tierPalette.js';
 import { toast } from '../components/ToastContext';
 import './placement.css';
 
-const TREASURIES = {
-  mainnet: MAINNET_TREASURY_ADDRESS,
-};
+const network = 'mainnet';
+const treasury = MAINNET_TREASURY_ADDRESS;
 
-const paymentFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 });
+function paymentText(sompi) {
+  const whole = (sompi / 100000000n).toLocaleString('en-US');
+  const frac = String(sompi % 100000000n).padStart(8, '0').replace(/0+$/, '');
+  return whole + (frac ? '.' + frac : '') + ' KAS';
+}
 
 function PaymentRow({payment, network}) {
   // For a tier upgrade, the activity record stores its payment txid in covenant_id.
-  const {covenant_id: txid, detail, timestamp, amount_kaspa: amount} = payment;
+  const {covenant_id: txid, detail, timestamp, sompi} = payment;
   const time = new Date(Number(timestamp) * 1000);
   const iso = Number.isFinite(time.getTime()) && time.getTime() > 0 ? time.toISOString() : '';
   return (
@@ -24,7 +29,7 @@ function PaymentRow({payment, network}) {
       <a href={explorerTxUrl(txid, payment.network ?? network)}
         target="_blank" rel="noopener noreferrer" title="View payment in explorer">
         <strong className={`tier-text-${tierKeyFor(detail)}`}>{detail}</strong>
-        <span className="payment-amount">{Number.isFinite(amount) ? paymentFormat.format(amount) + ' KAS' : 'Amount unavailable'}</span>
+        <span className="payment-amount">{sompi !== null ? paymentText(sompi) : 'Amount unavailable'}</span>
         {iso ? <time dateTime={iso}>{iso.slice(0, 16).replace('T', ' ')} UTC</time> : <span>Time unavailable</span>}
         <code dir="ltr">{txid}</code>
       </a>
@@ -67,20 +72,20 @@ function CopyAddress({ text }) {
 function VolumeSparkline({ upgrades }) {
   const BUCKETS = 24;
   const points = useMemo(() => {
-    if (!upgrades || upgrades.length === 0) return null;
+    if (!upgrades?.length || upgrades.some(u => u.sompi === null || !Number.isSafeInteger(u.timestamp) || u.timestamp <= 0)) return null;
     const ts = upgrades.map((u) => u.timestamp).filter((t) => Number.isFinite(t));
     if (ts.length === 0) return null;
     const min = Math.min(...ts);
     const max = Math.max(...ts);
     const span = Math.max(1, max - min);
-    const bins = new Array(BUCKETS).fill(0);
+    const bins = new Array(BUCKETS).fill(0n);
     for (const u of upgrades) {
       const t = u.timestamp;
       if (!Number.isFinite(t)) continue;
       const idx = Math.min(BUCKETS - 1, Math.floor(((t - min) / span) * BUCKETS));
-      bins[idx] += Number(u.amount_kaspa) || 0;
+      bins[idx] += u.sompi;
     }
-    const peak = Math.max(...bins, 0);
+    const peak = bins.reduce((a, b) => a > b ? a : b, 0n);
     return { bins, peak };
   }, [upgrades]);
 
@@ -92,7 +97,7 @@ function VolumeSparkline({ upgrades }) {
   const path = bins
     .map((v, i) => {
       const x = i * stepX;
-      const y = peak === 0 ? H - 1 : H - 1 - (v / peak) * (H - 2);
+      const y = peak === 0n ? H - 1 : H - 1 - (Number(v * 1000000n / peak) / 1000000) * (H - 2);
       return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
@@ -118,44 +123,27 @@ function VolumeSparkline({ upgrades }) {
 }
 
 export default function Treasury() {
-  const network = localStorage.getItem('kaspaNetwork') || 'mainnet';
-  const treasury = TREASURIES[network] || TREASURIES.mainnet;
   const [balance, setBalance] = useState(null);
-  const [balanceErr, setBalanceErr] = useState(false);
   const [inflow, setInflow] = useState(undefined);
   const [upgrades, setUpgrades] = useState(null);
 
   useEffect(() => {
-    pacedFetch(apiUrl(`/balance/${encodeURIComponent(treasury)}?network=${network}`), {}, { timeoutMs: 12000 })
-      .then(async (r) => {
-        const d = await r.json().catch(() => null);
-        if (r.ok && typeof d?.balance === 'number') {
-          setBalance(d.balance / 1e8);
-          setBalanceErr(false);
-        } else {
-          setBalanceErr(isNodeBusy(r.status) ? 'catching' : true);
-        }
-      })
-      .catch(() => setBalanceErr('catching'));
-    pacedFetch(apiUrl('/stats'), {}, { timeoutMs: 12000 })
-      .then((r) => r.json())
-      .then((d) => {
-        const n = d?.summary?.treasury_inflow_kas;
-        setInflow(typeof n === 'number' && Number.isFinite(n) ? n : null);
-      })
-      .catch(() => setInflow(null));
-    fetch(apiUrl(`/events?network=${network}&limit=100`))
-      .then((r) => r.ok ? r.json() : null)
-      .then((d) => setUpgrades(Array.isArray(d?.events)
-        ? d.events.filter(e => e?.event_type === 'tier_upgraded' && e.covenant_id)
-        : false))
-      .catch(() => setUpgrades(false));
-  }, [treasury, network]);
+    const stopBalance = readTreasury(apiUrl(`/balance/${encodeURIComponent(treasury)}?network=${network}`),
+      response => treasuryBalance(response, treasury), setBalance, busy => busy ? NODE_CATCHING_UP : 'Unavailable');
+    // treasury_inflow_kas is only used with legacy servers that predate exact totals.
+    const stopStats = readTreasury(apiUrl(`/stats?network=${network}`), treasuryInflow, setInflow, () => null);
+    const stopHistory = readTreasury(apiUrl(`/events?network=${network}&limit=100`), treasuryHistory, setUpgrades, () => false);
+    return () => {
+      stopBalance();
+      stopStats();
+      stopHistory();
+    };
+  }, []);
 
   const explorerUrl = explorerAddressUrl(treasury, network);
 
   return (
-    <div className="relative pb-24">
+    <div data-covex-document="treasury" className="relative pb-24">
       <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[11px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Placement payments</p>
@@ -171,7 +159,7 @@ export default function Treasury() {
 
 
           <div className="cx-treasury mt-8 max-w-[44rem] lg:mt-0">
-            <section id="address" className="scroll-mt-28">
+            <section id="address" data-focus-fragment="" tabIndex={-1} className="scroll-mt-28">
               <H2 kicker="1.">Address</H2>
               <div className="cx-addr-well mt-5">
                 <span className="cx-addr-well-tag">Tier payments</span>
@@ -196,21 +184,21 @@ export default function Treasury() {
               <p className="mt-2 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">Covenant fees still pay this key. Tier payments use the address above.</p>
             </section>
 
-            <section id="balance" className="mt-12 scroll-mt-28">
+            <section id="balance" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="2.">Balance</H2>
               <div className="cx-stat-grid mt-6">
                 <div className="cx-stat">
                   <p className="text-[13px] text-[#8b919a] light:text-slate-500">Treasury balance</p>
-                  {balanceErr
-                    ? <p className="mt-2 text-[15px] text-[#8b919a]">{balanceErr === 'catching' ? NODE_CATCHING_UP : 'Unavailable'}</p>
+                  {typeof balance === 'string'
+                    ? <p className="mt-2 text-[15px] text-[#8b919a]">{balance}</p>
                     : balance === null
                       ? <div className="skeleton mt-3 h-8 w-40" />
-                      : <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${paymentFormat.format(balance)} KAS`}</p>}
+                      : <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{paymentText(balance)}</p>}
                 </div>
                 <div className="cx-stat">
                   <p className="text-[13px] text-[#8b919a] light:text-slate-500">Confirmed tier payments</p>
-                  {typeof inflow === 'number'
-                    ? <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{`${paymentFormat.format(inflow)} KAS`}</p>
+                  {typeof inflow === 'bigint'
+                    ? <p className="mt-2 font-mono text-[1.65rem] font-semibold tabular-nums text-white light:text-slate-900">{paymentText(inflow)}</p>
                     : inflow === null
                       ? <p className="mt-2 text-[15px] text-[#8b919a]">Unavailable</p>
                       : <div className="skeleton mt-3 h-8 w-40" />}
@@ -218,12 +206,12 @@ export default function Treasury() {
               </div>
             </section>
 
-            <section id="ranking" className="mt-12 scroll-mt-28">
+            <section id="ranking" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="3.">Explore ranking</H2>
               <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3] light:text-slate-700">
                 Explore ranks listed events by tier. While a paid window is open, MAX stays above PRO, PRO stays above BUILDER, and BUILDER stays above everyone else. A higher amount locked never lifts a lower tier.
               </p>
-              <ol className="cx-ladder mt-5" aria-label="Explorer order">
+              <ol className="doc-ranks mt-5" aria-label="Explorer order">
                 <li data-rank="max"><b>MAX</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
                 <li data-rank="pro"><b>PRO</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
                 <li data-rank="builder"><b>BUILDER</b><span>Paid window open. More KAS locked now ranks first, then newest.</span></li>
@@ -234,7 +222,7 @@ export default function Treasury() {
               </p>
             </section>
 
-            <section id="payments" className="mt-12 scroll-mt-28">
+            <section id="payments" data-focus-fragment="" tabIndex={-1} className="mt-12 scroll-mt-28">
               <H2 kicker="4.">Recent tier payments</H2>
               <VolumeSparkline upgrades={upgrades} />
               {upgrades === null ? <p role="status">Checking recent payments</p>
@@ -246,7 +234,7 @@ export default function Treasury() {
                 </div>
               ) : (
                 <ul className="payment-history">
-                  {upgrades.slice(0, 20).map(u => <PaymentRow key={u.id} payment={u} network={network} />)}
+                  {upgrades.slice(0, 20).map(u => <PaymentRow key={u.covenant_id} payment={u} network={network} />)}
                 </ul>
               )}
             </section>

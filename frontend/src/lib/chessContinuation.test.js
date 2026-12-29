@@ -9,7 +9,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 vi.mock('../components/WalletContext', () => ({ useWallet: () => ({}) }));
-import { ChessGameView, observeCoin } from '../components/ChessGamePage.jsx';
+import { ChessGameView } from '../components/ChessGamePage.jsx';
+import { observeCoin } from './chessGameReads.js';
 
 // Synthetic plans exercise the node/adapter boundary, without signing or VM execution.
 const id = n => n.toString(16).padStart(2, '0').repeat(32);
@@ -297,5 +298,53 @@ describe('chess submission and observer handoff', () => {
     await open().recover(row(81), { prepare, utxos:async () => [utxo(82)], observe:vi.fn() });
     expect(prepare).toHaveBeenCalledExactlyOnceWith('timeout',expect.objectContaining({ coin_tx_id:id(81) }));
     expect(prepare.mock.calls[0][1]).not.toHaveProperty('secret');
+  });
+});
+
+describe('move fee review and resume', () => {
+  function request(p) {
+    return walletRequestFromPlan(p,{coinCovenantId:cid,coinDaaScore:201,
+      extraInputs:[{transactionId:id(100),index:1,sequence:'0',sigOpCount:0,computeBudget:11,signatureScript:'',
+        utxo:{amount:'100000000',scriptPublicKey:'0000'+p2pkScript(id(10)),isCoinbase:false,blockDaaScore:'199'}}],
+      signExtra:[0], extraOutputs:[{value:'97500000',scriptPublicKey:'0000'+p2pkScript(id(10))}]});
+  }
+  it('quotes the second wallet fee from the actual projected worker before approving the first', async () => {
+    const {moveFees}=await import('./chessMoveFees.js');
+    const p={...plan(81),successor:{member:'pawn'},next:{step:'prepare-apply',member:'pawn'}};
+    const prepare=vi.fn(async body=>{
+      const worker=plan(82,'apply');
+      worker.inputs[0].previous_outpoint.transaction_id=body.coin_tx_id;
+      worker.inputs[0].compute_budget=340;
+      return {...worker,successor:{member:'router'},next:null};
+    });
+    const quote=await moveFees(p,request(p),prepare);
+    expect(quote.fee).toBe(2500000);
+    expect(quote.nextFee).toBeGreaterThan(quote.fee);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith({coin_tx_id:quote.id,coin_index:0,coin_value_sompi:amount,covenant_id:cid,redeem_hex:coin(82).redeem_hex});
+    const {open}=context();
+    const later=open();
+    const prepared=await prepare(prepare.mock.calls[0][0]);
+    later.accepted(row(81),p,route,quote.id);
+    const indexed={...row(82),current_coin:{...coin(82),tx_id:quote.id}};
+    expect(open().progress(indexed,open().read())).toBe('indexed');
+    const tx=JSON.parse(request(prepared).txJsonString);
+    tx.outputs[1].value=String(100000000-quote.nextFee);
+    const second=await moveFees(prepared,{txJsonString:JSON.stringify(tx)},prepare);
+    expect(second.nextFee).toBeNull();
+    expect(second.fee).toBe(quote.nextFee);
+    expect(second.id).not.toBe(quote.id);
+    expect(prepare).toHaveBeenCalledTimes(2);
+  });
+  it('refuses an unpriced or mismatched continuation, changed wallet fee or wrong target', async () => {
+    const {moveFees}=await import('./chessMoveFees.js');
+    const p={...plan(81),successor:{member:'pawn'},next:{step:'prepare-apply',member:'pawn'}};
+    const req=request(p);
+    for(const bad of [null,plan(82,'apply')]) await expect(moveFees(p,req,async()=>bad)).rejects.toThrow();
+    const tx=JSON.parse(req.txJsonString);
+    tx.outputs[1].value='95000000';
+    const apply=vi.fn();
+    await expect(moveFees(p,{txJsonString:JSON.stringify(tx)},apply)).rejects.toThrow(/fee/);
+    await expect(moveFees({...p,next:null},req,apply)).rejects.toThrow();
+    expect(apply).not.toHaveBeenCalled();
   });
 });

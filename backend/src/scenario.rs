@@ -10,6 +10,12 @@ use kaspa_consensus_core::{subnets::SubnetworkId, tx::*};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+/// Framed v1 diagnostics are exact static categories, without any stack data.
+pub(crate) fn verified_replay_tag(tag: &str) -> bool {
+    !matches!(tag, "MalformedPush" | "MalformedPushSize")
+        && diagnostic::outcome(1, tag).is_some_and(|o| o.error == Some(tag))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scenario {

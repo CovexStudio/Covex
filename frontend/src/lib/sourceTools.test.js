@@ -50,3 +50,9 @@ it('formats indentation without changing comments, strings or assembled bytes',(
   expect(after).toContain('  Op1');
   expect(resolveKaspaScript(after).hex).toBe(resolveKaspaScript(raw).hex);
 });
+
+it('keeps the archived proof byte inspectable without suggesting it as new code',()=>{
+  expect(suggestions('OpZk','script')).not.toContain('OpZkPrecompile');
+  expect(inspectSource('OpZkPrecompile','script',0).bytes).toBe('a6');
+  expect(inspectSource('a6','script',0).bytes).toBe('a6');
+});

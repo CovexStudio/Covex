@@ -224,16 +224,8 @@ fn plan(batch: Batch) -> Result<Plan, &'static str> {
 // Neither simulator starts Cargo or inherits the backend
 // environment. A single deadline covers all processes, including parent checks.
 async fn check(engine: &str, wire: Vec<u8>) -> Option<diagnostic::Outcome> {
-    check_wire(std::path::Path::new(engine), "replay", wire).await
-}
-
-pub(super) async fn check_wire(
-    engine: &std::path::Path,
-    mode: &'static str,
-    wire: Vec<u8>,
-) -> Option<diagnostic::Outcome> {
     let mut child = Command::new(engine)
-        .arg(mode)
+        .arg("replay")
         .arg(hex::encode(wire))
         .env_clear()
         .stdin(Stdio::null())

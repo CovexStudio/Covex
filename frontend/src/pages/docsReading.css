@@ -1,0 +1,29 @@
+/* Only the long-form reading pages opt into these adjustments. */
+[data-covex-document] :is(h1,h2,h3){text-wrap:balance}
+[data-covex-document] :is(p,figcaption){text-wrap:pretty}
+[data-covex-document] :is(a,button,summary,[data-focus-fragment]):focus-visible{
+  outline:2px solid #49eacb;outline-offset:4px;border-radius:4px
+}
+[data-covex-document] :is(p,figcaption) a:not(.cx-btn){
+  text-decoration:underline;text-decoration-color:currentColor;text-decoration-thickness:1px;
+  text-underline-offset:.2em;overflow-wrap:anywhere
+}
+[data-covex-document] :is(p,figcaption) a:hover{text-decoration-thickness:2px}
+html body [data-covex-document] header p.doc-version{
+  font-size:.875rem!important;letter-spacing:.08em;text-wrap:balance;line-height:1.55
+}
+html body [data-covex-document] .doc-entry[class]{padding-top:var(--cx-gap-5,20px)}
+[data-covex-document] .cx-prose h2{line-height:1.35}
+[data-covex-document] :is(.doc-ranks,.doc-sequence){padding:0;list-style:none}
+[data-covex-document] :is(.doc-ranks,.doc-sequence)>li{
+  padding-block:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px
+}
+[data-covex-document] :is(.doc-ranks,.doc-sequence)>li+li{border-top:1px solid #ffffff20}
+[data-covex-document] .doc-ranks span{color:#c5cad3;line-height:1.6}
+@media(min-width:640px){
+  [data-covex-document] .doc-ranks>li{grid-template-columns:9rem minmax(0,1fr)}
+}
+@media(max-width:639px){
+  [data-covex-document="whatiskaspa"] article>header{padding-inline:8px}
+  [data-covex-document="developers"]>header h1.h-display{padding-inline:0;margin-inline:0}
+}

@@ -1,3 +1,4 @@
+import { stripComments } from './platform/stripComments.js';
 // Studio authoring bench. Worktree only.
 //
 // A starter kit is compileable SilverScript plus bindings plus a preview.
@@ -408,6 +409,7 @@ export const TEMPLATES = Object.freeze({
 export const TEMPLATE_KINDS = Object.freeze(Object.keys(TEMPLATES));
 
 function refusedItem(name) {
+  if (name === 'OpZkPrecompile') return SILVERC_REFUSED.find(item => item.id === 'zk-precompile');
   const direct = SILVERC_REFUSED.find((item) => item.opcode === name);
   if (direct) return direct;
   if (name === 'checkDataSig') return SILVERC_REFUSED.find((item) => item.id === 'check-data-sig') || null;
@@ -640,7 +642,7 @@ export function agentCovenantDirections() {
     atlasLine: `Kaspa names ${counts.total} opcodes. The engine executes ${counts.executable}. ${counts.disabled} are disabled, ${counts.reserved} are reserved-unknown and Kaspa rejects them, and ${counts.illegal} are always-illegal.`,
     limits: {
       buildRules: BUILD_FUNCTIONS.length,
-      silvercRules: BUILD_FUNCTIONS.filter((fn) => fn.id !== 'ticket-draw').length,
+      silvercRules: BUILD_FUNCTIONS.filter((fn) => fn.id !== 'ticket-draw' && fn.id !== 'groth16-byte').length,
       continuation: 'ticket-draw',
       insertableOpcodes: groups.inserts.length,
       refusedExecutable: groups.rest.length,
@@ -921,7 +923,9 @@ export function sourceProblems(source) {
   if (sourceHasProofCheck(text)) problems.push(ZK_COMMENT_REFUSAL);
   for (const item of SILVERC_REFUSED) {
     if (item.surface === '0xa6') {
-      if (/\b0xa6\b/i.test(text)) problems.push(item.sentence);
+      // A literal byte in data or a comment is not an instruction.
+      const code = stripComments(text).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g,' ');
+      if (/\bg16\s*\.\s*verify\s*\(/.test(code)) problems.push(item.sentence);
       continue;
     }
     if (text.includes(item.surface)) problems.push(item.sentence);

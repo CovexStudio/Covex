@@ -46,20 +46,21 @@ pub fn quota_bytes_for_tier(tier: Option<&str>) -> u64 {
     }
 }
 
-/// Format exact bytes into a concise human string (decimal MB/KB/B).
+/// Decimal units, preserving the last byte even at a plan boundary.
 pub fn format_bytes_human(bytes: u64) -> String {
-    if bytes >= 1_000_000 {
-        let mb = bytes as f64 / 1_000_000.0;
-        if bytes % 1_000_000 == 0 {
-            format!("{} MB", bytes / 1_000_000)
-        } else {
-            format!("{:.2} MB", mb)
-        }
-    } else if bytes >= 1_000 {
-        format!("{:.1} KB", bytes as f64 / 1_000.0)
-    } else {
-        format!("{} B", bytes)
+    let (unit, digits, label) = match bytes {
+        1 => return "1 byte".into(),
+        0..=999 => return format!("{bytes} bytes"),
+        1_000..=999_999 => (1_000, 3, "KB"),
+        _ => (1_000_000, 6, "MB"),
+    };
+    let whole = bytes / unit;
+    let remainder = bytes % unit;
+    if remainder == 0 {
+        return format!("{whole} {label}");
     }
+    let fraction = format!("{remainder:0digits$}");
+    format!("{whole}.{} {label}", fraction.trim_end_matches('0'))
 }
 
 /// One billable asset reference: content-addressed key (sha256 or fallback key) and exact byte size.
@@ -100,6 +101,7 @@ pub struct WalletStorageSummary {
 pub struct QuotaExceeded {
     pub tier: &'static str,
     pub used_bytes: u64,
+    pub reserved_bytes: u64,
     pub projected_bytes: u64,
     pub quota_bytes: u64,
     pub available_bytes: u64,
@@ -116,6 +118,7 @@ impl QuotaExceeded {
             "message": self.message,
             "tier": self.tier,
             "used_bytes": self.used_bytes,
+            "reserved_bytes": self.reserved_bytes,
             "projected_bytes": self.projected_bytes,
             "quota_bytes": self.quota_bytes,
             "available_bytes": self.available_bytes,
@@ -168,7 +171,11 @@ pub fn live_site_assets(p: &Value, project_id: &str, platform_dir: &str) -> (Vec
                 let mut sum = 0u64;
                 for f in files {
                     let size = f["size"].as_u64().unwrap_or(0);
-                    let sha = f["sha256"].as_str().unwrap_or("").trim().to_ascii_lowercase();
+                    let sha = f["sha256"]
+                        .as_str()
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase();
                     let key = if sha.len() == 64 {
                         sha
                     } else {
@@ -186,10 +193,17 @@ pub fn live_site_assets(p: &Value, project_id: &str, platform_dir: &str) -> (Vec
     }
     // Fallback to stored version entry in projects.json (e.g., in unit tests without manifest files).
     if let Some(versions) = p["site"]["versions"].as_array() {
-        if let Some(v) = versions.iter().find(|v| v["version"].as_u64() == Some(live_ver)) {
+        if let Some(v) = versions
+            .iter()
+            .find(|v| v["version"].as_u64() == Some(live_ver))
+        {
             let size = v["size"].as_u64().unwrap_or(0);
             if size > 0 {
-                let digest = v["digest"].as_str().unwrap_or("").trim().to_ascii_lowercase();
+                let digest = v["digest"]
+                    .as_str()
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_lowercase();
                 let key = if digest.len() == 64 {
                     format!("site-digest:{digest}")
                 } else {
@@ -212,7 +226,11 @@ pub fn live_cover_asset(p: &Value, project_id: &str) -> (Option<AssetRef>, u64) 
     if size == 0 {
         return (None, 0);
     }
-    let sha = p["cover"]["sha256"].as_str().unwrap_or("").trim().to_ascii_lowercase();
+    let sha = p["cover"]["sha256"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let key = if sha.len() == 64 {
         sha
     } else {
@@ -231,7 +249,11 @@ pub fn live_card_asset(p: &Value, project_id: &str) -> (Option<AssetRef>, u64) {
     if size == 0 {
         return (None, 0);
     }
-    let sha = p["card_code"]["sha256"].as_str().unwrap_or("").trim().to_ascii_lowercase();
+    let sha = p["card_code"]["sha256"]
+        .as_str()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
     let key = if sha.len() == 64 {
         sha
     } else {
@@ -241,7 +263,11 @@ pub fn live_card_asset(p: &Value, project_id: &str) -> (Option<AssetRef>, u64) {
 }
 
 /// All current live billable asset references for one project: live site + cover + card HTML.
-pub fn project_billable_assets(p: &Value, project_id: &str, platform_dir: &str) -> (Vec<AssetRef>, u64, u64, u64) {
+pub fn project_billable_assets(
+    p: &Value,
+    project_id: &str,
+    platform_dir: &str,
+) -> (Vec<AssetRef>, u64, u64, u64) {
     let (mut refs, site_bytes) = live_site_assets(p, project_id, platform_dir);
     let (cov, cover_bytes) = live_cover_asset(p, project_id);
     if let Some(c) = cov {
@@ -415,7 +441,8 @@ pub fn check_quota_for_update(
     }
 
     let bytes_over = projected_used_bytes.saturating_sub(quota_bytes);
-    let available_bytes = quota_bytes.saturating_sub(current_used_bytes);
+    let available_bytes =
+        quota_bytes.saturating_sub(current_used_bytes.saturating_add(other_reservations));
     let tier_label = match canon_tier {
         "FREE" => "Free",
         "BUILDER" => "Builder",
@@ -423,18 +450,23 @@ pub fn check_quota_for_update(
         "MAX" => "MAX",
         _ => "Free",
     };
+    let action = if other_reservations > 0 {
+        "Other uploads have reserved space. Wait for them to finish or reduce the update."
+    } else if canon_tier == "MAX" {
+        "Reduce the update or free space before trying again."
+    } else {
+        "Reduce the update, free space or upgrade your plan."
+    };
     let message = format!(
-        "This update exceeds your {} storage limit ({}) by {} ({} bytes). Free up at least {} bytes or upgrade your plan. Your draft is preserved.",
-        tier_label,
+        "This update exceeds your {tier_label} storage limit ({}) by {}. {action} Your draft is preserved.",
         format_bytes_human(quota_bytes),
         format_bytes_human(bytes_over),
-        bytes_over,
-        bytes_over,
     );
 
     Err(QuotaExceeded {
         tier: canon_tier,
         used_bytes: current_used_bytes,
+        reserved_bytes: other_reservations,
         projected_bytes: projected_used_bytes,
         quota_bytes,
         available_bytes,
@@ -525,6 +557,58 @@ mod tests {
     }
 
     #[test]
+    fn exact_decimal_size_never_rounds_a_constrained_upload() {
+        for (size, label) in [
+            (0, "0 bytes"),
+            (1, "1 byte"),
+            (999, "999 bytes"),
+            (1_000, "1 KB"),
+            (1_001, "1.001 KB"),
+            (999_999, "999.999 KB"),
+            (1_000_000, "1 MB"),
+            (5_000_001, "5.000001 MB"),
+            (124_999_999, "124.999999 MB"),
+            (u64::MAX, "18446744073709.551615 MB"),
+        ] {
+            assert_eq!(format_bytes_human(size), label);
+        }
+    }
+
+    #[test]
+    fn quota_rejection_reports_remaining_room_after_other_uploads() {
+        let projects = BTreeMap::new();
+        let spent = HashSet::new();
+        let check = |tier, reserved, size| {
+            check_quota_for_update(
+                &projects,
+                "/nonexistent",
+                "owner",
+                None,
+                Some(tier),
+                &spent,
+                "new",
+                vec![AssetRef {
+                    key: "ab".repeat(32),
+                    size,
+                }],
+                reserved,
+            )
+        };
+        assert!(check("FREE", 250_001, 4_749_999).is_ok());
+        let err = check("FREE", 250_001, 4_750_000).unwrap_err();
+        assert_eq!(err.available_bytes, 4_749_999);
+        assert_eq!(err.to_json()["available_bytes"], 4_749_999);
+        assert_eq!(err.to_json()["reserved_bytes"], 250_001);
+        assert_eq!(err.bytes_to_free, 1);
+        assert!(err.message.contains("by 1 byte."));
+        assert!(!err.message.contains("1 bytes"));
+        let max = check("MAX", 500_000_001, 5_000_000).unwrap_err();
+        assert_eq!(max.available_bytes, 0);
+        assert!(max.message.contains("5.000001 MB"));
+        assert!(!max.message.contains("upgrade"));
+    }
+
+    #[test]
     fn tier_quotas_are_exact_decimal_bytes_and_paid_replaces_free() {
         assert_eq!(quota_bytes_for_tier(None), 5_000_000);
         assert_eq!(quota_bytes_for_tier(Some("FREE")), 5_000_000);
@@ -546,19 +630,62 @@ mod tests {
             (Some("PRO"), 125_000_000u64),
             (Some("MAX"), 500_000_000u64),
         ] {
-            let under = vec![AssetRef { key: "a".repeat(64), size: cap - 1 }];
-            assert!(check_quota_for_update(&projects, "/nonexistent", owner, None, tier, &spent, "p1", under, 0).is_ok());
+            let under = vec![AssetRef {
+                key: "a".repeat(64),
+                size: cap - 1,
+            }];
+            assert!(check_quota_for_update(
+                &projects,
+                "/nonexistent",
+                owner,
+                None,
+                tier,
+                &spent,
+                "p1",
+                under,
+                0
+            )
+            .is_ok());
 
-            let exact = vec![AssetRef { key: "a".repeat(64), size: cap }];
-            let ok = check_quota_for_update(&projects, "/nonexistent", owner, None, tier, &spent, "p1", exact, 0).unwrap();
+            let exact = vec![AssetRef {
+                key: "a".repeat(64),
+                size: cap,
+            }];
+            let ok = check_quota_for_update(
+                &projects,
+                "/nonexistent",
+                owner,
+                None,
+                tier,
+                &spent,
+                "p1",
+                exact,
+                0,
+            )
+            .unwrap();
             assert_eq!(ok.projected_used_bytes, cap);
 
-            let over = vec![AssetRef { key: "a".repeat(64), size: cap + 1 }];
-            let err = check_quota_for_update(&projects, "/nonexistent", owner, None, tier, &spent, "p1", over, 0).unwrap_err();
+            let over = vec![AssetRef {
+                key: "a".repeat(64),
+                size: cap + 1,
+            }];
+            let err = check_quota_for_update(
+                &projects,
+                "/nonexistent",
+                owner,
+                None,
+                tier,
+                &spent,
+                "p1",
+                over,
+                0,
+            )
+            .unwrap_err();
             assert_eq!(err.bytes_over, 1);
             assert_eq!(err.bytes_to_free, 1);
             assert_eq!(err.quota_bytes, cap);
-            assert!(err.message.contains("1 bytes"));
+            assert!(err.message.contains("by 1 byte."));
+            assert!(!err.message.contains("1 bytes"));
             assert!(err.message.contains("Your draft is preserved."));
         }
     }
@@ -594,7 +721,15 @@ mod tests {
                 false,
             ),
         );
-        let summary = summarize_wallet(&projects, "/nonexistent", owner, None, Some("FREE"), &HashSet::new(), 0);
+        let summary = summarize_wallet(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &HashSet::new(),
+            0,
+        );
         // 2,000,000 + 500,000 + 100,000 + 1,500,000 = 4,100,000 (shared 500k counted once!)
         assert_eq!(summary.used_bytes, 4_100_000);
         assert_eq!(summary.available_bytes, 900_000);
@@ -608,30 +743,77 @@ mod tests {
         let mut projects = BTreeMap::new();
         projects.insert(
             "p_live".into(),
-            mk_project("p_live", owner, "Weekly Draw", Some((1, 1_000_000, &"bb".repeat(32))), &[], Some((200_000, &shared_cover)), None, false),
+            mk_project(
+                "p_live",
+                owner,
+                "Weekly Draw",
+                Some((1, 1_000_000, &"bb".repeat(32))),
+                &[],
+                Some((200_000, &shared_cover)),
+                None,
+                false,
+            ),
         );
         projects.insert(
             "p_hidden".into(),
-            mk_project("p_hidden", owner, "Unlisted Still Funded", Some((1, 2_000_000, &"cc".repeat(32))), &[], None, None, true),
+            mk_project(
+                "p_hidden",
+                owner,
+                "Unlisted Still Funded",
+                Some((1, 2_000_000, &"cc".repeat(32))),
+                &[],
+                None,
+                None,
+                true,
+            ),
         );
         projects.insert(
             "p_spent".into(),
-            mk_project("p_spent", owner, "Finished Game", Some((1, 3_000_000, &"dd".repeat(32))), &[], Some((200_000, &shared_cover)), None, false),
+            mk_project(
+                "p_spent",
+                owner,
+                "Finished Game",
+                Some((1, 3_000_000, &"dd".repeat(32))),
+                &[],
+                Some((200_000, &shared_cover)),
+                None,
+                false,
+            ),
         );
 
         // Before p_spent finishes: all three count (6.2M > 5M Free)
-        let before = summarize_wallet(&projects, "/nonexistent", owner, None, Some("FREE"), &HashSet::new(), 0);
+        let before = summarize_wallet(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &HashSet::new(),
+            0,
+        );
         assert_eq!(before.used_bytes, 6_200_000);
         assert!(before.over_quota);
 
         // Once p_spent is proven spent (0 KAS + off Covex): its unique 3 MB returns; shared 200 KB stays counted once for p_live;
         // p_hidden is merely unlisted (NOT in spent_ids) so its 2 MB does NOT return!
         let spent: HashSet<String> = ["p_spent".to_string()].into_iter().collect();
-        let after = summarize_wallet(&projects, "/nonexistent", owner, None, Some("FREE"), &spent, 0);
+        let after = summarize_wallet(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &spent,
+            0,
+        );
         assert_eq!(after.used_bytes, 3_200_000);
         assert_eq!(after.available_bytes, 1_800_000);
         assert!(!after.over_quota);
-        let spent_row = after.per_event_breakdown.iter().find(|r| r.project_id == "p_spent").unwrap();
+        let spent_row = after
+            .per_event_breakdown
+            .iter()
+            .find(|r| r.project_id == "p_spent")
+            .unwrap();
         assert!(spent_row.returned);
         assert_eq!(spent_row.billable_bytes, 0);
     }
@@ -643,26 +825,77 @@ mod tests {
         // Wallet used to be Builder (15 MB used), now expired to Free (5 MB limit)
         projects.insert(
             "p_big".into(),
-            mk_project("p_big", owner, "Big Event", Some((1, 15_000_000, &"ee".repeat(32))), &[], None, None, false),
+            mk_project(
+                "p_big",
+                owner,
+                "Big Event",
+                Some((1, 15_000_000, &"ee".repeat(32))),
+                &[],
+                None,
+                None,
+                false,
+            ),
         );
         let spent = HashSet::new();
 
         // Growing edit on existing event (15 MB -> 16 MB): BLOCKED
-        let grow = vec![AssetRef { key: "ff".repeat(32), size: 16_000_000 }];
-        let err = check_quota_for_update(&projects, "/nonexistent", owner, None, Some("FREE"), &spent, "p_big", grow, 0).unwrap_err();
+        let grow = vec![AssetRef {
+            key: "ff".repeat(32),
+            size: 16_000_000,
+        }];
+        let err = check_quota_for_update(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &spent,
+            "p_big",
+            grow,
+            0,
+        )
+        .unwrap_err();
         assert_eq!(err.used_bytes, 15_000_000);
         assert_eq!(err.projected_bytes, 16_000_000);
         assert_eq!(err.bytes_to_free, 11_000_000);
 
         // New publish while over quota (even 100 KB): BLOCKED
-        let new_pub = vec![AssetRef { key: "01".repeat(32), size: 100_000 }];
-        let err2 = check_quota_for_update(&projects, "/nonexistent", owner, None, Some("FREE"), &spent, "p_new", new_pub, 0).unwrap_err();
+        let new_pub = vec![AssetRef {
+            key: "01".repeat(32),
+            size: 100_000,
+        }];
+        let err2 = check_quota_for_update(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &spent,
+            "p_new",
+            new_pub,
+            0,
+        )
+        .unwrap_err();
         assert_eq!(err2.projected_bytes, 15_100_000);
         assert_eq!(err2.bytes_to_free, 10_100_000);
 
         // Shrinking edit on existing event (15 MB -> 10 MB, still over 5 MB): ALLOWED!
-        let shrink = vec![AssetRef { key: "02".repeat(32), size: 10_000_000 }];
-        let ok = check_quota_for_update(&projects, "/nonexistent", owner, None, Some("FREE"), &spent, "p_big", shrink, 0).unwrap();
+        let shrink = vec![AssetRef {
+            key: "02".repeat(32),
+            size: 10_000_000,
+        }];
+        let ok = check_quota_for_update(
+            &projects,
+            "/nonexistent",
+            owner,
+            None,
+            Some("FREE"),
+            &spent,
+            "p_big",
+            shrink,
+            0,
+        )
+        .unwrap();
         assert!(ok.shrinking_while_over_quota);
         assert_eq!(ok.projected_used_bytes, 10_000_000);
     }

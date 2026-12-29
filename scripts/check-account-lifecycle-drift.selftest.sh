@@ -26,7 +26,7 @@
 # red 14 (exit 1): a wire state the client does not recognise.
 # red 15 (exit 1): an em or en dash reaches the output.
 # red 16 (exit 2): the copy component's line array cannot be derived.
-# And two greens that must NOT be red:
+# And three greens that must NOT be red:
 # green a: an identifier merely CONTAINING a canary is not a hand-written row.
 # green b: a faithful copy of the scanned sources reproduces the committed table.
 # green c: the real tree.
@@ -278,6 +278,23 @@ source_case 'a state-table write outside the scanned file' 'backend/src/pricing.
 source_case 'a state-table write outside any function' 'backend/src/db.rs' \
   'pub const SELFTEST_PROBE_SQL: &str = "UPDATE accounts SET tier = $1 WHERE address = $2";' \
   2 'sits outside any function'
+source_case 'a CTE that mutates state' 'backend/src/db.rs' \
+  'pub fn selftest_probe_cte() { let _ = "WITH x AS (DELETE FROM accounts WHERE address = $1 RETURNING tier) SELECT tier FROM x"; }' \
+  2 'has a shape this generator cannot parse'
+source_case 'a guarded insert with a missing value' 'backend/src/db.rs' \
+  'pub fn selftest_probe_insert() { let _ = "INSERT INTO payments (network, detail) SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE network = $1)"; }' \
+  2 'has a shape this generator cannot parse'
+MIGRATION='backend/migrations/0031_entitlement_pending_check.sql'
+source_case 'validation with no matching check' "$MIGRATION" \
+  "alter table app.$T1 validate constraint unknown_probe;" \
+  2 'validates unknown CHECK'
+source_case 'a second action hidden behind a nested check' "$MIGRATION" \
+  "ALTER TABLE app.$T1 ADD CONSTRAINT good_probe CHECK ((true)), ADD COLUMN hidden_probe text;" \
+  2 'multi-action ALTER TABLE'
+source_case 'duplicate named check' "$MIGRATION" \
+  "ALTER TABLE app.$T1 ADD CONSTRAINT double_probe CHECK (true); ALTER TABLE app.$T1 ADD CONSTRAINT double_probe CHECK (false);" \
+  2 'malformed or duplicate CHECK'
+
 rm -rf "$SRC"
 
 # -- green: the real tree ------------------------------------------------------------------------
@@ -289,7 +306,7 @@ note_green "[real tree]: green"
 # EXACT, not a floor: adding a case means changing this number in the same commit, the same
 # ratchet the gate applies to its canary count. A number that only has to be met from below
 # lets the suite shrink toward it, which is the rot this whole file exists to stop.
-EXPECTED_RED=26
+EXPECTED_RED=31
 EXPECTED_GREEN=3
 if [ "$RED" -ne "$EXPECTED_RED" ] || [ "$GREEN" -ne "$EXPECTED_GREEN" ]; then
   echo "SELFTEST FAIL: $RED red and $GREEN green case(s) ran; this file defines $EXPECTED_RED and $EXPECTED_GREEN."

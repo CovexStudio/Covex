@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { registerOpenedGame } from '../ChessGamePage.jsx';
+import { registerOpenedGame } from '../../lib/chessGameReads.js';
 
 const TX = 'ab'.repeat(32);
 const noPause = async () => {};

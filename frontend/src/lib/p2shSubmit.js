@@ -11,7 +11,7 @@ import {
 } from './redeemer/covenantRedeemer.js';
 import { outputScriptForAddress, spendPlanSighashHex } from './redeemer/spendSighash.js';
 import { transactionIdFor } from '../wallet/core/broadcast.js';
-import { pendingChain } from '../wallet/core/pendingChain.js';
+import { beforeDispatchError, consistentSubmission, pendingChain } from '../wallet/core/pendingChain.js';
 
 const PREPARE = '/covenant/p2sh/prepare-spend';
 const SUBMIT = '/covenant/p2sh/submit-signed';
@@ -167,13 +167,17 @@ export async function postSubmitSigned(url, body, { prep, intent, reviewed, chai
     throw new Error('The spending request changed or was cancelled. Review the current event.');
   }
   return chain.submit(txid, transaction, async () => {
-    requireCurrent?.();
-    if (signal?.aborted) throw new Error('The spending request was cancelled.');
     try {
-      const result = await requestJson(SUBMIT, signedBody, { signal, fetchImpl, timeoutMs });
+      requireCurrent?.();
+      if (signal?.aborted) throw new Error('The spending request was cancelled.');
+    } catch (error) { throw beforeDispatchError(error); }
+    const result = await requestJson(SUBMIT, signedBody, { signal, fetchImpl, timeoutMs })
+      .catch(() => { throw pending(txid); });
+    if (result.refusal) throw result.refusal;
+    try {
       const reply = result.body;
       if (!result.ok || reply?.success !== true || reply.spend_tx_id !== txid ||
-          ['txid', 'tx_id', 'transactionId', 'transaction_id'].some(k => k in reply && reply[k] !== txid)) throw pending(txid);
+          !consistentSubmission(reply, txid)) throw pending(txid);
       return reply;
     } catch {
       throw pending(txid);

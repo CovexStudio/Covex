@@ -76,6 +76,59 @@ pub async fn connect_direct(client: &KaspaRpcClient, network: &str, direct_url: 
     }
 }
 
+fn mainnet_info_ready(network: &str, synced: bool, indexed: bool) -> bool {
+    network == "mainnet" && synced && indexed
+}
+
+/// Sample the endpoint used by this connection. Indexing only requires the
+/// first result. Each dispatch needs both, plus independent chain progress.
+async fn probe_mainnet(client: &KaspaRpcClient) -> (bool, bool) {
+    use kaspa_rpc_core::api::rpc::RpcApi;
+    let Ok(Ok(info)) =
+        tokio::time::timeout(std::time::Duration::from_secs(5), client.get_server_info()).await
+    else {
+        crate::runtime_pair::clear();
+        return (false, false);
+    };
+    if !client.is_connected()
+        || !mainnet_info_ready(
+            &info.network_id.to_string(),
+            info.is_synced,
+            info.has_utxo_index,
+        )
+    {
+        crate::runtime_pair::clear();
+        return (false, false);
+    }
+    let paired = crate::runtime_pair::observe(
+        info.server_version,
+        info.rpc_api_version,
+        info.rpc_api_revision,
+    )
+    .await;
+    (client.is_connected(), paired)
+}
+
+pub(crate) async fn verified_mainnet(client: &KaspaRpcClient) -> bool {
+    probe_mainnet(client).await.0
+}
+
+pub(crate) async fn paired_mainnet(client: &KaspaRpcClient) -> bool {
+    client.is_connected()
+        && crate::node_status::submission_ready()
+        && probe_mainnet(client).await == (true, true)
+        && crate::node_status::submission_ready()
+}
+
+#[test]
+fn b4_require_synced_indexed_mainnet() {
+    assert!(mainnet_info_ready("mainnet", true, true));
+    assert!(!mainnet_info_ready("mainnet", false, true));
+    assert!(!mainnet_info_ready("mainnet", true, false));
+    assert!(!mainnet_info_ready("testnet-12", true, true));
+    assert!(!mainnet_info_ready("mainnet-other", true, true));
+}
+
 #[cfg(test)]
 mod tests {
     use super::url_for_network;

@@ -1,3 +1,5 @@
+import { siteNeedsReload, updateReason } from './siteUpdate.js';
+import { lockedSompiFromKas, legacyKasDecimal } from './deployQuote.js';
 // Pay a tier or a placement from a browser wallet extension.
 //
 // Payments only. A covenant is never signed here: covenant steps stay on Covex Wallet
@@ -31,10 +33,9 @@ export function installedExtWallets(win = typeof window !== 'undefined' ? window
 
 /** Exact KAS decimal string to sompi, refusing anything that is not a plain amount. */
 export function kasToSompiExact(kas) {
-  const s = String(kas ?? '').trim();
-  if (!/^\d+(\.\d{1,8})?$/.test(s)) throw new Error('The amount to send is not a valid KAS amount.');
-  const [whole, frac = ''] = s.split('.');
-  return BigInt(whole) * 100000000n + BigInt((frac + '00000000').slice(0, 8));
+  const n = lockedSompiFromKas(typeof kas === 'number' ? legacyKasDecimal(kas) : kas);
+  if (n === null) throw new Error('The amount to send is not a valid KAS amount.');
+  return n;
 }
 
 function errorWords(e, name) {
@@ -79,7 +80,7 @@ const FEE_ROOM_SOMPI = 100000n;
  * Send exactly `amountKas` to `to` from the named extension.
  * @returns {Promise<{txid?:string|null, sent?:boolean, from?:string, error?:string, cancelled?:boolean, stage:string}>}
  */
-export async function payFromExtension({ walletId, to, amountKas, win = typeof window !== 'undefined' ? window : undefined }) {
+export async function payFromExtension({ walletId, to, amountKas, canApprove, win = typeof window !== 'undefined' ? window : undefined }) {
   const wallet = EXT_WALLETS.find((w) => w.id === walletId);
   const p = wallet?.find(win);
   if (!wallet || !p) return { error: `${wallet?.name || walletId} is not installed in this browser.`, stage: 'detect' };
@@ -98,6 +99,10 @@ export async function payFromExtension({ walletId, to, amountKas, win = typeof w
   } catch { /* a wallet that cannot say its network is judged by its address prefix above */ }
   const bal = await balanceOf(wallet, p);
   if (bal != null && bal < sompi + FEE_ROOM_SOMPI) return { error: `${wallet.name} has too little KAS for this payment and its fee.`, stage: 'balance' };
+  if (siteNeedsReload()) return { error:updateReason, stage:'review' };
+  if (canApprove && !canApprove()) {
+    return { error: 'The payment review changed. Check its status before continuing.', stage: 'review' };
+  }
   let raw;
   try { raw = await p.sendKaspa(to, amount); } catch (e) { return { ...errorWords(e, wallet.name), stage: 'send' }; }
   return { sent: true, txid: extractTxId(raw), from, stage: 'sent' };

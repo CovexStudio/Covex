@@ -20,7 +20,9 @@ import puckConfig, { LIVE_TOKENS } from '../lib/puckConfig';
 import StudioEssentials from '../components/StudioEssentials';
 // Same funding truth the live page uses, so the Studio preview cannot show the creator a number
 // their visitors will never see. See lib/covenantFunding.js.
-import { displayBalanceKas, deployTimeKas, fundingState } from '../lib/covenantFunding.js';
+import { CovenantUnavailable } from '../components/CovenantUnavailable.jsx';
+import { detailKas, indexedCovenantId, readCovenantDetail, readStudioSettings, refreshStudioFunding } from '../lib/covenantDetailRead.js';
+import { displayBalanceKas, fundingState } from '../lib/covenantFunding.js';
 import { buildReviewedEventIndex, eventForCovenant, overlayStatusOnStudioLive, pageStatusForRecord } from '../lib/eventLifecycle.js';
 import ToolsPalette from '../components/ToolsPalette.jsx';
 import StudioCommandPalette from '../components/StudioCommandPalette.jsx';
@@ -43,6 +45,7 @@ import {
 import Spinner from '../components/ui/Spinner';
 import { Button } from '../components/ui/Button';
 import { apiUrl } from '../lib/apiBase';
+import { historyCount, useActivityHistory } from '../lib/covenantActivityHistory.js';
 // THE display-name contract, the same one the explorer card and the public covenant page
 // call. The Studio used to read `covenant.name` raw, which is why its preview rendered
 // `p2sh-hashlock` into every {{name}} token while the public page rendered `Hashlock`:
@@ -554,6 +557,7 @@ export default function CovenantStudio() {
   const [stateOutpoint, setStateOutpoint] = useState(null);
   const [initialData, setInitialData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailure, setLoadFailure] = useState(null);
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   // One-time "deploy succeeded" banner controlled by ?fresh=1 in the URL.
@@ -763,6 +767,7 @@ export default function CovenantStudio() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
     setLoading(true);
+    setLoadFailure(null);
     let cancelled = false;
     // A covenant saved on this device opens before the index answers. An indexed
     // record still replaces it when both reads succeed. A miss leaves this page.
@@ -782,26 +787,33 @@ export default function CovenantStudio() {
       setRecoveredDraft(null);
       setLoading(false);
     }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => controller.abort(), 10000);
     const attempt = (triesLeft, delayMs) =>
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`))
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-        .catch((e) => {
-          if (cancelled || triesLeft <= 0) throw e;
-          return new Promise((res) => setTimeout(res, delayMs)).then(() => attempt(triesLeft - 1, delayMs * 3));
+      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { signal })
+        .then(readCovenantDetail)
+        .catch((error) => {
+          if (cancelled || signal.aborted || triesLeft <= 0) throw error;
+          return new Promise((resolve) => setTimeout(resolve, delayMs)).then(() => {
+            if (cancelled || signal.aborted) throw error;
+            return attempt(triesLeft - 1, delayMs * 3);
+          });
         });
-    const terminalConfig = () => fetch(apiUrl(`/terminal-config/${encodeURIComponent(id)}`))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => (d.success ? d : Promise.reject(new Error(d.error || 'Config unavailable'))));
-    Promise.all([attempt(known ? 0 : 2, 300), terminalConfig()])
-      .then(([d, terminal]) => {
+    // The settings endpoint can fail independently. Only the index can
+    // establish a missing record, and local recovery stays available.
+    const settings = fetch(apiUrl(`/terminal-config/${encodeURIComponent(id)}`), { signal })
+      .then(readStudioSettings)
+      .catch(() => null);
+    Promise.all([attempt(known ? 0 : 2, 300), settings])
+      .then(([base, terminal]) => {
         if (cancelled) return;
-        const base = d.covenant || null;
-        if (!base) {
-          if (!known) setCovenant(null);
-          return;
-        }
+        if (!indexedCovenantId(base, id)) throw new Error('The indexed covenant does not match this page.');
+        if (!terminal) throw new Error('Could not read the page settings.');
         const c = {
           ...base,
+          studioStale: false,
+          lastKnownKas: null,
           custom_ui_config: terminal.config || {},
           custom_ui_html: terminal.ui_html || '',
         };
@@ -832,10 +844,11 @@ export default function CovenantStudio() {
           forgetStudioSession(id);
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (cancelled || known) return;
         const local = localCovenantFromClaim(loadClaimSite(id));
         if (!local) {
+          setLoadFailure(error?.httpStatus === 404 ? 'missing' : 'unreadable');
           setCovenant(null);
           return;
         }
@@ -852,52 +865,43 @@ export default function CovenantStudio() {
         setDraftState(draft ? 'saved' : 'clean');
         setRecoveredDraft(null);
       })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => {
+        clearTimeout(timeout);
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timeout);
+    };
   }, [id, fetchNonce]);
 
-  // On-chain action log: declared before the live-refresh effect below so the
-  // tick handler's setActions reference is in scope at definition order.
-  const [actions, setActions] = useState([]);
-  const [actionsLoading, setActionsLoading] = useState(true);
+  const { actions, historyState } = useActivityHistory(id, fetchNonce, 20000);
 
   // Live refresh: keep the studio preview's on-chain figures current while the
   // creator designs. Merges ONLY volatile fields, never the canvas.
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id || loading) return undefined;
+    let current = 0;
+    let active;
     const tick = () => {
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`))
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          const f = d && d.covenant;
-          if (!f) return;
-          setCovenant((c) => (c ? { ...c, amount_kaspa: f.amount_kaspa, is_active: f.is_active, block_daa_score: f.block_daa_score, timestamp: f.timestamp, tx_count: f.tx_count } : c));
+      const reading = ++current;
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}`), { cache: 'no-store', signal: controller.signal })
+        .then(readCovenantDetail)
+        .catch(() => null)
+        .then((f) => {
+          if (reading !== current) return;
+          setCovenant((c) => refreshStudioFunding(c, f, id));
         })
-        .catch(() => {});
-      fetch(apiUrl(`/covenants/${encodeURIComponent(id)}/actions`))
-        .then((r) => r.json())
-        .then((d) => setActions(Array.isArray(d.actions) ? d.actions : []))
-        .catch(() => {});
+        .finally(() => clearTimeout(timeout));
     };
     const iv = setInterval(tick, 20000);
-    return () => clearInterval(iv);
-  }, [id]);
-
-  // On-chain action log + external resolver key, so the Studio PREVIEW shows EXACTLY what a
-  // visitor sees: ActivityFeed / Leaderboard / PoolChart populate from real indexed actions,
-  // and {{oracle_pubkey}} resolves to the resolver key this covenant commits to instead of the literal
-  // token. Mirrors CovenantInteractive verbatim so the preview is faithful, not a hollow shell.
-  // (the `actions`/`actionsLoading` state is declared above, before the live-refresh effect.)
-  useEffect(() => {
-    if (!id) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional state sync/reset inside this effect (data-fetch loading reset, dependency-change reset, or external-event handler); React Compiler perf advisory, not a render-loop bug; tests cover the behavior
-    setActionsLoading(true);
-    fetch(apiUrl(`/covenants/${encodeURIComponent(id)}/actions`))
-      .then((r) => r.json())
-      .then((d) => setActions(Array.isArray(d.actions) ? d.actions : []))
-      .catch(() => {})
-      .finally(() => setActionsLoading(false));
-  }, [id]);
+    return () => { ++current; active?.abort(); clearInterval(iv); };
+  }, [id, fetchNonce, loading]);
 
   // The EXTERNAL resolver key this covenant is actually bound to, surfaced to designed pages as
   // {{oracle_pubkey}}. MVP CUT: this used to come from GET /api/oracle/pubkey - "the Covex resolver
@@ -957,9 +961,8 @@ export default function CovenantStudio() {
     [profile, covenant, creatorName, creatorDescription],
   );
   const lockStrip = useMemo(() => {
-    const verified = covenant ? displayBalanceKas(covenant) : null;
-    const amountKas = verified == null && covenant ? deployTimeKas(covenant) : verified;
-    const amount = amountKas == null || Number.isNaN(Number(amountKas)) ? '' : `${Number(amountKas).toLocaleString()} KAS`;
+    const amountKas = covenant ? displayBalanceKas(covenant) : null;
+    const amount = amountKas == null || Number.isNaN(Number(amountKas)) ? '' : `${detailKas(amountKas)} KAS`;
     return {
       kind: profile?.title || covenant?.redeem_kind || '',
       amount,
@@ -982,7 +985,7 @@ export default function CovenantStudio() {
   const eventIndex = useMemo(() => buildReviewedEventIndex([]), []);
   const eventProjection = eventForCovenant(covenant, eventIndex);
   const liveData = useMemo(() => {
-    if (!covenant) return { loading: actionsLoading };
+    if (!covenant) return { loading:true, historyState:'loading' };
     // The VERIFIED balance, not amount_kaspa. The old line fed the deploy-time figure into every
     // {{amount_kaspa}} / {{total_locked}} token on a creator's published page, so a drained
     // covenant advertised its original locked total to visitors forever.
@@ -994,16 +997,6 @@ export default function CovenantStudio() {
       ? raffleLocked
       : (verified ?? 'Unavailable');
 
-    // Normalize the indexed on-chain action log into stable rows for the read-only blocks.
-    // Same shape CovenantInteractive uses; no row is synthesized.
-    const acts = (Array.isArray(actions) ? actions : []).map((a) => ({
-      label: a.label || a.action || a.type || 'Action',
-      detail: a.detail || '',
-      address: a.address || a.from || a.creator || a.bettor_addr || '',
-      amount_kaspa: Number(a.amount_kaspa ?? a.amount ?? 0) || 0,
-      timestamp: a.timestamp != null ? Number(a.timestamp) : null,
-      daa_score: a.daa_score != null ? Number(a.daa_score) : (covenant.block_daa_score || null),
-    }));
 
     const poolA = covenant.funded_pool_a_kas != null ? Number(covenant.funded_pool_a_kas)
       : (covenant.pool_yes != null ? Number(covenant.pool_yes) : null);
@@ -1018,7 +1011,8 @@ export default function CovenantStudio() {
       return haveFees ? (1 - feeF) + (1 - feeF - rebateF) * (opp / your) : (your + opp) / your;
     };
     const payload = {
-      loading: actionsLoading,
+      loading: historyState === 'loading',
+      historyState,
       // THE SAME call the public page makes (CovenantInteractive's covenantDisplayTitle), so
       // {{name}} resolves identically in the preview and on the live page. Reading
       // `covenant.name` here rendered the machine type id into the creator's own hero.
@@ -1029,7 +1023,7 @@ export default function CovenantStudio() {
       network: covenant.network || 'mainnet',
       amount_kaspa: locked,
       total_locked: typeof locked === 'number' ? locked.toLocaleString(undefined, { maximumFractionDigits: 8 }) + ' KAS' : locked,
-      tx_count: actions.length,
+      tx_count: historyCount(historyState, actions.length),
       raffle: raffleLive || null,
       raffle_filled: raffleLive ? String(raffleLive.filled) : (profile?.kind === 'raffle_lucky' || profile?.kind === 'raffle_ten' ? '0' : ''),
       raffle_tickets: raffleLive ? String(raffleLive.tickets) : (profile?.kind === 'raffle_lucky' ? '50' : profile?.kind === 'raffle_ten' ? '10' : ''),
@@ -1059,7 +1053,7 @@ export default function CovenantStudio() {
       lock_elapsed: liveProgress ? liveProgress.elapsed : '',
       verified_tier: covenant.verified_tier || 'FREE',
       // Structured live data the read-only blocks consume off metadata.live.
-      actions: acts,
+      actions,
       pool: { total: locked, ...(hasSides ? { yes: poolA, no: poolB } : {}) },
       odds: hasSides ? { yes: winMult(poolA, poolB), no: winMult(poolB, poolA), basis: haveFees ? 'net-after-fee-rebate' : 'gross-before-fees' } : {},
       pool_total: locked,
@@ -1108,7 +1102,7 @@ export default function CovenantStudio() {
       ...(eventProjection ? { buy_actions_enabled: eventProjection.buy_actions_enabled === true } : {}),
     };
     return eventProjection ? overlayStatusOnStudioLive(payload, eventProjection) : payload;
-  }, [covenant, actions, actionsLoading, oraclePubkey, profile, eventProjection, eventIndex, raffleLive, tipDaa, utxoDaa, liveProgress]);
+  }, [covenant, actions, historyState, oraclePubkey, profile, eventProjection, eventIndex, raffleLive, tipDaa, utxoDaa, liveProgress]);
   // The Lock field in each tool lists every lock on this page. There is no cap.
   useEffect(() => {
     setStudioLockNames((liveData?.page_locks || []).map((row) => row?.name || ''));
@@ -1633,16 +1627,7 @@ export default function CovenantStudio() {
     return <div className="flex justify-center py-32" role="status" aria-busy="true" aria-label="Loading studio"><Spinner size="lg" label="Loading studio" /></div>;
   }
   if (!covenant) {
-    return (
-      <div className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
-        <p className="text-white font-bold mb-2">Covenant not found</p>
-        <p className="text-sm text-[#f7f8fa] mb-4">A just-deployed covenant can take a moment to appear. Retry, or head back to the Explorer.</p>
-        <div className="flex items-center justify-center gap-4">
-          <button type="button" onClick={() => setFetchNonce((n) => n + 1)} className="inline-flex min-h-11 items-center text-kaspa-green text-sm underline">Retry</button>
-          <Link to="/" className="inline-flex min-h-11 items-center text-kaspa-green text-sm underline">Back to Explorer</Link>
-        </div>
-      </div>
-    );
+    return <CovenantUnavailable studio reason={loadFailure} onRetry={() => setFetchNonce((n) => n + 1)} />;
   }
   // A remembered wallet is still being restored: show the wait, not a lockout.
   if (!isCreator && !walletSettled) {
@@ -1659,17 +1644,24 @@ export default function CovenantStudio() {
     const connected = !!address;
     const claimedOwner = !!(connected && covenant?.owner_addr && address === covenant.owner_addr);
     const gateName = covenantDisplayName(covenant);
+    const gateId = indexedCovenantId(covenant, id) || id;
+    const [gateTx, gateOutput] = gateId.split(':');
     const gateState = fundingState(covenant);
     const gateBalance = displayBalanceKas(covenant);
     // funding_state can still say funded after the UTXO is spent. spendable is the
     // same flag the editor uses, so this gate must not print a locked balance then.
-    const gateHeld = covenant?.spendable === false
-      ? 'This covenant is already spent. Nothing is locked on chain right now.'
-      : gateState === 'empty'
-        ? 'Nothing is locked on chain right now.'
-        : gateState === 'funded' && gateBalance != null
-          ? `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(gateBalance)} KAS locked on chain.`
-          : 'The chain balance has not been checked yet.';
+    let gateHeld = 'The chain balance has not been checked yet.';
+    if (covenant.studioStale) {
+      gateHeld = 'Current balance unavailable.';
+      if (covenant.spendable === false) gateHeld += ' The last check showed this covenant was spent.';
+      else if (covenant.lastKnownKas != null) gateHeld += ` Last confirmed balance was ${detailKas(covenant.lastKnownKas)} KAS.`;
+    } else if (covenant.spendable === false) {
+      gateHeld = 'This covenant is already spent. Nothing is locked on chain right now.';
+    } else if (gateState === 'empty') {
+      gateHeld = 'Nothing is locked on chain right now.';
+    } else if (gateState === 'funded' && gateBalance != null) {
+      gateHeld = `${detailKas(gateBalance)} KAS locked on chain.`;
+    }
     const gateHeadline = claimedOwner
       ? 'The deployer wallet publishes this page'
       : connected
@@ -1681,12 +1673,12 @@ export default function CovenantStudio() {
         ? 'The Studio accepts the wallet recorded as this covenant\'s deployer. Switch to that wallet to edit its page.'
         : 'Connect the wallet that deployed this covenant to open its page builder.';
     return (
-      <div className="no-reading-column mx-auto flex min-h-0 max-w-3xl items-start px-4 py-3 sm:min-h-[72vh] sm:items-center sm:px-6 sm:py-16">
+      <div key="studio-access" className="no-reading-column mx-auto flex min-h-0 max-w-3xl items-start px-4 py-3 sm:min-h-[72vh] sm:items-center sm:px-6 sm:py-16">
         <section aria-label="Open the Studio" className="w-full rounded-[28px] border border-white/10 bg-[#12161e] p-3 shadow-[0_40px_90px_-48px_rgba(0,0,0,0.9)] light:border-slate-200 light:bg-white sm:p-10">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#f3f5f8]">Studio</p>
-          <p className="mt-2 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:text-[14px]">Studio builds the interface for this saved covenant. The build steps are not on this screen. This screen waits for the deployer wallet.</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-white light:text-slate-900 sm:mt-3 sm:text-4xl"><GreenWord text={gateName} /></h1>
-          <p className="mt-1 font-mono text-[12px] text-[#c5cdd6] light:text-slate-600 sm:mt-2">{truncMiddle(String(id || ''), 8)}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#f3f5f8] light:text-slate-700">Studio</p>
+          <p className="mt-2 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:text-[14px]">Design and publish the public page for this covenant.</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-white [overflow-wrap:anywhere] light:text-slate-900 sm:mt-3 sm:text-4xl"><GreenWord text={gateName} /></h1>
+          <p className="mt-1 font-mono text-[12px] text-[#c5cdd6] light:text-slate-600 sm:mt-2" title={gateId}>{truncMiddle(gateTx, 8)}{gateOutput && ':' + gateOutput}</p>
           <p className="mt-1.5 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:mt-3 sm:text-[14px] sm:leading-relaxed">{gateHeld}</p>
           <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-white/10 bg-black/30 p-3 light:border-slate-200 light:bg-slate-50 sm:mt-8 sm:gap-3 sm:p-4">
             <Lock size={18} className="mt-0.5 shrink-0 text-[#49eacb] sm:hidden" aria-hidden="true" />
@@ -1696,26 +1688,27 @@ export default function CovenantStudio() {
               <p className="mt-1 text-[13px] leading-snug text-[#f7f8fa] light:text-slate-700 sm:mt-2 sm:text-[14px] sm:leading-relaxed">{gateDetail}</p>
             </div>
           </div>
-          <p className="mt-3 text-[14px] leading-relaxed text-white sm:mt-6">Studio changes the page. The redeem script stays the one Kaspa already holds.</p>
+          <p className="mt-3 text-[14px] leading-relaxed text-white light:text-slate-800 sm:mt-6">Page edits leave the covenant’s spending rules unchanged.</p>
           <ul className="studio-gate-actions mt-2 grid grid-cols-3 gap-1.5 sm:mt-3 sm:gap-2">
             <li>
               {connected ? (
-                <span className="block rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-2 text-[12px] font-semibold leading-snug text-white light:border-slate-200 light:bg-slate-50 light:text-slate-900 sm:px-3 sm:py-3 sm:text-[13px]">Use the deployer wallet</span>
+                <span className="flex min-h-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] px-1 py-2 text-[12px] font-semibold leading-snug text-white light:border-slate-200 light:bg-slate-50 light:text-slate-900 sm:px-3 sm:py-3 sm:text-[13px]"><span className="sm:hidden">Wallet</span><span className="hidden sm:inline">Use the deployer wallet</span></span>
               ) : (
                 <button
                   type="button"
+                  aria-label="Connect the wallet that deployed this covenant"
                   onClick={() => document.getElementById('studio-gate-connect')?.querySelector('button')?.click()}
-                  className="block h-full w-full rounded-2xl border border-white/70 bg-white/[0.06] px-2 py-2 text-left text-[12px] font-semibold leading-snug text-white outline-none hover:border-white focus-visible:ring-2 focus-visible:ring-white/50 light:text-slate-900 sm:px-3 sm:py-3 sm:text-[13px]"
+                  className="block h-full min-h-11 w-full rounded-2xl border border-white/70 bg-white/[0.06] px-1 py-2 text-center text-[12px] font-semibold leading-snug text-white outline-none hover:border-white focus-visible:ring-2 focus-visible:ring-white/50 light:text-slate-900 sm:px-3 sm:py-3 sm:text-[13px]"
                 >
-                  Connect the wallet that deployed this covenant
+                  Connect<span className="hidden sm:inline"> the deployer wallet</span>
                 </button>
               )}
             </li>
-            <li className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-2 light:border-slate-200 light:bg-slate-50 sm:px-3 sm:py-3">
-              <span className="block text-[12px] font-semibold leading-snug text-[#c5cdd6] light:text-slate-600 sm:text-[13px]">Design the public page</span>
+            <li className="flex min-h-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] px-1 py-2 light:border-slate-200 light:bg-slate-50 sm:px-3 sm:py-3">
+              <span className="block text-[12px] font-semibold leading-snug text-[#c5cdd6] light:text-slate-600 sm:text-[13px]">Design<span className="hidden sm:inline"> the public page</span></span>
             </li>
-            <li className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-2 light:border-slate-200 light:bg-slate-50 sm:px-3 sm:py-3">
-              <span className="block text-[12px] font-semibold leading-snug text-[#c5cdd6] light:text-slate-600 sm:text-[13px]">Publish when it is ready</span>
+            <li className="flex min-h-11 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] px-1 py-2 light:border-slate-200 light:bg-slate-50 sm:px-3 sm:py-3">
+              <span className="block text-[12px] font-semibold leading-snug text-[#c5cdd6] light:text-slate-600 sm:text-[13px]">Publish<span className="hidden sm:inline"> when ready</span></span>
             </li>
           </ul>
           <div id="studio-gate-connect" className="mt-3 sm:mt-8">
@@ -1854,7 +1847,7 @@ export default function CovenantStudio() {
         <div className="cvx-notice cvx-notice--danger flex items-start gap-2 px-3 md:px-5 py-3 border-b border-white/[0.08] light:border-slate-200">
           <AlertTriangle size={14} className="text-rose-300 light:text-rose-700 shrink-0 mt-0.5" />
           <p className="text-[12px] text-[#f7f8fa] light:text-slate-700 leading-relaxed">
-            <span className="font-bold">This covenant is already spent.</span> You can still design and
+            <span className="font-bold">{covenant.studioStale ? 'The last check showed this covenant was spent.' : 'This covenant is already spent.'}</span> You can still design and
             publish its page as a record, but remove any deposit or action blocks: they would invite a
             visitor to fund a covenant that can no longer pay out.
           </p>

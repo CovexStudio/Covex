@@ -331,6 +331,44 @@ trap 'rm -rf "$Q" "$KS" "$KS.expired" "$IDENTITY_ROOT"' EXIT
 mkdir -p "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"
 printf '{"commit":"aaaa1111","protocol_version":3}\n' > "$IDENTITY_ROOT/site/build-info.json"
 printf '{"commit":"aaaa1111","protocol_version":3}\n' > "$IDENTITY_ROOT/wallet/build-info.json"
+echo "== a one-repository timer cannot certify a paired release =="
+pair_check() {
+  local expected="$1" label="$2" got=0
+  shift 2
+  legacy_browser_pair "$@" || got=$?
+  if [ "$got" -eq "$expected" ]; then
+    PASS=$((PASS+1)); echo "ok    $label"
+  else
+    FAIL=$((FAIL+1)); echo "FAIL  $label (status $got)"
+  fi
+}
+pair_check 0 "historical one-source release" "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"
+mkdir -p "$IDENTITY_ROOT/source/deploy"
+touch "$IDENTITY_ROOT/source/deploy/release_set.py"
+pair_check 1 "paired checkout requires the reviewed release set" "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet" "$IDENTITY_ROOT/source"
+for side in wallet site; do
+  for body in '{"commit":"aaaa1111","protocol_version":3,"wallet_commit":"bbbb2222"}' \
+              '{"commit":"aaaa1111","protocol_version":3,"wallet_commit":null}' \
+              '{"commit":"aaaa1111","protocol_version":3,"protocol_version":4}' \
+              '{"commit":"aaaa1111","protocol_version":3,"dirty":true}' \
+              '{"commit":"aaaa1111","protocol_version":3,"release":false}' \
+              '{"commit":"aaaa1111","protocol_version":3'; do
+    printf '%s\n' "$body" > "$IDENTITY_ROOT/$side/build-info.json"
+    pair_check 1 "$side paired or inconsistent stamp refused" "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"
+    if browser_release_matches "" "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"; then
+  FAIL=$((FAIL+1)); echo "FAIL  empty expected commit verified"
+else
+  PASS=$((PASS+1)); echo "ok    missing commit never certifies a browser release"
+fi
+if browser_release_matches aaaa1111 "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"; then
+      FAIL=$((FAIL+1)); echo "FAIL  $side paired or inconsistent stamp suppressed coordinated rollback"
+    else
+      PASS=$((PASS+1)); echo "ok    $side invalid stamp cannot certify the release"
+    fi
+  done
+  printf '{"commit":"aaaa1111","protocol_version":3}\n' > "$IDENTITY_ROOT/$side/build-info.json"
+done
+
 if browser_release_matches aaaa1111 "$IDENTITY_ROOT/site" "$IDENTITY_ROOT/wallet"; then
   PASS=$((PASS+1)); echo "ok    coherent committed browser release suppresses backend-only rollback"
 else

@@ -7,6 +7,8 @@ import { p2shAddressOf } from './claim/claimModel.js';
 import { START_BOARD_HEX } from './startBoard.js';
 import { createMoveJournal } from './chessContinuation.js';
 import { reviewSeatTimeout, seatTimeoutPlan } from './chessSeatTimeout.js';
+import { chessPayout, PAYOUT_FEE } from './chessPayout.js';
+import { plainBroadcastBody } from './gamePlay.js';
 import { transactionIdFor } from '../wallet/core/broadcast.js';
 
 // Synthetic public fields. No wallet, signer, live board, network or real funds.
@@ -176,19 +178,24 @@ describe('explicit self-funded chess timeout',()=>{
 // replay_blob_v2 in backend/src/toccata_oracle.rs defines this wire format.
 const registry=process.env.COVEX_CHESS_TABLE_REGISTRY;
 const replay=process.env.COVEX_TOCCATA_REPLAY2;
-function nativeStatus(row, tx) {
+function nativeStatus(row, tx, addFeeInput = false) {
   const n=(v,w)=>{const a=Buffer.alloc(8);a.writeBigUInt64LE(BigInt(v));return a.subarray(0,w);};
   const bytes=h=>Buffer.from(h,'hex');
   const script=h=>Buffer.concat([n(h.length/2,4),bytes(h)]);
-  const inp=tx.inputs[0], out=tx.outputs[0], coin=row.current_coin;
+  const inp=tx.inputs[0], coin=row.current_coin;
   const wire=Buffer.concat([
-    n(tx.version,2),n(tx.lockTime,8),n(0,4),n(1,2),bytes(inp.previousOutpoint.transactionId),n(inp.previousOutpoint.index,4),
+    n(tx.version,2),n(tx.lockTime,8),n(0,4),n(addFeeInput ? 2 : 1,2),bytes(inp.previousOutpoint.transactionId),n(inp.previousOutpoint.index,4),
     n(inp.sequence,8),n(inp.sigOpCount,1),n(1,1),n(inp.computeBudget,2),script(inp.signatureScript),
     n(coin.value_sompi,8),n(0,2),script(p2shSpkHex(hexToBytes(coin.redeem_hex))),n(200,8),n(0,1),n(1,1),bytes(row.covenant_id),
-    n(1,2),n(out.amount,8),n(out.scriptPublicKey.version,2),script(out.scriptPublicKey.scriptPublicKey),n(1,1),
-    n(out.covenant.authorizingInput,2),bytes(out.covenant.covenantId),n(0,2),
+    // Replay the router entry at input zero. A synthetic fee input uses an
+    // isolated trivial lock so this test never needs a wallet or key.
+    ...(addFeeInput ? [bytes(id(22)),n(1,4),n(0,8),n(0,1),n(1,1),n(11,2),script(''),n(30000000,8),n(0,2),script('51'),n(200,8),n(0,1),n(0,1)] : []),
+    n(tx.outputs.length+(addFeeInput ? 1 : 0),2),
+    ...tx.outputs.flatMap(out=>[n(out.amount,8),n(out.scriptPublicKey.version,2),script(out.scriptPublicKey.scriptPublicKey),
+      ...(out.covenant ? [n(1,1),n(out.covenant.authorizingInput,2),bytes(out.covenant.covenantId)] : [n(0,1)])]),
+    ...(addFeeInput ? [n(26000000,8),n(0,2),script('20'+id(20)+'ac'),n(0,1)] : []),n(0,2),
   ]);
-  const result=spawnSync(replay,['replay2',wire.toString('hex')],{timeout:4000,env:{}});
+  const result=spawnSync(replay,['replay2-stdin'],{input:wire,timeout:4000,env:{}});
   if (result.error) throw Error('Native chess replay unavailable.');
   return result.status;
 }
@@ -209,5 +216,84 @@ it.runIf(process.env.COVEX_TEST_CHESS_TIMEOUT==='1')('replays exact timeout outp
     output.amount='132000000';
     tx.inputs[0].sequence--;
     expect(nativeStatus(row,tx)).toBe(1);
+  }
+});
+
+function payoutCase(family, status, feeBps) {
+  const { row, info }=fixture(family);
+  const m=family.mux, c=row.current_coin, f=row.state.fields;
+  f.status=status;
+  f.fee_bps=feeBps;
+  row.status='ended';
+  c.value_sompi=1200000000;
+  row.deposit_sompi=f.deposit=c.value_sompi/2;
+  const full={...f,mux_template:m.template_hash,route_templates:family.route_templates_hex};
+  const redeem=fields=>m.prefix_hex+bytesToHex(encodeState(m.state_fields,fields))+m.suffix_hex;
+  const script=hex=>p2shSpkHex(hexToBytes(hex));
+  c.redeem_hex=redeem(full);
+  c.address=addr(script(c.redeem_hex));
+  const w=[m.prefix_hex,m.suffix_hex,m.entries.payout.dispatch_tag].map(pushHex).join('');
+  const fee=feeBps===200 ? 24000000 : 0;
+  const nf=fee ? PAYOUT_FEE : 0;
+  const remaining=c.value_sompi-fee-nf;
+  const result=['','white','black','draw'][status];
+  const paid=(status===3 ? ['white','black'] : [result]).map(to=>({
+    to, pk:f[to+'_player'], sompi:status===3 ? remaining/2 : remaining,
+  }));
+  const outputs=paid.map(award=>({value_sompi:award.sompi,script_public_key_hex:'20'+award.pk+'ac',covenant:null}));
+  const vault=!!fee && !!family.fee?.listing;
+  let successor=null;
+  if (vault) outputs.unshift({value_sompi:fee,script_public_key_hex:'aa20'+f.owner_pk+'87',covenant:null});
+  else if (fee) {
+    successor={member:'router',state:{...full,status:status+3}};
+    const next=redeem(successor.state);
+    outputs.unshift({value_sompi:fee,redeem_hex:next,address:addr(script(next)),script_public_key_hex:script(next),
+      covenant:{authorizing_input:0,covenant_id:row.covenant_id}});
+  }
+  const plan={success:true,kind:'chess',entry:'payout',tx_version:1,keyless:true,lock_time:0,signed:false,submit:false,broadcast:false,
+    inputs:[{previous_outpoint:{transaction_id:c.tx_id,index:0},redeem_hex:c.redeem_hex,value_sompi:c.value_sompi,
+      witness_hex:w,signature_script_hex:w+pushHex(c.redeem_hex),sig_slots:[],sequence:0,compute_budget:20}],
+    outputs,successor,fee_to_vault:vault,funding_input_needed:!fee,
+    payout:{result,game_value_sompi:c.value_sompi,fee_kept_sompi:fee,fee_bps:feeBps,network_fee_sompi:nf,paid}};
+  return {row,plan,info};
+}
+
+it('reconstructs both chess fee destinations and refuses altered or duplicated payments before approval',()=>{
+  for (const vault of [true,false]) {
+    const family=familyFixture();
+    family.mux.entries.payout={dispatch_tag:'d4f67d9f'};
+    if (!vault) delete family.fee.listing;
+    for (const status of [1,2,3]) for (const fee of [200,0]) {
+      const {row,plan,info}=payoutCase(family,status,fee);
+      const review=chessPayout(row,plan,info);
+      expect(review.wallet).toBe(!fee);
+      expect(review.vault).toBe(vault && !!fee);
+      expect(plan.outputs.reduce((sum,o)=>sum+o.value_sompi,plan.payout.network_fee_sompi)).toBe(row.current_coin.value_sompi);
+      for(const mutate of [
+        p=>p.outputs.at(-1).value_sompi++, p=>p.outputs.push(p.outputs[0]),
+        p=>p.outputs[0].script_public_key_hex='20'+id(16)+'ac', p=>p.payout.paid[0].sompi++,
+        p=>p.inputs[0].previous_outpoint.index++, p=>p.inputs[0].sig_slots.push({}),
+        p=>p.inputs[0].signature_script_hex+='00', p=>p.payout.result='other',
+        p=>p.funding_input_needed=!p.funding_input_needed, p=>p.payout.network_fee_sompi++,
+      ]) {
+        const altered=structuredClone(plan);
+        mutate(altered);
+        expect(()=>chessPayout(row,altered,info)).toThrow();
+      }
+    }
+  }
+});
+
+it.runIf(process.env.COVEX_TEST_CHESS_TIMEOUT==='1')('replays payouts for all game results and refuses each altered recipient in the native v1 engine',()=>{
+  const families=JSON.parse(readFileSync(registry,'utf8')).tables.filter(t=>t.open.state_len===183);
+  expect(families.length).toBeGreaterThan(0);
+  for (const family of families) for (const status of [1,2,3]) for (const bps of [200,0]) {
+    const {row,plan,info}=payoutCase(family,status,bps);
+    const quote=chessPayout(row,plan,info);
+    const tx=plainBroadcastBody(plan).transaction;
+    expect(nativeStatus(row,tx,quote.wallet)).toBe(0);
+    if (!quote.wallet) expect(nativeStatus(row,tx,true)).toBe(1);
+    tx.outputs.at(-1).scriptPublicKey.scriptPublicKey='20'+id(17)+'ac';
+    expect(nativeStatus(row,tx,quote.wallet)).toBe(1);
   }
 });

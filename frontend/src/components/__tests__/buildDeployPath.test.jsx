@@ -170,8 +170,11 @@ describe('the Build page deploy request', () => {
   it('submits with the session id from prepare, never a client-rebuilt plan', () => {
     // The server holds the deploy plan against session_id; sending anything the
     // client assembled itself would let a tampered plan reach the broadcast.
-    expect(SRC).toContain('const { txid } = reviewedFunding(prep, intent)');
-    expect(SRC).toContain('reviewedFunding(prep, intent).txid !== quoted.txid');
+    expect(SRC).toContain('const { txid, transaction } = reviewedFunding(prep, intent)');
+    expect(SRC).toContain('const refreshed = reviewedFunding(prep, intent)');
+    expect(SRC).toContain('refreshed.txid !== quoted.txid');
+    expect(SRC).toContain('deployDebitQuote(prep.deploy_plan, stakeSompi, refreshed.transaction)');
+    expect(SRC).toContain('again.changeSompi !== quoted.changeSompi');
     // Both signers converge on one `signatures` list, and the submit body sends that list and
     // nothing else. Pinned by the assignment rather than the property so the wallet branch
     // cannot start posting a differently-shaped body from the in-browser one.
@@ -296,7 +299,7 @@ describe('the deploy path refuses rather than half-deploying', () => {
 
   it('stops on a failed prepare instead of calling submit anyway', () => {
     expect(SRC).toContain("await prepareFunding(apiUrl('/covenant/p2sh/prepare-deploy')");
-    const guardEnd = SRC.indexOf('const { txid } = reviewedFunding(prep, intent)');
+    const guardEnd = SRC.indexOf('const { txid, transaction } = reviewedFunding(prep, intent)');
     expect(SRC.indexOf('setPendingSign({')).toBeGreaterThan(guardEnd);
     const submitFetch = SRC.search(/apiUrl\('\/covenant\/p2sh\/submit-deploy'\)/);
     expect(guardEnd).toBeGreaterThan(-1);

@@ -1,3 +1,4 @@
+import { registryBuildIssue } from '../legacySourceMatch.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 
@@ -40,9 +41,10 @@ export function matchContract(versions, redeemHex, templateHash) {
   for (const version of versions) {
     // Several Chess clocks can share an identical worker. Bind the worker
     // to the original table instead of selecting the first clock.
+    if (registryBuildIssue(version)) continue;
     if (tables && templateHash && version.template_hash !== templateHash) continue;
     for (const contract of [version, ...(version.linked || [])]) {
-      if (contract.verified === true && sameProgram(redeemHex, contract.prefix_hex, contract.state_len, contract.suffix_hex)) {
+      if (!registryBuildIssue(contract) && sameProgram(redeemHex, contract.prefix_hex, contract.state_len, contract.suffix_hex)) {
         hits.push({ version, contract, how: 'code' });
       }
     }

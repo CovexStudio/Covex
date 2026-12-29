@@ -82,8 +82,20 @@ try{
       await page.fill('#index',String(coin.index));
       await page.fill('#amount',coin.amountSompi);
       await page.fill('#recipient',plan.recipient);
+      // Retained readers predate the observed-input requirement. Do not
+      // let a missing evidence field silently downgrade a new reader.
+      const guarded = digest !== 'f8bfec5513195e011c1138e96f1eb3b8be388ed79aa032896cf30129d4344bf8' && release >= '20261227';
+      const evidence = async amountSompi => {
+        if (!guarded) return;
+        const proof = {network:'mainnet',coins:[{...coin,amountSompi,unspent:true,blockDaaScore:'100',
+          version:0,covenantId:null,isCoinbase:false}],observation:{schema:'covex.unspent.v1',
+          tipHash:'ab'.repeat(32),tipDaaScore:'110',synced:true,observedAtMs:Date.now()}};
+        await page.setInputFiles('#evidence',{name:'coins.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(proof))});
+      };
+      await evidence(coin.amountSompi);
       await page.fill('#lock','00');
       await page.click('#prepare');
+      await page.waitForFunction(()=>document.getElementById('status').textContent.includes('previous output'));
       assert.match(await page.textContent('#status'),/previous output/);
       await page.fill('#lock',coin.scriptHex);
       await page.click('#prepare');
@@ -104,6 +116,12 @@ try{
       assert.deepEqual(await download('#finish'),assembleSpend(plan,signatures).transaction);
       await page.fill('#amount','90000000');
       assert.ok(await page.locator('#review').isHidden());
+      if (guarded) {
+        await page.click('#prepare');
+        await page.waitForFunction(()=>document.getElementById('status').textContent.includes('differs'));
+        assert.ok(await page.locator('#review').isHidden());
+        await evidence('90000000');
+      }
       await page.click('#prepare');
       assert.equal(await page.locator('#signers input').first().inputValue(),'');
       await page.click('#reset');

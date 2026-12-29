@@ -1,3 +1,4 @@
+import { recoveryLockFixture } from './recoveryLockFixture.js';
 // Recover.multisigI2.test.jsx - SSR gate for multi-party plan I2 on the RECOVERY
 // (fully offline, no-Covex) redeem path.
 //
@@ -40,12 +41,13 @@ const PK2 = hex(schnorr.getPublicKey('22'.repeat(32)));
 const PK3 = hex(schnorr.getPublicKey('33'.repeat(32)));
 const REDEEM_2OF3 = '52' + [PK1, PK2, PK3].map((p) => '20' + p).join('') + '53ae';
 
-const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: 300000000 };
+const lock = recoveryLockFixture(REDEEM_2OF3);
+const UTXO = { txid: '9'.repeat(64), index: 0, amountSompi: 300000000, scriptHex:lock.scriptHex };
 
 const multisigKit = {
   tx_id: '9'.repeat(64),
   network: 'mainnet',
-  address: 'kaspa:ppdasck4wy4wtn7p8fht0g4hjyzf57yzqrahvqdvg8707sjevhtvxpwqv8e5a',
+  address: lock.address,
   redeem_kind: 'multisig:3',
   redeem_script_hex: REDEEM_2OF3,
 };

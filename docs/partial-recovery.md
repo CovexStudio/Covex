@@ -6,11 +6,19 @@ Use this utility when you have a Covex **Co-sign v1 JSON file**, independently c
 
 The tool cannot restore a lost key, discover UTXOs, execute arbitrary contracts, contact a wallet or broadcast. It accepts public data and signatures only. Do not select files containing private keys, recovery phrases, session secrets or private contract arguments. A finished signed transaction can move funds in someone else's hands. Protect each file, including partial copies.
 
-[Download and verify the dated ZIP](https://github.com/CovexStudio/covex-recovery/blob/main/docs/offline-kit.md) and select `partial-recovery.html`. A Co-sign request and a public Logic Studio project are different files.
+Save [covex-recovery-20261227-r2.zip](https://github.com/CovexStudio/covex-recovery/blob/c07c8905e038e575dabe00680ca666242cb6e269/releases/20261227-r2/covex-recovery-20261227-r2.zip?raw=true) from the same revision as the [verification guide](https://github.com/CovexStudio/covex-recovery/blob/c07c8905e038e575dabe00680ca666242cb6e269/docs/offline-kit.md). Check the ZIP and the extracted files against an independently trusted copy of [SHA256SUMS](https://github.com/CovexStudio/covex-recovery/blob/c07c8905e038e575dabe00680ca666242cb6e269/releases/20261227-r2/SHA256SUMS). If any file differs or you cannot verify the reference, leave the readers closed.
+
+Open `partial-recovery.html` for a Co-sign request. A public Logic Studio project uses `project-recovery.html`.
 
 ### Compatibility with older copies
 
-The **20261220** and **20261221** archives share the same Co-sign reader. It accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
+Use **20261227-r2** for either reader. Both require a fresh `covex.unspent.v1` observation. Include every input, including fee coins. Use a single synchronized mainnet tip and record the time in UTC milliseconds. A check expires after 15 minutes. A clock that moves backwards during review also blocks export. Keep the original file and approvals. After expiry, collect fresh evidence and review the transaction again.
+
+The original Co-sign v1 request still works with new independent evidence. The Co-sign reader has required current observations since 20261226. The earlier readers accept records without an observation time or unspent status. Before 20261227 the Logic project reader relies on your own check of the previous output. The original 20261227 Logic reader blocks stale exports but can leave expired controls visible. Revision 2 clears them immediately.
+
+For either reader, confirm that every input remains unspent with a trusted node before signing or submitting. If an input has been spent, stop. Verify any successor independently and prepare a new request for the current output.
+
+The **20261220** and **20261221** archives share the earlier Co-sign reader. It accepts earlier Co-sign v1 documents as well as interleaved fee inputs. When fee coins appear between contract coins, the unsigned document includes a sorted `contract_inputs` array of zero-based contract positions. The reader checks the actual previous locks and signature positions before showing which inputs are fee coins. Older R2 readers reject this layout and public payloads. Keep historical copies unchanged and verify the dated reader before switching.
 
 If the reviewed transaction has a public payload, add a top-level `payloadHex` field to the independent records alongside `spendId`. For example, four public bytes can be recorded as `"payloadHex": "0001aaff"`. Obtain the agreed bytes independently. Missing or different evidence stops review. The maximum is 8,192 bytes. Omit the field for an empty payload.
 
@@ -33,17 +41,27 @@ Open the HTML directly in a disconnected browser. Embedded or hosted copies keep
 
 1. Confirm the full spend ID with the participants using a separate trusted channel. The ID commits to the unsigned Co-sign document. It differs from the eventual transaction ID.
 2. Consult your own synchronized node or independently verified records. Check every outpoint, asset amount, lock and covenant binding. Include the fee coins. Verify that the coins are still unspent and eligible under the rules and timelocks. Do not copy the sender's assertions into a second file as evidence.
-3. Save a JSON document with one entry per input, replacing all placeholders. Use lowercase hex. Amounts are positive decimal **strings in sompi**. The script omits the two-byte version. For a bound input replace `null` with its 64-character covenant ID.
+3. Obtain all input records at the same tip of the synchronized mainnet node. Record its tip hash, decimal DAA score, and the UTC time of observation in Unix milliseconds. For each requested outpoint, obtain the creating block's DAA score and an explicit unspent status. If the node reports a spent or missing output, stop. Check the actual consumer. A possible successor requires its own independent evidence and a new reviewed spend. Do not copy previous signatures to it.
+4. Save a JSON document with one entry per input, replacing all placeholders. Use lowercase hex. Amounts are positive decimal **strings in sompi**. Both DAA scores are positive decimal strings. The script omits the two-byte version. For a bound input replace `null` with its 64-character covenant ID. Use `synced` and `unspent` only for confirmed observations. The zero timestamp below is deliberately invalid.
 
 ```json
 {
   "network": "mainnet",
   "spendId": "<64 hex characters>",
+  "observation": {
+    "schema": "covex.unspent.v1",
+    "synced": true,
+    "tipHash": "<64 hex characters>",
+    "tipDaaScore": "<decimal digits>",
+    "observedAtMs": 0
+  },
   "coins": [
     {
       "txid": "<64 hex characters>",
       "index": 0,
       "amountSompi": "<decimal digits>",
+      "unspent": true,
+      "blockDaaScore": "<decimal digits>",
       "scriptHex": "<raw locking script>",
       "version": 0,
       "isCoinbase": false,
@@ -52,6 +70,10 @@ Open the HTML directly in a disconnected browser. Embedded or hosted copies keep
   ]
 }
 ```
+
+The offline review expires **15 minutes after the recorded observation**. This is a local review limit. A chain can change sooner. The tool has no network access and cannot authenticate the recorded time, node identity or unspent claim. Verify those independently. For a plan whose previous score is recorded as zero, the tool requires a positive independently observed score. It checks every known plan score against the record and refuses scores beyond the reported tip.
+
+A future, expired or missing observation prevents review. Expiry or a clock reversal during review stops signature requests, merges and final assembly. Save the original Co-sign copy, obtain fresh independent records and reopen both files. Correct your device clock when necessary. Never edit a time or spent flag to pass review. The signature set remains sensitive after the observation expires.
 
 ## Check and exchange files
 
@@ -92,10 +114,10 @@ Session signing, new covenant IDs, ECDSA, other hash types, preimage workflows, 
 From `frontend/`, with local browsers and the Toccata binaries installed, run the following. Set `COVEX_TOCCATA_EXEC` and `COVEX_TOCCATA_REPLAY2` to the trusted local executables if they are outside the default debug build directory. Check for skipped native tests.
 
 ```sh
-npm test -- --maxWorkers=4 partialRecovery src/lib/platform/__tests__/partialSpend.test.js src/lib/logicProject.test.js src/lib/logicSpend.test.js
+npm test -- --maxWorkers=2 partialRecovery src/lib/platform/__tests__/partialSpend.test.js src/lib/logicProject.test.js src/lib/logicSpend.test.js
 ENGINES="chromium firefox webkit" node scripts/check-partial-recovery.mjs
 ```
 
-The local VM test executes both compiled Treasury 2-of-3 witnesses and a separate fee input against synthetic previous outputs. It checks all three again after a one-sompi mutation and expects rejection. The browser test exercises independent coin mismatch, external requests and replies, a second partial file, interrupted reads, recovery from a saved copy, check-only export and eight viewport sizes. These checks cover isolated fixtures and browser engines, without a relay submission or physical device test.
+The local VM test executes both compiled Treasury 2-of-3 witnesses and a separate fee input against synthetic previous outputs. It checks all three again after a one-sompi mutation and expects rejection. The browser test exercises missing, stale and spent evidence, independent coin mismatch, expiry after signature collection, external requests and replies, a second partial file, interrupted reads, recovery from a saved copy, check-only export and eight viewport sizes. These checks cover isolated fixtures and browser engines, without a relay submission or physical device test.
 
 See [the offline adapter](../frontend/src/lib/partialRecovery.js), [Co-sign serialization](../frontend/src/lib/platform/partialSpend.js), [the local build](../frontend/tools/partial-recovery/build.mjs) and [the browser check](../frontend/scripts/check-partial-recovery.mjs).

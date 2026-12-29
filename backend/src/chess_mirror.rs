@@ -51,13 +51,31 @@ pub const START_BOARD: [u8; 64] = {
 
 impl G {
     pub fn start(clock: i64, start_daa: i64) -> G {
-        G { board: START_BOARD, turn: 0, status: 0, castle: [1, 1, 1, 1], ep: -1, psrc: -1, pdst: -1, ppromo: 0, rcastle: 0, draw: 3,
-            wl: clock, bl: clock, lmd: start_daa, ply: 0 }
+        G {
+            board: START_BOARD,
+            turn: 0,
+            status: 0,
+            castle: [1, 1, 1, 1],
+            ep: -1,
+            psrc: -1,
+            pdst: -1,
+            ppromo: 0,
+            rcastle: 0,
+            draw: 3,
+            wl: clock,
+            bl: clock,
+            lmd: start_daa,
+            ply: 0,
+        }
     }
 }
 
 fn need(c: bool, why: &'static str) -> Result<(), &'static str> {
-    if c { Ok(()) } else { Err(why) }
+    if c {
+        Ok(())
+    } else {
+        Err(why)
+    }
 }
 fn is_white(p: u8) -> bool {
     (1..=6).contains(&p)
@@ -68,10 +86,22 @@ fn is_black(p: u8) -> bool {
 
 /// ChessMux.route: the worker (or, for selector 8, the mux) state it must output.
 #[allow(clippy::too_many_arguments)]
-pub fn route(g: &G, sel: usize, from: (i64, i64), to: (i64, i64), promo: i64, action: i64, elapsed: i64, last_daa: i64) -> Result<G, &'static str> {
+pub fn route(
+    g: &G,
+    sel: usize,
+    from: (i64, i64),
+    to: (i64, i64),
+    promo: i64,
+    action: i64,
+    elapsed: i64,
+    last_daa: i64,
+) -> Result<G, &'static str> {
     need(g.status == 0, "The game is over.")?;
     need(elapsed >= 0, "Elapsed time cannot be negative.")?;
-    need(last_daa == g.lmd + elapsed, "The move time must equal the last move time plus the elapsed time.")?;
+    need(
+        last_daa == g.lmd + elapsed,
+        "The move time must equal the last move time plus the elapsed time.",
+    )?;
     let mut n = g.clone();
     if g.turn == 0 {
         need(elapsed < g.wl, "White has no time left for this move.")?;
@@ -88,11 +118,17 @@ pub fn route(g: &G, sel: usize, from: (i64, i64), to: (i64, i64), promo: i64, ac
     n.ppromo = 0;
     n.rcastle = 0;
     if sel == MUX {
-        need(from == (-1, -1) && to == (-1, -1) && promo == 0, "A side action carries no move.")?;
+        need(
+            from == (-1, -1) && to == (-1, -1) && promo == 0,
+            "A side action carries no move.",
+        )?;
         n.ep = -1;
         match action {
             2 => {
-                need(g.draw == 3 && g.rcastle == 0, "A draw can be claimed only from normal play.")?;
+                need(
+                    g.draw == 3 && g.rcastle == 0,
+                    "A draw can be claimed only from normal play.",
+                )?;
                 n.turn = 1 - g.turn;
                 n.draw = 1;
                 n.ply = g.ply + 1;
@@ -102,7 +138,10 @@ pub fn route(g: &G, sel: usize, from: (i64, i64), to: (i64, i64), promo: i64, ac
                 n.draw = 3;
             }
             4 => {
-                need(g.draw + g.turn == 5, "There is no draw offer from the other player to accept.")?;
+                need(
+                    g.draw + g.turn == 5,
+                    "There is no draw offer from the other player to accept.",
+                )?;
                 n.status = 3;
                 n.draw = 3;
             }
@@ -111,11 +150,26 @@ pub fn route(g: &G, sel: usize, from: (i64, i64), to: (i64, i64), promo: i64, ac
         return Ok(n);
     }
     let on = |v: i64| (0..8).contains(&v);
-    need(on(from.0) && on(from.1) && on(to.0) && on(to.1), "Squares are on the 8 by 8 board.")?;
-    need(promo == 0 || (sel == PAWN && (2..=5).contains(&promo)), "Only a pawn move promotes, to a knight, bishop, rook or queen.")?;
-    need(action == 0 || action == 1, "A move may only carry a draw offer.")?;
-    need(g.draw >= 3 || sel <= KING, "During a draw claim only ordinary moves are allowed.")?;
-    need(action == 0 || (sel <= CASTLE && g.draw >= 3), "A draw offer rides only on a normal move.")?;
+    need(
+        on(from.0) && on(from.1) && on(to.0) && on(to.1),
+        "Squares are on the 8 by 8 board.",
+    )?;
+    need(
+        promo == 0 || (sel == PAWN && (2..=5).contains(&promo)),
+        "Only a pawn move promotes, to a knight, bishop, rook or queen.",
+    )?;
+    need(
+        action == 0 || action == 1,
+        "A move may only carry a draw offer.",
+    )?;
+    need(
+        g.draw >= 3 || sel <= KING,
+        "During a draw claim only ordinary moves are allowed.",
+    )?;
+    need(
+        action == 0 || (sel <= CASTLE && g.draw >= 3),
+        "A draw offer rides only on a normal move.",
+    )?;
     if g.draw > 3 {
         n.draw = 3;
     }
@@ -133,7 +187,11 @@ pub fn route(g: &G, sel: usize, from: (i64, i64), to: (i64, i64), promo: i64, ac
 }
 
 /// The worker a move needs, from the piece on the source square (castling is selector 6).
-pub fn selector_for(board: &[u8; 64], from: (i64, i64), to: (i64, i64)) -> Result<usize, &'static str> {
+pub fn selector_for(
+    board: &[u8; 64],
+    from: (i64, i64),
+    to: (i64, i64),
+) -> Result<usize, &'static str> {
     let p = board[(from.1 * 8 + from.0) as usize];
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let base = if p > 8 { p - 8 } else { p };
@@ -156,7 +214,10 @@ pub fn selector_for(board: &[u8; 64], from: (i64, i64), to: (i64, i64)) -> Resul
 pub fn apply(g: &G, sel: usize) -> Result<(G, Option<usize>), &'static str> {
     need(g.status == 0, "The game is over.")?;
     let (from, to) = (g.psrc, g.pdst);
-    need((0..64).contains(&from) && (0..64).contains(&to) && from != to, "There is no routed move.")?;
+    need(
+        (0..64).contains(&from) && (0..64).contains(&to) && from != to,
+        "There is no routed move.",
+    )?;
     let (fu, tu) = (from as usize, to as usize);
     match sel {
         CASTLE => apply_castle(g, fu, tu).map(|n| (n, None)),
@@ -181,17 +242,34 @@ fn apply_piece(g: &G, sel: usize, from: usize, to: usize) -> Result<G, &'static 
     };
     need(ok_piece, "That worker does not move this piece.")?;
     if eff == 0 {
-        need(is_white(mv) && !is_white(tg), "Move your own piece, not onto your own piece.")?;
+        need(
+            is_white(mv) && !is_white(tg),
+            "Move your own piece, not onto your own piece.",
+        )?;
     } else {
-        need(is_black(mv) && !is_black(tg), "Move your own piece, not onto your own piece.")?;
+        need(
+            is_black(mv) && !is_black(tg),
+            "Move your own piece, not onto your own piece.",
+        )?;
     }
-    let (fx, fy, tx, ty) = ((from % 8) as i64, (from / 8) as i64, (to % 8) as i64, (to / 8) as i64);
+    let (fx, fy, tx, ty) = (
+        (from % 8) as i64,
+        (from / 8) as i64,
+        (to % 8) as i64,
+        (to / 8) as i64,
+    );
     let (dx, dy) = (tx - fx, ty - fy);
     match sel {
         VERT => need(dx == 0 && dy != 0, "A vertical move keeps the file.")?,
         HORIZ => need(dy == 0 && dx != 0, "A horizontal move keeps the rank.")?,
-        DIAG => need(dx.abs() == dy.abs() && dx != 0, "A diagonal move changes file and rank equally.")?,
-        KNIGHT => need((dx.abs() == 1 && dy.abs() == 2) || (dx.abs() == 2 && dy.abs() == 1), "A knight moves in an L.")?,
+        DIAG => need(
+            dx.abs() == dy.abs() && dx != 0,
+            "A diagonal move changes file and rank equally.",
+        )?,
+        KNIGHT => need(
+            (dx.abs() == 1 && dy.abs() == 2) || (dx.abs() == 2 && dy.abs() == 1),
+            "A knight moves in an L.",
+        )?,
         KING => need(dx.abs() <= 1 && dy.abs() <= 1, "A king moves one square.")?,
         _ => {}
     }
@@ -200,7 +278,10 @@ fn apply_piece(g: &G, sel: usize, from: usize, to: usize) -> Result<G, &'static 
         let (sx, sy) = (dx.signum(), dy.signum());
         let steps = dx.abs().max(dy.abs());
         for i in 1..steps {
-            need(g.board[((fy + sy * i) * 8 + fx + sx * i) as usize] == 0, "A sliding piece cannot jump over another piece.")?;
+            need(
+                g.board[((fy + sy * i) * 8 + fx + sx * i) as usize] == 0,
+                "A sliding piece cannot jump over another piece.",
+            )?;
         }
     }
     let mut board = g.board;
@@ -211,7 +292,11 @@ fn apply_piece(g: &G, sel: usize, from: usize, to: usize) -> Result<G, &'static 
         let (dir, start_rank, ep_cap) = if black { (-1i64, 6i64, 1u8) } else { (1, 1, 9) };
         let enemy = if black { is_white(tg) } else { is_black(tg) };
         let one_step = dx == 0 && dy == dir && tg == 0;
-        let two_step = fy == start_rank && dx == 0 && dy == 2 * dir && tg == 0 && g.board[((fy + dir) * 8 + fx) as usize] == 0;
+        let two_step = fy == start_rank
+            && dx == 0
+            && dy == 2 * dir
+            && tg == 0
+            && g.board[((fy + dir) * 8 + fx) as usize] == 0;
         let capture = dx.abs() == 1 && dy == dir && enemy;
         let mut en_passant = false;
         if dx.abs() == 1 && dy == dir && tg == 0 && to as i64 == g.ep {
@@ -221,7 +306,10 @@ fn apply_piece(g: &G, sel: usize, from: usize, to: usize) -> Result<G, &'static 
                 board[cap] = 0;
             }
         }
-        need(one_step || two_step || capture || en_passant, "That is not a pawn move.")?;
+        need(
+            one_step || two_step || capture || en_passant,
+            "That is not a pawn move.",
+        )?;
         let back = ty == 0 || ty == 7;
         if g.rcastle != 0 {
             need(g.ppromo == 0, "A castle challenge never promotes.")?;
@@ -282,7 +370,20 @@ fn apply_piece(g: &G, sel: usize, from: usize, to: usize) -> Result<G, &'static 
     }
     board[from] = 0;
     board[to] = arrived;
-    Ok(G { board, turn: 1 - g.turn, status, castle, ep: next_ep, psrc: -1, pdst: -1, ppromo: 0, rcastle: 0, draw, ply: g.ply + 1, ..g.clone() })
+    Ok(G {
+        board,
+        turn: 1 - g.turn,
+        status,
+        castle,
+        ep: next_ep,
+        psrc: -1,
+        pdst: -1,
+        ppromo: 0,
+        rcastle: 0,
+        draw,
+        ply: g.ply + 1,
+        ..g.clone()
+    })
 }
 
 fn apply_castle(g: &G, from: usize, to: usize) -> Result<G, &'static str> {
@@ -290,19 +391,45 @@ fn apply_castle(g: &G, from: usize, to: usize) -> Result<G, &'static str> {
     let mv = g.board[from];
     need(mv == 6 || mv == 14, "Castling moves the king.")?;
     let black = mv == 14;
-    need(if g.turn == 0 { !black } else { black }, "Castle with your own king.")?;
+    need(
+        if g.turn == 0 { !black } else { black },
+        "Castle with your own king.",
+    )?;
     let home = if black { 7 } else { 0 };
     let rook = if black { 12u8 } else { 4u8 };
     let (fx, fy, tx, ty) = (from % 8, from / 8, to % 8, to / 8);
-    need(fx == 4 && fy == home && ty == home && (tx == 6 || tx == 2), "The king castles from its start square two squares left or right.")?;
+    need(
+        fx == 4 && fy == home && ty == home && (tx == 6 || tx == 2),
+        "The king castles from its start square two squares left or right.",
+    )?;
     let king_side = tx == 6;
-    let right = if black { if king_side { g.castle[2] } else { g.castle[3] } } else if king_side { g.castle[0] } else { g.castle[1] };
+    let right = if black {
+        if king_side {
+            g.castle[2]
+        } else {
+            g.castle[3]
+        }
+    } else if king_side {
+        g.castle[0]
+    } else {
+        g.castle[1]
+    };
     need(right == 1, "That castling right is gone.")?;
     need(g.board[to] == 0, "The king's square must be empty.")?;
     let r = home * 8;
-    let (rook_from, between): (usize, &[usize]) = if king_side { (r + 7, &[5, 6]) } else { (r, &[1, 2, 3]) };
-    need(g.board[rook_from] == rook, "The rook must be on its corner.")?;
-    need(between.iter().all(|&i| g.board[r + i] == 0), "The squares between must be empty.")?;
+    let (rook_from, between): (usize, &[usize]) = if king_side {
+        (r + 7, &[5, 6])
+    } else {
+        (r, &[1, 2, 3])
+    };
+    need(
+        g.board[rook_from] == rook,
+        "The rook must be on its corner.",
+    )?;
+    need(
+        between.iter().all(|&i| g.board[r + i] == 0),
+        "The squares between must be empty.",
+    )?;
     let mut board = g.board;
     if king_side {
         board[r + 4] = 0;
@@ -324,50 +451,131 @@ fn apply_castle(g: &G, from: usize, to: usize) -> Result<G, &'static str> {
         castle[1] = 0;
     }
     let rc = if king_side { 1 } else { 2 } + if black { 2 } else { 0 };
-    Ok(G { board, turn: 1 - g.turn, castle, ep: -1, psrc: -1, pdst: -1, ppromo: 0, rcastle: rc, ply: g.ply + 1, ..g.clone() })
+    Ok(G {
+        board,
+        turn: 1 - g.turn,
+        castle,
+        ep: -1,
+        psrc: -1,
+        pdst: -1,
+        ppromo: 0,
+        rcastle: rc,
+        ply: g.ply + 1,
+        ..g.clone()
+    })
 }
 
 fn apply_prep(g: &G, from: usize, to: usize) -> Result<(G, Option<usize>), &'static str> {
-    need(g.draw == 3, "No castle challenge during a draw negotiation.")?;
-    need((1..=4).contains(&g.rcastle), "A castle challenge follows a castle only.")?;
+    need(
+        g.draw == 3,
+        "No castle challenge during a draw negotiation.",
+    )?;
+    need(
+        (1..=4).contains(&g.rcastle),
+        "A castle challenge follows a castle only.",
+    )?;
     let white_castle = g.rcastle <= 2;
     let king_side = g.rcastle == 1 || g.rcastle == 3;
     let r = if white_castle { 0 } else { 56 };
-    let (king, rook) = if white_castle { (6u8, 4u8) } else { (14u8, 12u8) };
+    let (king, rook) = if white_castle {
+        (6u8, 4u8)
+    } else {
+        (14u8, 12u8)
+    };
     let start = r + 4;
-    let (transit, dest) = if king_side { (r + 5, r + 6) } else { (r + 3, r + 2) };
-    let phase = if to == start { 1 } else if to == transit { 2 } else if to == dest { 3 } else { 0 };
-    need(phase != 0, "A challenge targets the king's start, transit or destination square.")?;
+    let (transit, dest) = if king_side {
+        (r + 5, r + 6)
+    } else {
+        (r + 3, r + 2)
+    };
+    let phase = if to == start {
+        1
+    } else if to == transit {
+        2
+    } else if to == dest {
+        3
+    } else {
+        0
+    };
+    need(
+        phase != 0,
+        "A challenge targets the king's start, transit or destination square.",
+    )?;
     let mut b = g.board;
     let (sq, vals): ([usize; 4], [u8; 4]) = if king_side {
-        ([r + 4, r + 5, r + 6, r + 7], match phase { 1 => [king, 0, 0, rook], 2 => [0, king, 0, rook], _ => [0, rook, king, 0] })
+        (
+            [r + 4, r + 5, r + 6, r + 7],
+            match phase {
+                1 => [king, 0, 0, rook],
+                2 => [0, king, 0, rook],
+                _ => [0, rook, king, 0],
+            },
+        )
     } else {
-        ([r, r + 2, r + 3, r + 4], match phase { 1 => [rook, 0, 0, king], 2 => [rook, 0, king, 0], _ => [0, king, rook, 0] })
+        (
+            [r, r + 2, r + 3, r + 4],
+            match phase {
+                1 => [rook, 0, 0, king],
+                2 => [rook, 0, king, 0],
+                _ => [0, king, rook, 0],
+            },
+        )
     };
     for i in 0..4 {
         b[sq[i]] = vals[i];
     }
     let mv = b[from];
-    let (fx, fy, tx, ty) = ((from % 8) as i64, (from / 8) as i64, (to % 8) as i64, (to / 8) as i64);
+    let (fx, fy, tx, ty) = (
+        (from % 8) as i64,
+        (from / 8) as i64,
+        (to % 8) as i64,
+        (to / 8) as i64,
+    );
     let (dx, dy) = (tx - fx, ty - fy);
     let base = if mv > 8 { mv - 8 } else { mv };
     let target = match base {
         1 => PAWN,
         2 => KNIGHT,
         3 => {
-            need(dx.abs() == dy.abs() && dx != 0, "A bishop moves diagonally.")?;
+            need(
+                dx.abs() == dy.abs() && dx != 0,
+                "A bishop moves diagonally.",
+            )?;
             DIAG
         }
         4 => {
-            if dx == 0 && dy != 0 { VERT } else { need(dy == 0 && dx != 0, "A rook moves straight.")?; HORIZ }
+            if dx == 0 && dy != 0 {
+                VERT
+            } else {
+                need(dy == 0 && dx != 0, "A rook moves straight.")?;
+                HORIZ
+            }
         }
         5 => {
-            if dx == 0 && dy != 0 { VERT } else if dy == 0 && dx != 0 { HORIZ } else { need(dx.abs() == dy.abs() && dx != 0, "A queen moves straight or diagonally.")?; DIAG }
+            if dx == 0 && dy != 0 {
+                VERT
+            } else if dy == 0 && dx != 0 {
+                HORIZ
+            } else {
+                need(
+                    dx.abs() == dy.abs() && dx != 0,
+                    "A queen moves straight or diagonally.",
+                )?;
+                DIAG
+            }
         }
         6 => KING,
         _ => return Err("There is no piece of yours on that square."),
     };
-    Ok((G { board: b, ep: -1, ppromo: 0, ..g.clone() }, Some(target)))
+    Ok((
+        G {
+            board: b,
+            ep: -1,
+            ppromo: 0,
+            ..g.clone()
+        },
+        Some(target),
+    ))
 }
 
 #[cfg(test)]

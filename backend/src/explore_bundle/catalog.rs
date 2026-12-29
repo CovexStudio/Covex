@@ -129,7 +129,10 @@ impl Index {
         id: &str,
         select: impl FnOnce(&Value, Option<&BTreeMap<String, Value>>) -> T,
     ) -> Result<T, StatusCode> {
-        let map = self.projects.upgrade().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+        let map = self
+            .projects
+            .upgrade()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         let p = map.get(id).ok_or(StatusCode::NOT_FOUND)?;
         let at = p["created_at"].as_i64().unwrap_or(0).max(0);
         let row = self.rows.binary_search_by(|row| {
@@ -391,7 +394,9 @@ pub(crate) async fn public_card<T>(
         return Err(StatusCode::NOT_FOUND);
     }
     static ACTIVE: Semaphore = Semaphore::const_new(8);
-    let _slot = ACTIVE.try_acquire().map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let _slot = ACTIVE
+        .try_acquire()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
     let index = tokio::time::timeout(Duration::from_secs(5), snapshot(db, client))
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
@@ -586,21 +591,30 @@ mod tests {
             (3, "creator_hidden", json!({})),
             (4, "ui", json!({"review":"passed","version":0})),
             (5, "ui", json!({"review":"pending","version":3})),
-            (6, "id", json!(format!("{:064x}",7))),
+            (6, "id", json!(format!("{:064x}", 7))),
             (8, "status", json!("closed")),
         ] {
             data.get_mut(&format!("{i:064x}")).unwrap()[key] = value;
         }
         let data = Arc::new(data);
-        let mut index = Index::build(&data, &HashSet::from([format!("{:064x}",7)])).unwrap();
+        let mut index = Index::build(&data, &HashSet::from([format!("{:064x}", 7)])).unwrap();
         index.projects = Arc::downgrade(&data);
         for i in 1..=7 {
-            assert_eq!(index.card(&format!("{i:064x}"), |_,_| ()), Err(StatusCode::NOT_FOUND));
+            assert_eq!(
+                index.card(&format!("{i:064x}"), |_, _| ()),
+                Err(StatusCode::NOT_FOUND)
+            );
         }
-        let closed = format!("{:064x}",8);
-        assert_eq!(index.card(&closed, |p,_| p["status"].clone()), Ok(json!("closed")));
+        let closed = format!("{:064x}", 8);
+        assert_eq!(
+            index.card(&closed, |p, _| p["status"].clone()),
+            Ok(json!("closed"))
+        );
         drop(data);
-        assert_eq!(index.card(&closed, |_,_| ()), Err(StatusCode::SERVICE_UNAVAILABLE));
+        assert_eq!(
+            index.card(&closed, |_, _| ()),
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        );
     }
 
     #[test]

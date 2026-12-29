@@ -28,3 +28,14 @@
 .cosign-page .cosign-connect button.cs-btn.cs-btn-ghost {border:0!important;padding:0 6px;min-height:44px;}
 .cosign-page .cosign-open button.cs-btn:disabled {opacity:1;background:#15191c;color:#aab8c5;}
 .cosign-page a[download]+p code {display:inline-block;max-width:100%;word-break:normal;overflow-wrap:anywhere;}
+
+.cosign-page :is(header p, [role=alert]) {text-wrap:pretty}
+.cosign-page .cosign-entry textarea {display:block}
+.cosign-page [role=alert] {line-height:1.55}
+.cosign-page [aria-label="What this spend does"] > p > code {
+  display:block;margin-block:4px;line-height:1.55;user-select:all
+}
+@media (max-width:440px) {
+  .cosign-page .cosign-connect {row-gap:0}
+  .cosign-page .cosign-entry .cosign-connect button.cs-btn.cs-btn-ghost {padding-inline:0}
+}

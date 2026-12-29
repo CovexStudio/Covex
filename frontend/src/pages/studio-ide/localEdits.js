@@ -36,6 +36,22 @@ export function changeFile(project,path,file) {
   return {...project,files:{...project.files,[path]:file}};
 }
 
+// A replacement owns only its original edit. Local documents and their
+// entries are immutable, so a newer reference means that part was edited.
+export function undoReplacement(current, {kind, path, before, after}) {
+  const conflict = 'There are newer edits here. Keep this version or export the earlier project to compare the two.';
+  if (kind==='project' && current===after) return before;
+  if (kind==='program' && current.program===after.program) return {...current,program:before.program};
+  if (kind!=='file' || current.files[path]!==after.files[path]) throw Error(conflict);
+  if (!Object.hasOwn(before.files,path)) {
+    const files={...current.files};
+    delete files[path];
+    return {...current,files};
+  }
+  preflightFiles(current.files,[path]);
+  return changeFile(current,path,before.files[path]);
+}
+
 // Canvas and hand-edited files must remain portable to case-insensitive disks.
 // Check the entire gesture before recording any history or changing a file.
 const canvasNames = new Set([CANVAS_FILE, 'index.html', 'style.css', 'cover.svg']);
@@ -45,6 +61,9 @@ export function preflightFiles(files, additions) {
     const key=path.toLowerCase();
     if (canvasNames.has(key) && path!==key) throw Error('This filename is reserved for '+key+'. Choose another name.');
     if (paths.has(key) && paths.get(key)!==path) throw Error('A file named '+paths.get(key)+' already exists. Save a copy and remove the conflicting file in Code before writing '+path+'.');
+    for (const [other,name] of paths) {
+      if (other.startsWith(key+'/') || key.startsWith(other+'/')) throw Error('The path '+path+' conflicts with '+name+'. Choose a different filename.');
+    }
     paths.set(key,path);
   }
   if (paths.size>256) throw Error('This change would exceed 256 files. Remove an unused file in Code and try again.');

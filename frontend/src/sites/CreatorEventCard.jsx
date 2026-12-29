@@ -6,8 +6,9 @@
 // image the cover shows Covex art drawn from the event id.
 // a moving SVG card image plays as an image (no script runs in it) with the live
 // numbers filled in (lib/platform/movingCover.js); it holds still for reduced motion.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { platformKas } from './platformKas.js';
 import { creatorTierLabel } from '../components/ExploreCardFacts.jsx';
 import { cardCodeUrl, coverUrl, coverVideoUrl } from '../lib/platform/api.js';
 import { eventCardFacts } from '../lib/platform/creatorEvents.js';
@@ -38,7 +39,7 @@ export function EventArt({ id = '' }) {
   );
 }
 
-export function useReducedMotion() {
+function useReducedMotion() {
   const [reduced, setReduced] = useState(prefersReducedMotion);
   useEffect(() => {
     const mq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -52,17 +53,16 @@ export function useReducedMotion() {
 
 function useSvgCover(url, row, reduced) {
   // cc92: a cover read before the card mounted is used on the first paint.
-  const [svg, setSvg] = useState(() => peekSvgCover(url));
-  const [failed, setFailed] = useState(false);
+  const [response, setResponse] = useState(null);
+  const cached = peekSvgCover(url);
+  const svg = cached || (response?.url === url ? response.svg : '');
+  const failed = !!url && response?.url === url && !svg;
   useEffect(() => {
+    if (!url || cached) return undefined;
     let live = true;
-    setFailed(false);
-    if (!url) { setSvg(''); return undefined; }
-    const hit = peekSvgCover(url);
-    if (hit) { setSvg(hit); return undefined; }
-    loadSvgCover(url).then((t) => { if (!live) return; if (t) setSvg(t); else setFailed(true); });
+    loadSvgCover(url).then(text => { if (live) setResponse({ url, svg: text }); });
     return () => { live = false; };
-  }, [url]);
+  }, [url, cached]);
   const data = useEventData(row?.project?.id, !!svg && coverUsesData(svg));
   const key = JSON.stringify(coverTokenValues(data ? { ...row, data } : row, svg));
   const src = useMemo(() => (svg ? renderCoverSvg(svg, JSON.parse(key), { reduced }) : ''), [svg, key, reduced]);
@@ -74,7 +74,7 @@ function useSvgCover(url, row, reduced) {
  * card shows no Covex art, because that art is not the event's cover; the real cover is drawn as
  * soon as it arrives. If the SVG text cannot be read at all, the same cover file is shown as an image.
  */
-export function MovingCover({ url, row, id, style, fill = false }) {
+export function MovingCover({ url, row, style, fill = false }) {
   const reduced = useReducedMotion();
   const { src, failed } = useSvgCover(url, row, reduced);
   if (!src && failed && url) return <img className="cx-ev-cover" src={url} alt="" aria-hidden="true" decoding="async" style={style} data-cover-fallback="1" />;
@@ -99,8 +99,7 @@ export function MovingCover({ url, row, id, style, fill = false }) {
 export function CoverVideo({ src, fit = 'contain', pos = '50% 50%' }) {
   const reduced = useReducedMotion();
   const ref = useRef(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [src]);
+  const [failedSrc, setFailedSrc] = useState(null);
   useEffect(() => {
     const v = ref.current;
     if (!v || reduced || !src) return undefined;
@@ -115,8 +114,8 @@ export function CoverVideo({ src, fit = 'contain', pos = '50% 50%' }) {
     document.addEventListener('visibilitychange', sync);
     return () => { io?.disconnect(); document.removeEventListener('visibilitychange', sync); v.pause(); };
   }, [reduced, src]);
-  if (reduced || !src || failed) return null;
-  return <video ref={ref} className="cx-ev-video" src={src} muted loop playsInline preload="metadata" disablePictureInPicture aria-hidden="true" tabIndex={-1} onError={() => setFailed(true)} style={{ objectFit: fit, objectPosition: pos }} data-cover-video="1" />;
+  if (reduced || !src || failedSrc === src) return null;
+  return <video ref={ref} className="cx-ev-video" src={src} muted loop playsInline preload="metadata" disablePictureInPicture aria-hidden="true" tabIndex={-1} onError={() => setFailedSrc(src)} style={{ objectFit: fit, objectPosition: pos }} data-cover-video="1" />;
 }
 
 /**
@@ -127,27 +126,31 @@ export function CardCodeFrame({ html: rawHtml, data, id, title, files = null, ea
   // Studio's preview before publish: files the card loads from {{site}}/ are put inside it.
   const html = useMemo(() => (files && rawHtml ? inlineSiteFiles(rawHtml, files).html : rawHtml), [rawHtml, files]);
   const reduced = useReducedMotion();
+  const d = useMemo(() => ({ ...data, reducedMotion: reduced }), [data, reduced]);
+  const doc = useMemo(() => {
+    if (!html) return '';
+    const tokens = cardTokenValues(d);
+    return reduced ? stillCardDocument(html, tokens) : cardDocument(html, tokens);
+  }, [html, reduced, d]);
+  // The key changes with the actual document, even for equal-length edits.
+  // Live fields that never appear in the markup still update by message.
+  return <CardDocumentFrame key={JSON.stringify([id, reduced, doc])} {...{doc, reduced, d, id, title, eager}} />;
+}
+
+function CardDocumentFrame({ doc, reduced, d, id, title, eager }) {
   const ref = useRef(null);
   const loads = useRef(0);
   const [gone, setGone] = useState(false);
-  const d = useMemo(() => ({ ...data, reducedMotion: reduced }), [data, reduced]);
-  const tokens = cardTokenValues(d);
-  // The document is fixed for one frame: tokens are filled once, live data follows by message.
-  const hasData = Object.keys(d.data || {}).length > 0;
-  const doc = useMemo(() => (html ? (reduced ? stillCardDocument(html, tokens) : cardDocument(html, tokens)) : ''), [html, reduced, hasData]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dataRef = useRef(d);
-  dataRef.current = d;
-  useEffect(() => { loads.current = 0; setGone(false); }, [doc]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (reduced || !doc) return undefined;
     const on = (e) => {
       const w = ref.current?.contentWindow;
       if (!w || e.source !== w || e.data?.type !== 'COVEX_CREATOR_READY') return;
-      w.postMessage({ type: 'COVEX_CARD_DATA', data: dataRef.current }, '*');
+      w.postMessage({ type: 'COVEX_CARD_DATA', data: d }, '*');
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
-  }, [doc, reduced]);
+  }, [doc, reduced, d]);
   useEffect(() => {
     if (reduced) return;
     ref.current?.contentWindow?.postMessage({ type: 'COVEX_CARD_DATA', data: d }, '*');
@@ -160,37 +163,22 @@ export function CardCodeFrame({ html: rawHtml, data, id, title, files = null, ea
   };
   const common = { ref, className: 'cxc-frame', title: `${title}, card`, tabIndex: -1, 'aria-hidden': 'true', referrerPolicy: 'no-referrer', allow: '', loading: eager ? 'eager' : 'lazy', onLoad };
   return reduced
-    ? <iframe key={`still-${doc.length}`} {...common} sandbox="" srcDoc={doc} data-card-frame="still" />
-    : <iframe key={`run-${doc.length}`} {...common} sandbox="allow-scripts" src={CARD_FRAME_SRC} data-card-frame="sealed" />;
+    ? <iframe {...common} sandbox="" srcDoc={doc} data-card-frame="still" />
+    : <iframe {...common} sandbox="allow-scripts" src={CARD_FRAME_SRC} data-card-frame="sealed" />;
 }
 
 function useCardCode(p, card) {
-  const [html, setHtml] = useState('');
+  const [response, setResponse] = useState(null);
   const url = card?.mode === 'code' ? cardCodeUrl(p) : '';
   useEffect(() => {
     let live = true;
-    if (!url) { setHtml(''); return undefined; }
-    loadCardCode(url).then((t) => { if (live) setHtml(t); });
+    if (!url) return undefined;
+    loadCardCode(url).then(html => { if (live) setResponse({ url, html }); });
     return () => { live = false; };
   }, [url]);
-  return html;
+  return url && response?.url === url ? response.html : '';
 }
 
-
-// The card shows the same figure as the event page: up to 3 decimals below 100 KAS, 1 from 100 and
-// whole KAS from 1000, rounded on whole sompi so 0.475 stays 0.475 (toFixed(2) made it 0.47).
-export function platformKas(sompi) {
-  const s = Math.max(0, Math.round(Number(sompi) || 0));
-  if (s > 0 && s < 100000) return `0.${String(s).padStart(8, '0').replace(/0+$/, '')} KAS`;
-  const n = s / 1e8;
-  if (n >= 1000) return `${Math.round(n).toLocaleString('en-US')} KAS`;
-  const d = n >= 100 ? 1 : 3;
-  const unit = 10 ** (8 - d);
-  const v = Math.round(s / unit);
-  const whole = Math.floor(v / 10 ** d);
-  const frac = String(v % 10 ** d).padStart(d, '0').replace(/0+$/, '');
-  return `${whole}${frac ? '.' + frac : ''} KAS`;
-}
 
 export function PlatformMeta({ tier, tierKey, kas, slot = false }) {
   return (
@@ -214,7 +202,7 @@ export function PlatformActions({ to, label, onClick, detailsTo }) {
  * The card. `preview` (Studio) gives a draft card, a cover image source and custom code text
  * without anything stored yet.
  */
-export default function CreatorEventCard({ row, preview = null, bookmark, eager = false }) {
+export default function CreatorEventCard({ row, phase, preview = null, bookmark, eager = false }) {
   // A replaced listing (a newer version took its place) or one whose title says Superseded shows a compact badge.
   const p = row.project;
   const replaced = !preview && (!!row.replaced || /\((superseded|replaced)\)\s*$/i.test(String(p.record?.name || '')));
@@ -230,9 +218,9 @@ export default function CreatorEventCard({ row, preview = null, bookmark, eager 
   const eventData = useEventData(p.id, !preview && card?.mode === 'code' && cardUsesData(html));
   const data = useMemo(() => cardData(eventData ? { ...row, data: eventData } : row, { tier }), [row, tier, eventData]);
   const amount = platformKas(row.sompi);
-  const kas = data.stale || row.coinsUnread ? 'Balance unavailable'
+  const kas = data.stale || row.coinsUnread || amount === 'Balance unavailable' ? 'Balance unavailable'
     : !preview && row.snapshot ? 'Est. ' + amount : amount;
-  const label = cardLabel(card, p.record?.kind?.action);
+  const label = phase?.ended || phase?.label === 'Status unavailable' ? 'Review event' : cardLabel(card, p.record?.kind?.action);
   const to = preview ? '#' : f.to;
   const detailsTo = preview ? '#' : `${f.to}${String(f.to).includes('?') ? '&' : '?'}details`;
   const vars = cardVars(card, img && !svgCover ? img : '');

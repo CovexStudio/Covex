@@ -18,14 +18,14 @@ const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(join(srcRoot, rel), 'utf8');
 const EXPLORER = read('pages/Explorer.jsx');
 const INTENT = read('components/IntentPaths.jsx');
-const hero = EXPLORER.slice(EXPLORER.indexOf('<h1'), EXPLORER.indexOf('See what the'));
+const hero = EXPLORER.slice(EXPLORER.indexOf('<section ref={firstScreenRef}'), EXPLORER.indexOf('</section>', EXPLORER.indexOf('<section ref={firstScreenRef}')));
 const controls = EXPLORER.slice(EXPLORER.indexOf('id="explorer-search"'), EXPLORER.indexOf('{/* SEARCH TAB */}'));
 
 beforeAll(() => { installBrowserEnvStub(); });
 
 describe('home hero doors and CTAs', () => {
-  const listing = ({total = 2, home = true, ended = true, query = '', saved = false} = {}) => {
-    const directory = {filters:{query, ended, saved}, total, matches:1, rows:[{}], mutes:{}, display:{count:String}};
+  const listing = ({total = 2, home = true, ended = true, uncertain = false, query = '', saved = false} = {}) => {
+    const directory = {filters:{query, ended, saved}, uncertain, total, matches:1, rows:[{}], mutes:{}, display:{count:String}};
     return renderToStaticMarkup(e(MemoryRouter, null, e(DiscoveryTools, {directory, home, ready:true})));
   };
   it('opens the corresponding public event view and counts only that status', () => {
@@ -34,6 +34,9 @@ describe('home hero doors and CTAs', () => {
     expect(ended).toContain('href="/explore#events?view=ended"');
     expect(ended).not.toContain('live events');
     expect(listing({total:1, home:false})).toContain('1 ended event');
+    expect(listing({ended:false, uncertain:true})).toContain('2 listings');
+    expect(listing({ended:false, uncertain:true})).not.toContain('live events');
+    expect(listing({ended:true, uncertain:true})).toContain('2 ended events');
     expect(listing({ended:false})).toContain('href="/explore"');
     expect(listing({ended:false, home:false})).not.toContain('community-directory');
   });
@@ -76,6 +79,7 @@ describe('home hero doors and CTAs', () => {
   it('primary opens Build, and /studio is the empty canvas with tools', () => {
     const workspace = read('pages/StudioWorkspace.jsx');
     expect(workspace).toContain('<StudioCanvas');
+    expect(workspace).not.toContain('Navigate to="/build"');
     expect(workspace).not.toContain('Navigate to="/sandbox"');
     expect(hero).toContain('to="/build"');
     expect(hero).toContain('Build a covenant');
@@ -148,7 +152,13 @@ describe('home hero doors and CTAs', () => {
     expect(afterResults).toContain('to="/studio?new=1"');
     expect(afterResults).toContain('to="/studio?import=1"');
     expect(afterResults).toContain('Approve funding and publication separately.');
+    expect(hero).toMatch(/Write spending rules in <span [^>]+>SilverScript<\/span>\. Kaspa enforces them\./);
+    expect(afterResults).toMatch(/In Studio, <Link to="\/studio\?new=1" [^>]+>start blank<\/Link> or <Link to="\/studio\?import=1" [^>]+>import a project<\/Link>/);
     expect(hero).not.toContain('one signature');
+    expect(afterResults).toContain('Design without a wallet. Approve funding and publication separately.');
+    expect(hero).not.toContain('In Studio,');
+    expect(hero).not.toContain('Explore events');
+    expect(hero.match(/<Link |<a\s/g)).toHaveLength(2);
     expect(hero).toContain('SilverScript');
     expect(hero).toContain('<br />');
     expect(hero).not.toContain('Index every covenant, interact with any of them, or design and verify your own.');
@@ -173,6 +183,7 @@ describe('home hero doors and CTAs', () => {
     expect(read('pages/Chess.jsx')).not.toContain('setHostedSite');
     expect(read('pages/TicTacToe.jsx')).not.toContain('setHostedSite');
     expect(app).toContain("location.pathname === '/' && !siteMode");
+    expect(app).toContain('path="/build"');
     expect(app).toContain('path="/sandbox"');
     expect(app).toContain('path="/recover"');
     expect(EXPLORER).toContain('id="explorer-results"');

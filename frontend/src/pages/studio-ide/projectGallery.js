@@ -28,6 +28,7 @@ export function changeArchive(address, network, id, archive) {
 export function selectProjects(rows, term, kind, sort, archived) {
   const query = term.trim().toLowerCase();
   const result = rows.filter(row => {
+    if (archived.has(row.id) !== (kind === 'Archived')) return false;
     if (rows.length === 1) return true;
     const statuses = [row.kind, row.funding, archived.has(row.id) ? 'Archived' : ''].filter(Boolean);
     return (!kind || statuses.includes(kind)) &&

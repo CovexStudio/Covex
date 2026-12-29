@@ -724,7 +724,11 @@ export const BUILD_FUNCTIONS = Object.freeze([
     contractName: 'Known',
     entryName: 'spend',
     params: [{ type: 'byte[32]', name: 'shown' }],
-    fields: [HASH_FIELD],
+    fields: [{
+      ...HASH_FIELD,
+      label: 'Public bytes',
+      help: '64 hex characters. The spend must present these exact bytes. Use public data only.',
+    }],
     lines: ['require(shown == byte[32](0x{{image}}));'],
   },
   {
@@ -1302,7 +1306,7 @@ function mergeParamList(existingText, needed) {
     names.add(param.name);
   }
   return {
-    list: [...have, ...add].map((p) => `${p.type} ${p.name}`).join(', '),
+    suffix: add.length ? (existingText.trim() ? ', ' : '') + add.map((p) => `${p.type} ${p.name}`).join(', ') : '',
     rename,
   };
 }
@@ -1314,17 +1318,25 @@ function applyRename(line, rename) {
   );
 }
 
+// Keep source offsets exact. A brace, declaration or example inside a
+// comment or a quoted literal must never become the target of an edit.
+function codeOnly(source) {
+  const hidden = /\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\\r\n])*(?:"|(?=[\r\n]|$))/g;
+  return source.replace(hidden, (part) => part.replace(/[^\r\n]/g, ' '));
+}
+
 function findEntries(source) {
+  const code = codeOnly(source);
   const re = /(?<![\w])entry\s+(\w+)\s*\(([^)]*)\)\s*\{/g;
   const found = [];
-  let match = re.exec(source);
+  let match = re.exec(code);
   while (match) {
     const open = match.index + match[0].length - 1;
     let depth = 0;
     let close = -1;
     for (let i = open; i < source.length; i += 1) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}') {
+      if (code[i] === '{') depth += 1;
+      else if (code[i] === '}') {
         depth -= 1;
         if (depth === 0) {
           close = i;
@@ -1336,49 +1348,78 @@ function findEntries(source) {
       found.push({
         name: match[1],
         params: match[2],
+        paramsEnd: match.index + match[0].indexOf(')'),
         headerStart: match.index,
         headerEnd: match.index + match[0].length,
         close,
       });
     }
-    match = re.exec(source);
+    match = re.exec(code);
   }
   return found;
 }
 
 function mergeCtor(source, ctor) {
   if (!ctor || !ctor.length) return source;
-  return source.replace(/contract\s+(\w+)\s*\(([^)]*)\)/, (full, name, params) => {
-    const merged = mergeParamList(params, ctor);
-    if (merged.list === params.trim()) return full;
-    return `contract ${name}(${merged.list})`;
-  });
+  const match = codeOnly(source).match(/\bcontract\s+\w+\s*\(([^)]*)\)/);
+  if (!match) return source;
+  const { suffix } = mergeParamList(match[1], ctor);
+  const end = match.index + match[0].length - 1;
+  return source.slice(0, end) + suffix + source.slice(end);
 }
 
 function mergePrelude(source, prelude) {
   if (!prelude) return source;
   const token = prelude.trim();
-  if (!token || source.includes(token)) return source;
-  const match = source.match(/(?<![\w])entry\s+\w+\s*\(/);
+  const code = codeOnly(source);
+  if (!token || code.includes(token)) return source;
+  const match = code.match(/(?<![\w])entry\s+\w+\s*\(/);
   if (!match) return source;
   return source.slice(0, match.index) + prelude + source.slice(match.index);
 }
 
+// Only an unconditional statement at entry depth can satisfy a rule.
+// A similar line inside a branch may never run.
+function missingLines(body, lines) {
+  const statements = new Set();
+  const normalize = (text) => codeOnly(text).replace(/\s+/g, ' ').trim();
+  const code = normalize(body);
+  const block = lines.some((line) => !line.endsWith(';')) ? normalize(lines.join('\n')) : '';
+  let start = 0;
+  let depth = 0;
+  for (let i = 0; i < code.length; i += 1) {
+    if (block && !depth && i === start && code.startsWith(block, i)) return [];
+    if (code[i] === '{') depth += 1;
+    if (code[i] === '}') {
+      depth -= 1;
+      if (depth === 0) start = i + (code[i + 1] === ' ' ? 2 : 1);
+    }
+    if (!depth && code[i] === ';') {
+      statements.add(code.slice(start, i + 1).trim());
+      start = i + (code[i + 1] === ' ' ? 2 : 1);
+    }
+  }
+  // Treat generated branches as a unit. A heading alone is not a rule.
+  return block ? lines : lines.filter((line) => !statements.has(line.trim()));
+}
+
 function insertLines(source, entry, lines) {
   const body = source.slice(entry.headerEnd, entry.close);
-  const has = (line) => body.split('\n').some((row) => row.trim() === line.trim());
-  // A leading comment marks a multi-line block. A second click keeps the block
-  // once. Single conditions dedupe by the exact line, so stacking still adds
-  // the new line without copying one that is already there.
-  const marker = lines.find((line) => line.trim().startsWith('//'));
-  if (marker && has(marker)) return source;
-  if (!marker && lines.every(has)) return source;
-  const fresh = marker ? lines : lines.filter((line) => !has(line));
+  const fresh = missingLines(body, lines);
   if (!fresh.length) return source;
-  let at = entry.close;
-  while (at > 0 && (source[at - 1] === ' ' || source[at - 1] === '\t')) at -= 1;
-  const chunk = `${fresh.map((line) => `        ${line}`).join('\n')}\n`;
-  return source.slice(0, at) + chunk + source.slice(at);
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const header = source.slice(source.lastIndexOf('\n', entry.headerStart) + 1, entry.headerStart);
+  const indent = header.trim() ? '    ' : header;
+  const inner = body.match(/\n([ \t]+)\S/)?.[1] || indent + (indent.endsWith('\t') ? '\t' : '    ');
+  const chunk = fresh.map((line) => inner + line).join(newline);
+  const close = body.match(/\n([ \t]*)$/);
+  if (close) {
+    const at = entry.close - close[1].length;
+    return source.slice(0, at) + chunk + newline + source.slice(at);
+  }
+  const compact = body.trim() ? newline + inner + body.trim() : '';
+  const before = body.includes('\n') ? body.trimEnd() : compact;
+  return source.slice(0, entry.headerEnd) + before + newline + chunk + newline + indent + source.slice(entry.close);
 }
 
 function addToLastEntry(source, fn) {
@@ -1388,14 +1429,10 @@ function addToLastEntry(source, fn) {
   const entry = entries[entries.length - 1];
   if (!entry) return `${next.trimEnd()}\n\n${renderContract(fn)}`;
   const merged = mergeParamList(entry.params, fn.params);
-  if (merged.list !== entry.params.trim()) {
-    const header = next.slice(entry.headerStart, entry.headerEnd);
-    const replaced = header.replace(/\(([^)]*)\)/, `(${merged.list})`);
-    next = next.slice(0, entry.headerStart) + replaced + next.slice(entry.headerEnd);
-  }
-  const again = findEntries(next);
-  const target = again[again.length - 1];
-  if (!target) return next;
+  // Splice additions into the original header to preserve parameter comments.
+  const { suffix } = merged;
+  next = next.slice(0, entry.paramsEnd) + suffix + next.slice(entry.paramsEnd);
+  const target = { ...entry, headerEnd: entry.headerEnd + suffix.length, close: entry.close + suffix.length };
   const lines = (fn.lines || []).map((line) => applyRename(line, merged.rename));
   return insertLines(next, target, lines);
 }
@@ -1410,10 +1447,11 @@ function freshEntryName(source, base) {
 }
 
 function addEntry(source, fn) {
-  const name = freshEntryName(source, fn.entryName);
+  const code = codeOnly(source);
+  const name = freshEntryName(code, fn.entryName);
   if (!name) return source;
   const block = renderEntry(fn, name);
-  const close = source.lastIndexOf('}');
+  const close = code.lastIndexOf('}');
   if (close < 0) return `${source.trimEnd()}\n\n${renderContract(fn)}`;
   return `${source.slice(0, close)}\n${block}\n${source.slice(close)}`;
 }
@@ -1512,8 +1550,9 @@ export function applyBuildFunction(source, id, input) {
   const fn = filled.fn;
   const src = String(source || '');
   if (!src.trim()) return renderContract(fn);
-  const hasContract = /contract\s+\w+\s*\(/.test(src);
-  const hasEntry = /(?<![\w])entry\s+\w+\s*\(/.test(src);
+  const code = codeOnly(src);
+  const hasContract = /\bcontract\s+\w+\s*\(/.test(code);
+  const hasEntry = /(?<![\w])entry\s+\w+\s*\(/.test(code);
   if (!hasContract || !hasEntry) return `${src.trimEnd()}\n\n${renderContract(fn)}`;
   if (fn.mode === 'entry') return addEntry(src, fn);
   return addToLastEntry(src, fn);

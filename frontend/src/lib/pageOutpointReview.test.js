@@ -94,3 +94,34 @@ describe('Independent live page output review', () => {
     } finally { clock.mockRestore(); }
   });
 });
+
+describe('same transaction page and current lock', () => {
+  const sibling = { ...next, tx_id:page.tx_id, outpoint_index:7 };
+  const siblingRequest = { ...base, linked:sibling };
+
+  it('requires an exact reference when records sharing a hash identify different outputs', () => {
+    expect(() => pageSourceFor(siblingRequest)).toThrow();
+    expect(() => pageSourceFor({ ...siblingRequest, reference:page.tx_id+':07' })).toThrow();
+    expect(() => pageSourceFor({ ...siblingRequest, reference:next.tx_id })).toThrow();
+    expect(pageSourceFor({ ...siblingRequest, reference:page.tx_id+':3' }))
+      .toMatchObject({index:3, address:page.address, redeemHex:page.redeem_script_hex});
+    expect(pageSourceFor({ ...siblingRequest, reference:page.tx_id+':7' }))
+      .toMatchObject({index:7, address:next.address, redeemHex:next.redeem_script_hex});
+  });
+
+  it('never infers an unqualified nonzero alias from an explicit sibling or a malformed current lock', () => {
+    const explicit = { ...page, tx_id:page.tx_id+':3' };
+    expect(() => pageSourceFor({ ...base, page:explicit })).toThrow();
+    expect(pageSourceFor({ ...base, page:explicit, reference:explicit.tx_id }).index).toBe(3);
+    expect(() => pageSourceFor({ ...base, linked:{...sibling,tx_id:page.tx_id+':07'} })).toThrow();
+  });
+
+  it('rejects a conflicting follow while preserving consistent records for the same coin', () => {
+    const exact = { ...base, reference:page.tx_id+':3' };
+    expect(() => pageSourceFor({ ...exact, followed:{ ...sibling, outpoint_index:3 } })).toThrow();
+    expect(pageSourceFor({ ...exact, followed:{ ...page, amount_sompi:'17' } }))
+      .toMatchObject({index:3, amountSompi:17n});
+    expect(() => pageSourceFor({ ...exact, page:{ ...page,amount_sompi:'19' },
+      followed:{ ...page, amount_sompi:'17' } })).toThrow();
+  });
+});

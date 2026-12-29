@@ -154,7 +154,28 @@ def compile_one(directory, prefix, code, suffix, ctor):
         (directory / "ctor.json").write_bytes(ctor)
         args.extend(["--constructor-args", "ctor.json"])
     run(directory, directory.parent / (prefix + "SILVERC_PATH"), *args)
-    return {**record, **summarize(parse(read(directory / "artifact.json")))}
+    artifact = parse(read(directory / "artifact.json"))
+    summary = summarize(artifact)
+    contract = next(iter(artifact["contracts"].values()))
+    # Keep raw bytes inside the isolated process. Only digests and offsets
+    # are included in the exported report, even when the programs differ.
+    return {**record, **summary}, bytes(contract["compiled"]["bytecode"])
+
+
+def first_difference(left, right):
+    for index, (old, new) in enumerate(zip(left, right)):
+        if old != new:
+            return index
+    return min(len(left), len(right)) if len(left) != len(right) else None
+
+
+def difference_offsets(old, new, expected):
+    offsets = {}
+    if old != new:
+        offsets["redeem_sha256"] = first_difference(old, new)
+    if expected is not None and old != expected:
+        offsets["historical_redeem_mismatch"] = first_difference(expected, old)
+    return offsets
 
 
 def compare(old, new, expected=None):
@@ -181,6 +202,7 @@ def check(extra):
                 code, suffix, ctor, expected = fixture(path, builtin)
                 row.update(language="Argent" if suffix == ".ag" else "SilverScript",
                            source_sha256=sha(code), ctor_sha256=sha(ctor) if ctor else None)
+                programs = {}
                 for lane, prefix in [("historical", ""), ("candidate", "CANDIDATE_")]:
                     for tool in (["ARGENTC_PATH", "SILVERC_PATH"] if suffix == ".ag" else ["SILVERC_PATH"]):
                         name = prefix + tool
@@ -190,8 +212,11 @@ def check(extra):
                             pins[name] = PINS[name]
                     stage = lane
                     with tempfile.TemporaryDirectory(dir=base) as scratch:
-                        row[lane] = compile_one(Path(scratch), prefix, code, suffix, ctor)
+                        row[lane], programs[lane] = compile_one(Path(scratch), prefix, code, suffix, ctor)
                 row["status"], row["changes"] = compare(row["historical"], row["candidate"], expected)
+                offsets = difference_offsets(programs["historical"], programs["candidate"], expected)
+                if offsets:
+                    row["first_difference_offsets"] = offsets
             except (KeyError, ValueError, OSError, TypeError, AttributeError, RecursionError,
                     subprocess.SubprocessError) as exc:
                 # Compiler stderr, paths, identifiers and exception messages may contain source.

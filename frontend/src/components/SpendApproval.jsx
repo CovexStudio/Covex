@@ -15,15 +15,21 @@ function Review({ data, cancel }) {
     return () => { el.close(); };
   }, []);
   const { summary, action, account, purpose, resolve } = data;
+  const changeNote = summary.amountChanges?.length ? heading + '-changes' : undefined;
   const delta = summary.toWallet - summary.walletInputs;
   const scriptOutput = summary.rows.some(row => row.to.includes('script') || row.to.includes('covenant'));
   return (
-    <dialog ref={dialog} className="cv-spend-review" aria-labelledby={heading}
+    <dialog ref={dialog} className="cv-spend-review" aria-labelledby={heading} aria-describedby={changeNote}
       onCancel={e => { e.preventDefault(); cancel(); }}>
       <div className="cv-spend-scroll">
         <div className="cv-spend-heading"><p className="cv-spend-network">Kaspa mainnet</p><button type="button" aria-label="Close spend review" onClick={cancel}>×</button></div>
         <h2 id={heading} tabIndex={-1} autoFocus>Review this spend</h2>
         <p>{purpose}</p>
+        {changeNote && <div id={changeNote} className="cv-spend-warning" role="note">
+          {summary.amountChanges.map(({ n, before, after }) => (
+            <div key={n}>Output {n} changed from {kas(before)} to {kas(after)}.</div>
+          ))}
+        </div>}
         {(summary.reviewNote || scriptOutput) && <div className="cv-spend-warning" role="note">
           {summary.reviewNote && <div>{summary.reviewNote}</div>}
           {scriptOutput && <div>Script outputs can lock funds. Verify the contract conditions before approval.</div>}

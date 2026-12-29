@@ -155,7 +155,7 @@ export function useTicketActions({
         approval.show(null);
         setStatus('Submitting the signed transaction. Keep this page open.');
         currentReceipt={kind,kit:nextKit,winner,payer,previous,id:transactionIdFor(transaction)};
-        const id=await broadcastTransaction(transaction);
+        const id=await broadcastTransaction(transaction, { accountAddress: payer });
         if (id!==currentReceipt.id) throw Object.assign(new Error('Unconfirmed transaction ID.'),{outcomeUnknown:true});
         const submitted=currentReceipt;
         rememberSettlement(family,pageId,parsed?.scriptHex,submitted);

@@ -123,7 +123,7 @@ export const METHODS = Object.freeze({
   // Covex info inside the creator's design ( integrated shell). Nothing here can hide the
   // Covex row or Details: the page draws those outside the frame.
   'page.info': () => '',
-  'page.share': () => '',
+  'page.share': (p) => (p == null || (isObj(p) && (p.copy === undefined || typeof p.copy === 'boolean')) ? '' : 'copy must be true or false'),
   'page.details': (p) => (p === undefined || p === null || (isObj(p) && (p.part === undefined || p.part === null || ['code', 'rules', 'steps', 'coins', 'history'].includes(p.part))) ? '' : 'part is code, rules, steps, coins or history'),
   'page.theme': (p) => (isObj(p) && Object.keys(p).length <= 12 && Object.values(p).every((v) => (typeof v === 'string' && v.length <= 80) || (Number.isFinite(v) && Math.abs(v) <= 100)) ? '' : 'theme keys bg, surface, text, muted, accent, line, font, radius'),
   'page.layout': (p) => (isObj(p) && (p.layout === undefined || str(p.layout, 20)) && (p.theme === undefined || str(p.theme, 600)) ? '' : 'layout and theme as the meta tags give them'),

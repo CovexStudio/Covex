@@ -18,7 +18,7 @@ export function useInstanceEvidence(row, spec, matched, api, pin) {
   const [depth, extend] = useState(1);
   const snapshot = row && JSON.stringify({
     genesis_tx_id: row.genesis_tx_id, genesis_outpoint_index: instanceIndex(row),
-    template_hash: row.template_hash, covenant_id: row.covenant_id,
+    template_hash: row.template_hash, covenant_id: row.covenant_id, legacy: row.legacy,
     redeem_hex: row.redeem_hex || row.current_coin?.redeem_hex, ctor_values: row.ctor_values,
     current_coin: { tx_id: row.current_coin?.tx_id, index: outputIndex(row.current_coin?.index),
       value_sompi: row.current_coin?.value_sompi },
@@ -46,14 +46,16 @@ export function useInstanceEvidence(row, spec, matched, api, pin) {
       if (!needsBuild || origin.index === null || spec.silverc_sha256 !== pin) return;
       const candidates = spec.versions.filter((v) => v.per_instance);
       const version = await matchLegacyVersion({
-        row: record, versions: candidates, includeCurrent: true, signal,
+        row: record, versions: candidates, includeCurrent: true, allowIndependent: true, signal,
         fetchText: (url, hash) => publishedSourceFile(url, hash, signal),
         compile: async (source, args) => {
           const res = await fetch(apiUrl('/compile'), {
             method: 'POST', headers: { 'content-type': 'application/json' }, signal,
             body: JSON.stringify({ source, constructor_args: args, language: 'silverscript' }),
           });
-          return res.ok && instanceLock(await res.json(), pin, record);
+          if (!res.ok) return null;
+          const result = await res.json();
+          return result?.success === true && instanceLock(result, pin, record);
         },
         genesisScripts: async () => {
           const tx = await reader(origin.txid, signal);

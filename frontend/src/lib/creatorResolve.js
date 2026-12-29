@@ -4,10 +4,14 @@
 // covenant detail, one request at a time, and cached here. A row whose creator
 // is still unknown stays hidden until the detail answers.
 import { useEffect, useState } from 'react';
-import { bareCovenantId } from './houseCovenants.js';
+import { exploreRowId } from './explorePageKey.js';
 import { listingReads } from './listingReads.js';
 
 const cache = new Map();
+
+function creatorKey(row) {
+  return exploreRowId(row?.tx_id ? row : { ...row, tx_id:row?.id });
+}
 
 function ownCreator(row) {
   return String(row?.creator_address || row?.creator_addr || '').trim();
@@ -17,7 +21,7 @@ function ownCreator(row) {
 export function rowCreator(row) {
   const own = ownCreator(row);
   if (own) return own;
-  const id = bareCovenantId(row?.tx_id || row?.id);
+  const id = creatorKey(row);
   if (!id) return '';
   return cache.has(id) ? cache.get(id) : null;
 }
@@ -33,7 +37,7 @@ export function withResolvedCreator(row) {
 }
 
 export function rememberCreator(row) {
-  const id = bareCovenantId(row?.tx_id || row?.id);
+  const id = creatorKey(row);
   if (id) cache.set(id, ownCreator(row));
 }
 
@@ -43,18 +47,19 @@ export function clearCreatorCache() {
 
 /** Resolve unknown creators one at a time. fetchDetail(id) returns the detail row or null. */
 export async function resolveCreators(rows, fetchDetail, isStopped = () => false) {
-  const ids = [...new Set((rows || []).filter(creatorPending).map((r) => bareCovenantId(r.tx_id || r.id)))];
+  const ids = [...new Set((rows || []).filter(creatorPending).map(creatorKey))];
   let changed = 0;
   for (const id of ids) {
     if (isStopped()) break;
     if (cache.has(id)) continue;
-    let detail = null;
+    let detail;
     try {
       detail = await fetchDetail(id);
     } catch {
       detail = null;
     }
     if (isStopped()) break;
+    if (!detail || (detail.tx_id !== undefined && creatorKey(detail) !== id)) continue;
     cache.set(id, ownCreator(detail));
     changed += 1;
   }
@@ -64,7 +69,7 @@ export async function resolveCreators(rows, fetchDetail, isStopped = () => false
 /** Re-render once per resolved batch. Returns a version number for memo deps. */
 export function useCreatorResolution(rows, fetchDetail) {
   const [version, setVersion] = useState(0);
-  const key = (rows || []).filter(creatorPending).map((r) => bareCovenantId(r.tx_id || r.id)).sort().join(',');
+  const key = (rows || []).filter(creatorPending).map(creatorKey).sort().join(',');
   useEffect(() => {
     if (!key) return undefined;
     const pending = key.split(',').map((tx_id) => ({ tx_id }));

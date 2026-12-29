@@ -18,20 +18,37 @@ export const storeValueProblem = (v) => (typeof v === 'string' && v.length <= ST
 const slot = (projectId, viewer) => `${PREFIX}:${String(projectId).toLowerCase()}:${String(viewer || 'guest').toLowerCase()}`;
 
 function readAll(storage, name) {
+  // Only a missing slot is empty. Treating a failed read that way would
+  // replace every saved preference on the next change.
   try {
-    const o = JSON.parse(storage.getItem(name) || '{}');
-    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-  } catch { return {}; }
+    const raw = (storage ?? globalThis.localStorage).getItem(name);
+    if (raw === null) return {};
+    const o = JSON.parse(raw);
+    if (o && typeof o === 'object' && !Array.isArray(o)
+        && Object.entries(o).every(([key, value]) => !storeKeyProblem(key) && !storeValueProblem(value))) {
+      return o;
+    }
+  } catch { /* Do not expose browser errors or saved values to the site. */ }
+  throw new Error('Could not read the saved viewer preferences. Check browser storage and try again.');
 }
 function writeAll(storage, name, o) {
-  try { storage.setItem(name, JSON.stringify(o)); } catch { throw new Error('This browser would not keep the value (storage is full or blocked).'); }
+  const text = JSON.stringify(o);
+  let target;
+  try {
+    target = storage ?? globalThis.localStorage;
+    target.setItem(name, text);
+  } catch { throw new Error('This browser would not keep the value (storage is full or blocked).'); }
+  try {
+    if (target.getItem(name) === text) return;
+  } catch { /* The write may already have succeeded. */ }
+  throw new Error('Could not verify the saved viewer preferences. Check them before trying again.');
 }
 
 /**
  * Handlers for the bridge. getViewer() returns the viewer id (wallet address or ''), so a store
  * follows the wallet that is connected now. storage defaults to window.localStorage of the page.
  */
-export function storeHandlers({ projectId, getViewer, storage = globalThis.localStorage }) {
+export function storeHandlers({ projectId, getViewer, storage }) {
   const name = () => slot(projectId, getViewer());
   return {
     'store.get': async ({ key }) => {
@@ -39,6 +56,8 @@ export function storeHandlers({ projectId, getViewer, storage = globalThis.local
       return Object.prototype.hasOwnProperty.call(all, key) ? { value: all[key] } : null;
     },
     'store.set': async ({ key, value }) => {
+      const problem = storeKeyProblem(key) || storeValueProblem(value);
+      if (problem) throw new Error(`store.set: ${problem}.`);
       const n = name();
       const all = readAll(storage, n);
       const next = { ...all, [key]: value };

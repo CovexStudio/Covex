@@ -1,3 +1,4 @@
+import { waitingSummary } from '../lib/platform/waitingSummary.js';
 import { addressHint } from '../lib/addressHint.js';
 import { SITE_TAB_TITLE } from '../siteRules.js';
 import { receiveSpend, spendScope } from '../lib/spendTransfer.js';
@@ -13,8 +14,9 @@ import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { getProject, postHintSoon } from '../lib/platform/api.js';
-import { decodeCvx1, p2pkSpkHex } from '../lib/platform/codec.js';
+import { reportCosignHint } from '../lib/platform/cosignHint.js';
+import { getProject } from '../lib/platform/api.js';
+import { p2pkSpkHex } from '../lib/platform/codec.js';
 import { xonlyOfAddress } from '../lib/claim/claimModel.js';
 import { openPartial, partialSummary, signMine, statusOf, storyOf } from '../lib/platform/cosign.js';
 import { cosignBody, inspectCosign, remainingRequest, signingCoverage, verifyCosignCoins } from '../lib/platform/cosignReview.js';
@@ -26,15 +28,6 @@ import { sighashWords } from '../wallet/core/sighash.js';
 import './cosignPage.css';
 
 const openWallet = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('covex:open-wallet-drawer')); };
-
-export function reportCosignHint(r, body, out, { checkOnly = false, postHint = postHintSoon } = {}) {
-  if (checkOnly || !out?.txid) return false;
-  const pid = r?.u?.meta?.project_id || r?.meta?.project_id || '';
-  const ph = String(body?.transaction?.payload || '');
-  if (!pid || !decodeCvx1(ph)) return false;
-  Promise.resolve(postHint({ project_id: pid, txid: out.txid, payload_hex: ph })).catch(() => {});
-  return true;
-}
 
 function expiryWords(ms) {
   const left = Number(ms) - Date.now();
@@ -174,7 +167,7 @@ export default function CosignPage() {
     if (!xonly || r) return undefined;
     let on = true;
     boundedApproval(() => listPending({ signer: xonly }), 15000, 'Reading pending spends timed out.')
-      .then(rows => { if (on) setWaiting({ signer:xonly, rows }); })
+      .then(rows => { if (on) setWaiting({ signer:xonly, ...waitingSummary(rows,xonly) }); })
       .catch(() => { if (on) setError('Could not read waiting spends. Open a file or retry when online.'); });
     return () => { on = false; };
   }, [xonly, r]);
@@ -256,7 +249,7 @@ export default function CosignPage() {
       else {
         commit('Submitting to Kaspa. Keep this page open.');
       }
-      const out = await submitCovenantSpend(body, { signal });
+      const out = await submitCovenantSpend(body, { signal, accountAddress:account });
       reportCosignHint(r, body, out, { checkOnly });
       return checkOnly ? { message: 'The engine accepted this spend. Nothing was sent.' }
         : { txid: out.txid, message: 'Kaspa accepted the transaction. Confirmation is pending.' };
@@ -304,6 +297,9 @@ export default function CosignPage() {
           </p>
         </header>
 
+        {!r && waiting && pending.incomplete && <p className="mt-4 text-[15px] text-[#c9ced6]" role="status">
+          Some waiting requests expired or had incomplete details. Check the original file or ask the sender for a current copy.
+        </p>}
         {!r && waiting && waiting.length ? (
           <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5" aria-label="Waiting for you">
             <h2 className="text-lg font-semibold text-white">Waiting for you</h2>

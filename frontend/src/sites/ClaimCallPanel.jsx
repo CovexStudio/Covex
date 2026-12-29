@@ -143,7 +143,8 @@ export default function ClaimCallPanel({ a, vals, claim, fields, state, coinValu
         setRun((r) => ({ ...r, stage: 'checking', msg: 'The server engine is replaying the transaction' }));
         check = plainBroadcastBody(plan, { checkOnly: true });
       }
-      const reply = await postJson('/covenant/broadcast', check);
+      const accountAddress = req ? me : undefined;
+      const reply = await postJson('/covenant/broadcast', check, undefined, { accountAddress });
       const v = verdictOf(reply);
       if (!v.accepted) {
         const rules = /VerifyError|script|EvalFalse|verify/i.test(v.reason) ? ' The covenant\'s own rules said no to this call with these values and outputs, so check them against what it needs.' : '';
@@ -152,7 +153,7 @@ export default function ClaimCallPanel({ a, vals, claim, fields, state, coinValu
       }
       const keep = plan.outputs.find((o) => o.covenant && o.redeem_hex);
       const paid = feeFromWallet ? fee : BigInt(coin.value_sompi) - outTotal;
-      setRun({ stage: 'ready', msg: `The engine accepted it. Network fee ${kasText(paid)} KAS${feeFromWallet ? ', from your wallet' : ''}. Nothing is sent until you tap Send.`, pending: { body: { ...check, check_only: undefined } }, txid: '', next: keep ? p2shAddressOf(scriptHashOf(keep.redeem_hex)) : '', nextRedeem: keep ? keep.redeem_hex : '' });
+      setRun({ stage: 'ready', msg: `The engine accepted it. Network fee ${kasText(paid)} KAS${feeFromWallet ? ', from your wallet' : ''}. Nothing is sent until you tap Send.`, pending: { body: { ...check, check_only: undefined }, accountAddress }, txid: '', next: keep ? p2shAddressOf(scriptHashOf(keep.redeem_hex)) : '', nextRedeem: keep ? keep.redeem_hex : '' });
     } catch (e) {
       setRun({ stage: 'error', msg: String(e?.message || e), pending: null, txid: '', next: '' });
     }
@@ -164,7 +165,7 @@ export default function ClaimCallPanel({ a, vals, claim, fields, state, coinValu
     const nextRedeem = run.nextRedeem;
     setRun((r) => ({ ...r, stage: 'sending', msg: 'Sending to the Kaspa network' }));
     try {
-      const reply = await postJson('/covenant/broadcast', run.pending.body);
+      const reply = await postJson('/covenant/broadcast', run.pending.body, undefined, { accountAddress: run.pending.accountAddress });
       if (!reply.ok || reply.body?.submitted === false || reply.body?.error) throw new Error(reply.body?.reason || reply.body?.error || 'The node did not take it.');
       const id = txIdOf(reply.body);
       setRun({ stage: 'sent', msg: 'Sent. The page updates when the network confirms it.', pending: null, txid: id, next });

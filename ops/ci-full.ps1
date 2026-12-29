@@ -107,6 +107,7 @@ try {
     $docker = Require-Command 'docker'
     $cargo = Require-Command 'cargo'
     $npm = Require-Command 'npm'
+    $node = Require-Command 'node'
     & $cargo audit --version *> $null
     if ($LASTEXITCODE -ne 0) {
         Throw-Gate 2 'cargo-audit is unavailable; install it before running the full gate'
@@ -128,7 +129,9 @@ try {
         $releaseExisted = $true
         $releaseBytes = [System.IO.File]::ReadAllBytes($releasePath)
     }
-    $tuiList = Join-Path $repo '.covex-ci-tui-tests.txt'
+    # Keep temporary runner output outside the source inventory.
+    $tuiPath = "backend/target/.covex-ci-tui-$PID.txt"
+    $tuiList = Join-Path $repo $tuiPath
 
     $bashCandidates = @(
         @(
@@ -180,8 +183,9 @@ try {
         try { & $cargo build --release --locked } finally { Pop-Location }
     }
     Invoke-Stage 'backend cargo test release with real postgres' -Action {
-        Push-Location $backend
-        try { & $cargo test --release --locked } finally { Pop-Location }
+        # The runner executes cargo test --release --locked and checks each
+        # identity and every libtest summary before returning its exit code.
+        & $node (Join-Path $repo 'scripts/critical-execution.mjs') backend
     }
     Invoke-Stage 'backend cargo clippy release warnings denied' -Action {
         Push-Location $backend
@@ -230,7 +234,7 @@ try {
             $script:ExplicitStageExitCode = 2
             return
         }
-        $env:COVEX_TUI_CARGO_LIST_FILE = '.covex-ci-tui-tests.txt'
+        $env:COVEX_TUI_CARGO_LIST_FILE = $tuiPath
         & $bash -lc 'export PATH=/usr/bin:/mingw64/bin:$PATH; bash scripts/check-covenant-tui-filters.selftest.sh && bash scripts/check-covenant-tui-filters.sh'
     }
 

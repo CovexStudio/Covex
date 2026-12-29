@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowUpRight,BookOpen,Download,X} from 'lucide-react';
+import {ArrowUpRight,BookOpen,Download,X} from '../lib/routeIcons.js';
 import {childId,exerciseFile,exercisePath,exercises} from '../lib/studioExercises.js';
 import './studioExercises.css';
 

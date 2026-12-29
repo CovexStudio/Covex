@@ -101,6 +101,14 @@ describe('one-recipient prepared spends', () => {
     expect(Array.from(saved.values()).join('')).not.toContain(body.signature_hex);
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it.each([{accepted:false}, {submitted:'false'}, {outcome_unknown:true}, {submitted_tx_id:'11'.repeat(32)},
+    {error:'declined'}, {status:'failed'}])('quarantines contradictory receipts %j', async patch => {
+    const {submit, receipt, reviewed} = fixture();
+    const send = vi.fn(async () => ok({...receipt,...patch}));
+    await expect(submit(send)).rejects.toMatchObject({outcomeUnknown:true, txid:reviewed.txid});
+    await expect(submit(send)).rejects.toThrow(/already in use/);
+    expect(send).toHaveBeenCalledOnce();
+  });
   it('sends one request only when identical submissions overlap', async () => {
     const { submit, receipt } = fixture();
     const send = vi.fn(async () => ok(receipt));
@@ -115,4 +123,31 @@ describe('one-recipient prepared spends', () => {
     await expect(prepareWalletSpend(prepare, {network: 'mainnet'}, {fetchImpl, timeoutMs: 10})).rejects.toThrow(/time/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+});
+
+const stale = {
+  error: 'Chain freshness could not be verified. No transaction submitted. Refresh chain status before another attempt.',
+  success: false, accepted: false, submitted: false,
+};
+it('keeps the input reserved on ambiguous freshness replies', async () => {
+  for (const [text, status] of [
+    [JSON.stringify(stale), 504],
+    [JSON.stringify({ ...stale, accepted: true }), 200],
+    [JSON.stringify({ ...stale, tx_id: 'fa'.repeat(32) }), 200],
+    ['{"submitted":true,' + JSON.stringify(stale).slice(1), 200],
+    [JSON.stringify({ ...stale, error: 'No transaction submitted.' }), 200],
+  ]) {
+    const { submit } = fixture();
+    const send = vi.fn(async () => new Response(text, { status }));
+    await expect(submit(send)).rejects.toMatchObject({ outcomeUnknown:true });
+    await expect(submit(send)).rejects.toThrow(/already in use/);
+    expect(send).toHaveBeenCalledOnce();
+  }
+});
+it('releases the input only after an exact no-dispatch reply', async () => {
+  const { submit, reviewed, chain } = fixture();
+  const send = vi.fn(async () => Response.json(stale));
+  await expect(submit(send)).rejects.toMatchObject({ message:stale.error, nodeVerdict:true });
+  expect(() => chain.assertAvailable(reviewed.transaction.inputs)).not.toThrow();
+  expect(send).toHaveBeenCalledOnce();
 });

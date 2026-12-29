@@ -204,3 +204,12 @@ describe('mixed Co-sign review', () => {
     expect(sessionSign).not.toHaveBeenCalled();
   });
 });
+
+it.each(['pending','spent','isSpent','reorged','evicted','replaced','unspent','isAccepted'])('refuses explicit %s conflicts on either the input or its nested node record', async flag => {
+  for (const nested of [false,true]) {
+    const current=rows();
+    const item=nested ? current[0].utxoEntry : current[0];
+    item[flag]=!['isAccepted','unspent'].includes(flag);
+    await expect(verifyCosignCoins(open(),{fetchImpl:localCoins(current)})).rejects.toThrow(/unspent coin/);
+  }
+});

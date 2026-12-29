@@ -39,7 +39,8 @@ function ReviewDraft({ id }) {
   if (funded) return <Navigate to={'/studio/w/' + funded} replace />;
   // A refresh after POST must restore the receipt instead of going back to
   // editable remix parameters. Recompilation only identifies the original lock.
-  const interrupted = Boolean(localStorage.getItem('covex:studio-funding:' + id));
+  let interrupted = true;
+  try { interrupted = localStorage.getItem('covex:studio-funding:' + id)!==null; } catch { /* Cannot rule out an earlier request. */ }
   const remix = isRemix(id) && !interrupted;
   if (remix && !review) return <RemixReview id={id} draft={draft} onReady={setReview} />;
   const compile = async () => {
@@ -55,7 +56,8 @@ function ReviewDraft({ id }) {
     <Link to="/build">Back to Build</Link>
     <h1>{draft.contract || 'Saved covenant'}</h1>
     {interrupted ? <p role="status">A funding request was recorded. Connect the original account and check the transaction. Do not send it again.</p> :
-      <p>Your original design stays saved. Funding opens Studio with an independent copy. Publishing requires separate approval.</p>}
+      <p>Your original design stays saved. You can design a copy before funding. Publishing requires separate approval.</p>}
+    {!interrupted && <Link className="ide-btn" to={'/studio/w/'+id}>Design a local copy</Link>}
     {readDraft(id)?.files?.['index.html'] && <button className="ide-btn" type="button" onClick={() => { try { exportDraft(id, draft); } catch { setError('Could not export this design. Check your saved files.'); } }}>Download saved design</button>}
     <details open={!review}><summary>Covenant source</summary><pre tabIndex={0}>{draft.source}</pre></details>
     {error && <p role="alert">{error}</p>}

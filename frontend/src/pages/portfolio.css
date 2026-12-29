@@ -15,7 +15,10 @@
 .cv-account-head a:first-child{color:var(--cv-second);border-color:var(--cv-border)}
 .cv-identity{background:var(--cv-base);padding:10px 18px;border:1px solid var(--cv-border);border-radius:14px;gap:0 12px}
 .cv-address{max-width:100%;gap:3px;flex-wrap:nowrap}
-.cv-address details{min-width:0}
+.cv-address-text,.cv-address details{min-width:0}
+.cv-address-caption{display:block;color:var(--cv-second);font-size:13px}
+.cv-address-text:has(details[open]) .cv-address-caption{display:none}
+.cv-address:has(.cv-address-caption) button{align-self:flex-end}
 .cv-address code{display:block;color:var(--cv-second);font-size:13px;overflow-wrap:anywhere;padding-block:5px 12px}
 .cv-address button,.cv-portfolio .cv-primary,.cv-portfolio .cv-text-action,.cv-portfolio summary,.cv-account-links a,.cv-account-pager button,.cv-remove{display:inline-flex;align-items:center;min-height:44px}
 .cv-portfolio summary{cursor:pointer;gap:10px;color:var(--cv-second);font-size:14px}
@@ -109,3 +112,13 @@ html body .cv-public .cv-address button {min-width:44px;margin:0!important}
   .cv-public .cv-address {gap:0}
   .cv-public .cv-address summary {gap:6px}
 }
+
+.cv-portfolio .pd-estimate summary {cursor:pointer;min-height:44px;padding-block:12px}
+
+/* Separate the read time, amount and refresh action on a public portfolio. */
+.cv-public .pd-estimate > p + p {margin-top:8px}
+.cv-public .pd-estimate strong {font-variant-numeric:tabular-nums;color:var(--cv-ink)}
+.cv-public .pd-estimate > p {text-wrap:pretty}
+.cv-public .cv-contract-id {margin-block:6px;line-height:1.55}
+.cv-public .cv-account-value {row-gap:2px}
+.cv-public [data-testid=address-history-row] > p {margin-top:6px}

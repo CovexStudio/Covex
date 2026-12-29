@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import './docsReading.css';
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LearnHero } from '../components/LearnShell.jsx';
+import CodeViewport from '../components/CodeViewport.jsx';
 import CopyButton from '../components/CopyButton';
 import { apiUrl } from '../lib/apiBase';
+import { syncHeaderScroll } from '../lib/scrollToHash.js';
 import {
   API_ENDPOINTS,
   API_GROUPS,
@@ -10,7 +13,9 @@ import {
   COMPILE_SAMPLE,
   EXPERIMENTAL_PATHS,
   LIVE_API_ORIGIN,
+  formatApiResponse,
   PUBLIC_API_PATHS,
+  WALLET_ACTIONS,
   WALLET_PROVIDER_METHODS,
   buildEndpointRequest,
   curlForEndpoint,
@@ -22,21 +27,14 @@ import { ExternalLink, Loader2, Play, Search } from '../lib/routeIcons.js';
 import { AGENT_API_BASE, AGENT_RULES, AGENT_STEPS, ARGENT_NOTE, SILVERLATEST_NOTE, SITE_DESIGN_NOTE } from '../lib/agentBrief.js';
 import './developersCraft.css';
 
+const consolePaths = PUBLIC_API_PATHS.map(endpointById).filter(item => item.group !== 'reports');
+
 const LAYER_ROWS = [
   ['Transport', AUTH_LAYERS.transport],
   ['Authentication', AUTH_LAYERS.authentication],
   ['Organization', AUTH_LAYERS.organization],
   ['Covenant', AUTH_LAYERS.covenant],
 ];
-
-function prettyBody(text) {
-  const raw = String(text || '');
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
-}
 
 function MethodBadge({ method }) {
   const get = method === 'GET';
@@ -51,6 +49,20 @@ function MethodBadge({ method }) {
   );
 }
 
+// A narrow console stacks the selected request below the entire list.
+// Preserve the current scroll position if the heading is already in view.
+function focusConsoleItem(item) {
+  if (!item?.isConnected) return;
+  item.focus({ preventScroll: true });
+  const row = item.closest('.api-detail > div') || item;
+  const { top, bottom } = row.getBoundingClientRect();
+  const inset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  if (top < inset || bottom > window.innerHeight) {
+    row.scrollIntoView({ block: 'start', behavior: 'instant' });
+    syncHeaderScroll(document);
+  }
+}
+
 export default function Developers() {
   const [selectedId, setSelectedId] = useState('GET /status');
   const [values, setValues] = useState({});
@@ -61,6 +73,8 @@ export default function Developers() {
   const [snippet, setSnippet] = useState('curl');
   const [health, setHealth] = useState(null);
   const abortRef = useRef(null);
+  const titleRef = useRef(null);
+  const chosenPath = useRef(null);
   const selected = endpointById(selectedId) || API_ENDPOINTS[0];
   const blocked = runDisabledReason(selected, values, { source });
   const request = buildEndpointRequest(selected, values);
@@ -72,7 +86,7 @@ export default function Developers() {
     const q = filter.trim().toLowerCase();
     return API_GROUPS.map((group) => ({
       ...group,
-      items: API_ENDPOINTS.filter((item) => {
+      items: consolePaths.filter((item) => {
         if (item.group !== group.id) return false;
         if (!q) return true;
         return `${item.id} ${item.summary}`.toLowerCase().includes(q);
@@ -80,10 +94,17 @@ export default function Developers() {
     })).filter((group) => group.id !== 'reports' && group.items.length > 0);
   }, [filter]);
 
+  function clearRequest() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusy(false);
+    setResult(null);
+  }
+
   async function run(endpoint, nextValues, nextSource, { follow } = {}) {
     const reason = runDisabledReason(endpoint, nextValues, { source: nextSource });
     if (reason) {
-      setResult({ ok: false, status: 0, ms: 0, body: reason });
+      setResult({ blocked: true, ok: false, status: 0, ms: 0, body: reason });
       return;
     }
     if (abortRef.current) abortRef.current.abort();
@@ -92,6 +113,13 @@ export default function Developers() {
     const built = buildEndpointRequest(endpoint, nextValues);
     const url = apiUrl(built.path);
     const started = performance.now();
+    const timeout = setTimeout(() => {
+      if (controller.signal.aborted || abortRef.current !== controller) return;
+      clearRequest();
+      setResult({ ok: false, status: 0, ms: Math.round(performance.now() - started),
+        body: 'No response within 30 seconds. Check the request and try again.' });
+    }, 30000);
+    if (endpoint.id === 'GET /status') setHealth(null);
     setBusy(true);
     setResult(null);
     try {
@@ -103,7 +131,7 @@ export default function Developers() {
       const response = await fetch(url, init);
       const text = await response.text();
       const ms = Math.round(performance.now() - started);
-      const pretty = prettyBody(text);
+      const pretty = formatApiResponse(text);
       const body = pretty.length > 80000 ? `${pretty.slice(0, 80000)}\ntruncated` : pretty;
       if (!controller.signal.aborted) {
         setResult({ ok: response.ok, status: response.status, ms, body });
@@ -120,7 +148,7 @@ export default function Developers() {
         if (follow) {
           requestAnimationFrame(() => {
             const node = document.querySelector('[data-api-response="1"]');
-            if (node) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            if (node && !controller.signal.aborted) node.scrollIntoView({ block: 'nearest', behavior: 'auto' });
           });
         }
       }
@@ -129,6 +157,7 @@ export default function Developers() {
       const ms = Math.round(performance.now() - started);
       setResult({ ok: false, status: 0, ms, body: error.message || 'The request did not complete.' });
     } finally {
+      clearTimeout(timeout);
       if (abortRef.current === controller) {
         abortRef.current = null;
         setBusy(false);
@@ -150,27 +179,35 @@ export default function Developers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function choose(id) {
-    abortRef.current?.abort();
+  useLayoutEffect(() => {
+    if (chosenPath.current) focusConsoleItem(titleRef.current);
+  }, [selectedId]);
+
+  function choose(id, button) {
+    chosenPath.current = button;
+    if (id === selectedId) focusConsoleItem(titleRef.current);
+    clearRequest();
     const next = endpointById(id) || API_ENDPOINTS[0];
     setSelectedId(id);
-    setResult(null);
+    // Opening a documentation entry must never mint a one-use challenge.
+    if (next.group === 'write') return;
     const reason = runDisabledReason(next, values, { source });
     if (!reason && next.method === 'GET') run(next, values, source);
   }
 
+  const onKey = useEffectEvent(event => {
+    if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!busy && !abortRef.current) run(selected, values, source, { follow: true });
+  });
   useEffect(() => {
-    const onKey = (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
-      event.preventDefault();
-      if (!busy) run(selected, values, source, { follow: true });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, selected, source, values]);
+    const listener = event => onKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   return (
-    <div className="pb-24 dev-page">
+    <div data-covex-document="developers" className="pb-24 dev-page">
       <LearnHero
         scrim={false}
         titleClass="text-white light:text-slate-900"
@@ -195,7 +232,7 @@ export default function Developers() {
               {health.network && health.network !== 'mainnet' ? `${health.network}, ` : ''}{health.commit}
             </span>
           ) : null}
-          <span className="inline-flex min-h-11 items-center text-[13px] text-[#8b919a]">{PUBLIC_API_PATHS.length} public paths</span>
+          <span className="inline-flex min-h-11 items-center text-[13px] text-[#8b919a]">{consolePaths.length} console paths</span>
         </div>
       </LearnHero>
 
@@ -205,7 +242,7 @@ export default function Developers() {
             <div className="dev-agent-head">
               <div>
                 <h2 className="dev-agent-title">How a covenant is built</h2>
-                <p className="dev-agent-lede">Compile, test and fund in Build. After the node accepts funding, design and publish in Studio. Review each wallet request before approving it.</p>
+                <p className="dev-agent-lede">Draft the interface locally in Studio. Compile, test and fund in Build. Publication requires verified funding and a separate signature. Review each wallet request before approving it.</p>
               </div>
             </div>
             <ol className="dev-agent-steps">
@@ -261,7 +298,8 @@ export default function Developers() {
                               type="button"
                               data-api-path={item.id}
                               aria-current={on ? 'true' : undefined}
-                              onClick={() => choose(item.id)}
+                              aria-controls="api-detail"
+                              onClick={(event) => choose(item.id, event.currentTarget)}
                               className={on ? 'api-path api-path-on' : 'api-path'}
                             >
                               <MethodBadge method={item.method} />
@@ -276,10 +314,23 @@ export default function Developers() {
               )}
             </aside>
 
-            <div className="api-detail min-w-0">
+            <div id="api-detail" className="api-detail min-w-0">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <MethodBadge method={selected.method} />
-                <h2 data-title-plain="1" className="min-w-0 font-mono text-[15px] font-semibold text-white">{selected.path}</h2>
+                <h2
+                  ref={titleRef}
+                  tabIndex={-1}
+                  data-title-plain="1"
+                  data-focus-fragment=""
+                  aria-label={selected.id}
+                  className="min-w-0 font-mono text-[15px] font-semibold text-white"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' || (event.shiftKey && event.key === 'Tab')) {
+                      event.preventDefault();
+                      focusConsoleItem(chosenPath.current);
+                    }
+                  }}
+                >{selected.path}</h2>
                 {EXPERIMENTAL_PATHS.includes(selected.id) ? (
                   <span className="text-[13px] text-amber-300">Experimental</span>
                 ) : null}
@@ -296,7 +347,11 @@ export default function Developers() {
                       </span>
                       <input
                         value={values[param.name] ?? param.default ?? ''}
-                        onChange={(event) => setValues((prev) => ({ ...prev, [param.name]: event.target.value }))}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          clearRequest();
+                          setValues(prev => ({ ...prev, [param.name]: value }));
+                        }}
                         placeholder={param.in === 'path' ? param.name : param.default || ''}
                         className="api-field"
                       />
@@ -312,7 +367,7 @@ export default function Developers() {
                   </span>
                   <textarea
                     value={source}
-                    onChange={(event) => setSource(event.target.value)}
+                    onChange={event => { clearRequest(); setSource(event.target.value); }}
                     rows={7}
                     spellCheck={false}
                     className="api-field"
@@ -341,7 +396,7 @@ export default function Developers() {
                     Open <ExternalLink size={13} />
                   </a>
                 ) : null}
-                {blocked ? <p className="text-[13px] text-[#f7f8fa]">{blocked}</p> : (
+                {blocked && !result?.blocked ? <p className="text-[13px] text-[#f7f8fa]">{blocked}</p> : (
                   <p className="min-w-0 flex-1 break-all font-mono text-[12px] text-[#f7f8fa]">{request.path}</p>
                 )}
                 <span className="hidden text-[12px] text-[#f7f8fa] sm:inline">Ctrl+Enter</span>
@@ -363,7 +418,7 @@ export default function Developers() {
                   </div>
                   <CopyButton value={snippet === 'fetch' ? fetchSnippet : curl} label={snippet === 'fetch' ? 'Copy fetch' : 'Copy curl'} text="Copy" />
                 </div>
-                <pre className="api-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-relaxed text-[#c5cad3]">{snippet === 'fetch' ? fetchSnippet : curl}</pre>
+                <CodeViewport label="Request example" className="api-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[13px] leading-relaxed text-[#c5cad3]">{snippet === 'fetch' ? fetchSnippet : curl}</CodeViewport>
               </div>
 
               <div className="mt-6">
@@ -371,19 +426,19 @@ export default function Developers() {
                   <p className="text-[13px] text-[#8b919a]">Response</p>
                   {result ? (
                     <p className={`font-mono text-[12px] ${result.ok ? 'text-[#49eacb]' : 'text-rose-300'}`}>
-                      {result.status || 'failed'}, {result.ms} ms
+                      {result.blocked ? 'No request sent' : `${result.status || 'failed'}, ${result.ms} ms`}
                     </p>
                   ) : (
                     <p className="font-mono text-[12px] text-[#f7f8fa]">{busy ? 'waiting' : 'idle'}</p>
                   )}
                 </div>
-                <pre
+                <CodeViewport label="API response"
                   data-api-response="1"
                   className="api-code max-h-[22rem] overflow-auto whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-[#f7f8fa]"
                 >
-                  {result ? result.body : 'Run a GET to see the live body.'}
-                </pre>
-                {result?.body ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
+                  {result ? result.body : blocked ? 'No request sent.' : (busy ? 'Waiting for a response…' : 'Select Run to see the response.')}
+                </CodeViewport>
+                {result?.body && !result.blocked ? <div className="mt-2 flex justify-end"><CopyButton value={result.body} label="Copy response" text="Copy" /></div> : null}
               </div>
             </div>
         </section>
@@ -407,23 +462,37 @@ export default function Developers() {
             Wallet <span className="text-kaspa-green light:text-teal-700">actions</span>
           </h2>
           <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
-            Every wallet method an integration requests must be shown for explicit review in Covex Wallet before signing. An API token cannot satisfy a covenant. Other https pages can load the wallet SDK from the wallet origin and call the same methods.
+            The Covex Wallet extension exposes <code>window.covex</code>. Run this example when a visitor selects Connect on your HTTPS page. The wallet asks for permission before sharing an account with a new application.
           </p>
-          <pre className="api-code mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`import { installCovexWallet } from "https://wallet.covex.studio/sdk.js";
-const covex = installCovexWallet();
-const accounts = await covex.requestAccounts();
-const receive = await covex.getReceiveAddress();`}</code></pre>
-          <ul className="mt-4">
-            {WALLET_PROVIDER_METHODS.map((method) => (
-              <li
-                key={method}
-                className="flex min-h-11 items-center justify-between gap-3 font-mono text-[13px] text-[#f7f8fa]"
-              >
-                {method}
-                <span className="text-[13px] text-[#8b919a]">Review</span>
-              </li>
+          <CodeViewport label="Wallet integration example" className="api-code api-wallet-example mt-4 overflow-x-auto text-[13px] leading-relaxed text-[#f7f8fa]"><code>{`async function connectWallet() {
+  const wallet = window.covex;
+  if (!wallet?.isCovex) {
+    throw new Error(
+      "Covex Wallet unavailable"
+    );
+  }
+  const accounts = await
+    wallet.requestAccounts();
+  if (!accounts.length) {
+    throw new Error(
+      "No account connected"
+    );
+  }
+  const address = await
+    wallet.getReceiveAddress();
+  return address;
+}`}</code></CodeViewport>
+          <p className="mt-5 text-[15px] leading-relaxed text-[#c5cad3]">
+            Reading a balance or receiving address does not authorize spending. Signatures and payments require a separate wallet review. If a payment reply is lost, check the wallet history before trying again.
+          </p>
+          <dl className="mt-5 divide-y divide-white/10">
+            {WALLET_PROVIDER_METHODS.map(key => (
+              <div key={key} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+                <dt className="font-mono text-[14px] text-[#f7f8fa]">{WALLET_ACTIONS[key].method}</dt>
+                <dd className="text-[15px] leading-relaxed text-[#c5cad3]">{WALLET_ACTIONS[key].description}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </section>
 
         <Link to="/sandbox" className="mt-10 inline-flex min-h-11 items-center text-sm font-semibold text-[#49eacb]">

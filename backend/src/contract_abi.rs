@@ -92,17 +92,27 @@ pub fn stable_contract_with(
         None
     } else {
         let walked = disassembler::disassemble(bytecode, true);
-        if walked.error.is_some() { None } else { Some(walked) }
+        if walked.error.is_some() {
+            None
+        } else {
+            Some(walked)
+        }
     };
     let (opcodes, opcodes_scope) = match &walked {
         Some(walked) => {
-            let scope = if entries.len() == 1 { "entry" } else { "contract" };
+            let scope = if entries.len() == 1 {
+                "entry"
+            } else {
+                "contract"
+            };
             (Value::Array(opcode_rows(&walked.tokens)), scope)
         }
         None => (Value::Null, "unavailable"),
     };
     let splits = if opcodes_scope == "contract" {
-        walked.as_ref().and_then(|walked| entry_splits(&entries, &walked.tokens))
+        walked
+            .as_ref()
+            .and_then(|walked| entry_splits(&entries, &walked.tokens))
     } else {
         None
     };
@@ -195,7 +205,10 @@ fn entry_splits(entries: &[Value], tokens: &[disassembler::Token]) -> Option<Vec
     let mut used = vec![false; tokens.len()];
     let mut rows = Vec::with_capacity(entries.len());
     for entry in entries {
-        let tag = entry.get("dispatch_tag").and_then(|value| value.as_str()).unwrap_or("");
+        let tag = entry
+            .get("dispatch_tag")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
         if tag.len() != 8 {
             return None;
         }
@@ -203,11 +216,11 @@ fn entry_splits(entries: &[Value], tokens: &[disassembler::Token]) -> Option<Vec
         if start >= end || end > tokens.len() {
             return None;
         }
-        for index in start..end {
-            if used[index] {
+        for taken in &mut used[start..end] {
+            if *taken {
                 return None;
             }
-            used[index] = true;
+            *taken = true;
         }
         rows.push(opcode_rows(&tokens[start..end]));
     }
@@ -230,10 +243,18 @@ fn find_branch(tokens: &[disassembler::Token], tag: &str) -> Option<(usize, usiz
 }
 
 fn is_dispatch(tokens: &[disassembler::Token], index: usize, tag: &str) -> bool {
-    let Some(dup) = tokens.get(index) else { return false };
-    let Some(push) = tokens.get(index + 1) else { return false };
-    let Some(equal) = tokens.get(index + 2) else { return false };
-    let Some(open) = tokens.get(index + 3) else { return false };
+    let Some(dup) = tokens.get(index) else {
+        return false;
+    };
+    let Some(push) = tokens.get(index + 1) else {
+        return false;
+    };
+    let Some(equal) = tokens.get(index + 2) else {
+        return false;
+    };
+    let Some(open) = tokens.get(index + 3) else {
+        return false;
+    };
     dup.opcode == 0x76
         && push.opcode == 0x04
         && push.data_hex.as_deref() == Some(tag)
@@ -352,7 +373,9 @@ fn entry_next_output(
         .and_then(|value| value.as_str())
         .unwrap_or("");
     if let (Some(source), true) = (opts.source, !entry_name.is_empty()) {
-        if let Some(next) = successor_from_source(source, entry_name, prefix, layout, opts.input_amount) {
+        if let Some(next) =
+            successor_from_source(source, entry_name, prefix, layout, opts.input_amount)
+        {
             plan["built"] = json!(true);
             plan["state_hex"] = json!(next.state_hex);
             plan["redeem_hex"] = json!(next.redeem_hex);
@@ -376,13 +399,19 @@ fn unlock_template(
     let Some(tag) = tag else {
         return Value::Null;
     };
-    if tag_in_tail != &Value::Bool(true) || redeem_hex.is_empty() || redeem_hex.len() % 2 != 0 {
+    if tag_in_tail != &Value::Bool(true)
+        || redeem_hex.is_empty()
+        || !redeem_hex.len().is_multiple_of(2)
+    {
         return Value::Null;
     }
     let mut args = Vec::new();
     if let Some(list) = entry.get("args").and_then(|value| value.as_array()) {
         for arg in list {
-            let type_name = arg.get("type").and_then(|value| value.as_str()).unwrap_or("");
+            let type_name = arg
+                .get("type")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
             if type_name == "sig" {
                 continue;
             }
@@ -495,7 +524,7 @@ fn decode_prefix_fields(
     let mut out = Vec::new();
     for (index, length) in prefix_lengths.iter().enumerate() {
         let size = *length as usize;
-        if size < 1 || size > 75 || at + 1 + size > raw.len() {
+        if !(1..=75).contains(&size) || at + 1 + size > raw.len() {
             return None;
         }
         if raw[at] as usize != size {
@@ -720,10 +749,9 @@ fn parse_int_add(
     let right = right.trim();
     let (name, delta) = if let Some(delta) = parse_int_literal(right) {
         (left, delta)
-    } else if let Some(delta) = parse_int_literal(left) {
-        (right, delta)
     } else {
-        return None;
+        let delta = parse_int_literal(left)?;
+        (right, delta)
     };
     let source = binds.get(name).map(String::as_str).unwrap_or(name);
     let field = current.iter().find(|item| item.name == source)?;
@@ -769,8 +797,11 @@ fn successor_amount(body: &str, input_amount: Option<u64>) -> Option<u64> {
     let input = input_amount?;
     let key = "tx.outputs[0].value";
     let at = body.find(key)?;
-    let after = body[at + key.len()..].trim_start().strip_prefix("==")?.trim_start();
-    let end = after.find(|ch: char| ch == ';' || ch == '\n').unwrap_or(after.len());
+    let after = body[at + key.len()..]
+        .trim_start()
+        .strip_prefix("==")?
+        .trim_start();
+    let end = after.find([';', '\n']).unwrap_or(after.len());
     let rhs = after[..end].trim();
     if let Some(value) = parse_int_literal(rhs) {
         return u64::try_from(value).ok();
@@ -790,12 +821,11 @@ fn successor_amount(body: &str, input_amount: Option<u64>) -> Option<u64> {
     Some(input - fee)
 }
 
-
 fn tag_in_hex(tail_hex: &str, tag: &str) -> bool {
     let mut start = 0usize;
     while let Some(found) = tail_hex[start..].find(tag) {
         let index = start + found;
-        if index % 2 == 0 {
+        if index.is_multiple_of(2) {
             return true;
         }
         start = index + 1;
@@ -809,10 +839,7 @@ fn hex_of(bytes: &[u8]) -> String {
 
 fn read_abi(abi: &Value) -> (Vec<Value>, Value, Option<&'static str>) {
     if let Some(list) = abi.get("abi").and_then(|v| v.as_array()) {
-        let entries = list
-            .iter()
-            .filter_map(flat_entry)
-            .collect::<Vec<_>>();
+        let entries = list.iter().filter_map(flat_entry).collect::<Vec<_>>();
         let state = abi
             .get("state_layout")
             .filter(|v| v.as_object().is_some_and(|o| !o.is_empty()))
@@ -833,7 +860,11 @@ fn read_abi(abi: &Value) -> (Vec<Value>, Value, Option<&'static str>) {
     let entries = node
         .get("entries")
         .and_then(|v| v.as_object())
-        .map(|map| map.iter().map(|(name, entry)| portable_entry(name, entry)).collect())
+        .map(|map| {
+            map.iter()
+                .map(|(name, entry)| portable_entry(name, entry))
+                .collect()
+        })
         .unwrap_or_default();
     (entries, state_layout(node), None)
 }
@@ -856,7 +887,11 @@ fn flat_entry(entry: &Value) -> Option<Value> {
 }
 
 fn flat_arg(arg: &Value) -> Option<Value> {
-    let name = arg.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let name = arg
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
     let type_name = arg
         .get("type_name")
         .and_then(|v| v.as_str())
@@ -889,7 +924,11 @@ fn portable_entry(name: &str, entry: &Value) -> Value {
 }
 
 fn portable_arg(arg: &Value) -> Value {
-    let name = arg.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let name = arg
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
     let type_name = match arg.get("type") {
         Some(Value::String(text)) => text.trim().to_string(),
         Some(node) => node
@@ -932,8 +971,8 @@ mod tests {
 
     fn fixture_bytes() -> Vec<u8> {
         vec![
-            118, 4, 240, 199, 98, 111, 135, 99, 117, 118, 130, 89, 159, 105, 117, 118, 1, 100,
-            159, 105, 117, 81, 103, 106, 104,
+            118, 4, 240, 199, 98, 111, 135, 99, 117, 118, 130, 89, 159, 105, 117, 118, 1, 100, 159,
+            105, 117, 81, 103, 106, 104,
         ]
     }
 
@@ -982,7 +1021,11 @@ mod tests {
             .unwrap()
             .iter()
             .any(|row| row["data_hex"] == "f0c7626f");
-        assert!(tagged, "the dispatch tag is a push in the redeem: {}", body["opcodes"]);
+        assert!(
+            tagged,
+            "the dispatch tag is a push in the redeem: {}",
+            body["opcodes"]
+        );
     }
 
     #[test]
@@ -992,9 +1035,8 @@ mod tests {
             "refund": {"dispatch_tag": "bbbb2222", "params": []}
         }));
         let script = [
-            0x76, 0x04, 0xaa, 0xaa, 0x11, 0x11, 0x87, 0x63, 0x51, 0x67,
-            0x76, 0x04, 0xbb, 0xbb, 0x22, 0x22, 0x87, 0x63, 0x52, 0x67,
-            0x6a, 0x68, 0x68,
+            0x76, 0x04, 0xaa, 0xaa, 0x11, 0x11, 0x87, 0x63, 0x51, 0x67, 0x76, 0x04, 0xbb, 0xbb,
+            0x22, 0x22, 0x87, 0x63, 0x52, 0x67, 0x6a, 0x68, 0x68,
         ];
         let body = stable_contract("silverscript", "Limit", &script, &abi, Some("aa20"));
         assert!(body.get("exec_verified").is_none());
@@ -1023,7 +1065,13 @@ mod tests {
             "pay": {"dispatch_tag": "aaaa1111", "params": []},
             "refund": {"dispatch_tag": "bbbb2222", "params": [{"name": "to", "type": {"kind": "bytes"}}]}
         }));
-        let body = stable_contract("silverscript", "Limit", &fixture_bytes(), &abi, Some("aa20"));
+        let body = stable_contract(
+            "silverscript",
+            "Limit",
+            &fixture_bytes(),
+            &abi,
+            Some("aa20"),
+        );
         assert_eq!(body["opcodes_scope"], "contract");
         assert!(body["entries"].as_array().unwrap().len() == 2);
         for entry in body["entries"].as_array().unwrap() {
@@ -1037,7 +1085,8 @@ mod tests {
         let mut abi = portable(json!({
             "step": {"dispatch_tag": "01020304", "params": []}
         }));
-        abi["contracts"]["Limit"]["runtime_state"]["fields"] = json!([{"name": "n", "type": "int"}]);
+        abi["contracts"]["Limit"]["runtime_state"]["fields"] =
+            json!([{"name": "n", "type": "int"}]);
         abi["contracts"]["Limit"]["compiled"]["state_span"] = json!({"offset": 2, "len": 8});
         let body = stable_contract("covex-dsl", "Limit", &fixture_bytes(), &abi, Some("aa20ff"));
         assert!(body["redeem_hex"].is_null());
@@ -1108,12 +1157,25 @@ mod tests {
         }));
         let body = stable_contract("silverscript", "Limit", &script, &abi, Some("aa20"));
         assert!(body.get("exec_verified").is_none());
-        let pay = body["entries"].as_array().unwrap().iter().find(|row| row["name"] == "pay").unwrap();
-        let refund = body["entries"].as_array().unwrap().iter().find(|row| row["name"] == "refund").unwrap();
+        let pay = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "pay")
+            .unwrap();
+        let refund = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "refund")
+            .unwrap();
         assert_unbuilt(&pay["next_output"]);
         assert_unbuilt(&refund["next_output"]);
         assert_eq!(pay["next_output"]["tail_hex"], hex_of(&tail));
-        assert_eq!(refund["next_output"]["tail_hex"], pay["next_output"]["tail_hex"]);
+        assert_eq!(
+            refund["next_output"]["tail_hex"],
+            pay["next_output"]["tail_hex"]
+        );
         assert_eq!(pay["next_output"]["state_hex"], hex_of(&state));
         assert_eq!(pay["next_output"]["prefix_lengths"], json!([8]));
         assert_eq!(pay["next_output"]["lock_hex"], "aa20");
@@ -1121,12 +1183,18 @@ mod tests {
         assert_eq!(refund["next_output"]["dispatch_tag"], "bbbb2222");
         assert_eq!(pay["next_output"]["tag_in_tail"], true);
         assert_eq!(refund["next_output"]["tag_in_tail"], true);
-        assert_ne!(pay["next_output"]["dispatch_tag"], refund["next_output"]["dispatch_tag"]);
+        assert_ne!(
+            pay["next_output"]["dispatch_tag"],
+            refund["next_output"]["dispatch_tag"]
+        );
     }
 
     #[test]
     fn a_span_that_misses_the_closer_leaves_the_next_output_empty() {
-        let script = prefixed(&[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], &[0x51]);
+        let script = prefixed(
+            &[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+            &[0x51],
+        );
         let mut abi = portable(json!({
             "spend": {"dispatch_tag": "f0c7626f", "params": []}
         }));
@@ -1140,7 +1208,9 @@ mod tests {
     #[test]
     fn a_matching_span_keeps_the_description_and_a_state_tag_is_not_in_the_tail() {
         let state = [0x04, 0xaa, 0xaa, 0x11, 0x11];
-        let tail = [0x76, 0x04, 0xbb, 0xbb, 0x22, 0x22, 0x87, 0x63, 0x52, 0x67, 0x6a, 0x68];
+        let tail = [
+            0x76, 0x04, 0xbb, 0xbb, 0x22, 0x22, 0x87, 0x63, 0x52, 0x67, 0x6a, 0x68,
+        ];
         let script = prefixed(&state, &tail);
         let mut abi = portable(json!({
             "pay": {"dispatch_tag": "aaaa1111", "params": []},
@@ -1148,20 +1218,36 @@ mod tests {
         }));
         abi["contracts"]["Limit"]["compiled"]["state_span"] = json!({"offset": 1, "len": 5});
         let body = stable_contract("silverscript", "Limit", &script, &abi, None);
-        let pay = body["entries"].as_array().unwrap().iter().find(|row| row["name"] == "pay").unwrap();
-        let refund = body["entries"].as_array().unwrap().iter().find(|row| row["name"] == "refund").unwrap();
+        let pay = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "pay")
+            .unwrap();
+        let refund = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "refund")
+            .unwrap();
         assert_unbuilt(&pay["next_output"]);
         assert_unbuilt(&refund["next_output"]);
         assert!(pay["next_output"]["lock_hex"].is_null());
         assert_eq!(pay["next_output"]["tag_in_tail"], false);
         assert_eq!(refund["next_output"]["tag_in_tail"], true);
         assert_eq!(pay["next_output"]["prefix_lengths"], json!([4]));
-        assert_eq!(pay["next_output"]["tail_hex"], refund["next_output"]["tail_hex"]);
+        assert_eq!(
+            pay["next_output"]["tail_hex"],
+            refund["next_output"]["tail_hex"]
+        );
     }
 
     #[test]
     fn a_dsl_prefix_and_an_unclosed_prefix_are_not_a_next_output() {
-        let script = prefixed(&[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], &[0x51]);
+        let script = prefixed(
+            &[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+            &[0x51],
+        );
         let abi = portable(json!({
             "spend": {"dispatch_tag": "f0c7626f", "params": []}
         }));
@@ -1179,7 +1265,9 @@ mod tests {
     #[test]
     fn an_unlock_template_keeps_a_typed_argument_empty_and_leaves_a_signature_out() {
         let state = [0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
-        let tail = [0x76, 0x04, 0xaa, 0xaa, 0x11, 0x11, 0x87, 0x63, 0x51, 0x67, 0x6a, 0x68];
+        let tail = [
+            0x76, 0x04, 0xaa, 0xaa, 0x11, 0x11, 0x87, 0x63, 0x51, 0x67, 0x6a, 0x68,
+        ];
         let script = prefixed(&state, &tail);
         let abi = portable(json!({
             "pay": {"dispatch_tag": "aaaa1111", "params": [
@@ -1194,7 +1282,9 @@ mod tests {
         assert_eq!(unlock["args"][0]["name"], "n");
         assert_eq!(unlock["args"][0]["type"], "int");
         assert_eq!(unlock["args"][0]["value"], "");
-        assert!(body["entries"][0]["next_output"].get("signature_script").is_none());
+        assert!(body["entries"][0]["next_output"]
+            .get("signature_script")
+            .is_none());
         let refused = portable(json!({
             "pay": {"dispatch_tag": "aaaa1111", "params": [
                 {"name": "flag", "type": {"kind": "bool"}}
@@ -1214,7 +1304,8 @@ mod tests {
             "advance": {"dispatch_tag": "aaaaaaaa", "params": []},
             "finish": {"dispatch_tag": "bbbbbbbb", "params": []}
         }));
-        abi["contracts"]["Limit"]["runtime_state"]["fields"] = json!([{"name": "n", "type": {"kind": "int"}}]);
+        abi["contracts"]["Limit"]["runtime_state"]["fields"] =
+            json!([{"name": "n", "type": {"kind": "int"}}]);
         abi["contracts"]["Limit"]["compiled"]["state_span"] = json!({"offset": 1, "len": 9});
         let source = r#"pragma silverscript ^0.1.0;
 contract Limit(int step) {
@@ -1258,10 +1349,19 @@ contract Limit(int step) {
         assert_eq!(plan["built"], true);
         assert_eq!(plan["amount"], "1000");
         assert_eq!(plan["amount_sompi"], 1000);
-        assert_eq!(plan["state_hex"], hex_of(&[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]));
+        assert_eq!(
+            plan["state_hex"],
+            hex_of(&[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+        );
         assert_eq!(plan["current_state_hex"], hex_of(&state));
         assert_eq!(plan["transaction_id"], "");
-        assert_eq!(plan["redeem_hex"], hex_of(&prefixed(&[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00], &tail)));
+        assert_eq!(
+            plan["redeem_hex"],
+            hex_of(&prefixed(
+                &[0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+                &tail
+            ))
+        );
         assert!(plan.get("exec_verified").is_none());
         assert!(plan.get("transaction").is_none());
         assert_eq!(finish["next_output"]["built"], false);
@@ -1273,7 +1373,10 @@ contract Limit(int step) {
     fn a_recorded_id_is_the_txid_and_index() {
         let tx = "ab".repeat(32);
         assert_eq!(recorded_covenant_id(&tx, 0), format!("{tx}:0"));
-        assert_eq!(recorded_covenant_id(&format!("{tx}:2"), 9), format!("{tx}:2"));
+        assert_eq!(
+            recorded_covenant_id(&format!("{tx}:2"), 9),
+            format!("{tx}:2")
+        );
         assert_eq!(recorded_covenant_id("not-an-id", 0), "");
         assert_eq!(recorded_covenant_id("", 1), "");
     }

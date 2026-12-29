@@ -6,6 +6,8 @@ import { newChatKey } from './crypto.js';
 
 const DB = 'covex-chat-keys';
 const STORE = 'keys';
+const MAX_MUTED = 500;
+const validPlayer = player => typeof player === 'string' && /^[a-f0-9]{64}$/.test(player);
 
 function openDb(idb = globalThis.indexedDB) {
   return new Promise((resolve, reject) => {
@@ -19,26 +21,54 @@ function openDb(idb = globalThis.indexedDB) {
 
 async function run(mode, fn, idb) {
   const db = await openDb(idb);
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const out = fn(t.objectStore(STORE));
-    t.oncomplete = () => { db.close(); resolve(out.result); };
-    t.onerror = () => { db.close(); reject(t.error); };
-  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, mode);
+      t.onerror = t.onabort = () => reject(t.error || new Error('Chat storage was interrupted.'));
+      const out = fn(t.objectStore(STORE), reject);
+      t.oncomplete = () => resolve(out.result);
+    });
+  } finally { db.close(); }
 }
 
 export function chatIdbStore(idb) {
+  const read = key => run('readonly', s => s.get(key), idb);
   return {
-    get: (k) => run('readonly', (s) => s.get(k), idb).then((v) => v || null),
+    get: async k => (await read(k)) ?? null,
+    readMutes: async key => muteSet(await read(key)),
     put: (k, v) => run('readwrite', (s) => s.put(v, k), idb),
     del: (k) => run('readwrite', (s) => s.delete(k), idb),
     keys: () => run('readonly', (s) => s.getAllKeys(), idb),
+    // Keep the whole edit inside a single transaction, including across tabs.
+    updateMutes: (key, edit) => run('readwrite', (s, reject) => {
+      const request = s.get(key);
+      const out = {};
+      request.onsuccess = () => {
+        try {
+          const { players, changed } = edit(request.result);
+          if (changed) s.put(players, key);
+          out.result = players;
+        } catch (error) { reject(error); }
+      };
+      return out;
+    }, idb),
   };
 }
 
 export function chatMemoryStore() {
   const m = new Map();
-  return { get: async (k) => m.get(k) || null, put: async (k, v) => { m.set(k, v); }, del: async (k) => { m.delete(k); }, keys: async () => [...m.keys()] };
+  return {
+    get: async (k) => m.get(k) ?? null,
+    readMutes: async key => muteSet(m.get(key)),
+    put: async (k, v) => { m.set(k, v); },
+    del: async (k) => { m.delete(k); },
+    keys: async () => [...m.keys()],
+    updateMutes: async (key, edit) => {
+      const { players, changed } = edit(m.get(key));
+      if (changed) m.set(key, [...players]);
+      return players;
+    },
+  };
 }
 
 export const keyId = (projectId, room, seat) => `${projectId}|k|${room}|${seat}`;
@@ -66,25 +96,56 @@ export async function forgetKey(store, projectId, room, seat) {
   await store.del(keyId(projectId, room, seat));
 }
 
-/** Every chat key of this event on this device: Map xonly -> secret. */
-export async function eventSecrets(store, projectId, room) {
+/** Only this account’s linked chat keys for the current room: Map xonly -> secret. */
+export async function eventSecrets(store, projectId, room, viewer) {
   const out = new Map();
+  if (!viewer) return out;
   for (const k of await store.keys()) {
     if (!String(k).startsWith(`${projectId}|k|${room}|`)) continue;
     const row = await store.get(k);
-    if (row?.xonly && row?.priv) out.set(row.xonly, row.priv);
+    if (row?.project===projectId && row?.room===room && row?.player===viewer && row.xonly && row.priv) out.set(row.xonly, row.priv);
   }
   return out;
 }
 
+function muteSet(value) {
+  const muted = new Set();
+  if (value === undefined) return muted;
+  if (!Array.isArray(value)) throw new Error('Could not read the saved mute list.');
+  for (const player of value) {
+    if (!validPlayer(player)) throw new Error('Could not read the saved mute list.');
+    muted.add(player);
+  }
+  return muted;
+}
+
 export async function mutedPlayers(store, projectId) {
-  const v = await store.get(muteId(projectId));
-  return new Set(Array.isArray(v) ? v : []);
+  const key = muteId(projectId);
+  if (store.readMutes) return store.readMutes(key);
+  return muteSet((await store.get(key)) ?? undefined);
 }
 
 export async function setMuted(store, projectId, player, on) {
-  const s = await mutedPlayers(store, projectId);
-  if (on) s.add(player); else s.delete(player);
-  await store.put(muteId(projectId), [...s].slice(-500));
-  return [...s];
+  if (!validPlayer(player)) throw new Error('Name the player by their wallet key.');
+  const key = muteId(projectId);
+  const edit = value => {
+    const muted = muteSet(value);
+    const changed = muted.has(player) !== Boolean(on);
+    if (changed && on && muted.size >= MAX_MUTED) {
+      throw new Error(`The mute list holds up to ${MAX_MUTED} players. Unmute someone before adding another player.`);
+    }
+    if (on) muted.add(player); else muted.delete(player);
+    return { players: [...muted], changed };
+  };
+  if (store.updateMutes) return store.updateMutes(key, edit);
+  // Adapters with only get/put must confirm what was actually retained.
+  const { players, changed } = edit((await store.get(key)) ?? undefined);
+  if (changed) {
+    await store.put(key, [...players]);
+    const saved = await store.get(key);
+    if (!Array.isArray(saved) || saved.length !== players.length || players.some((id, i) => saved[i] !== id)) {
+      throw new Error('Could not verify the saved mute list.');
+    }
+  }
+  return players;
 }

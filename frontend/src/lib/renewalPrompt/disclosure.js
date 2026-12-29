@@ -22,6 +22,7 @@
 //
 // Nothing here charges anyone. Hyphens only, never an em dash or en dash (strict byte gate).
 import { readRenewal, formatValiditySpan, RENEWAL_DUE } from '../paidStatus.js';
+import { readTierPrice, formatKasPrice } from '../tierQuote.js';
 
 /** The number, when the API served a finite non-negative one; null otherwise. */
 function money(v) {
@@ -35,14 +36,17 @@ function money(v) {
  */
 export function readQuote(served) {
   if (!served || typeof served !== 'object') return { kas: null, eur: null };
-  return { kas: money(served.price_kas), eur: money(served.price_eur) };
+  if ('priceKas' in served) {
+    return { kas: formatKasPrice(served.priceKas) === null ? null : served.priceKas, eur: money(served.priceEur) };
+  }
+  return { kas: readTierPrice(served).priceKas, eur: money(served.price_eur) };
 }
 
 /** A KAS amount for display: integers stay clean, fractional prices keep their decimals. */
 export function formatKas(kas) {
-  const n = money(kas);
+  const n = formatKasPrice(kas);
   if (n === null) return null;
-  if (!Number.isInteger(n)) return `${String(n)} KAS`;
+  if (n.includes('.')) return `${n} KAS`;
   const grouped = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   return `${grouped} KAS`;
 }
@@ -86,7 +90,7 @@ export function renewalDisclosure({ status = null, quote = null, treasuryAddress
   const due = renewal.state === RENEWAL_DUE;
   const tier = due ? renewal.tier : null;
   const { kas, eur } = readQuote(quote);
-  const payable = kas !== null && kas > 0;
+  const payable = kas !== null && !/^0+(?:\.0+)?$/.test(String(kas));
   const period = formatValiditySpan(status?.validity_secs);
   const address =
     typeof treasuryAddress === 'string' && ADDRESS_SHAPE.test(treasuryAddress.trim())

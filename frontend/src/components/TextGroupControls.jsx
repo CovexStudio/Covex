@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Trash2 } from '../lib/routeIcons.js';
 import { cleanText } from '../lib/siteDesign.js';
 
 function Choice({label, value, options, onChange}) {

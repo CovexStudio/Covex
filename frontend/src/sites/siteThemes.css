@@ -157,7 +157,7 @@
 .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4-cell, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-c4-cell { background: #0E0838; box-shadow: inset 0 5px 8px rgba(0,0,0,0.75), 0 1px 0 rgba(255,255,255,0.25); }
 .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-p1, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-p1 { background: radial-gradient(circle at 35% 30%, #FFF6C4 0, #FFD23F 28%, #E39B00 80%, #A96A00 100%); box-shadow: inset 0 -5px 0 rgba(0,0,0,0.22), inset 0 3px 0 rgba(255,255,255,0.4), 0 3px 6px rgba(0,0,0,0.5); }
 .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-p2, .cs-site.cs-site.cs-site[data-theme='connect4'] .cgp-p2 { background: radial-gradient(circle at 35% 30%, #FFC4CE 0, #FF3B5C 28%, #C8143A 80%, #8A0B26 100%); box-shadow: inset 0 -5px 0 rgba(0,0,0,0.22), inset 0 3px 0 rgba(255,255,255,0.35), 0 3px 6px rgba(0,0,0,0.5); }
-.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4 .cs-disc { animation: cs-c4-drop 620ms cubic-bezier(.33,0,.66,0) both, cs-c4-bounce 420ms 620ms cubic-bezier(.3,1.6,.6,1) both; }
+.cs-site.cs-site.cs-site[data-theme='connect4'] .cs-c4 .cs-disc { animation: cs-c4-drop 620ms cubic-bezier(.33,0,.66,0) both, cs-c4-bounce 420ms 620ms cubic-bezier(.3,1,.6,1) both; }
 @keyframes cs-c4-drop { from { transform: translateY(-640%); } to { transform: translateY(0); } }
 @keyframes cs-c4-bounce { 0% { transform: translateY(0); } 40% { transform: translateY(-14%); } 100% { transform: translateY(0); } }
 .cs-site.cs-site.cs-site[data-theme='connect4'] .cs-art-c4frame { fill: #2F5BFF; stroke: #8EA8FF; stroke-width: 3; filter: drop-shadow(0 14px 0 #1631A8); }

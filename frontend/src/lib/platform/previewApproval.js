@@ -41,7 +41,7 @@ export function previewApproval(display, options = {}) {
     if (!value) throw new Error('Declined in Studio.');
     current.signal.throwIfAborted();
     if (current !== live) throw new Error('The preview changed. Review the current plan.');
-    approvals.release(value.body, current.signal);
+    approvals.release(value.body, current.signal, value.signed_by === 'wallet' ? current.address : undefined);
     return value;
   }
   function answer(sheet, reply) {

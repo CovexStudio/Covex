@@ -46,12 +46,15 @@ export function prepareKeylessSpend(body, coins, walletXonly = '') {
 
   const byPoint = new Map();
   for (const c of coins) {
-    if (c?.unspent === false) continue;
+    if (c?.unspent !== true) continue;
     const txid = typeof c?.txid === 'string' ? c.txid.toLowerCase() : '';
     const idx = safeUint(c?.index);
     const val = uint64(c?.value);
     if (!HEX32.test(txid) || idx === null || idx > 0xffffffff || !val) continue;
-    byPoint.set(`${txid}:${idx}`, { txid, index: idx, value: val, covenant_id: c.covenant_id || '' });
+    const key = txid + ':' + idx;
+    if (byPoint.has(key)) return null;
+    byPoint.set(key, { txid, index: idx, value: val, covenant_id: c.covenant_id || '',
+      redeem: c.redeem_hex || '', script: c.script || c.script_public_key_hex || '' });
   }
   if (!byPoint.size) return null;
 
@@ -99,7 +102,18 @@ export function prepareKeylessSpend(body, coins, walletXonly = '') {
   const toOthers = rows.filter((r) => (!mine || r.spk !== mine) && !/^aa20/.test(r.spk)).reduce((s, r) => s + r.sompi, 0n);
   const movesFunds = outToWallets > 0n;
   const sources = matched.map((c) => ({ point: `${c.txid}:${c.index}`, amount: c.value, covenant: c.covenant_id }));
+  let approved;
+  try { approved = snapshot(body).id; } catch { return null; }
+  const inputs = matched.map(c => ({ ...c, value: String(c.value) }));
+  const binding = canonical({ approved, inputs, walletXonly });
   return {
+    binding,
+    recheck(nextBody, freshCoins, currentWallet) {
+      const current = prepareKeylessSpend(nextBody, freshCoins, currentWallet);
+      if (!current || current.binding !== binding) {
+        throw new Error('The event inputs or transaction changed. Start a new review.');
+      }
+    },
     summary: {
       rows, sources, fromWallet: 0n, networkFee, toOthers,
       coinsSpent: matched.length, outToWallets, movesFunds, keyless: true,
@@ -122,29 +136,31 @@ export function createEventDispatch({ now = Date.now, timeout = 120000, submit =
       return !!permit && valid(permit, signal);
     } catch { return false; }
   }
-  function release(body, signal) {
+  function release(body, signal, accountAddress) {
     signal.throwIfAborted();
     const { id, check } = snapshot(body);
     if (check) return;
     for (const [key, permit] of permits) if (!valid(permit, signal)) permits.delete(key);
     if (permits.size >= 8) permits.delete(permits.keys().next().value);
-    permits.set(id, { signal, started: now() });
+    permits.set(id, { signal, started: now(), accountAddress });
   }
   async function send({ body, check_only: checkOnly = false }, signal) {
     signal.throwIfAborted();
     if (typeof checkOnly !== 'boolean') throw new Error('Select whether to test or submit.');
     const { id, copy, check } = snapshot(body);
-    if (checkOnly) return submit({ ...copy, check_only: true }, { signal });
     const permit = permits.get(id);
+    // Only the top-level review can bind a receipt, never the frame's data.
+    const options = { signal, accountAddress: permit && valid(permit, signal) ? permit.accountAddress : undefined };
+    if (checkOnly) return submit({ ...copy, check_only: true }, options);
     if (check || !permit || !valid(permit, signal)) {
       throw new Error('No current approval matches this transaction. Review it again before submitting.');
     }
     // Consume before the first await. Repeating send cannot race the check.
     permits.delete(id);
-    await submit({ ...copy, check_only: true }, { signal });
+    await submit({ ...copy, check_only: true }, options);
     signal.throwIfAborted();
     if (!valid(permit, signal)) throw new Error('Approval expired during the check. Review the transaction again.');
-    return submit(copy, { signal });
+    return submit(copy, options);
   }
   return { release, hasPermit, send, clear: () => permits.clear() };
 }

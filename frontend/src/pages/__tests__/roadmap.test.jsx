@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
+import { evaluateGrant } from '../../lib/treasuryExample.js';
 import roadmap from '../../lib/roadmap.json';
+import GrantExample from '../../../research/GrantExample.jsx';
 import Roadmap from '../Roadmap.jsx';
 
 describe('public roadmap', () => {
@@ -13,6 +15,8 @@ describe('public roadmap', () => {
     expect(copy).toContain('Bigger picture');
     expect(copy).toContain('A verifiable program, or vProg');
     expect(html).not.toMatch(/vprog=|[Tt]ry the|grant example in Studio|type="checkbox"/);
+    expect(copy).toContain('local preview shows the layout with scripts off');
+    expect(copy).toContain('Rehearse participant actions with simulated responses');
     expect(copy).toContain('A home for every Kaspa covenant');
     expect(copy).toContain('Design before funding');
     expect(copy).toContain('HTML, CSS and JavaScript');
@@ -24,6 +28,10 @@ describe('public roadmap', () => {
     expect(html).toMatch(/<details[^>]*>[^]*data-research-only/);
     expect(html).toContain('href="/roadmap#bigger-picture"');
     expect(html).not.toContain('fictional credits');
+    const prototype = html.match(/Kaspa prototype<\/a> we reviewed\s+on <time dateTime="([^"]+)"/);
+    const footer = html.match(/Reviewed <time dateTime="([^"]+)"/);
+    expect(prototype?.[1]).toEqual(roadmap.reviewed);
+    expect(footer?.[1]).toEqual(roadmap.reviewed);
     expect(html).toContain(roadmap.reviewed);
     expect(roadmap.tracks).toHaveLength(6);
     for (const track of roadmap.tracks) {
@@ -38,10 +46,24 @@ describe('public roadmap', () => {
     expect(html).toContain('h-display');
   });
   it('registers the public entry points', () => {
-    for (const file of ['App.jsx', 'components/LearnMenu.jsx', 'pages/Developers.jsx', 'pages/Readme.jsx',
-      'components/learn/LearnNav.jsx', 'lib/shareCards.js', '../public/sitemap.xml']) {
+    for (const file of ['App.jsx', 'components/LearnMenu.jsx', 'pages/Developers.jsx', 'pages/OpcodeCookbook.jsx',
+      'pages/studio-ide/IdePicker.jsx', 'pages/Readme.jsx', 'components/learn/LearnNav.jsx', 'lib/shareCards.js', '../public/sitemap.xml']) {
       expect(readFileSync(new URL('../../' + file, import.meta.url), 'utf8')).toContain('/roadmap');
     }
+  });
+  for (const processed of [false, true]) {
+    it.each([0,1,2,3,4,5,6,7])('checks reviewer mask %i, processed=' + processed, mask => {
+      const votes = ['Mira', 'Leo', 'Kai'].filter((_, bit) => mask & (1 << bit));
+      const ok = !processed && [3,5,6,7].includes(mask);
+      const result = evaluateGrant(votes, processed);
+      expect(result.accepted).toBe(ok);
+      expect(result.available).toBe(processed || ok ? 750 : 1000);
+      expect(result.available + result.reserved).toBe(1000);
+      if (processed) expect(result.outcome).toBe('Replay blocked');
+    });
+  }
+  it('counts unique eligible reviewers only', () => {
+    expect(evaluateGrant(['Leo', 'Leo', 'unrecognized'], false).accepted).toBe(false);
   });
 });
 
@@ -120,4 +142,56 @@ describe('public lesson links', () => {
     expect(ambiguous).toContain('href="/roadmap?area=foundation#review"');
   });
 
+  it('only reads four fictional choices from the current history entry', () => {
+    const offline = mask => renderToStaticMarkup(
+      <MemoryRouter initialEntries={[{pathname:'/grant',state:{roadmapGrant:mask}}]}><GrantExample/></MemoryRouter>,
+    );
+    for (let mask = 0; mask < 16; mask++) {
+      expect(render('', {roadmapGrant:mask})).not.toMatch(/Approved locally|Replay blocked|Approval pending/);
+      const html = offline(mask);
+      expect(html).toContain(mask >= 8 ? 'Replay blocked' : [3,5,6,7].includes(mask) ? 'Approved locally' : 'Approval pending');
+    }
+    for (const mask of [-1, 16, '9', 2.5, null, {}, [8]]) {
+      expect(offline(mask)).toContain('Approved locally');
+    }
+  });
+
+  it('distinguishes the native and visual editors and a fresh Studio sample', () => {
+    const html = render('');
+    expect(html).toMatch(/SilverScript[^<]*<a [^>]+>Build<\/a>/);
+    expect(html).toContain('>Logic Studio</a>');
+    expect(html).toContain('id="bigger-picture"');
+    expect(html).not.toMatch(/grant example in Studio|[?]vprog=/);
+  });
+});
+
+it('OP3b stale editorial claims cannot grant unsupported byte operations', async () => {
+  const original = { ...roadmap };
+  try {
+    roadmap.policy_input = true;
+    roadmap.reviewed = '2024-01-01';
+    roadmap.tracks = roadmap.tracks.map(item => item.id === 'scripting'
+      ? { ...item, reviewed:roadmap.reviewed, status:'Unsupported instructions enabled for spending' }
+      : item);
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={['/roadmap?area=scripting&opcode=OpFieldDefine#review']}><Roadmap/></MemoryRouter>,
+    );
+    expect(html).toContain('Unsupported instructions enabled for spending');
+    expect(html).toContain('Source reviewed ' + roadmap.reviewed);
+    expect(html).toContain('unavailable for spending');
+    expect(html).not.toMatch(/<(button|form)\b/);
+
+    const { assertOpcodeOperation, opcodeReadiness } = await import('../../lib/opcodePolicy.js');
+    for (const {byte} of roadmap.opcodes) {
+      expect(opcodeReadiness(Number(byte),'inspect').allowed).toBe(true);
+      for (const operation of ['author','compile','execute','publish','fund','sign','spend','recover']) {
+        expect(opcodeReadiness(Number(byte), operation).allowed).toBe(false);
+        expect(() => assertOpcodeOperation(byte.slice(2), {
+          operation, network:'mainnet', enabled:true, policy_input:true,
+        })).toThrow(/Unsupported Kaspa opcode/);
+      }
+    }
+  } finally {
+    Object.assign(roadmap,original);
+  }
 });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Copy, Download, Maximize, GitFork, ScanLine, ArrowUpRight, FileCode2, ChevronUp, ChevronDown } from '../../lib/routeIcons.js';
 import { listOpcodes, listingText } from '../../lib/opcodeListing.js';
 import { tokenizeLine, scriptChecks, utcText } from '../../lib/platform/eventDetails.js';
 import EventProtection from './EventProtection.jsx';
@@ -257,15 +257,14 @@ export default function PublishedSource({project,d,legacy,view='full'}){
     <div key={tab} role="tabpanel" id={scope+'-content'} aria-labelledby={scope+'-tab'+tab} className="psrc-pane">
       {contracts.length>1&&[1,2,3,5,7].includes(tab)&&<label>Contract<select value={choice} onChange={e=>choose(Number(e.target.value))}>{contracts.map((item,i)=><option value={i} key={i}>{item.name}</option>)}</select></label>}
       {tab===0&&<>
-        <h4>{d?.name||shortName}</h4>
+        <h4>{project ? <>Creator title <bdi>{d?.name||shortName}</bdi></> : d?.name||shortName}</h4>
         <p>{project?'Inspect the recorded rules and interface separately. Kaspa checks the spending script. The interface controls how an action is presented.':ev.why}</p>
         {project&&facts([['Published revision',d.revision],['Contracts',contracts.length],['Interface files',ev.why||ev.files.length],['Creator signature',check(ev.proof)]])}
         <div className="psrc-actions">
           {ev.files.length>0&&<button disabled={busy} onClick={()=>filesFor('zip')}><Download/>Download application</button>}
           <a href="/studio?pick=1" target="_blank" rel="noopener">Open Studio <ArrowUpRight/></a>
         </div>
-        {project&&!overviewOnly&&!problem&&<small>Remix opens an independent copy in Build.</small>}
-        {project&&ev.files.length>0&&<small>The ZIP preserves public code and assets. It does not include signing material or hosted services.</small>}
+        {project&&<small>Open Studio takes you to your local projects.{ev.files.length>0?' The ZIP contains public code and assets. Signing material and hosted services are excluded.':''}</small>}
         {project&&<EventProtection key={project.id+':'+project.revision} project={project} evidence={ev} save={save}/>}
         {revisions.length>0&&<details><summary>Publication history</summary>
           {revisions.map((r,i)=><div key={i} className="psrc-step">{utcText(r.at)}<br/>{r.kind} {r.version??r.rev}<code>{r.digest}</code></div>)}

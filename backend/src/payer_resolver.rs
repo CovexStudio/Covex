@@ -168,12 +168,15 @@ pub fn parse_payload(body: &str) -> Option<String> {
 
 /// Ask the index who funded `tx_id`. `Err` is a NORMAL outcome (the index is allowed to be
 /// down); the caller leaves the payment pending and retries after [`resolve_backoff`].
+#[cfg(test)]
 pub async fn resolve_payer(
     http: &reqwest::Client,
     base: &str,
     tx_id: &str,
 ) -> Result<String, String> {
-    resolve_payer_and_payload(http, base, tx_id).await.map(|(payer, _)| payer)
+    resolve_payer_and_payload(http, base, tx_id)
+        .await
+        .map(|(payer, _)| payer)
 }
 
 /// [`resolve_payer`] plus the transaction payload, from one index read.
@@ -374,8 +377,14 @@ mod tests {
         doc["payload"] = serde_json::json!("");
         assert_eq!(parse_payload(&doc.to_string()), None, "empty payload");
         doc["payload"] = serde_json::json!("636F766578");
-        assert_eq!(parse_payload(&doc.to_string()).as_deref(), Some("636f766578"));
-        assert!(parse_payer(&doc.to_string(), TX).is_ok(), "a payload never breaks the payer");
+        assert_eq!(
+            parse_payload(&doc.to_string()).as_deref(),
+            Some("636f766578")
+        );
+        assert!(
+            parse_payer(&doc.to_string(), TX).is_ok(),
+            "a payload never breaks the payer"
+        );
         doc["payload"] = serde_json::json!("zz");
         assert_eq!(parse_payload(&doc.to_string()), None, "not hex");
     }

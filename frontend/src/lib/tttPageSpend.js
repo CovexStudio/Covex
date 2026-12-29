@@ -8,7 +8,7 @@ import {
   p2shScriptHex, p2shAddress, signatureScript, hopWitness, claimWitness,
   decodeTttRedeem, winnerSompi, feeSompi, deadlineDaa, waitingKey,
 } from './tttMachine.js';
-import { decodeState, liveAmount } from './tttPacked.js';
+import { decodeState, liveAmount, PHASE } from './tttPacked.js';
 import { refuseTttFunding } from './tttFence.js';
 
 export { restTransaction, signaturesFromWallet, walletTxJson };
@@ -199,10 +199,46 @@ export function planSeatHouse({ utxos, fromAddress, covenant, redeemHex, xKey, n
   };
 }
 
+// Display KAS can lose sompi even for a stake below MAX_SAFE_INTEGER.
+// Bind legacy exits to the state in the locking redeem and one exact UTXO.
+export async function verifiedGridCoin(match, readUtxos) {
+  const { state, stateBytes, redeem } = decodeTttRedeem(match.redeemHex);
+  const address = p2shAddress(redeem);
+  const scriptHex = p2shScriptHex(redeem);
+  const txid = String(match.deployTx || '').toLowerCase();
+  if (state.phase !== PHASE.LIVE || !/^[0-9a-f]{64}$/.test(txid)
+    || bytesToHex(stateBytes) !== match.stateHex || scriptHex !== match.scriptHex
+    || (match.hostP2sh && match.hostP2sh !== address)) {
+    throw new Error('The saved grid does not match its lock. Refresh the table before signing.');
+  }
+  const amount = liveAmount(state);
+  const rows = await readUtxos(address, 'mainnet', undefined, { fallback: false });
+  const coins = Array.isArray(rows) ? rows.filter(row => row?.txid === txid && row.index === 0) : [];
+  const coin = coins[0];
+  if (coins.length !== 1 || coin.reorged || coin.isCoinbase || coin.scriptHex !== scriptHex
+    || amount <= 0n || coin.amountSompi !== String(amount)) {
+    throw new Error('The exact grid output could not be verified. Refresh the table before signing.');
+  }
+  return { txid, index: 0, amount, scriptHex };
+}
+
+function exitState(current, covenant) {
+  const decoded = decodeTttRedeem(current);
+  const amount = covenant?.amount;
+  if (decoded.state.phase !== PHASE.LIVE || liveAmount(decoded.state).toString() !== String(amount)
+    || (typeof amount === 'number' && !Number.isSafeInteger(amount))) {
+    throw new Error('The grid amount does not match the locked state.');
+  }
+  if (p2shScriptHex(current) !== covenant.scriptHex) {
+    throw new Error('The grid script does not match the locked state.');
+  }
+  return decoded;
+}
+
 export function planMove({ fromAddress, covenant, redeemHex, cell, nowDaa }) {
   const payer = payerOf(fromAddress);
   const current = hexToBytes(redeemHex);
-  const moved = redeemAfterMove(decodeTttRedeem(current).stateBytes, cell, nowDaa);
+  const moved = redeemAfterMove(exitState(current, covenant).stateBytes, cell, nowDaa);
   const sig = signatureScript(current, hopWitness(moved.applied.state));
   return {
     inputs: [p2shInput(covenant, sig)],
@@ -229,7 +265,7 @@ export function planMove({ fromAddress, covenant, redeemHex, cell, nowDaa }) {
 export function planClaim({ utxos, fromAddress, covenant, redeemHex, nowDaa }) {
   const payer = payerOf(fromAddress);
   const current = hexToBytes(redeemHex);
-  const decoded = decodeTttRedeem(current);
+  const decoded = exitState(current, covenant);
   const state = decoded.state;
   const house = redeemHouseAfterClaim(decoded.stateBytes, nowDaa);
   const win = winnerSompi(state.stakeSompi);

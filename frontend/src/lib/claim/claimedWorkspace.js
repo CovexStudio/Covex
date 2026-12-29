@@ -4,6 +4,7 @@
 // in a fresh browser or on a direct visit. Only the recorded claimer may open it for editing: a
 // claim with no claimer, no connected wallet, or another wallet connected never becomes a workspace.
 // Public data only: never a key, never a signature.
+import { claimPoint } from './claimOutput.js';
 import { buildStateFromClaim } from './claimToBuild.js';
 import { readHandoff } from './publishHandoff.js';
 import { readMine, saveMine, artifactFrom } from '../platform/myCovenants.js';
@@ -17,7 +18,7 @@ function idsOf(body, c, h) {
   return [body?.covenant_id, c?.covenant_id, c?.script_hash, c?.latest_script_hash, body?.latest_script_hash,
     h?.covenant_id, h?.script_hash, h?.coin?.tx_id, h?.genesis_tx_id,
     c?.latest_coin?.tx_id, c?.latest_coin?.txid, c?.coin_at_claim?.tx_id, c?.coin_at_claim?.txid,
-    ...(Array.isArray(body?.coins) ? body.coins.map((x) => x?.tx_id || x?.txid) : [])]
+  ]
     .map(low).filter((x) => HEX64.test(x));
 }
 
@@ -30,10 +31,7 @@ function entryFrom({ body, c, got, claimer }) {
   const h = got.handoff;
   const coinTx = low(h.coin?.tx_id);
   if (!HEX64.test(coinTx)) return null;
-  const rec = [c?.latest_coin, c?.coin_at_claim, ...(Array.isArray(body?.coins) ? body.coins : [])]
-    .find((x) => x && low(x.tx_id || x.txid) === coinTx && x.value_sompi != null);
-  const index = Number(h.coin?.index ?? 0);
-  if (!Number.isSafeInteger(index) || index < 0) return null;
+  const { index, value_sompi: sompi } = got.output;
   const redeem = low(h.coin?.redeem_hex || h.redeem_hex);
   return {
     covenant_id: HEX64.test(low(h.covenant_id)) ? low(h.covenant_id) : '',
@@ -44,7 +42,7 @@ function entryFrom({ body, c, got, claimer }) {
     source: got.source,
     constructor_args: Array.isArray(h.constructor_args) ? h.constructor_args : [],
     artifact: artifactFrom({ script_hex: redeem, contract_name: got.contract || h.contract }, got.contract || ''),
-    sompi: rec ? String(rec.value_sompi) : '',
+    sompi,
     owner: addr(claimer),
     claimed: true,
   };
@@ -76,8 +74,9 @@ export function mineFromClaimedHandoff(h, { me = '', cid = '' } = {}) {
   const source = typeof h.source === 'string' ? h.source : '';
   const coinTx = low(h.coin?.tx_id);
   if (!source.trim() || !HEX64.test(coinTx)) return null;
-  const index = Number(h.coin?.index ?? 0);
-  if (!Number.isSafeInteger(index) || index < 0) return null;
+  const point = claimPoint(h.coin);
+  if (!point) return null;
+  const { index } = point;
   return {
     covenant_id: HEX64.test(low(h.covenant_id)) ? low(h.covenant_id) : '',
     txid: coinTx,

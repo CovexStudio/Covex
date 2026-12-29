@@ -2,7 +2,7 @@
 // explain an ordinary VM result, never grant permission or replace it.
 import { normalizeScriptHex } from './kaspaScript.js';
 import { disassemble } from './scriptBench.js';
-import { isRawRedeemHex, resolveKaspaScript } from './opcodeScript.js';
+import { isRawRedeemHex, decodeKaspaScript } from './opcodeScript.js';
 
 export const MAX_VISITS=256;
 const inRange=(n,limit)=>Number.isInteger(n)&&n>=0&&n<=limit;
@@ -111,14 +111,14 @@ function rawPositions(source,redeem,ops){
     if(offsets.length!==redeem.length)return [];
     for(const op of ops)spans.push([offsets[op.offset*2],offsets[(op.offset+op.length)*2-1]+1]);
   }else{
-    if(resolveKaspaScript(text).hex!==redeem)return [];
+    if(decodeKaspaScript(text).hex!==redeem)return [];
     const token=/[\s,]+|\/\/[^\n]*|#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^>\n]*>|0[xX][0-9a-fA-F]+|-?\d+|[A-Za-z_][A-Za-z0-9_]*|./g;
     let i=0;
     for(const match of text.matchAll(token)){
       const word=match[0];
       if(/^[\s,#]/.test(word)||word.startsWith('//'))continue;
       // Preserve assembly interpretation of a bare number or a data push.
-      if(!ops[i]||resolveKaspaScript(word+' // token').hex!==ops[i].hex)return [];
+      if(!ops[i]||decodeKaspaScript(word+' // token').hex!==ops[i].hex)return [];
       spans.push([match.index,match.index+word.length]);
       i++;
     }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { homePath } from './operator-paths.mjs';
 import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { schnorr } from '@noble/curves/secp256k1';
@@ -14,7 +15,7 @@ import { signPersonalMessage } from '../src/wallet/core/signMessage.js';
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const WALLET_PATH = '/home/kasparov/.kaspa-wallets/agent-mainnet.json';
+const WALLET_PATH = homePath('.kaspa-wallets/agent-mainnet.json');
 const SPARE = 5n * 100_000_000n;
 const FIELDS = ['name','description','fee_percent','pot_return_percent','reusable','allow_topups','custom_ui_code','theme','puck_data','disclosure','surface','resolution_mode','custom_oracle_key','game_type'];
 
@@ -213,9 +214,9 @@ async function main() {
   const redeemHex = bytesToHex(redeem);
   const kit = publicKit(terms, board);
   if (redeem.length > 10000) throw new Error(`lucky redeem ${redeem.length} too large`);
-  writeFileSync('/home/kasparov/.kaspa-wallets/lucky-kaspian.secret', `${bytesToHex(secret)}\n`, { mode: 0o600 });
-  chmodSync('/home/kasparov/.kaspa-wallets/lucky-kaspian.secret', 0o600);
-  writeFileSync('/home/kasparov/.kaspa-wallets/lucky-kaspian.kit.json', `${JSON.stringify({ kit, p2sh: p2shAddress(redeem), redeemBytes: redeem.length }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(homePath('.kaspa-wallets/lucky-kaspian.secret'), `${bytesToHex(secret)}\n`, { mode: 0o600 });
+  chmodSync(homePath('.kaspa-wallets/lucky-kaspian.secret'), 0o600);
+  writeFileSync(homePath('.kaspa-wallets/lucky-kaspian.kit.json'), `${JSON.stringify({ kit, p2sh: p2shAddress(redeem), redeemBytes: redeem.length }, null, 2)}\n`, { mode: 0o600 });
 
   const luckyPrep = await api('/covenant/p2sh/prepare-deploy', {
     method: 'POST',

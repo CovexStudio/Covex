@@ -23,26 +23,37 @@ function tokenize(src) {
   const re = /\s*(?:(\d+(?:\.\d+)?)|([A-Za-z_][\w.]*)|(.))/gy;
   let m;
   while (re.lastIndex < src.length && (m = re.exec(src))) {
-    if (m[1] !== undefined) out.push({ t: 'n', v: Number(m[1]) });
+    if (m[1] !== undefined) out.push({ t: 'n', v: m[1] });
     else if (m[2] !== undefined) out.push({ t: 'id', v: m[2] });
     else if (m[3] !== undefined && m[3].trim()) out.push({ t: 'op', v: m[3] });
   }
   return out;
 }
 
-// A linear form: { k: constant, terms: Map(name -> coefficient) }.
-const lin = (k = 0, terms = new Map()) => ({ k, terms });
+// Use a bounded fixed-point representation for symbolic simplification. If
+// an operation cannot be expressed exactly, read its original expression.
+const SCALE = 10n ** 18n;
+function decimal(literal) {
+  const [whole, fraction = ''] = literal.split('.');
+  if (whole.length > 32 || fraction.length > 18) throw new Error('long literal');
+  return BigInt(whole) * SCALE + BigInt(fraction.padEnd(18, '0'));
+}
+function divideExact(n, d) {
+  if (!d || n % d !== 0n) throw new Error('keep the exact division');
+  return n / d;
+}
+const lin = (k = 0n, terms = new Map()) => ({ k, terms });
 const isConst = (a) => a.terms.size === 0;
-function add(a, b, s = 1) {
+function add(a, b, s) {
   const terms = new Map(a.terms);
-  for (const [n, c] of b.terms) terms.set(n, (terms.get(n) || 0) + s * c);
-  for (const [n, c] of terms) if (Math.abs(c) < 1e-12) terms.delete(n);
+  for (const [n, c] of b.terms) terms.set(n, (terms.get(n) || 0n) + s * c);
+  for (const [n, c] of terms) if (c === 0n) terms.delete(n);
   return lin(a.k + s * b.k, terms);
 }
-function scale(a, f) {
+function scale(a, f, divisor = SCALE) {
   const terms = new Map();
-  for (const [n, c] of a.terms) terms.set(n, c * f);
-  return lin(a.k * f, terms);
+  for (const [n, c] of a.terms) terms.set(n, divideExact(c * f, divisor));
+  return lin(divideExact(a.k * f, divisor), terms);
 }
 
 function parse(src) {
@@ -53,7 +64,7 @@ function parse(src) {
     let a = term();
     while (peek() && peek().t === 'op' && (peek().v === '+' || peek().v === '-')) {
       const op = toks[i++].v;
-      a = add(a, term(), op === '-' ? -1 : 1);
+      a = add(a, term(), op === '-' ? -1n : 1n);
     }
     return a;
   };
@@ -67,8 +78,8 @@ function parse(src) {
         else if (isConst(a)) a = scale(b, a.k);
         else throw new Error('not linear');
       } else {
-        if (!isConst(b) || b.k === 0) throw new Error('not linear');
-        a = scale(a, 1 / b.k);
+        if (!isConst(b) || b.k === 0n) throw new Error('not linear');
+        a = scale(a, SCALE, b.k);
       }
     }
     return a;
@@ -76,9 +87,9 @@ function parse(src) {
   const factor = () => {
     const t = toks[i++];
     if (!t) throw new Error('end');
-    if (t.t === 'n') return lin(t.v);
-    if (t.t === 'id') return lin(0, new Map([[t.v, 1]]));
-    if (t.v === '-') return scale(factor(), -1);
+    if (t.t === 'n') return lin(decimal(t.v));
+    if (t.t === 'id') return lin(0n, new Map([[t.v, SCALE]]));
+    if (t.v === '-') return scale(factor(), -SCALE);
     if (t.v === '(') { const a = expr(); if (!peek() || peek().v !== ')') throw new Error('paren'); i++; return a; }
     throw new Error('token');
   };
@@ -117,7 +128,7 @@ function parseAst(src) {
   return out;
 }
 
-const isNum = (n, v) => n && n.k === 'n' && n.v === v;
+const isNum = (n, v) => n && n.k === 'n' && n.v === String(v);
 const isBpsName = (n) => n && n.k === 'id' && /bps$/i.test(n.v.replace(/^state\./, ''));
 function factors(n, sign = 1, out = []) {
   if (n.k === '*') { factors(n.a, sign, out); factors(n.b, sign, out); }
@@ -128,7 +139,7 @@ function factors(n, sign = 1, out = []) {
 const RATE_WORDS = { 1: '', 2: 'twice ', 3: 'three times ', 4: 'four times ' };
 
 function speak(n, top = false) {
-  if (n.k === 'n') return num(n.v);
+  if (n.k === 'n') return n.v;
   if (n.k === 'id') return nameWords(n.v);
   if (n.k === 'neg') return 'minus ' + speak(n.a);
   if (n.k === '+' || n.k === '-') {
@@ -143,7 +154,7 @@ function speak(n, top = false) {
     const rest = tp.filter((f) => f !== bps);
     const consts = rest.filter((f) => f.n.k === 'n');
     const names = rest.filter((f) => f.n.k !== 'n');
-    const mult = consts.reduce((m, f) => m * f.n.v, 1);
+    const mult = consts.reduce((m, f) => /^[1-4]$/.test(f.n.v) ? m * BigInt(f.n.v) : 0n, 1n);
     if (names.length >= 1 && RATE_WORDS[mult] !== undefined) {
       const base = names.map((f) => speak(f.n)).join(' times ');
       const rate = bps.n.v.replace(/^state\./, '').replace(/_/g, ' ');
@@ -160,16 +171,17 @@ function plainNonlinear(src) {
 }
 
 function num(n) {
-  const r = Math.round(n * 10000) / 10000;
-  return Number.isInteger(r) ? String(r) : String(r).replace(/0+$/, '');
+  const digits = (n % SCALE).toString().padStart(18, '0').replace(/0+$/, '');
+  return String(n / SCALE) + (digits ? '.' + digits : '');
 }
 
+const magnitude = (n) => n < 0n ? -n : n;
 function termText(name, c) {
   const who = nameWords(name);
-  const a = Math.abs(c);
-  if (Math.abs(a - 1) < 1e-12) return who;
-  if (Number.isInteger(a) && a <= 10) return (a === 2 ? 'twice ' : a + ' times ') + who;
-  return num(a * 100) + ' percent of ' + who;
+  const a = magnitude(c);
+  if (a === SCALE) return who;
+  if (a % SCALE === 0n && a <= 10n * SCALE) return (a === 2n * SCALE ? 'twice ' : num(a) + ' times ') + who;
+  return num(a * 100n) + ' percent of ' + who;
 }
 
 /** The amount in plain English, or '' for an empty expression. */
@@ -193,7 +205,10 @@ export function plainAmount(expr) {
   }
   const parts = [];
   for (const [n, c] of f.terms) parts.push({ neg: c < 0, text: termText(n, c) });
-  if (f.k) parts.push({ neg: f.k < 0, text: Math.abs(f.k) >= 1000 ? kasText(BigInt(Math.round(Math.abs(f.k)))) : num(Math.abs(f.k)) });
+  if (f.k) {
+    const k = magnitude(f.k);
+    parts.push({ neg: f.k < 0n, text: k >= 1000n * SCALE && k % SCALE === 0n ? kasText(k / SCALE) : num(k) });
+  }
   if (!parts.length) return '0';
   return parts.map((p, k) => (k === 0 ? (p.neg ? 'minus ' : '') + p.text : (p.neg ? ' minus ' : ' plus ') + p.text)).join('');
 }

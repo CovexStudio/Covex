@@ -4,7 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from '../lib/routeIcons.js';
 import CopyButton from '../components/CopyButton';
 import { useWallet } from '../components/WalletContext';
-import { checkedAmount, portfolioRows, portfolioHistory, matchPortfolio } from '../lib/portfolio.js';
+import { checkedAmount, portfolioRows, portfolioWalk, portfolioSubtotal, portfolioHistory, matchPortfolio } from '../lib/portfolio.js';
 import './portfolio.css';
 import { deadlineMillis, mainnetAddress, onMainnet, walletOnMainnet, timestamp, usePersonalDisplay } from '../lib/personalDisplay.js';
 import PersonalDisplay, { Stamp } from './PersonalDisplay.jsx';
@@ -115,6 +115,39 @@ function AddressHistory({ events, failed, display }) {
   );
 }
 
+export function PortfolioReading({ rows, display, at, failed, refreshing, onRefresh, changed, lastPage, repeated = 0 }) {
+  const reason = {
+    total:'The number of indexed covenants changed.',
+    overlap:'An output also appears on another page.',
+    membership:'The outputs on a page you visited changed.',
+    revision:'The index could not confirm the same list and order.',
+  }[changed];
+  const {sompi,addresses} = rows.length ? portfolioSubtotal(rows) : {sompi:null};
+  return <div className="pd-estimate">
+    <p role={failed || changed ? 'alert' : 'status'}>
+      {(failed || refreshing || changed) && 'Stale balances. '}
+      {failed ? 'Refresh failed. ' : refreshing ? 'Refreshing. ' : ''}
+      {changed && <>{reason} Showing the last reading for page {display.count(lastPage)}. Restart to avoid repeated or missing outputs. </>}
+      Covex index read <Stamp display={display} at={at}/>.
+    </p>
+    {repeated > 0 && <p>{display.count(repeated)} {repeated === 1 ? 'entry refers' : 'entries refer'} to outputs already shown on earlier pages. Each output counts only on its first page.</p>}
+    <p>Estimated subtotal on this page{' '}
+      {sompi === null ? 'unavailable' : <>
+        <strong><bdi lang={display.lang}>{display.kas(sompi)}</bdi> KAS</strong>
+        {' '}across {display.count(addresses)} {addresses === 1 ? 'address' : 'addresses'}
+      </>}.
+      {' '}A balance does not establish a right to claim funds.
+    </p>
+    {sompi !== null && <details>
+      <summary>How this estimate is calculated</summary>
+      <p>Indexed balances total <bdi dir="ltr">{String(sompi)} sompi</bdi>. Each script address counts once, including rows hidden by filters. Checks can occur at different times.</p>
+    </details>}
+    <button type="button" className="cv-text-action" disabled={refreshing} onClick={onRefresh}>
+      {changed ? 'Restart from page 1' : failed ? 'Retry' : 'Refresh portfolio'}
+    </button>
+  </div>;
+}
+
 /** Public page for any Kaspa address: the covenants it created, and their activity. */
 export default function AddressPortfolio() {
   const { addr } = useParams();
@@ -134,7 +167,9 @@ function AddressView({ network, addr, own }) {
   const [search, setSearch] = useState('');
   const [state, setState] = useState('');
   const [attempt, retry] = useState(0);
-  const [data, setData] = useState(null);
+  const [walk] = useState(portfolioWalk);
+  const [accepted, setAccepted] = useState(null);
+  const [changed, setChanged] = useState(null);
   const [loading, setLoading] = useState(true);
   // A FAILED load and an address with nothing on it are different facts. Before this the page
   // had no error state at all, so `.catch(() => setData(null))` sent both down the same branch
@@ -148,10 +183,13 @@ function AddressView({ network, addr, own }) {
   const [history, setHistory] = useState(null);
   const [historyFailed, setHistoryFailed] = useState(false);
   const offset = page * 100;
+  // During a normal page change, hide the old rows. If the responses overlap,
+  // keep their last accepted timestamp and label the page they came from.
+  const data = (changed || accepted?.offset === offset) ? accepted : null;
   const rows = data?.covenants || [];
   const matches = matchPortfolio(rows, search, state);
   const reset = () => { setSearch(''); setState(''); };
-  const changePage = index => { setData(null); setLoading(true); setLoadFailed(false); setPage(index); };
+  const changePage = index => { setLoading(true); setLoadFailed(false); setPage(index); };
   const retryReads = () => {
     setLoading(true);
     setLoadFailed(false);
@@ -159,18 +197,40 @@ function AddressView({ network, addr, own }) {
     setHistoryFailed(false);
     retry(x => x + 1);
   };
+  const restart = () => {
+    walk.reset();
+    reset();
+    setPage(0);
+    retryReads();
+  };
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
-    fetch(apiUrl(`/address/${encodeURIComponent(addr)}?network=${encodeURIComponent(network)}&offset=${offset}`), { signal: controller.signal })
-      .then(r => { if (!r.ok) throw new Error('Address unavailable'); return r.json(); })
-      .then(body => portfolioRows(body, addr, offset, network))
-      .then(body => { if (live) setData(body); })
-      .catch(() => { if (live) { setData(null); setLoadFailed(true); } })
+    const revision = walk.expected(offset);
+    const params = new URLSearchParams({network,offset:String(offset)});
+    if (revision) params.set('portfolio_revision',revision);
+    fetch(apiUrl(`/address/${encodeURIComponent(addr)}?${params}`), { signal: controller.signal, cache:'no-store' })
+      .then(async r => {
+        if (revision && r.status === 409 && (await r.json()).code === 'portfolio_changed') {
+          if (live) setChanged(walk.refuseRevision());
+          return;
+        }
+        if (!r.ok) throw new Error('Address unavailable');
+        const body = portfolioRows(await r.json(), addr, offset, network);
+        if (!live) return;
+        if (controller.signal.aborted) throw new Error('Address read timed out');
+        const reason = walk.remember(body);
+        setChanged(reason);
+        if (!reason) {
+          const covenants = walk.visible(body);
+          setAccepted({...body,covenants,repeated:body.covenants.length-covenants.length,received:Date.now()});
+        }
+      })
+      .catch(() => { if (live) setLoadFailed(true); })
       .finally(() => { clearTimeout(timeout); if (live) setLoading(false); });
     return () => { live = false; clearTimeout(timeout); controller.abort(); };
-  }, [addr, network, offset, attempt]);
+  }, [addr, network, offset, attempt, walk]);
 
   // The two kinds of name. Its own effect and its own state, because a resolver that cannot be
   // reached must not blank the covenants and a covenant outage must not blank the names.
@@ -227,10 +287,13 @@ function AddressView({ network, addr, own }) {
       </header>
       <section className="cv-identity" aria-label="Public address">
         <div className="cv-address">
+          <div className="cv-address-text">
+          {addressHint(addr) !== addr && <span className="cv-address-caption">Shortened address</span>}
           <details>
             <summary title={addr} dir="ltr" aria-label={`Full portfolio address ending in ${addr.slice(-8)}`}>{addressHint(addr)}</summary>
             <code>{addr}</code>
           </details>
+          </div>
           <CopyButton value={addr} label="Copy address" size={16} />
         </div>
           <a
@@ -251,7 +314,7 @@ function AddressView({ network, addr, own }) {
       <section aria-labelledby="created-title">
         <div className="cv-list-header">
           <h2 data-title-plain id="created-title">Created covenants</h2>
-          {data && !loading && <span>{display.count(data.total_covenants)} indexed</span>}
+          {data && !loading && !changed && <span>{display.count(data.total_covenants)} indexed</span>}
         </div>
         {data && (rows.length > 1 || search || state) && !loading && <div className="cv-filter">
           <input type="search" value={search} onChange={e => setSearch(e.target.value)}
@@ -260,7 +323,9 @@ function AddressView({ network, addr, own }) {
             <option value="">All balances</option><option value="funded">Funded</option><option value="empty">Empty</option><option value="unverified">Not verified</option>
           </select>
         </div>}
-        {!!rows.length && !loading && <p className="pd-estimate">≈ Indexed balances are estimates. A balance does not establish a right to claim funds.</p>}
+        {(!!rows.length || !!data?.repeated) && <PortfolioReading rows={rows} repeated={data.repeated} display={display} at={data.received}
+          failed={loadFailed} refreshing={loading} changed={changed} lastPage={data.offset / 100 + 1}
+          onRefresh={changed ? restart : retryReads}/>}
         {!!rows.length && !loading && (search||state) && <div className="cv-account-pager">
           <span role="status">{display.count(matches.length)} of {display.count(rows.length)} on this page</span>
           {matches.length>0&&<button type="button" className="cv-text-action" onClick={reset}>Clear filters</button>}
@@ -279,7 +344,7 @@ function AddressView({ network, addr, own }) {
             </div>
           ))}
         </div>
-      ) : loadFailed ? (
+      ) : !rows.length && data?.repeated ? null : loadFailed && !rows.length ? (
         <div className="cv-empty" data-testid="address-load-failed" role="alert">
           <h3 data-title-plain>Couldn’t load this portfolio</h3><p>Check your connection and try again.</p>
           <button type="button" className="cv-text-action" onClick={retryReads}>Retry</button>
@@ -309,7 +374,7 @@ function AddressView({ network, addr, own }) {
                 <div className="cv-account-value">
                   {amount === null ? <span>Balance not verified</span> : <>
                     <strong><bdi dir="ltr">{fundingState(c)==='funded'?'≈ ':''}<bdi lang={display.lang}>{amount}</bdi> KAS</bdi></strong>
-                    <span>{fundingState(c) === 'empty' ? 'Empty' : 'Funded'}</span>
+                    <span>{loadFailed && 'Last check · '}{fundingState(c) === 'empty' ? 'Empty' : 'Funded'}</span>
                   </>}
                   <Stamp display={display} at={timestamp(c.balance_checked_at)}/>
                 </div>
@@ -318,11 +383,11 @@ function AddressView({ network, addr, own }) {
           })}
         </ul>
       )}
-      {(page > 0 || data?.total_covenants > 100) &&
+      {!changed && (page > 0 || data?.total_covenants > 100) &&
         <nav className="cv-account-pager" aria-label="Portfolio pages">
           <button disabled={page === 0 || loading} onClick={() => changePage(page-1)}>Previous</button>
           <span>Page {display.count(page + 1)}</span>
-          <button disabled={loading || !(offset + rows.length < data?.total_covenants) || rows.length < 100} onClick={() => changePage(page+1)}>Next</button>
+          <button disabled={loading || !(offset + 100 < data?.total_covenants)} onClick={() => changePage(page+1)}>Next</button>
         </nav>}
       </section>
       <AddressHistory display={display} events={history} failed={historyFailed} />

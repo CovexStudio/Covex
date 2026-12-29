@@ -19,49 +19,47 @@ use tracing_subscriber::{fmt, EnvFilter};
 
 mod attested_name;
 mod balance_refresher;
-mod broadcast;
 mod bound_submit;
-mod covenant_node_submit;
-mod chess_table;
-mod koracle_archive;
-mod koracle_keys;
-mod chess_tables;
+mod broadcast;
+mod chain_discovery;
+mod chain_reads;
+mod chat; // on-chain player chat index
 mod chess_mirror;
 mod chess_moves;
-mod chain_discovery;
-mod explore_allowlist;
-mod removed_pages;
-mod genesis_record; // generic layer items 4 and 5
+mod chess_table;
+mod chess_tables;
+mod child_coins; // unspent child coins counted in an event's locked KAS
 mod covenant_claim; // claim
+mod covenant_node_submit;
+mod covex_games;
+mod creator_hide; // creator takes an event off Explore while nobody else paid in
+mod event_listings;
+mod event_templates;
+mod explore_allowlist;
+mod explore_bundle; // Explore in two requests
+mod genesis_record; // generic layer items 4 and 5
+mod koracle_archive;
+mod koracle_keys;
+mod listing_reads;
+mod pending_spend; // waiting room for partly signed spends
 mod platform; // creator platform
-mod studio_ws;
-mod site_live; // live updates for event pages
+mod removed_pages;
+mod scale_cache; // shared short caches for crowds
 mod site_data; // live data sources for sites and covers
 mod site_history; // full event history, leaderboard and stats
-mod explore_bundle; // Explore in two requests
-mod listing_reads;
-mod scale_cache; // shared short caches for crowds
-mod child_coins; // unspent child coins counted in an event's locked KAS
-mod creator_hide; // creator takes an event off Explore while nobody else paid in
+mod site_live; // live updates for event pages
 mod site_share; // share cards and link previews for events
-mod pending_spend; // waiting room for partly signed spends
-mod chat; // on-chain player chat index
-mod event_templates;
-mod covex_games;
-mod event_listings;
+mod studio_ws;
 // Stable library modules below keep some helpers/types for the full feature set that are
 // not all wired into the running binary today; silence their dead_code noise at the module.
 mod argent;
 mod compiler;
-mod contract_abi;
 mod console;
 mod continuation;
+mod contract_abi;
 mod covenant_builder;
 mod covenant_catalog;
 mod covenant_exec;
-mod genesis_plan;
-mod silverscript_spend;
-mod testnet_post;
 #[allow(dead_code)]
 mod covenant_types;
 mod crawler;
@@ -72,10 +70,10 @@ mod db;
 mod decompiler;
 mod dev_wallets;
 mod disassembler;
-mod toccata_oracle;
 mod display_name;
 mod event_lifecycle;
 mod external_crosscheck;
+mod genesis_plan;
 mod indexer;
 mod kaspa_msg;
 mod ledger;
@@ -85,28 +83,32 @@ mod parimutuel;
 mod parimutuel_script;
 mod payer_resolver;
 mod payment_verifier;
-mod tier_intent;
-mod wallet_storage;
 mod placement;
-#[cfg(covex_private_sources)]
+mod runtime_pair;
+mod silverscript_spend;
+mod testnet_post;
+mod tier_intent;
+mod toccata_oracle;
+mod wallet_storage;
+#[cfg(covex_private_sources)] #[rustfmt::skip]
 #[allow(dead_code)]
 mod pool10k;
 mod pricing;
 mod protocol_limits;
-#[cfg(covex_private_sources)]
+#[cfg(covex_private_sources)] #[rustfmt::skip]
 #[allow(dead_code)]
 mod raffle;
+mod dotk_proxy;
 mod rate;
 mod resolve;
-mod dotk_proxy;
 mod retention;
+mod scenario;
 mod site_config;
 mod ui_generator;
 mod wrpc;
 mod zk_chess_event;
 mod zk_market_escrow;
 mod zk_proof_gate;
-mod scenario;
 #[allow(dead_code)]
 mod zkmarket;
 
@@ -144,6 +146,12 @@ mod capability_fixture;
 // smaller than the schema. Compiled only under `cargo test`.
 #[cfg(test)]
 mod exposure_budget_tests;
+
+#[cfg(test)]
+mod surface_tests;
+
+#[cfg(test)]
+mod api_probe;
 
 // The admin console's read-only Postgres role (deploy/pg-console-role.sql, generated from the
 // exposure budget) applied to a fresh database and proven powerless: every write on the money
@@ -358,8 +366,25 @@ fn non_mainnet_network(lookup: impl Fn(&str) -> Option<String>) -> Option<String
         .filter(|v| !v.is_empty() && !covenant_builder::is_mainnet(v))
 }
 
+// Keep a single addressable stamp even when the optimizer clones the async
+// main future. The offline verifier rejects missing or repeated stamps.
+#[inline(never)]
+fn build_id() -> &'static str {
+    static STAMP: &str = concat!("covex-backend-source[", env!("COVEX_BUILD_GIT_COMMIT"), "]");
+    std::hint::black_box(STAMP)
+}
+
 #[tokio::main]
 async fn main() {
+    // Identify this file without opening a database, reading .env, contacting
+    // a node or starting workers. Never consult a deployment's GIT_COMMIT here.
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from("--build-id")])
+    {
+        println!("{}", build_id());
+        return;
+    }
     // --- Console mode? ---
     // `covex-backend --console` is the admin console (console.rs): a second, loopback-only
     // process over the read-only database role. It shares the two guards below (a signing key or
@@ -790,8 +815,14 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .route("/compile", post(compile_handler))
         .route("/protocol-limits", get(protocol_limits_handler))
         .route("/script/exec", post(exec_handler))
-        .route("/script/scenario", post(scenario::simulate).layer(axum::extract::DefaultBodyLimit::max(65536)))
-        .route("/covenant/exec", post(covenant_exec_handler))
+        .route(
+            "/script/scenario",
+            post(scenario::simulate).layer(axum::extract::DefaultBodyLimit::max(65536)),
+        )
+        .route(
+            "/covenant/exec",
+            post(covenant_exec_handler).layer(Extension(client.clone())),
+        )
         .route("/covenant/post", post(covenant_post_handler))
         .route("/script/disassemble", post(disassemble_handler))
         .route("/script/decompile", post(decompile_handler))
@@ -807,14 +838,42 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .nest("/dotk", crate::dotk_proxy::dotk_proxy_routes())
         // Public read-only Koracle KAS-USD round archive (KX6), proxied to the loopback archiver.
         .merge(koracle_archive::routes())
-        .merge(chess_tables::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
+        .merge(
+            chess_tables::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
         .merge(chess_moves::routes())
-        .merge(explore_allowlist::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(removed_pages::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(explore_bundle::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(genesis_record::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // items 4 and 5
-        .merge(covenant_claim::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // claim
-        .merge(platform::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // creator platform
+        .merge(
+            explore_allowlist::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            removed_pages::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            explore_bundle::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            genesis_record::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        ) // items 4 and 5
+        .merge(
+            covenant_claim::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        ) // claim
+        .merge(
+            platform::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        ) // creator platform
         .merge(studio_ws::routes())
         .merge(site_live::routes().layer(Extension(client.clone())))
         .merge(site_data::routes())
@@ -822,10 +881,26 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         .merge(site_share::routes().layer(Extension(client.clone())))
         .merge(chat::routes().layer(Extension(client.clone())))
         .merge(pending_spend::routes())
-        .merge(event_templates::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(covex_games::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(event_listings::routes().layer(Extension(db.clone())).layer(Extension(client.clone())))
-        .merge(tier_intent::routes().layer(Extension(db.clone())).layer(Extension(client.clone()))) // pay for any address
+        .merge(
+            event_templates::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            covex_games::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            event_listings::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
+        .merge(
+            tier_intent::routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        ) // pay for any address
         .route("/openapi.json", get(openapi_handler))
         .route("/status", get(status_handler))
         // Read-only view of the third-party cross-check. Same cached snapshot /status carries,
@@ -894,7 +969,11 @@ fn app_router(db: db::Db, client: Arc<kaspa_wrpc_client::KaspaRpcClient>) -> Rou
         // scripts/check-no-privacy-mixer.sh keeps this disavowal and the code in sync. Covex
         // remains a neutral explorer, so a user-created mixer-style covenant can still be DISPLAYED
         // like any covenant, with the creator carrying all liability.
-        .merge(covenant_builder::p2sh_routes().layer(Extension(db.clone())))
+        .merge(
+            covenant_builder::p2sh_routes()
+                .layer(Extension(db.clone()))
+                .layer(Extension(client.clone())),
+        )
         .merge(genesis_plan::routes())
         .merge(covenant_catalog::catalog_routes())
         .merge(parimutuel::market_routes().layer(Extension(db.clone())))
@@ -950,14 +1029,23 @@ async fn events_handler(
     Extension(listings): Extension<Arc<listing_reads::Listings>>,
     Query(params): Query<HashMap<String, String>>,
 ) -> axum::response::Response {
-    listings.read(true, &params, events_payload(&db, &params)).await
+    listings
+        .read(true, &params, events_payload(&db, &params))
+        .await
 }
 
 async fn events_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<serde_json::Value> {
     let network = params.get("network").map(String::as_str);
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(30);
-    let invalid = |message: &str| Json(json!({"error": message, "invalid_query": true, "events": []}));
-    let address = params.get("address").map(|s| s.trim()).filter(|s| !s.is_empty());
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let invalid =
+        |message: &str| Json(json!({"error": message, "invalid_query": true, "events": []}));
+    let address = params
+        .get("address")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty());
     if address.is_some_and(|s| s.len() > 128) {
         return invalid("Address filter exceeds 128 bytes.");
     }
@@ -981,7 +1069,9 @@ async fn events_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<s
         })),
         Err(e) => {
             error!("Event page unavailable: {}", e);
-            Json(json!({"events": [], "error": "Event feed temporarily unavailable. Please retry."}))
+            Json(
+                json!({"events": [], "error": "Event feed temporarily unavailable. Please retry."}),
+            )
         }
     }
 }
@@ -990,7 +1080,10 @@ async fn events_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<s
 fn portfolio_offset(raw: Option<&String>) -> Option<i64> {
     match raw {
         None => Some(0),
-        Some(s) => s.parse::<i64>().ok().filter(|n| (0..=1_000_000).contains(n)),
+        Some(s) => s
+            .parse::<i64>()
+            .ok()
+            .filter(|n| (0..=1_000_000).contains(n)),
     }
 }
 
@@ -1003,54 +1096,102 @@ fn address_pages_reject_ambiguous_offsets() {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct PortfolioQuery {
+    network: Option<String>,
+    offset: Option<String>,
+    portfolio_revision: Option<String>,
+}
+
+#[test]
+fn portfolio_revision_query_is_optional_and_unambiguous() {
+    let parse = |text: &str| Query::<PortfolioQuery>::try_from_uri(&text.parse().unwrap());
+    assert!(parse("/address/owner")
+        .unwrap()
+        .0
+        .portfolio_revision
+        .is_none());
+    let token = "b".repeat(64);
+    let response = parse(&format!(
+        "/address/owner?network=mainnet&offset=100&portfolio_revision={token}"
+    ))
+    .unwrap()
+    .0;
+    assert_eq!(response.portfolio_revision.as_deref(), Some(token.as_str()));
+    assert_eq!(response.network.as_deref(), Some("mainnet"));
+    assert_eq!(response.offset.as_deref(), Some("100"));
+    for key in ["portfolio_revision", "network", "offset"] {
+        assert!(parse(&format!("/address/owner?{key}=a&{key}=b")).is_err());
+    }
+}
+
+// An empty sum of f64 values produces -0.0. Start at positive zero for both an
+// empty list and an empty set of verified balances. Round only at the JSON boundary.
+fn sum_display_kas(values: impl Iterator<Item = f64>) -> f64 {
+    values.fold(0.0, std::ops::Add::add)
+}
+
 async fn address_summary_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(addr): axum::extract::Path<String>,
-    Query(params): Query<HashMap<String, String>>,
+    Query(params): Query<PortfolioQuery>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
-    let network = params.get("network").cloned();
-    let offset = portfolio_offset(params.get("offset")).ok_or_else(|| {
+    let network = params.network;
+    let offset = portfolio_offset(params.offset.as_ref()).ok_or_else(|| {
         (
             axum::http::StatusCode::BAD_REQUEST,
             Json(json!({"error":"Invalid portfolio offset"})),
         )
     })?;
     // Keep the original page size and historical fields for existing clients.
-    let (covs, total) = db::query_covenants(
-        &db,
-        network.as_deref(),
-        Some(addr.as_str()),
-        None,
-        None,
-        None,
-        None,
-        None,
-        100,
-        offset,
-        false,
-    )
-    .await
-    .map_err(|_| {
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({"error":"Portfolio temporarily unavailable"})),
-        )
-    })?;
+    let expected = params.portfolio_revision.as_deref();
+    if expected.is_some_and(|s| {
+        s.len() != 64
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }) {
+        return Err((
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({"error":"Invalid portfolio revision"})),
+        ));
+    }
+    let page = db::portfolio_page(&db, &addr, network.as_deref(), offset, expected)
+        .await
+        .map_err(|_| {
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":"Portfolio temporarily unavailable"})),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                axum::http::StatusCode::CONFLICT,
+                Json(json!({
+                    "code": "portfolio_changed",
+                    "error": "Portfolio order or membership changed. Restart from page 1."
+                })),
+            )
+        })?;
+    let db::PortfolioPage {
+        rows: covs,
+        total,
+        revision,
+    } = page;
     let ui_ids = db::get_custom_ui_id_set_cached(&db).await;
-    let redeemable_ids = db::get_redeemable_id_set_cached(&db).await;
     let list: Vec<serde_json::Value> = covs
         .iter()
         .map(|c| {
             covenant_summary_json(
                 c,
                 db::has_custom_ui(&ui_ids, &c.tx_id),
-                db::is_interactive(&redeemable_ids, &c.tx_id),
+                c.origin_output.is_some_and(|output| output.unspent),
                 db::ui_config_for_tier(&c.verified_tier),
             )
         })
         .collect();
-    let tvl: f64 = covs.iter().map(|c| c.amount_kaspa).sum();
-    let verified_kas: f64 = covs.iter().filter_map(|c| c.verified_balance_kas()).sum();
+    let tvl = sum_display_kas(covs.iter().map(|c| c.amount_kaspa));
+    let verified_kas = sum_display_kas(covs.iter().filter_map(|c| c.verified_balance_kas()));
     let funded = covs
         .iter()
         .filter(|c| c.funding_state() == db::FundingState::Funded)
@@ -1069,6 +1210,7 @@ async fn address_summary_handler(
         "offset": offset,
         "limit": 100,
         "summary_scope": "page",
+        "portfolio_revision": revision,
         "total_covenants": total,
         "paid_covenants": paid,
         // Deploy-time sum (historic key) beside the verified one. A portfolio that only ever
@@ -1151,7 +1293,7 @@ async fn openapi_handler() -> Json<serde_json::Value> {
         "openapi": "3.0.3",
         "info": {
             "title": "Covex Covenant API",
-            "version": "1.1.0",
+            "version": env!("CARGO_PKG_VERSION"),
             "description": format!("Public read API for Kaspa covenants indexed by Covex ({}). All list endpoints are paginated with limit (max 200) and offset. The same API powers the explorer UI.", site_config::public_host())
         },
         "servers": [{"url": site_config::public_url("api")}],
@@ -1165,7 +1307,7 @@ async fn openapi_handler() -> Json<serde_json::Value> {
                 {"name": "creator", "in": "query", "schema": {"type": "string"}},
                 {"name": "sort", "in": "query", "description": "List order. Unknown values fall back to tier.", "schema": {"type": "string", "enum": ["tier", "tvl", "newest", "oldest"], "default": "tier"}},
                 {"name": "state", "in": "query", "description": "Lifecycle filter. active = not archived (an archival flag, not liveness); funded / empty / unverified are the chain-verified liveness views (spent is an alias of empty). Unknown values fall back to active.", "schema": {"type": "string", "enum": ["active", "funded", "spent", "empty", "unverified", "all"], "default": "active"}},
-                {"name": "class", "in": "query", "description": "Covenant class. interactive = the redeem script is on record here AND the covenant is unspent, so it can be authorized, verified and claimed. indexed = everything else (a UTXO lock observed on chain, or a covenant already spent), display only: NOT claimable and NOT spendable through this API. The two partition the set. Unknown values apply no filter and serve both. Filtered rows use the SQL class at their page snapshot. Unfiltered flags can lag by the 15 second badge cache plus the page sharing window. A found detail row is remembered for two seconds. A missing id is not remembered.", "schema": {"type": "string", "enum": ["interactive", "indexed"]}}
+                {"name": "class", "in": "query", "description": "Covenant class. interactive = the redeem script is on record here AND the covenant is unspent, so it can be authorized, verified and claimed. indexed = everything else (a UTXO lock observed on chain, or a covenant already spent), display only: NOT claimable and NOT spendable through this API. The two partition the set. Unknown values apply no filter and serve both. All rows use the SQL class at their page snapshot. outpoint_index appears only for a matching recovery record, including spent outputs. A shared response can predate a spend. A found detail row is remembered for two seconds. A missing id is not remembered.", "schema": {"type": "string", "enum": ["interactive", "indexed"]}}
             ]}},
             "/covenants/{covenant_id}": {"get": {"summary": "Full covenant detail including script_hex and custom UI. A found row may be served again for two seconds. A missing id is not remembered. Also returns covenant_id, lineage (parent_id, root_id, successors), payload (raw_hex plus a decoded summary), and zk_tags (has_op_zk_precompile, zk_tag, proof_present, verified). Lineage stays null and empty because no parent column is stored. payload.raw_hex is null on this route because the transaction payload is not a stored column. A decoded summary has a kind only when the stored redeem matches a known template. An opaque payload has no kind. zk_tags.verified is none. Nothing here is a constructed proof.", "parameters": [{"name": "covenant_id", "in": "path", "required": true, "schema": {"type": "string"}}]}},
             "/events": {"get": {"summary": "Recent activity feed (discoveries, tier upgrades, resolutions). With ?address= the feed is narrowed to the events of the covenants that address created, which is a join through the covenant, because an event is about a covenant and carries no address of its own. A filtered feed reports no platform-wide total.", "parameters": [
@@ -1175,7 +1317,17 @@ async fn openapi_handler() -> Json<serde_json::Value> {
                 {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "default": 0}},
                 {"name": "before_id", "in": "query", "description": "Use the preceding page's next_before_id string with the same filters and no offset. Null means the end. Public first pages can share a snapshot for 750 ms.", "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
             ]}},
-            "/address/{addr}": {"get": {"summary": "Public portfolio for an address", "parameters": [{"name": "addr", "in": "path", "required": true, "schema": {"type": "string"}}]}},
+            "/address/{addr}": {"get": {"summary": "Public portfolio for an address", "parameters": [
+                {"name": "addr", "in": "path", "required": true, "schema": {"type": "string"}},
+                {"name": "network", "in": "query", "schema": {"type": "string"}},
+                {"name": "offset", "in": "query", "schema": {"type": "integer", "minimum": 0, "maximum": 1000000, "default": 0}},
+                {"name": "portfolio_revision", "in": "query", "description": "Use the revision from page one to require the same creator, network and ordered list. Individual balances may refresh.", "schema": {"type":"string","pattern":"^[a-f0-9]{64}$"}}
+            ], "responses": {
+                "200": {"description": "One page of at most 100 records, total_covenants and portfolio_revision"},
+                "400": {"description": "Invalid offset or revision"},
+                "409": {"description": "List changed. Restart from page one without the old revision."},
+                "503": {"description": "Portfolio read unavailable"}
+            }}},
             "/resolve/{query}": {"get": {"summary": "Smart-resolve a free-form query. Classifies it as a KNS .kas domain, a Kaspa address, a txid/covenant, or a keyword, and resolves .kas ownership via KNS (fail-closed). Powers the explorer search bar and AI/API callers.", "parameters": [
                 {"name": "query", "in": "path", "required": true, "description": "A .kas domain, a kaspa: address, a 64-hex txid or covenant id, or a keyword.", "schema": {"type": "string"}},
                 {"name": "network", "in": "query", "description": "Mainnet only.", "schema": {"type": "string", "enum": ["mainnet"], "default": "mainnet"}}
@@ -1216,53 +1368,49 @@ async fn openapi_handler() -> Json<serde_json::Value> {
     }))
 }
 
-/// Per-covenant activity history: deploy plus every indexed event
-/// (discovery, tier upgrades, oracle resolutions, game updates).
+/// Deployment, paid tier and the latest 200 indexed actions in insertion order.
 async fn covenant_actions_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(covenant_id): axum::extract::Path<String>,
-) -> Json<serde_json::Value> {
-    // Fully async sqlx reads; a DB error on either read degrades to a partial (or
-    // empty) action list exactly as the old best-effort closure did.
-    use sqlx::Row as _;
-    let mut actions: Vec<serde_json::Value> = Vec::new();
-    if let Ok(Some(c)) = db::get_covenant_by_txid(&db, &covenant_id).await {
-        actions.push(json!({
-            "action": "deployed",
-            "detail": c.covenant_type,
-            "amount_kaspa": c.amount_kaspa,
-            "timestamp": c.timestamp,
-            "daa_score": c.block_daa_score,
-            "network": c.network,
-        }));
-        if let (tier, Some(ts)) = (c.verified_tier.clone(), c.verified_at) {
-            if tier != "FREE" {
-                actions.push(json!({
-                    "action": "tier_verified",
-                    "detail": tier,
-                    "tx_id": c.verified_payment_tx,
-                    "timestamp": ts,
-                }));
-            }
-        }
+) -> impl IntoResponse {
+    use axum::http::StatusCode;
+    match db::covenant_activity(&db, &covenant_id).await {
+        Ok(history) => (StatusCode::OK, Json(history)),
+        Err(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Activity is temporarily unavailable"})),
+        ),
     }
-    if let Ok(rows) = sqlx::query(
-        "SELECT event_type, amount_kaspa, detail, timestamp FROM events WHERE covenant_id = $1 ORDER BY id ASC LIMIT 200",
-    )
-    .bind(&covenant_id)
-    .fetch_all(&db)
-    .await
-    {
-        for r in &rows {
-            actions.push(json!({
-                "action": r.try_get::<String, _>(0).unwrap_or_default(),
-                "amount_kaspa": r.try_get::<f64, _>(1).unwrap_or(0.0),
-                "detail": r.try_get::<String, _>(2).unwrap_or_default(),
-                "timestamp": r.try_get::<i64, _>(3).unwrap_or(0),
-            }));
-        }
-    }
-    Json(json!({"covenant_id": covenant_id, "actions": actions, "total": actions.len()}))
+}
+
+// Restart-scoped counters. Keep values separate from cached counts and
+// never retain a request, address, compiler diagnostic or submission body.
+static COMPILE_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static COMPILE_UNAVAILABLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static RELAY_UNKNOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static COMPILE_WAITING: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+
+pub(crate) fn relay_unknown() {
+    RELAY_UNKNOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn operation_counts() -> serde_json::Value {
+    use std::sync::atomic::Ordering::Relaxed;
+    let slots = compile_parallelism();
+    let used = |semaphore: &std::sync::OnceLock<tokio::sync::Semaphore>, limit: usize| {
+        semaphore
+            .get()
+            .map_or(0, |s| limit.saturating_sub(s.available_permits()))
+    };
+    json!({
+        "observed_at": chrono::Utc::now().timestamp(),
+        "compile_slots": slots,
+        "compile_active": used(&COMPILE_PERMITS, slots),
+        "compile_waiting": used(&COMPILE_WAITING, 2 * slots),
+        "compile_refused_total": COMPILE_REFUSED.load(Relaxed),
+        "compile_unavailable_total": COMPILE_UNAVAILABLE.load(Relaxed),
+        "relay_unknown_total": RELAY_UNKNOWN.load(Relaxed),
+    })
 }
 
 /// Total requests refused by the limiter since boot. Exposed on /status as
@@ -1302,7 +1450,11 @@ fn overlay_live_status_fields(mut body: serde_json::Value) -> serde_json::Value 
             })
         })
         .unwrap_or(false);
+    body["app"] = json!(concat!("Covex v", env!("CARGO_PKG_VERSION")));
     body["node_sync"] = snap;
+    body["runtime_pair"] = runtime_pair::status();
+    body["submit_ready"] = json!(node_status::submission_ready());
+    body["operations"] = operation_counts();
     body["node_connected"] = json!(connected);
     body["rate_limited_total"] =
         json!(RATE_LIMITED_TOTAL.load(std::sync::atomic::Ordering::Relaxed));
@@ -1344,6 +1496,45 @@ fn status_cache_store(network: String, payload: serde_json::Value) {
 #[cfg(test)]
 mod status_live_overlay_tests {
     use super::*;
+
+    #[test]
+    fn o3_status_exports_only_current_aggregate_measurements() {
+        let before = overlay_live_status_fields(json!({}));
+        let msg = "COMPILER_UNAVAILABLE in /private/path compiler-marker";
+        let _ = map_compile_error(&anyhow::anyhow!(msg));
+        let out = overlay_live_status_fields(json!({"operations":{"secret":"cache-marker"}}));
+        assert!(!out.to_string().contains("compiler-marker"));
+        assert!(!out.to_string().contains("cache-marker"));
+        let m = &out["operations"];
+        let expected = [
+            "observed_at",
+            "compile_slots",
+            "compile_active",
+            "compile_waiting",
+            "compile_refused_total",
+            "compile_unavailable_total",
+            "relay_unknown_total",
+        ];
+        assert_eq!(m.as_object().unwrap().len(), expected.len());
+        for key in expected {
+            assert!(m[key].is_u64(), "{key}");
+        }
+        assert!(
+            m["compile_unavailable_total"].as_u64()
+                > before["operations"]["compile_unavailable_total"].as_u64()
+        );
+        assert!(m["compile_slots"].as_u64().unwrap() >= 1);
+    }
+
+    #[test]
+    fn b1_status_drops_cached_pair_authorization() {
+        let out = overlay_live_status_fields(json!({
+            "runtime_pair":{"matched":true, "secret":"cache-marker"}, "submit_ready":true
+        }));
+        assert_eq!(out["runtime_pair"]["matched"], false);
+        assert!(!out.to_string().contains("cache-marker"));
+        assert_eq!(out["submit_ready"], false);
+    }
 
     #[test]
     fn overlay_keeps_counts_and_refreshes_node_fields() {
@@ -1466,8 +1657,8 @@ fn per_visitor_compile_cap(parallelism: usize) -> usize {
 fn compile_visitor_limit(key: &str) -> std::sync::Arc<tokio::sync::Semaphore> {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
-    static SLOTS: OnceLock<Mutex<HashMap<String, (Arc<tokio::sync::Semaphore>, usize)>>> =
-        OnceLock::new();
+    type VisitorSlots = HashMap<String, (Arc<tokio::sync::Semaphore>, usize)>;
+    static SLOTS: OnceLock<Mutex<VisitorSlots>> = OnceLock::new();
     let slots = SLOTS.get_or_init(|| Mutex::new(HashMap::new()));
     let mut map = slots.lock().expect("compile visitor slots");
     if map.len() > 10_000 {
@@ -1517,7 +1708,9 @@ async fn reserve_compile_slot<'a>(
                 Err(TryAcquireError::Closed) => return Err(CompileSlotError::Unavailable),
                 Err(TryAcquireError::NoPermits) => {
                     queued = Some(reserve_wait()?);
-                    sem.acquire_owned().await.map_err(|_| CompileSlotError::Unavailable)?
+                    sem.acquire_owned()
+                        .await
+                        .map_err(|_| CompileSlotError::Unavailable)?
                 }
             }),
         };
@@ -1528,20 +1721,34 @@ async fn reserve_compile_slot<'a>(
                 if queued.is_none() {
                     queued = Some(reserve_wait()?);
                 }
-                global.acquire().await.map_err(|_| CompileSlotError::Unavailable)?
+                global
+                    .acquire()
+                    .await
+                    .map_err(|_| CompileSlotError::Unavailable)?
             }
         };
         drop(queued);
-        Ok(CompilePermit { _global: permit, _visitor: visitor })
+        Ok(CompilePermit {
+            _global: permit,
+            _visitor: visitor,
+        })
     };
-    tokio::time::timeout(deadline, acquire).await.map_err(|_| CompileSlotError::Busy)?
+    tokio::time::timeout(deadline, acquire)
+        .await
+        .map_err(|_| CompileSlotError::Busy)?
 }
 
 async fn take_compile_slot() -> Result<CompilePermit<'static>, CompileSlotError> {
-    static WAITING: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
-    let waiting = WAITING.get_or_init(|| tokio::sync::Semaphore::new(2 * compile_parallelism()));
-    let visitor = COMPILE_VISITOR.try_with(|key| compile_visitor_limit(key)).ok();
-    reserve_compile_slot(compile_permits(), waiting, visitor, Duration::from_secs(2)).await
+    let waiting =
+        COMPILE_WAITING.get_or_init(|| tokio::sync::Semaphore::new(2 * compile_parallelism()));
+    let visitor = COMPILE_VISITOR
+        .try_with(|key| compile_visitor_limit(key))
+        .ok();
+    reserve_compile_slot(compile_permits(), waiting, visitor, Duration::from_secs(2))
+        .await
+        .inspect_err(|_| {
+            COMPILE_UNAVAILABLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        })
 }
 
 #[cfg(test)]
@@ -1559,7 +1766,9 @@ mod compile_visitor_slot_tests {
         let first = Arc::new(Semaphore::new(1));
         let next = Arc::new(Semaphore::new(1));
         let wait = Duration::from_secs(2);
-        let _held = reserve_compile_slot(&all, &waiting, Some(first.clone()), wait).await.unwrap();
+        let _held = reserve_compile_slot(&all, &waiting, Some(first.clone()), wait)
+            .await
+            .unwrap();
         {
             let queued = reserve_compile_slot(&all, &waiting, Some(first.clone()), wait);
             tokio::pin!(queued);
@@ -1569,17 +1778,29 @@ mod compile_visitor_slot_tests {
                 _ = std::future::ready(()) => {}
             }
             assert_eq!(waiting.available_permits(), 0);
-            let _other = reserve_compile_slot(&all, &waiting, Some(next.clone()), wait).await.unwrap();
+            let _other = reserve_compile_slot(&all, &waiting, Some(next.clone()), wait)
+                .await
+                .unwrap();
             let start = tokio::time::Instant::now();
             let extra = reserve_compile_slot(&all, &waiting, None, wait).await;
             assert!(matches!(extra, Err(CompileSlotError::Busy)));
-            assert_eq!(start.elapsed(), Duration::ZERO, "full queue must refuse immediately");
+            assert_eq!(
+                start.elapsed(),
+                Duration::ZERO,
+                "full queue must refuse immediately"
+            );
         }
-        assert_eq!(waiting.available_permits(), 1, "cancelled waiter freed capacity");
+        assert_eq!(
+            waiting.available_permits(),
+            1,
+            "cancelled waiter freed capacity"
+        );
         let expired = reserve_compile_slot(&all, &waiting, Some(first), wait).await;
         assert!(matches!(expired, Err(CompileSlotError::Busy)));
         assert_eq!(waiting.available_permits(), 1);
-        let _again = reserve_compile_slot(&all, &waiting, Some(next), wait).await.unwrap();
+        let _again = reserve_compile_slot(&all, &waiting, Some(next), wait)
+            .await
+            .unwrap();
     }
 
     #[tokio::test(start_paused = true)]
@@ -1602,7 +1823,8 @@ mod compile_visitor_slot_tests {
 
     #[test]
     fn child_exhaustion_is_a_service_failure_not_a_syntax_diagnostic() {
-        let (status, axum::Json(body)) = super::map_compile_error(&anyhow::anyhow!(crate::compiler::limits::BUSY));
+        let (status, axum::Json(body)) =
+            super::map_compile_error(&anyhow::anyhow!(crate::compiler::limits::BUSY));
         assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(body["success"], false);
         assert!(body["error"].as_str().unwrap().contains("busy"));
@@ -1723,7 +1945,10 @@ async fn rate_limit_middleware(
         return next.run(req).await;
     }
 
-    let compile_visitor = if matches!(path, "/compile" | "/script/exec" | "/script/scenario" | "/covenant/exec") {
+    let compile_visitor = if matches!(
+        path,
+        "/compile" | "/script/exec" | "/script/scenario" | "/covenant/exec"
+    ) {
         compile_visitor_from_request(&req)
     } else {
         None
@@ -1864,7 +2089,7 @@ async fn health_handler() -> Json<serde_json::Value> {
     let _bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string());
     Json(json!({
         "status": "ok",
-        "app": "Covex v1.0.0",
+        "app": concat!("Covex v", env!("CARGO_PKG_VERSION")),
         "git_commit": git_commit,
         "git_commit_full": git_commit_full,
         "network": network,
@@ -1884,6 +2109,8 @@ async fn health_handler() -> Json<serde_json::Value> {
         // (Toccata gate). Report both sub-signals so nobody reads "ready" off the URL alone.
         "mainnet_wrpc_configured": has_mainnet_wrpc,
         "mainnet_covenants_enabled": crawler::mainnet_covenants_enabled(),
+        "runtime_pair": runtime_pair::status(),
+        "submit_ready": node_status::submission_ready(),
         "mainnet_ready": has_mainnet_wrpc && crawler::mainnet_covenants_enabled()
     }))
 }
@@ -1901,7 +2128,7 @@ async fn root_handler() -> Json<serde_json::Value> {
     let _bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| DEFAULT_BIND_ADDR.to_string());
     Json(json!({
         "status": "ok",
-        "app": "Covex v1.0.0",
+        "app": concat!("Covex v", env!("CARGO_PKG_VERSION")),
         "git_commit": git_commit,
         "git_commit_full": git_commit_full,
         "network": network,
@@ -1921,6 +2148,8 @@ async fn root_handler() -> Json<serde_json::Value> {
         // (Toccata gate). Report both sub-signals so nobody reads "ready" off the URL alone.
         "mainnet_wrpc_configured": has_mainnet_wrpc,
         "mainnet_covenants_enabled": crawler::mainnet_covenants_enabled(),
+        "runtime_pair": runtime_pair::status(),
+        "submit_ready": node_status::submission_ready(),
         "mainnet_ready": has_mainnet_wrpc && crawler::mainnet_covenants_enabled()
     }))
 }
@@ -1930,6 +2159,11 @@ mod public_provenance_tests {
     use super::*;
 
     fn assert_provenance(body: &serde_json::Value, route: &str) {
+        assert_eq!(
+            body["app"],
+            format!("Covex v{}", env!("CARGO_PKG_VERSION")),
+            "{route} must identify the running package version"
+        );
         let legacy_commit = body["git_commit"]
             .as_str()
             .unwrap_or_else(|| panic!("{route} must publish git_commit as a string"));
@@ -1989,17 +2223,74 @@ mod public_provenance_tests {
         });
         let out = overlay_live_status_fields(body);
         assert_provenance(&out, "/status");
+        let mut stale = out;
+        stale["app"] = json!("Covex v0.0.0");
+        assert_provenance(&overlay_live_status_fields(stale), "/status (cached)");
     }
 }
 
-async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Value> {
+type IndexRead = (axum::http::StatusCode, Json<serde_json::Value>);
+
+fn unavailable_read(message: &'static str) -> IndexRead {
+    (
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({"ok":false, "status":"unavailable", "error":message})),
+    )
+}
+
+fn unavailable_status(network: &str) -> IndexRead {
+    let (status, Json(mut body)) =
+        unavailable_read("Indexed covenant status is temporarily unavailable.");
+    // Keep deployment provenance available without presenting stale counts,
+    // a healthy indexer or submission readiness during a database outage.
+    body["app"] = json!(concat!("Covex v", env!("CARGO_PKG_VERSION")));
+    body["git_commit"] = json!(get_git_commit_legacy());
+    body["git_commit_full"] = json!(get_git_commit());
+    body["network"] = json!(network);
+    body["submit_ready"] = json!(false);
+    body["mainnet_ready"] = json!(false);
+    (status, Json(body))
+}
+
+async fn cached_status(db: &db::Db, network: &str, cached: serde_json::Value) -> IndexRead {
+    // Reuse recent scans, but only if the indexed database is still readable.
+    // LIMIT 0 checks the same table and columns the aggregate needs without
+    // scanning any records or returning a count from the database.
+    let probe = format!("{} LIMIT 0", db::covenant_stats_select_sql());
+    if sqlx::query(&probe).execute(db).await.is_err() {
+        return unavailable_status(network);
+    }
+    (
+        axum::http::StatusCode::OK,
+        Json(overlay_live_status_fields(cached)),
+    )
+}
+
+#[tokio::test]
+async fn unavailable_index_cannot_replay_healthy_cached_counts() {
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(sqlx::postgres::PgConnectOptions::new().socket("/nonexistent"));
+    db.close().await;
+    let old = json!({"status":"ok","submit_ready":true,"total_covenants":75,"tvl_kas":36.75});
+    let (status, Json(body)) = cached_status(&db, "mainnet", old).await;
+    assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["status"], "unavailable");
+    assert_eq!(body["network"], "mainnet");
+    assert_eq!(body["git_commit_full"], get_git_commit());
+    assert_eq!(body["submit_ready"], false);
+    assert_eq!(body["mainnet_ready"], false);
+    assert!(body["total_covenants"].is_null() && body["tvl_kas"].is_null());
+}
+
+async fn status_handler(Extension(db): Extension<db::Db>) -> IndexRead {
     // Resolved FIRST because every covenant figure below is scoped to it. This payload declares
     // "network": <this value>, so a count that quietly spanned other networks would be a number
     // that contradicts the label sitting next to it.
     let network =
         std::env::var("KASPA_NETWORK").unwrap_or_else(|_| DEFAULT_KASPA_NETWORK.to_string());
     if let Some(cached) = status_cache_take(&network) {
-        return Json(overlay_live_status_fields(cached));
+        return cached_status(&db, &network, cached).await;
     }
     let net = Some(network.as_str());
     // `total` is now every indexed row, which is what this field has always been named after.
@@ -2013,31 +2304,25 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
     //
     // These aggregates used to run one after another and each scanned the covenant table.
     // Join them so a cache miss is one round of Postgres work, not five serial ones.
-    let (total, active_utxo, counts, verified, liveness, deploy_stats) = tokio::join!(
+    let Ok((total, active_utxo, counts, verified, liveness, deploy_stats)) = tokio::try_join!(
         db::count_indexed_covenants(&db, net),
         db::count_active_utxo_covenants(&db, net),
         db::covenant_liveness_counts(&db, net),
         db::count_verified_covenants(&db, net),
         db::balance_verification_summary(&db, net),
         db::covenant_stats(&db, net),
-    );
-    let total = total.unwrap_or(0);
-    let active_utxo = active_utxo.unwrap_or(0);
+    ) else {
+        // A partial scan cannot support a complete status report. Only cache
+        // successful reads, including legitimate zeroes on an empty index.
+        return unavailable_status(&network);
+    };
     // The liveness triple. `active_covenants` used to be `is_active = 1 AND amount_kaspa > 0`,
     // which counted "we saw money here once" and reported 25,840 against 1,589 rows that were
     // actually verified funded. It now means verified funded, and it is served next to the
     // count of rows nobody has checked so the figure carries its own coverage.
-    //
-    // On a database error this stays None and every field below serializes as null. It must NOT
-    // degrade to zeros: "0 funded, 0 unverified" reads as a fully-checked corpus holding nothing,
-    // which is a confident lie, whereas null is readable as "could not answer" by the ops check.
-    let counts = counts.ok();
     // verified == genuinely PAID (a confirmed treasury payment). Auto-crawled EXPLORER rows
     // are NOT verified. `indexed_covenants` and `paid_covenants` are exposed alongside so the
     // numbers are unambiguous and nobody reads the big crawled total as "verified".
-    let verified = verified.unwrap_or(0);
-    let liveness = liveness.ok();
-    let deploy_stats = deploy_stats.ok();
     // Constant: Covex holds no server signing key, so there is no mode to read from the
     // environment. Same source of truth as /health and / (oracle_status_json).
     let (oracle_mode, _) = oracle_status_json();
@@ -2077,15 +2362,15 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         "node_sync": node_status::snapshot(),
         "total_covenants": total,
         // CORRECTED 2026-08-06: verified funded, not "we indexed it once with a balance".
-        "active_covenants": counts.map(|c| c.funded),
-        "funded_covenants": counts.map(|c| c.funded),
-        "verified_empty_covenants": counts.map(|c| c.verified_empty),
+        "active_covenants": counts.funded,
+        "funded_covenants": counts.funded,
+        "verified_empty_covenants": counts.verified_empty,
         // Exposed separately and on purpose: an unverified covenant is not counted as funded,
         // so this is how a reader tells "2,032 funded, all checked" from "2,032 funded,
         // 9,583 not yet checked". Reporting unknown as active was the original defect.
-        "unverified_covenants": counts.map(|c| c.unverified),
-        "balance_checked_covenants": counts.map(|c| c.checked()),
-        "liveness_coverage": counts.map(|c| (c.coverage() * 10000.0).round() / 10000.0),
+        "unverified_covenants": counts.unverified,
+        "balance_checked_covenants": counts.checked(),
+        "liveness_coverage": (counts.coverage() * 10000.0).round() / 10000.0,
         "verified_covenants": verified,
         // Unambiguous aliases: verified_covenants means PAID (kept for compatibility);
         // indexed_covenants is the total classified/indexed count.
@@ -2096,15 +2381,15 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         // funded_covenants, not this.
         "active_utxo_covenants": active_utxo,
         "paid_covenants": verified,
-        // Deploy-time snapshot of active rows. Null when that query failed.
+        // Deploy-time snapshot of active rows.
         // Same predicate as /stats summary.tvl_kas and /analytics tvl_kas.
-        "tvl_kas": deploy_stats.as_ref().map(|s| db::round_kas(s.funded_at_deploy_kas)),
-        "funded_at_deploy_kas": deploy_stats.as_ref().map(|s| db::round_kas(s.funded_at_deploy_kas)),
+        "tvl_kas": db::round_kas(deploy_stats.funded_at_deploy_kas),
+        "funded_at_deploy_kas": db::round_kas(deploy_stats.funded_at_deploy_kas),
         // Post-activation mainnet live sum, copied from liveness so this key
-        // cannot grow a second formula. Null when the summary failed.
-        "verified_balance_kas": liveness.as_ref().and_then(|v| v.get("verified_balance_kas").cloned()),
+        // cannot grow a second formula.
+        "verified_balance_kas": liveness["verified_balance_kas"],
         // Freshness of the balance verification itself, so a stopped refresher is visible here
-        // rather than only in the database. null when the summary could not be computed.
+        // rather than only in the database.
         //
         // NETWORK SCOPING: `net`, not None. The 2026-08-08 pass that scoped every figure on this
         // payload to the declared network fixed the line above and missed this one, so the
@@ -2143,7 +2428,10 @@ async fn status_handler(Extension(db): Extension<db::Db>) -> Json<serde_json::Va
         "message": "Indexer active"
     });
     status_cache_store(network, payload.clone());
-    Json(overlay_live_status_fields(payload))
+    (
+        axum::http::StatusCode::OK,
+        Json(overlay_live_status_fields(payload)),
+    )
 }
 
 /// GET /external-crosscheck : what a public third-party covenant index reports, next to our own
@@ -2164,7 +2452,7 @@ fn covenant_summary_json(
     interactive: bool,
     ui_config: serde_json::Value,
 ) -> serde_json::Value {
-    json!({
+    let mut summary = json!({
         "tx_id": c.tx_id,
         "event_id": null,
         // THE CLASS SIGNAL. true = interactive: this covenant's redeem script is on record (a
@@ -2175,9 +2463,8 @@ fn covenant_summary_json(
         // may render an action on it. The spent half is not decoration - without it a fully
         // spent covenant would be advertised as claimable forever, because no p2sh_covenants row
         // is ever deleted.
-        // Derived, never stored: no column and no migration back this field. Served from a 15s
-        // cache on list endpoints and live on the detail endpoint, so it can lag a spend or a
-        // deploy by up to that long; see covenant_by_id_handler for the full freshness note.
+        // The list uses the same snapshot for filtering and presentation.
+        // Cached responses remain advisory. Every action must check again.
         "interactive": interactive,
         "address": c.address,
         // DEPLOY-TIME value: what the covenant-carrying output held when the crawler first saw
@@ -2187,6 +2474,8 @@ fn covenant_summary_json(
         // true now.
         "amount_kaspa": c.amount_kaspa,
         "amount_kaspa_at_deploy": c.amount_kaspa,
+        // A decimal string stays exact even beyond JavaScript's safe integer range.
+        "amount_sompi_at_deploy": c.amount_sompi.map(|n| n.to_string()),
         // The balance to SHOW. null means nobody has checked this covenant yet, and a caller
         // that gets null must say "not verified" rather than reaching for amount_kaspa.
         "current_balance_kas": c.verified_balance_kas(),
@@ -2265,7 +2554,11 @@ fn covenant_summary_json(
             &c.covenant_type,
             &c.script_hex,
         ),
-    })
+    });
+    if let Some(output) = c.origin_output {
+        summary["outpoint_index"] = json!(output.index);
+    }
+    summary
 }
 
 async fn covenants_handler(
@@ -2273,10 +2566,15 @@ async fn covenants_handler(
     Extension(listings): Extension<Arc<listing_reads::Listings>>,
     Query(params): Query<HashMap<String, String>>,
 ) -> axum::response::Response {
-    listings.read(false, &params, covenants_payload(&db, &params)).await
+    listings
+        .read(false, &params, covenants_payload(&db, &params))
+        .await
 }
 
-async fn covenants_payload(db: &db::Db, params: &HashMap<String, String>) -> Json<serde_json::Value> {
+async fn covenants_payload(
+    db: &db::Db,
+    params: &HashMap<String, String>,
+) -> Json<serde_json::Value> {
     let network_filter = params.get("network").map(|s| s.to_string());
     // A NON-MAINNET FILTER IS REFUSED, NOT ANSWERED EMPTY.
     //
@@ -2357,22 +2655,15 @@ async fn covenants_payload(db: &db::Db, params: &HashMap<String, String>) -> Jso
         Ok(r) => r,
         Err(e) => {
             error!("Failed to query covenants: {}", e);
-            return Json(json!({"total": 0, "covenants": [], "error": "Contract list temporarily unavailable. Please retry."}));
+            return Json(
+                json!({"total": 0, "covenants": [], "error": "Contract list temporarily unavailable. Please retry."}),
+            );
         }
     };
 
     let ui_ids = db::get_custom_ui_id_set_cached(db).await;
-    // The interactive/indexed discriminator. A PK-only scan of a small table behind the same
-    // 15s Arc cache as the custom-UI set, so serving the class signal costs one cached lookup
-    // per request rather than one query per row.
-    let redeemable_ids = match class {
-        Some("interactive" | "indexed") => None,
-        _ => Some(db::get_redeemable_id_set_cached(db).await),
-    };
     let stats_row = if want_stats {
-        db::covenant_stats(db, network_filter.as_deref())
-            .await
-            .ok()
+        db::covenant_stats(db, network_filter.as_deref()).await.ok()
     } else {
         None
     };
@@ -2396,11 +2687,7 @@ async fn covenants_payload(db: &db::Db, params: &HashMap<String, String>) -> Jso
             covenant_summary_json(
                 c,
                 db::has_custom_ui(&ui_ids, &c.tx_id),
-                // db::is_interactive normalizes through p2sh_key_for, so a builder-deployed
-                // "<txid>:0" row and a crawler-written bare txid resolve identically.
-                redeemable_ids.as_ref().map_or(class == Some("interactive"), |ids| {
-                    db::is_interactive(ids, &c.tx_id)
-                }),
+                c.origin_output.is_some_and(|output| output.unspent),
                 db::ui_config_for_tier(&c.verified_tier),
             )
         })
@@ -2446,16 +2733,17 @@ async fn covenants_payload(db: &db::Db, params: &HashMap<String, String>) -> Jso
 const COVENANT_READ_TTL: Duration = Duration::from_secs(2);
 const COVENANT_READ_CAP: usize = 256;
 
-/// A found covenant, remembered for two seconds so many readers of the same id
-/// do not each open the database. A missing id is not stored. Tests do not use
-/// the process map, so parallel cases cannot share a row.
+/// Only deterministic script annotations can be reused. Every request
+/// rechecks the published UI, ownership, balance and spend marker.
 struct CovenantReadCache {
     rows: HashMap<String, (Instant, serde_json::Value)>,
 }
 
 impl CovenantReadCache {
     fn new() -> Self {
-        Self { rows: HashMap::new() }
+        Self {
+            rows: HashMap::new(),
+        }
     }
 
     fn get(&mut self, id: &str, now: Instant) -> Option<serde_json::Value> {
@@ -2489,36 +2777,35 @@ impl CovenantReadCache {
     }
 }
 
-fn covenant_read_cached(id: &str) -> Option<serde_json::Value> {
-    #[cfg(test)]
-    {
-        let _ = id;
-        None
+fn cached_detail_annotation(id: &str, script: &str, redeem: Option<&str>) -> serde_json::Value {
+    let decode = || crate::indexer::detail_annotation(id, script, redeem, None);
+    if id.len() + script.len() + redeem.map_or(0, str::len) > 32_768 {
+        return decode();
     }
-    #[cfg(not(test))]
+    // Length prefixes and a presence bit keep arbitrary legacy strings distinct.
+    let key = format!(
+        "{}:{id}{}:{script}{}:{}",
+        id.len(),
+        script.len(),
+        redeem.is_some(),
+        redeem.unwrap_or_default()
+    );
+    let now = Instant::now();
+    if let Some(hit) = covenant_read_cache()
+        .lock()
+        .expect("annotation cache")
+        .get(&key, now)
     {
-        covenant_read_cache()
-            .lock()
-            .expect("covenant read cache")
-            .get(id, Instant::now())
+        return hit;
     }
+    let body = decode();
+    covenant_read_cache()
+        .lock()
+        .expect("annotation cache")
+        .put(key, body.clone(), now);
+    body
 }
 
-fn covenant_read_store(id: &str, body: serde_json::Value) {
-    #[cfg(test)]
-    {
-        let _ = (id, body);
-    }
-    #[cfg(not(test))]
-    {
-        covenant_read_cache()
-            .lock()
-            .expect("covenant read cache")
-            .put(id.to_string(), body, Instant::now());
-    }
-}
-
-#[cfg_attr(test, allow(dead_code))]
 fn covenant_read_cache() -> &'static Mutex<CovenantReadCache> {
     static CACHE: std::sync::OnceLock<Mutex<CovenantReadCache>> = std::sync::OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(CovenantReadCache::new()))
@@ -2538,6 +2825,22 @@ mod covenant_read_cache_tests {
         cache.put("abc".into(), json!({"covenant": {"tx_id": "abc"}}), now);
         assert_eq!(cache.get("abc", now).unwrap()["covenant"]["tx_id"], "abc");
         assert!(cache.get("missing", now).is_none());
+    }
+
+    #[test]
+    fn annotation_cache_tracks_the_exact_script_and_redeem_bytes() {
+        for (id, script, redeem) in [
+            ("same", "00", None),
+            ("same", "00", Some("aa20ff87")),
+            ("same", "aa20ff87", None),
+            ("same0", "0", Some("")),
+            ("same", "00", None),
+        ] {
+            assert_eq!(
+                super::cached_detail_annotation(id, script, redeem),
+                crate::indexer::detail_annotation(id, script, redeem, None)
+            );
+        }
     }
 
     #[test]
@@ -2565,21 +2868,13 @@ async fn covenant_by_id_handler(
     Extension(db): Extension<db::Db>,
     axum::extract::Path(covenant_id): axum::extract::Path<String>,
 ) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
-    if let Some(hit) = covenant_read_cached(&covenant_id) {
-        return Ok(Json(hit));
-    }
-    match db::get_covenant_by_txid(&db, &covenant_id).await {
-        Ok(Some(c)) => {
-            let ui = db::get_generated_ui_for(&db, &c.tx_id)
-                .await
-                .unwrap_or_default();
-            let (custom_ui_html, ui_cfg_raw, ui_source_tier) = ui.unwrap_or_default();
+    match db::covenant_detail(&db, &covenant_id).await {
+        Ok(Some(detail)) => {
+            let c = detail.covenant;
+            let (custom_ui_html, ui_cfg_raw, ui_source_tier) = detail.ui;
+            let p2sh_record = detail.recovery;
             let custom_ui_config = serde_json::from_str::<serde_json::Value>(&ui_cfg_raw)
                 .unwrap_or_else(|_| db::ui_config_for_tier(&c.verified_tier));
-            // Covenant ids are "<txid>:<outpoint_index>" but p2sh_covenants is keyed by the raw
-            // txid, so normalize through the ONE copy of that rule (db::p2sh_key_for) before the
-            // lookup.
-            let p2sh_record = db::get_p2sh_covenant(&db, db::p2sh_key_for(&c.tx_id)).await;
             // The SAME rule the list endpoint applies (db::INTERACTIVE_SQL / the id set): a
             // p2sh_covenants row must EXIST and be UNSPENT. A bare `p2sh_record.is_some()` would
             // keep advertising a fully spent covenant as claimable, because no row is ever
@@ -2587,28 +2882,18 @@ async fn covenant_by_id_handler(
             let interactive = p2sh_record
                 .as_ref()
                 .is_some_and(|p| p.spent_tx_id.is_none());
-            // FRESHNESS, stated plainly because the comment that used to sit here claimed the
-            // detail page and the list "must agree exactly - one lookup answers both", and that
-            // was false. The two apply the same RULE but read it at different FRESHNESS: this is
-            // a live query, while the list serves db::get_redeemable_id_set_cached, a 15 second
-            // process-global cache (db::REDEEMABLE_CACHE_TTL). So for up to 15 seconds after a
-            // deploy, a claim or a spend, the two endpoints can disagree about one covenant:
-            //   after a deploy or claim - detail says interactive, the list still says indexed;
-            //   after a spend           - detail says indexed, the list still says interactive,
-            //                             so the list can offer a claim that prepare-spend then
-            //                             refuses with "covenant already spent in tx ...".
-            // It self-heals within the TTL and neither value is a money gate (every spend path
-            // re-reads p2sh_covenants itself and still requires the real redeem script), but a
-            // surface that ENABLES A BUTTON off the list's flag must re-check this endpoint
-            // before it acts rather than trusting a value that can be 15 seconds old.
+            // Shared listing and detail responses can predate a spend.
+            // Neither is authorization to spend the referenced output.
             let mut v = covenant_summary_json(
                 &c,
                 !custom_ui_html.is_empty(),
                 interactive,
                 custom_ui_config,
             );
-            let redeem_hex = p2sh_record.as_ref().map(|row| row.redeem_script_hex.as_str());
-            let indexed = crate::indexer::detail_annotation(&c.tx_id, &c.script_hex, redeem_hex, None);
+            let redeem_hex = p2sh_record
+                .as_ref()
+                .map(|row| row.redeem_script_hex.as_str());
+            let indexed = cached_detail_annotation(&c.tx_id, &c.script_hex, redeem_hex);
             v["covenant_id"] = indexed["covenant_id"].clone();
             v["lineage"] = indexed["lineage"].clone();
             v["payload"] = indexed["payload"].clone();
@@ -2648,16 +2933,15 @@ async fn covenant_by_id_handler(
                 }
             }
             let body = json!({"covenant": v});
-            covenant_read_store(&covenant_id, body.clone());
             Ok(Json(body))
         }
         Ok(None) => Err((
             axum::http::StatusCode::NOT_FOUND,
             Json(json!({"error": "covenant not found"})),
         )),
-        Err(e) => Err((
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"error": e.to_string()})),
+        Err(_) => Err((
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error": "Covenant details unavailable"})),
         )),
     }
 }
@@ -2708,6 +2992,11 @@ fn map_compile_error(e: &anyhow::Error) -> (axum::http::StatusCode, Json<serde_j
     // stdout/stderr, or the emitted source). compiler::compile() logs the real cause
     // server-side and returns an opaque sentinel; map it to an honest public message.
     let text = e.to_string();
+    if text == compiler::limits::BUSY || text.contains("COMPILER_UNAVAILABLE") {
+        COMPILE_UNAVAILABLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    } else {
+        COMPILE_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     if text == compiler::limits::BUSY {
         return (
             axum::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -2731,7 +3020,9 @@ fn map_compile_error(e: &anyhow::Error) -> (axum::http::StatusCode, Json<serde_j
     } else {
         (
             axum::http::StatusCode::BAD_REQUEST,
-            Json(json!({"success": false, "error": "compilation failed: check your covenant source and try again"})),
+            Json(
+                json!({"success": false, "error": "compilation failed: check your covenant source and try again"}),
+            ),
         )
     }
 }
@@ -2797,7 +3088,12 @@ async fn compile_handler(
     let input_amount = req.input_amount;
     let ctor = req.constructor_args;
     let mut use_latest = false;
-    let use_argent = match req.compiler.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+    let use_argent = match req
+        .compiler
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
         None | Some("silverscript") => false,
         Some("silverscript-latest") => {
             use_latest = true;
@@ -2808,7 +3104,9 @@ async fn compile_handler(
             drop(permit);
             return Err((
                 axum::http::StatusCode::BAD_REQUEST,
-                Json(json!({"success": false, "error": "compiler must be \"silverscript\", \"silverscript-latest\" or \"argent\""})),
+                Json(
+                    json!({"success": false, "error": "compiler must be \"silverscript\", \"silverscript-latest\" or \"argent\""}),
+                ),
             ));
         }
     };
@@ -2843,14 +3141,19 @@ async fn compile_handler(
                     drop(permit);
                     return Err((
                         axum::http::StatusCode::BAD_REQUEST,
-                        Json(json!({"success": false, "exec_verified": false, "verification": "unchecked", "error": reason})),
+                        Json(
+                            json!({"success": false, "exec_verified": false, "verification": "unchecked", "error": reason}),
+                        ),
                     ));
                 }
                 let mut info = low.summary(&picked.name);
                 info["argentc_sha256"] = json!(lowering_hash);
                 info["status"] = json!("experimental");
                 info["note"] = json!("Argent is a test environment and is not finalised. The generated SilverScript is compiled by the pinned silverc.");
-                let supplied = ctor.as_ref().and_then(|v| v.as_array().map(|a| a.len())).unwrap_or(0);
+                let supplied = ctor
+                    .as_ref()
+                    .and_then(|v| v.as_array().map(|a| a.len()))
+                    .unwrap_or(0);
                 if supplied != picked.constructor_params.len() {
                     drop(permit);
                     return Ok(Json(json!({
@@ -2886,10 +3189,12 @@ async fn compile_handler(
         compile_preview_response(compiled, source, input_amount, use_latest, argent_info)
     })
     .await
-    .unwrap_or_else(|_| Err((
-        axum::http::StatusCode::SERVICE_UNAVAILABLE,
-        Json(json!({"success": false, "error": "compiler unavailable"})),
-    )))
+    .unwrap_or_else(|_| {
+        Err((
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"success": false, "error": "compiler unavailable"})),
+        ))
+    })
 }
 
 // ABI assembly and tool hashing can be substantial for large projects.
@@ -3038,13 +3343,142 @@ async fn covenant_post_handler(
     Json(covenant_exec::covenant_post(&req))
 }
 
+/// A submission response alone cannot establish that a specific output was
+/// accepted. Match the engine's binding record and an independent fresh UTXO.
+fn observed_successor(
+    expected: &covenant_exec::SubmittedSuccessor,
+    lines: &str,
+    rows: &[kaspa_rpc_core::RpcUtxosByAddressesEntry],
+) -> Option<u64> {
+    let mut bindings = lines.lines().filter(|line| {
+        let mut fields = line.split_whitespace();
+        fields
+            .next()
+            .is_some_and(|tx| tx.eq_ignore_ascii_case(&expected.tx_id))
+            && fields.next().and_then(|i| i.parse::<u32>().ok()) == Some(expected.outpoint_index)
+    });
+    let binding = bindings.next()?;
+    let fields = binding.split_whitespace().collect::<Vec<_>>();
+    if bindings.next().is_some()
+        || !matches!(fields.len(), 3 | 4)
+        || fields.get(3).is_some_and(|n| *n != "0")
+        || fields[1] != expected.outpoint_index.to_string()
+        || !fields[2].eq_ignore_ascii_case(&expected.covenant_id)
+    {
+        return None;
+    }
+    let mut matching = rows.iter().filter(|row| {
+        row.outpoint.transaction_id.to_string() == expected.tx_id
+            && row.outpoint.index == expected.outpoint_index
+    });
+    let row = matching.next()?;
+    let coin = &row.utxo_entry;
+    if matching.next().is_some()
+        || coin.amount == 0
+        || coin.amount != expected.amount_sompi
+        || coin.is_coinbase
+        || coin.block_daa_score == 0
+        || coin.block_daa_score > i64::MAX as u64
+        || row.address.as_ref()?.to_string() != expected.address
+        || coin.script_public_key.version() != 0
+        || hex::encode(coin.script_public_key.script()) != expected.script_hex
+    {
+        return None;
+    }
+    Some(coin.block_daa_score)
+}
+
+async fn checked_successor_daa(
+    client: &kaspa_wrpc_client::KaspaRpcClient,
+    expected: &covenant_exec::SubmittedSuccessor,
+) -> Option<u64> {
+    let address = kaspa_addresses::Address::try_from(expected.address.as_str()).ok()?;
+    let binding = broadcast::covenant_id_lines(&expected.address).await?;
+    let live = covenant_builder::wallet_observation(client, address).await?;
+    observed_successor(expected, &binding, &live)
+}
+
+#[test]
+fn observed_successor_requires_one_exact_bound_live_output() {
+    use kaspa_rpc_core::{RpcTransactionOutpoint, RpcUtxoEntry, RpcUtxosByAddressesEntry};
+    let redeem = [0x51];
+    let address =
+        covenant_builder::p2sh_address(&redeem, kaspa_addresses::Prefix::Mainnet).unwrap();
+    let script = covenant_builder::p2sh_script_pubkey(&redeem);
+    let txid = "0".repeat(64);
+    let id = "b".repeat(64);
+    let expected = covenant_exec::SubmittedSuccessor {
+        tx_id: txid.clone(),
+        covenant_id: id.clone(),
+        outpoint_index: 3,
+        amount_sompi: 100_000_005,
+        address: address.to_string(),
+        script_hex: hex::encode(script.script()),
+    };
+    let row = RpcUtxosByAddressesEntry {
+        address: Some(address),
+        outpoint: RpcTransactionOutpoint {
+            transaction_id: Default::default(),
+            index: 3,
+        },
+        utxo_entry: RpcUtxoEntry::new(expected.amount_sompi, script, 123, false),
+    };
+    let binding = format!("{txid} 3 {id} 0");
+    let single = std::slice::from_ref(&row);
+    let read =
+        |lines: &str, rows: &[RpcUtxosByAddressesEntry]| observed_successor(&expected, lines, rows);
+    assert_eq!(read(&binding, single), Some(123));
+    for wrong in [
+        String::new(),
+        format!("{txid} 3"),
+        format!("{txid} 0 {id}"),
+        format!("{txid} 3 {txid}"),
+        format!("{txid} 3 {id} bad-index"),
+        format!("{txid} 3 {id} 1"),
+        format!("{txid} 3 {id} 1 extra"),
+        format!("{binding}\n{binding}"),
+    ] {
+        assert_eq!(read(&wrong, single), None);
+    }
+    assert_eq!(read(&binding, &[]), None);
+    assert_eq!(read(&binding, &[row.clone(), row.clone()]), None);
+    for change in 0..6 {
+        let mut bad = row.clone();
+        match change {
+            0 => bad.utxo_entry.amount -= 1,
+            1 => bad.utxo_entry.is_coinbase = true,
+            2 => bad.utxo_entry.block_daa_score = 0,
+            3 => bad.outpoint.index = 0,
+            4 => bad.address = None,
+            _ => bad.utxo_entry.script_public_key = covenant_builder::p2sh_script_pubkey(&[0x52]),
+        }
+        assert_eq!(read(&binding, &[bad]), None);
+    }
+}
+
 /// POST /covenant/exec. One named entry.
 /// A submit opens a socket only after the engine guard passes.
 /// An index row is written only when `index_row_for_submit` allows the id.
 async fn covenant_exec_handler(
     Extension(db): Extension<db::Db>,
+    Extension(client): Extension<Arc<kaspa_wrpc_client::KaspaRpcClient>>,
     Json(req): Json<covenant_exec::CovenantExecRequest>,
 ) -> axum::response::Response {
+    if req
+        .node_url
+        .as_deref()
+        .is_some_and(|url| !url.trim().is_empty())
+        && !wrpc::paired_mainnet(&client).await
+    {
+        return (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "success": false, "engineAccepted": false, "exec_verified": false,
+                "broadcast": false, "submitted": false, "indexed": false,
+                "error": "The mainnet connection could not be verified. No transaction was submitted."
+            })),
+        ).into_response();
+    }
     let permit = match take_compile_slot().await {
         Ok(p) => p,
         Err(CompileSlotError::Unavailable) => {
@@ -3059,13 +3493,15 @@ async fn covenant_exec_handler(
                     "indexed": false,
                     "error": "compiler unavailable",
                 })),
-            ).into_response();
+            )
+                .into_response();
         }
         Err(CompileSlotError::Busy) => {
             return (
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
                 Json(covenant_exec::compiler_busy_refusal()),
-            ).into_response();
+            )
+                .into_response();
         }
     };
     let mut body = covenant_exec::covenant_exec(&req);
@@ -3073,33 +3509,36 @@ async fn covenant_exec_handler(
     if body.get("indexAllowed").and_then(|value| value.as_bool()) != Some(true) {
         return Json(body).into_response();
     }
-    let tx_id = body.get("transactionId").and_then(|value| value.as_str()).unwrap_or("").to_string();
-    let covenant_id = body.get("covenantId").and_then(|value| value.as_str()).unwrap_or("").to_string();
-    let redeem = body.get("redeemHex").and_then(|value| value.as_str()).unwrap_or("").to_string();
-    let amount = body.get("inputAmount").and_then(|value| value.as_u64()).unwrap_or(0);
-    if let Err(reason) = covenant_exec::index_row_for_submit(&tx_id, &covenant_id) {
-        body["indexed"] = json!(false);
-        body["indexError"] = json!(reason);
-        return Json(body).into_response();
-    }
-    let script_hash = {
-        let bytes = hex::decode(&redeem).unwrap_or_default();
-        blake2b_simd::Params::new().hash_length(32).hash(&bytes).to_hex().to_string()
+    let successor = match covenant_exec::submitted_successor(&body) {
+        Ok(record) => record,
+        Err(reason) => {
+            body["indexed"] = json!(false);
+            body["indexError"] = json!(reason);
+            return Json(body).into_response();
+        }
     };
+    let Some(daa) = checked_successor_daa(&client, &successor).await else {
+        body["indexed"] = json!(false);
+        body["indexError"] = json!("The node returned a transaction ID. The output has not been independently confirmed. Check its status before retrying.");
+        return Json(body).into_response();
+    };
+    // A successor is not the genesis. Leave the existing genesis lookup intact.
+    let key = format!("{}:{}", successor.tx_id, successor.outpoint_index);
+    let summary = "Covenant output confirmed by the connected mainnet node.";
     match db::insert_deployed_covenant(
         &db,
-        &tx_id,
-        &covenant_id,
-        amount,
-        &script_hash,
-        &redeem,
+        &key,
+        &successor.address,
+        successor.amount_sompi,
+        &compute_script_hash(&successor.script_hex),
+        &successor.script_hex,
         "covenant",
         "covenant",
         "",
-        "Indexed from a covenant submit. The DAA score was not in the submit response.",
-        0,
+        summary,
+        daa,
         "FREE",
-        "Indexed from a covenant submit.",
+        summary,
         "",
         "mainnet",
     )
@@ -3107,13 +3546,12 @@ async fn covenant_exec_handler(
     {
         Ok(()) => {
             body["indexed"] = json!(true);
-            if let Err(err) = db::remember_genesis_covenant_id(&db, &tx_id, &covenant_id).await {
-                body["indexError"] = json!(err.to_string());
-            }
+            body["indexedOutpoint"] = json!(key);
+            body["reason"] = json!(summary);
         }
-        Err(err) => {
+        Err(_) => {
             body["indexed"] = json!(false);
-            body["indexError"] = json!(err.to_string());
+            body["indexError"] = json!("The confirmed output could not be indexed. Keep the transaction ID. Do not resubmit.");
         }
     }
     Json(body).into_response()
@@ -3130,7 +3568,12 @@ async fn exec_handler(
     let args: Vec<String> = req
         .args
         .iter()
-        .map(|a| a.trim().trim_start_matches("0x").trim_start_matches("0X").to_string())
+        .map(|a| {
+            a.trim()
+                .trim_start_matches("0x")
+                .trim_start_matches("0X")
+                .to_string()
+        })
         .collect();
     if let Some(err) = toccata_oracle::exec_arg_error(&mode, &args) {
         return Err(exec_unchecked(axum::http::StatusCode::BAD_REQUEST, err));
@@ -3219,7 +3662,10 @@ fn run_exec_job(
             Err(e) => {
                 let msg = e.to_string();
                 if msg == compiler::limits::BUSY {
-                    return Err(exec_unchecked(axum::http::StatusCode::SERVICE_UNAVAILABLE, compiler::limits::BUSY));
+                    return Err(exec_unchecked(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        compiler::limits::BUSY,
+                    ));
                 }
                 if msg.contains("COMPILER_UNAVAILABLE") {
                     return Err(exec_unchecked(
@@ -3251,7 +3697,7 @@ fn run_exec_job(
             .trim_start_matches("0x")
             .trim_start_matches("0X");
         if trimmed.len() > 400 * 1024
-            || trimmed.len() % 2 != 0
+            || !trimmed.len().is_multiple_of(2)
             || !trimmed.bytes().all(|b| b.is_ascii_hexdigit())
             || hex::decode(trimmed).is_err()
         {
@@ -3343,7 +3789,8 @@ fn run_exec_job(
     // satisfier check. script_exec_verified requires that check, an engine
     // accept, and the preflight. success and exec_verified stay false.
     let preflight_on = toccata_oracle::preflight_enabled();
-    let script_exec_verified = compiled_language.is_none() && mode == "p2sh" && accepted && preflight_on;
+    let script_exec_verified =
+        compiled_language.is_none() && mode == "p2sh" && accepted && preflight_on;
     let verification = if !accepted {
         "rejected"
     } else if script_exec_verified {
@@ -3553,13 +4000,10 @@ fn iso8601_utc(ts: i64) -> Option<String> {
 /// customer their tier expired because a pool timed out, which is a worse lie than the one this
 /// field exists to remove.
 ///
-/// TWO CLOCKS, stated so no caller treats a one second overshoot as a bug: `paid_at` (and so
-/// `expires_at`) comes from the DATABASE clock via `extract(epoch from now())::bigint`, a cast
-/// that ROUNDS to the nearest second, while `expires_in_secs` subtracts a process clock read
-/// that TRUNCATES. `expires_in_secs` can therefore exceed `validity_secs` by a second on a
-/// payment that just landed. It is not clamped: `expires_at` is the authoritative absolute
-/// instant and `expires_in_secs` is a convenience, so hiding the difference would hide real
-/// skew on a split deployment while buying nothing.
+/// New purchases and renewals use whole elapsed seconds on both clocks.
+/// Legacy rows may include rounding from the old PostgreSQL cast. Preserve
+/// the stored expiry and report the remaining time without clamping it to a
+/// single period. Renewals can extend that period and host clocks can differ.
 fn paid_status_json(status: &db::PaidTierStatus, now: i64) -> serde_json::Value {
     match status {
         db::PaidTierStatus::Active {
@@ -3706,6 +4150,22 @@ async fn paid_status_handler(
         .cloned()
         .unwrap_or_else(covenant_builder::default_network);
 
+    // Only return a canonical public address for the requested network. Invalid
+    // input must never become part of a status response or fall through to free.
+    let prefix = match network.as_str() {
+        "mainnet" => "kaspa",
+        "testnet" | "testnet-10" | "testnet-12" => "kaspatest",
+        _ => return Json(paid_status_unavailable("invalid network parameter")),
+    };
+    let address = address.trim().to_ascii_lowercase();
+    if address.len() > 128
+        || !address.starts_with(&format!("{prefix}:"))
+        || !kaspa_addresses::Address::try_from(address.as_str())
+            .is_ok_and(|parsed| parsed.to_string() == address)
+    {
+        return Json(paid_status_unavailable("invalid address parameter"));
+    }
+
     match db::get_paid_tier_status(&db, &address, &network).await {
         Ok(status) => {
             // The renewal object is advisory and must never turn a good tier answer into an
@@ -3723,6 +4183,8 @@ async fn paid_status_handler(
             };
             let mut body = paid_status_json(&status, paid_status_now());
             attach_renewal(&mut body, renewal);
+            body["address"] = json!(address);
+            body["network"] = json!(network);
             Json(body)
         }
         Err(e) => {
@@ -4917,19 +5379,185 @@ fn png_response(bytes: Arc<Vec<u8>>) -> axum::response::Response {
         .into_response()
 }
 
+#[cfg(test)]
+async fn analytics_test_pool(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) -> db::Db {
+    let db = opts
+        .max_connections(1)
+        .connect_with(connection.options([("search_path", "app,public")]))
+        .await
+        .unwrap();
+    sqlx::query("CREATE SCHEMA IF NOT EXISTS app")
+        .execute(&db)
+        .await
+        .unwrap();
+    db::apply_test_migrations(&db).await;
+    db
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn cached_index_rechecks_aggregate_dependencies_after_a_partial_outage(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    let cached = json!({"status":"ok","network":"mainnet","total_covenants":12});
+    let read = || cached_status(&db, "mainnet", cached.clone());
+    let (healthy, Json(body)) = read().await;
+    assert_eq!(healthy, axum::http::StatusCode::OK);
+    assert_eq!(body["total_covenants"], 12);
+    sqlx::query("ALTER TABLE covenants RENAME COLUMN current_balance_kas TO unavailable")
+        .execute(&db)
+        .await
+        .unwrap();
+    let (outage, Json(unavailable)) = read().await;
+    sqlx::query("ALTER TABLE covenants RENAME COLUMN unavailable TO current_balance_kas")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(outage, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(unavailable["status"], "unavailable");
+    assert!(unavailable["total_covenants"].is_null());
+    assert_eq!(read().await.0, axum::http::StatusCode::OK);
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn creator_analytics_empty_sums_have_positive_zero(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    sqlx::query(
+        "INSERT INTO covenants (tx_id,address,creator_addr,amount_kaspa,network,is_active)
+         VALUES ('a','a','owner',8.25,'mainnet',1)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (creator, count, deployed) in [("absent", 0, 0.0_f64), ("owner", 1, 8.25_f64)] {
+        let query = HashMap::from([
+            ("creator".to_string(), creator.to_string()),
+            ("network".to_string(), "mainnet".to_string()),
+        ]);
+        let (code, Json(body)) = analytics_handler(Extension(db.clone()), Query(query)).await;
+        assert_eq!(code, axum::http::StatusCode::OK);
+        assert_eq!(body["total_covenants"], count);
+        assert_eq!(body["unverified_covenants"], count);
+        // Numeric equality alone would accept -0.0 in the wire response.
+        for key in [
+            "tvl_kas",
+            "total_value_kas",
+            "value_at_deploy_kas",
+            "average_value_per_covenant",
+        ] {
+            assert_eq!(
+                body[key].as_f64().unwrap().to_bits(),
+                deployed.to_bits(),
+                "{creator} {key}"
+            );
+        }
+        assert_eq!(
+            body["verified_balance_kas"].as_f64().unwrap().to_bits(),
+            0.0_f64.to_bits(),
+            "{creator} verified_balance_kas"
+        );
+    }
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn portfolio_empty_sums_have_positive_zero(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    let Json(body) = address_summary_handler(
+        Extension(db),
+        axum::extract::Path("absent".to_string()),
+        Query(PortfolioQuery {
+            network: Some("mainnet".to_string()),
+            offset: None,
+            portfolio_revision: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(body["total_covenants"], 0);
+    assert_eq!(body["summary_scope"], "page");
+    for key in ["tvl_kas", "value_at_deploy_kas", "verified_balance_kas"] {
+        assert_eq!(
+            body[key].as_f64().unwrap().to_bits(),
+            0.0_f64.to_bits(),
+            "{key}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[sqlx::test(migrations = false)]
+async fn creator_analytics_matches_unfiltered_and_all_network_reads(
+    opts: sqlx::postgres::PgPoolOptions,
+    connection: sqlx::postgres::PgConnectOptions,
+) {
+    let db = analytics_test_pool(opts, connection).await;
+    sqlx::query(
+        "INSERT INTO covenants (tx_id,address,creator_addr,amount_kaspa,network,is_active)
+         VALUES ('a','a','owner',8.25,'mainnet',1),
+                ('b','b','owner',2.50,'testnet-10',1),
+                ('c','c','other',4.00,'mainnet',1),
+                ('d','d','owner',5.00,'mainnet',0)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let read = |network: Option<&str>| {
+        let mut query = HashMap::from([("creator".to_string(), "owner".to_string())]);
+        if let Some(net) = network {
+            query.insert("network".to_string(), net.to_string());
+        }
+        analytics_handler(Extension(db.clone()), Query(query))
+    };
+    let (main_code, Json(main)) = read(Some("mainnet")).await;
+    assert_eq!(main_code, axum::http::StatusCode::OK);
+    assert_eq!(main["total_covenants"], 1);
+    assert_eq!(main["value_at_deploy_kas"], 8.25);
+    let (default_code, Json(default)) = read(None).await;
+    assert_eq!(default_code, axum::http::StatusCode::OK);
+    assert_eq!(default["total_covenants"], 2);
+    assert_eq!(default["value_at_deploy_kas"], 10.75);
+    let (all_code, Json(all)) = read(Some("all")).await;
+    assert_eq!(all_code, default_code);
+    assert_eq!(all, default);
+}
+
+fn analytics_network(params: &HashMap<String, String>) -> Option<&str> {
+    params
+        .get("network")
+        .map(String::as_str)
+        .filter(|net| *net != "all")
+}
+
 /// GET /stats[?network=] : public platform statistics aggregated live from the
 /// covenants, payments, and events tables. Real data only.
 async fn platform_stats_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
-    let network = params
-        .get("network")
-        .map(|s| s.as_str())
-        .filter(|s| *s != "all");
-    match db::platform_stats(&db, network).await {
-        Ok(v) => Json(v),
-        Err(e) => Json(json!({"error": e.to_string()})),
+) -> IndexRead {
+    match db::platform_stats(&db, analytics_network(&params)).await {
+        // The database helper can return a partial document after a failed
+        // coverage query. Never publish its internal error or partial totals.
+        Ok(v)
+            if v["summary"]["funded_covenants"].is_u64()
+                && v["liveness"]["verified_balance_kas"].is_number()
+                && v["liveness"].get("error").is_none() =>
+        {
+            (axum::http::StatusCode::OK, Json(v))
+        }
+        _ => unavailable_read("Platform statistics are temporarily unavailable."),
     }
 }
 
@@ -4938,15 +5566,15 @@ async fn platform_stats_handler(
 async fn analytics_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
-    let creator = params.get("creator").cloned();
+) -> IndexRead {
+    let network = analytics_network(&params);
+    let unavailable = || unavailable_read("Covenant analytics are temporarily unavailable.");
 
-    if let Some(addr) = &creator {
-        let network_filter = params.get("network").map(|s| s.as_str());
-        let covenants = db::get_covenants_by_creator(&db, addr, network_filter)
-            .await
-            .unwrap_or_default();
-        let total_val: f64 = covenants.iter().map(|c| c.amount_kaspa).sum();
+    let result = if let Some(addr) = params.get("creator") {
+        let Ok(covenants) = db::get_covenants_by_creator(&db, addr, network).await else {
+            return unavailable();
+        };
+        let total_val = sum_display_kas(covenants.iter().map(|c| c.amount_kaspa));
         let count = covenants.len();
         // Liveness by verified balance, not by the archival flag. `is_active` is written at
         // insert and cleared by a 30-day timer; neither consults the chain, so counting it as
@@ -4959,10 +5587,8 @@ async fn analytics_handler(
             .iter()
             .filter(|c| c.funding_state() == db::FundingState::Unverified)
             .count();
-        let verified_val: f64 = covenants
-            .iter()
-            .filter_map(|c| c.verified_balance_kas())
-            .sum();
+        let verified_val =
+            sum_display_kas(covenants.iter().filter_map(|c| c.verified_balance_kas()));
 
         Json(json!({
             "creator": addr,
@@ -4993,26 +5619,19 @@ async fn analytics_handler(
         // Honor ?network (e.g. mainnet-only figures); None aggregates across every indexed
         // network, preserving the historic no-param behavior. All four figures share the same
         // network-scoped basis so they cannot disagree.
-        let network = params
-            .get("network")
-            .map(|s| s.as_str())
-            .filter(|s| *s != "all");
-        let total = db::count_indexed_covenants(&db, network).await.unwrap_or(0);
-        let active_utxo = db::count_active_utxo_covenants(&db, network)
-            .await
-            .unwrap_or(0);
-        // See status_handler: None (null on the wire) rather than zeros, so a database error
-        // cannot masquerade as a fully-checked corpus holding nothing.
-        let counts = db::covenant_liveness_counts(&db, network).await.ok();
-        // verified == genuinely PAID; exposed as paid_covenants too so the label is unambiguous.
-        let verified = db::count_verified_covenants(&db, network)
-            .await
-            .unwrap_or(0);
+        let Ok((total, active_utxo, counts, verified, stats)) = tokio::try_join!(
+            db::count_indexed_covenants(&db, network),
+            db::count_active_utxo_covenants(&db, network),
+            db::covenant_liveness_counts(&db, network),
+            db::count_verified_covenants(&db, network),
+            db::covenant_stats(&db, network),
+        ) else {
+            return unavailable();
+        };
         // Deploy-time sum and verified balance side by side. The first is what was funded when
         // these covenants were created; only the second describes what exists now.
-        let stats = db::covenant_stats(&db, network).await.ok();
-        let tvl = stats.map(|s| s.funded_at_deploy_kas).unwrap_or(0.0);
-        let verified_kas = stats.map(|s| s.verified_balance_kas).unwrap_or(0.0);
+        let tvl = stats.funded_at_deploy_kas;
+        let verified_kas = stats.verified_balance_kas;
         Json(json!({
             "network": network.unwrap_or("all"),
             "total_covenants": total,
@@ -5027,10 +5646,10 @@ async fn analytics_handler(
             // Deploy-time snapshot. Same number as value_at_deploy_kas.
             "tvl_kas": db::round_kas(tvl),
             "verified_balance_kas": db::round_kas(verified_kas),
-            "active_covenants": counts.map(|c| c.funded),
-            "funded_covenants": counts.map(|c| c.funded),
-            "verified_empty_covenants": counts.map(|c| c.verified_empty),
-            "unverified_covenants": counts.map(|c| c.unverified),
+            "active_covenants": counts.funded,
+            "funded_covenants": counts.funded,
+            "verified_empty_covenants": counts.verified_empty,
+            "unverified_covenants": counts.unverified,
             "verified_covenants": verified,
             "paid_covenants": verified,
             // REAL platform-wide count of settled game pots, across every settlement path (oracle
@@ -5040,7 +5659,8 @@ async fn analytics_handler(
             "resolutions": 0i64,
             "platform_note": "Aggregated live across indexed covenants; network-scoped when ?network is set"
         }))
-    }
+    };
+    (axum::http::StatusCode::OK, result)
 }
 
 // ── Marketplace handlers (Phase 18) ─────────────────────────────
@@ -6595,10 +7215,20 @@ struct CovenantMetadataInput {
 async fn auth_session_handler(
     Extension(db): Extension<db::Db>,
     Json(req): Json<AuthSessionRequest>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     let network = req
         .network
         .unwrap_or_else(covenant_builder::default_network);
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "token": null, "tier_status": "unavailable",
+                "address": req.address, "network": network,
+                "error": "Deployment access could not be verified. Try again later."
+            })),
+        )
+    };
 
     // TWO TIERS, deliberately separated, because they answer two different questions and mixing
     // them turns this endpoint into a tier oracle that bypasses the 30-day window.
@@ -6611,14 +7241,15 @@ async fn auth_session_handler(
     let deploy_credit_tier =
         match db::get_highest_paid_tier_for_address_any_age(&db, &req.address, &network).await {
             Ok(Some(t)) => t,
-            _ => {
-                return Json(json!({
+            Err(_) => return Err(unavailable()),
+            Ok(None) => {
+                return Ok(Json(json!({
                     "token": null,
                     "tier": "FREE",
                     "address": req.address,
                     "network": network,
                     "error": "No verified payment found for this address on this network"
-                }))
+                })))
             }
         };
     // `reported_tier` is the BOUNDED read - literally the same `db::get_paid_tier_status` call
@@ -6640,22 +7271,24 @@ async fn auth_session_handler(
             Ok(db::PaidTierStatus::Free) => ("FREE".to_string(), "free", None),
             // Same rule as /api/paid-status: a read we could not perform is reported as such and
             // never as a computed answer about the wallet.
-            Err(_) => ("FREE".to_string(), "unavailable", None),
+            Err(_) => return Err(unavailable()),
         };
 
     // Determine how many deployments this account has
     let can_deploy = db::can_deploy(&db, &req.address, &network)
         .await
-        .unwrap_or(false);
+        .map_err(|_| unavailable())?;
     if !can_deploy {
-        return Json(json!({
+        return Ok(Json(json!({
             "token": null,
-            "tier": "FREE",
+            "tier": reported_tier,
+            "tier_status": tier_status,
+            "tier_expires_at": tier_expires_at,
             "address": req.address,
             "network": network,
             "deployments_exhausted": true,
-            "error": "All deployment credits used. Pay again for another deployment."
-        }));
+            "error": "No deployment credits are available for this address."
+        })));
     }
 
     // Create a one-time auth token (valid for 1 hour). The BOUNDED tier is what gets persisted:
@@ -6672,7 +7305,7 @@ async fn auth_session_handler(
                 reported_tier,
                 deploy_credit_tier
             );
-            Json(json!({
+            Ok(Json(json!({
                 "token": token,
                 // The BOUNDED tier. See the two bindings above for why this is not the any-age
                 // value: a client must not be able to read an expired tier back as current.
@@ -6680,20 +7313,15 @@ async fn auth_session_handler(
                 // The TIER's validity, carried here so this route tells the same story as
                 // /api/paid-status: same four `status` values, same absolute `expires_at`.
                 // DELIBERATELY prefixed, because `expires_in_secs` below is the ONE HOUR TOKEN
-                // TTL and the two clocks must never be read as the same thing. Present only on
-                // the success path; the two refusal branches above carry no tier claim to date.
+                // TTL and the two clocks must never be read as the same thing.
                 "tier_status": tier_status,
                 "tier_expires_at": tier_expires_at,
                 "address": req.address,
                 "network": network,
                 "expires_in_secs": 3600
-            }))
+            })))
         }
-        Err(e) => Json(json!({
-            "token": null,
-            "tier": "FREE",
-            "error": format!("Failed to create auth token: {}", e)
-        })),
+        Err(_) => Err(unavailable()),
     }
 }
 
@@ -6702,43 +7330,36 @@ async fn auth_session_handler(
 async fn consume_auth_token_handler(
     Extension(db): Extension<db::Db>,
     Json(req): Json<ConsumeTokenRequest>,
-) -> Json<serde_json::Value> {
-    // Look up the token first (its own read; the consume below is its own transaction).
-    // On pool exhaustion fail CLOSED: never report a token as consumable when we could
-    // not read it. Any other read error reads as "not found", exactly as before.
-    let (address, network, tier, used): (String, String, String, i16) = match sqlx::query_as(
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "consumed": false,
+                "status": "unavailable",
+                "error": "Deployment access could not be verified. Check your credit balance before retrying."
+            })),
+        )
+    };
+    let token: Option<(String, String, String, i16)> = sqlx::query_as(
         "SELECT address, network, tier, used_for_deploy FROM auth_tokens WHERE token = $1",
     )
     .bind(&req.token)
     .fetch_optional(&db)
     .await
-    {
-        Ok(Some(row)) => row,
-        Ok(None) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "Token not found or expired"
-            }))
-        }
-        Err(sqlx::Error::PoolTimedOut) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "service busy, please retry"
-            }));
-        }
-        Err(_) => {
-            return Json(json!({
-                "consumed": false,
-                "error": "Token not found or expired"
-            }))
-        }
+    .map_err(|_| unavailable())?;
+    let Some((address, network, tier, used)) = token else {
+        return Ok(Json(json!({
+            "consumed": false,
+            "error": "Token not found or expired"
+        })));
     };
 
     if used != 0 {
-        return Json(json!({
+        return Ok(Json(json!({
             "consumed": false,
             "error": "Token already used"
-        }));
+        })));
     }
 
     // Consume via the dedicated function (one Postgres transaction). It returns
@@ -6753,22 +7374,19 @@ async fn consume_auth_token_handler(
                 network,
                 remaining
             );
-            Json(json!({
+            Ok(Json(json!({
                 "consumed": true,
                 "tier": tier,
                 "address": address,
                 "network": network,
                 "deployments_remaining": remaining
-            }))
+            })))
         }
-        Ok(None) => Json(json!({
+        Ok(None) => Ok(Json(json!({
             "consumed": false,
-            "error": "Token expired or already used"
-        })),
-        Err(e) => Json(json!({
-            "consumed": false,
-            "error": format!("Failed to consume token: {}", e)
-        })),
+            "error": "The token expired, was already used, or no deployment credit remains."
+        }))),
+        Err(_) => Err(unavailable()),
     }
 }
 
@@ -6777,7 +7395,7 @@ async fn consume_auth_token_handler(
 async fn deploy_capacity_handler(
     Extension(db): Extension<db::Db>,
     Query(params): Query<HashMap<String, String>>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, Json<serde_json::Value>)> {
     let address = params.get("address").cloned().unwrap_or_default();
     let network = params
         .get("network")
@@ -6785,12 +7403,21 @@ async fn deploy_capacity_handler(
         .unwrap_or_else(covenant_builder::default_network);
 
     if address.is_empty() {
-        return Json(json!({ "can_deploy": false, "error": "address required" }));
+        return Ok(Json(
+            json!({ "can_deploy": false, "error": "address required" }),
+        ));
     }
 
-    // Fully async sqlx read. A missing account row OR any DB/pool error degrades to
-    // (0, 0) exactly as the old closure's unwrap_or did: can_deploy reads false and
-    // nothing leaks (fail closed).
+    let unavailable = || {
+        (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "can_deploy": false, "status": "unavailable",
+                "address": address, "network": network,
+                "error": "Deployment credits could not be verified. Try again later."
+            })),
+        )
+    };
     let (max_deploy, used): (i64, i64) = sqlx::query_as(
         "SELECT COALESCE(max_deployments, 0), COALESCE(deployments_used, 0)
          FROM accounts WHERE address = $1 AND network = $2 AND is_active = 1",
@@ -6799,21 +7426,23 @@ async fn deploy_capacity_handler(
     .bind(&network)
     .fetch_optional(&db)
     .await
-    .ok()
-    .flatten()
+    .map_err(|_| unavailable())?
     .unwrap_or((0, 0));
 
+    if max_deploy < 0 || used < 0 {
+        return Err(unavailable());
+    }
     let remaining = (max_deploy - used).max(0);
     let can_deploy = remaining > 0;
 
-    Json(json!({
+    Ok(Json(json!({
         "can_deploy": can_deploy,
         "deployments_remaining": remaining,
         "max_deployments": max_deploy,
         "deployments_used": used,
         "address": address,
         "network": network,
-    }))
+    })))
 }
 
 /// POST /api/covenant-metadata
@@ -7393,10 +8022,11 @@ mod enforcement_reality_override_tests {
     fn covenant_with_type(covenant_type: &str) -> db::DbCovenant {
         let hash = "33".repeat(32);
         db::DbCovenant {
+            origin_output: None,
             tx_id: "tx".into(),
             address: "kaspatest:addr".into(),
             amount_kaspa: 1.0,
-            amount_sompi: 100_000_000,
+            amount_sompi: Some(100_000_000),
             script_hash: hash.clone(),
             // Exact 35-byte P2SH wrapper - on script alone this reads "on-chain".
             script_hex: format!("aa20{hash}87"),
@@ -7561,10 +8191,11 @@ mod served_liveness_shape_tests {
 
     fn covenant(checked_at: i64, bal: Option<f64>) -> db::DbCovenant {
         db::DbCovenant {
+            origin_output: None,
             tx_id: "abc123".into(),
             address: "kaspa:qtestaddress".into(),
             amount_kaspa: DEPLOY_KAS,
-            amount_sompi: 0,
+            amount_sompi: None,
             script_hash: "aa".repeat(32),
             script_hex: format!("aa20{}87", "33".repeat(32)),
             covenant_type: "timelock".into(),
@@ -7995,12 +8626,20 @@ mod compile_handler_tests {
         assert_eq!(body["contract"]["entries"][0]["args"][0]["type"], "int");
         assert_eq!(body["contract"]["opcodes_scope"], "entry");
         assert!(body["contract"]["opcodes"].as_array().unwrap().len() > 1);
-        let listed = body["entries"].as_array().expect("entries lists each entry");
+        let listed = body["entries"]
+            .as_array()
+            .expect("entries lists each entry");
         assert_eq!(listed, body["contract"]["entries"].as_array().unwrap());
         assert!(listed.iter().all(|entry| entry["opcodes"].is_array()));
         assert!(listed[0]["opcodes"].as_array().unwrap().len() > 1);
-        assert!(body["abi"]["contracts"]["HandlerProbe"]["entries"]["claimPrize"].get("opcodes").is_none());
-        let sha = body["compiler_sha256"].as_str().expect("the compile names the silverc file");
+        assert!(
+            body["abi"]["contracts"]["HandlerProbe"]["entries"]["claimPrize"]
+                .get("opcodes")
+                .is_none()
+        );
+        let sha = body["compiler_sha256"]
+            .as_str()
+            .expect("the compile names the silverc file");
         assert_eq!(sha.len(), 64);
         assert_eq!(sha, compiler::silverc_binary_sha256().as_deref().unwrap());
         assert_eq!(body["language_limits"], compiler::language_limits());
@@ -8180,7 +8819,10 @@ mod exec_handler_tests {
         if !p.is_empty() {
             return std::path::Path::new(&p).exists();
         }
-        std::process::Command::new("silverc").arg("-h").output().is_ok()
+        std::process::Command::new("silverc")
+            .arg("-h")
+            .output()
+            .is_ok()
     }
 
     fn hex_bytes(bytes: &[u8]) -> String {
@@ -8212,7 +8854,13 @@ mod exec_handler_tests {
         panic!("fixed-owner sample did not compile: {last}");
     }
 
-    fn exec_req(source: Option<String>, script_hex: Option<String>, mode: &str, args: Vec<String>, ctor: Option<serde_json::Value>) -> ExecRequest {
+    fn exec_req(
+        source: Option<String>,
+        script_hex: Option<String>,
+        mode: &str,
+        args: Vec<String>,
+        ctor: Option<serde_json::Value>,
+    ) -> ExecRequest {
         ExecRequest {
             source,
             constructor_args: ctor,
@@ -8413,7 +9061,10 @@ mod exec_handler_tests {
                     "sim-satisfier failed: {}",
                     String::from_utf8_lossy(&out.stderr)
                 );
-                String::from_utf8(out.stdout).expect("sim-satisfier stdout").trim().to_string()
+                String::from_utf8(out.stdout)
+                    .expect("sim-satisfier stdout")
+                    .trim()
+                    .to_string()
             }
             toccata_oracle::ToccataExecOutcome::FailedToStart(err) => {
                 panic!("sim-satisfier did not start: {err}")
@@ -8459,7 +9110,10 @@ mod exec_handler_tests {
             assert_eq!(off.0["preflight"], json!("off"));
             assert_eq!(off.0["exit_code"], json!(0));
             let off_error = off.0["error"].as_str().unwrap_or("");
-            assert!(off_error.contains("COVEX_TOCCATA_PREFLIGHT is off"), "{off_error}");
+            assert!(
+                off_error.contains("COVEX_TOCCATA_PREFLIGHT is off"),
+                "{off_error}"
+            );
 
             std::env::set_var("COVEX_TOCCATA_PREFLIGHT", "1");
             let (status, ok) = exec_handler(Json(exec_req(
@@ -8548,7 +9202,10 @@ mod exec_handler_tests {
         assert_eq!(body.0["success"], json!(false));
         assert_eq!(body.0["exec_verified"], json!(false));
         assert_ne!(body.0["verification"], json!("exec-verified"));
-        assert!(body.0["error"].as_str().unwrap_or("").contains("constructed proof"));
+        assert!(body.0["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("constructed proof"));
     }
 
     #[tokio::test]
@@ -8584,7 +9241,10 @@ mod exec_handler_tests {
         );
 
         let mut with_proof = exec_req(
-            Some("pragma silverscript ^0.1.0;\ncontract P() { entry spend() { require(true); } }\n".into()),
+            Some(
+                "pragma silverscript ^0.1.0;\ncontract P() { entry spend() { require(true); } }\n"
+                    .into(),
+            ),
             None,
             "standalone",
             vec![],

@@ -72,3 +72,48 @@ it('the creator cannot remove the host Details control by reporting its own', ()
   expect(page.indexOf('<DetailsSheet icon>')).toBeGreaterThan(0);
   expect(page.indexOf('<DetailsSheet icon>')).toBeLessThan(page.indexOf('<iframe'));
 });
+
+it('separates creator refund claims from the supplied entry points', () => {
+  const project = detailsFixture();
+  project.record.name = 'Guaranteed refund';
+  project.record.summary = 'Everyone gets their deposit back.';
+  const html = renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  expect(html).toContain('Creator title');
+  expect(html).toContain('Creator description');
+  expect(html).toContain('No refund branch identified');
+  expect(html).not.toMatch(/<button[^>]*>Refund/i);
+  project.record.contracts[0].source = '';
+  const missing = renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  expect(missing).toContain('Source unavailable');
+  expect(missing).not.toContain('No refund branch identified');
+});
+
+it('shows full wallet cost, returned value, refund limits and declared external evidence', async () => {
+  const {default:EventReviewFacts} = await import('../components/details/EventReviewFacts.jsx');
+  const summary={fromWallet:1200000001n,networkFee:100001n,rows:[
+    {to:'your wallet (change)',sompi:700000000n},{to:'your wallet',sompi:100000000n},
+  ]};
+  const review = renderToStaticMarkup(h(EventReviewFacts,{project:detailsFixture(),summary}));
+  expect(review).toContain('12.00000001 KAS');
+  expect(review).toContain('11.00000001 KAS');
+  expect(review).toContain('No refund branch identified');
+  expect(review).toContain('signed data source');
+  expect(review).toContain('Wallet fees');
+});
+
+it('treats a refund name as a hint only and rejects misleading substrings', () => {
+  function inspect(name) {
+    const project = detailsFixture();
+    project.record.name = 'Guaranteed refund';
+    project.compiled.Lock.entries = { [name]: { params: [] } };
+    return renderToStaticMarkup(h(EventDetails,{project,defaultOpen:true}));
+  }
+  for (const misleading of ['noRefund','nonrefundable','disableRefund','refundDisabled','refund_fee']) {
+    const html = inspect(misleading);
+    expect(html, misleading).toContain('No refund branch identified');
+    expect(html, misleading).not.toMatch(/<button[^>]*>Refund/i);
+  }
+  for (const name of ['refund','Refund']) {
+    expect(inspect(name)).toContain('A published entry is named “refund”. Its name alone does not establish a right to a refund.');
+  }
+});

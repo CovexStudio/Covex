@@ -10,8 +10,10 @@ import { prepareWalletSpend, reviewWalletSpend, postSubmitSigned, withSignerXonl
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { apiUrl } from '../lib/apiBase.js';
+import { usePlacementClock } from '../lib/usePlacementClock.js';
+import { activePlacementRank } from '../lib/explorerSort.js';
 import { pacedFetch } from '../lib/edgeReadPace.js';
-import { attachCreatorPlacements, placementFromPaidStatus, sortStudioEventMarkets } from '../lib/eventOrder.js';
+import { attachCreatorPlacements, placementFromPaidStatus, readPlacementStatus, sortStudioEventMarkets } from '../lib/eventOrder.js';
 import EventCreatorMark from '../components/EventCreatorMark.jsx';
 import EventChrome from '../components/EventChrome.jsx';
 import GreenWord from '../components/GreenWord.jsx';
@@ -157,7 +159,8 @@ function MarketList() {
   const [, setBusy] = useState(false);
   const { address, signMessage, prepareWalletWindow } = useWallet();
   const nav = useNavigate();
-  const { active: activeRows, closed: closedRows } = splitMarketListRows(rows);
+  const placementNow = usePlacementClock(rows);
+  const { active: activeRows, closed: closedRows } = splitMarketListRows(sortStudioEventMarkets(rows, placementNow));
   const load = useCallback(async (signal) => {
     const response = await pacedFetch(apiUrl('/markets'), { signal }, { timeoutMs: 12000 });
     if (!response.ok) throw new Error(`market catalogue HTTP ${response.status}`);
@@ -170,11 +173,10 @@ function MarketList() {
         { signal },
         { timeoutMs: 12000 },
       );
-      if (!paid.ok) return null;
-      return paid.json();
+      return readPlacementStatus(paid, addr);
     });
     if (signal?.aborted) return;
-    setRows(sortStudioEventMarkets(stamped));
+    setRows(stamped);
     setLegacyRows(data.legacy_markets || []);
     setCapability(marketCapabilities(data));
     setRefreshError('');
@@ -416,7 +418,9 @@ function MarketDetail({ id }) {
   const [selectedBidIds, setSelectedBidIds] = useState([]);
   const [rosterTouched, setRosterTouched] = useState(false);
   const [placement, setPlacement] = useState(null);
-  const creatorTier = placement?.addr === m?.creator_address ? placement?.tier : '';
+  const placementNow = usePlacementClock([placement]);
+  const creatorTier = placement?.addr === m?.creator_address && activePlacementRank(placement, placementNow)
+    ? placement.creator_tier : '';
   const load = useCallback(async (signal) => {
     try {
       const response = await fetch(apiUrl(`/markets/${id}`), { signal });
@@ -475,10 +479,11 @@ function MarketDetail({ id }) {
     if (!addr) return undefined;
     const controller = new AbortController();
     pacedFetch(apiUrl(`/paid-status?address=${encodeURIComponent(addr)}&network=mainnet`), { signal: controller.signal }, { timeoutMs: 12000 })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => readPlacementStatus(r, addr))
       .then((body) => {
         if (controller.signal.aborted) return;
-        setPlacement({ addr, tier: placementFromPaidStatus(body)?.creator_tier || '' });
+        const stamp = placementFromPaidStatus(body, undefined, addr);
+        setPlacement(stamp ? { addr, ...stamp } : null);
       })
       .catch((error) => {
         if (!controller.signal.aborted && error?.name !== 'AbortError') setPlacement(null);

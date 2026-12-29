@@ -35,23 +35,15 @@ const KASPA_ADDRESS_BODY = /^[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{61,63}$/;
 // simply fail in the wallet), so we throw instead of building a misleading link.
 const NON_MAINNET_PREFIX = /^(kaspatest|kaspadev|kaspasim):/;
 
+import { legacyKasDecimal, lockedSompiFromKas } from './deployQuote.js';
+
 // Normalize + validate a KAS amount into its canonical URI decimal string.
 // BigInt-safe (same split/pad pattern as kasToSompi in WalletContext.jsx): never converts the
 // value through a float, so 8-decimal amounts survive exactly. Accepts a decimal string or a
 // finite positive number; throws a readable Error on anything else.
 function normalizeKasAmount(amountKas) {
-  let s;
-  if (typeof amountKas === 'number') {
-    if (!Number.isFinite(amountKas) || amountKas <= 0) {
-      throw new Error('Invalid amount: expected a positive number of KAS.');
-    }
-    s = String(amountKas);
-    // Small numbers stringify in scientific notation (String(1e-8) === '1e-8'); expand to a
-    // plain decimal. Kaspa has 8 decimals, so toFixed(8) is lossless for any valid amount.
-    if (/e/i.test(s)) s = amountKas.toFixed(8);
-  } else {
-    s = String(amountKas).trim();
-  }
+  let s = typeof amountKas === 'string' ? amountKas.trim() : legacyKasDecimal(amountKas);
+  if (s == null) throw new Error('Invalid amount. Use a positive KAS decimal with at most eight places.');
   if (s.startsWith('.')) s = `0${s}`;
   const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
   if (!m) {
@@ -64,8 +56,8 @@ function normalizeKasAmount(amountKas) {
     );
   }
   // BigInt-safe positivity check: whole * 1e8 + zero-padded fraction, no float in the path.
-  const sompi = BigInt(m[1]) * 100_000_000n + BigInt((frac + '00000000').slice(0, 8));
-  if (sompi <= 0n) {
+  const sompi = lockedSompiFromKas(s);
+  if (sompi === null || sompi <= 0n) {
     throw new Error(`Invalid amount "${amountKas}": the payment amount must be greater than zero.`);
   }
   // Canonical form: strip leading zeros in the whole part and trailing zeros in the fraction

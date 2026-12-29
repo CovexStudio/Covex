@@ -419,3 +419,9 @@ describe('hasInjectedKaspaProvider (provider-presence check for payment surfaces
     expect(hasInjectedKaspaProvider()).toBe(false);
   });
 });
+
+it.each([1.5e-8, 9.9e-9, ['1'], '184467440737.09551616', 90071992.54740992])(
+  'refuses a URI amount that would round or cross its supported integer range (%j)', amountKas => {
+    expect(() => buildKaspaUri({ address: MAINNET_ADDR, amountKas })).toThrow(/amount/i);
+  },
+);

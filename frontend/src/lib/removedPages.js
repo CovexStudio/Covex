@@ -11,49 +11,71 @@
 //   - the last complete answer is kept in this browser, and an answer that is empty, marked
 //     incomplete, or shorter than that last complete answer is merged with it instead of replacing it.
 // Only removals are kept. An event that still holds KAS is never in these lists, so it is never hidden.
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { apiUrl } from './apiBase.js';
 import { REMOVED_FLOOR } from './removedPagesFloor.js';
+import { explorePageKey } from './explorePageKey.js';
 
-const HEX = /^[0-9a-f]{64}$/;
-const STORE_KEY = 'covex.removedPages.v2';
+const STORE_KEY = 'covex.removedPages.v3';
+const LEGACY_KEY = 'covex.removedPages.v2';
 
-export const bareId = (id) => String(id || '').trim().toLowerCase().split(':')[0];
+function noteMatches(key, prefix) {
+  const [hash, output] = key.split(':');
+  const [start, expected] = prefix.split(':');
+  return output === expected && hash.startsWith(start);
+}
 
-/** { removed: Set of ids, notes: [{ id, note }], complete } or null when the server did not answer. */
 export function parseRemovedPages(body) {
-  if (!body || body.success === false || !Array.isArray(body.removed)) return null;
+  if (!body || body.success === false || !Array.isArray(body.removed) ||
+      (body.network !== undefined && body.network !== 'mainnet')) return null;
   const removed = new Set();
+  let valid = true;
   for (const row of body.removed) {
-    const ids = Array.isArray(row?.ids) ? row.ids : [row?.id];
+    if (row?.network !== undefined && row.network !== 'mainnet') { valid = false; continue; }
+    const ids = Array.isArray(row?.ids) && row.ids.length ? row.ids : [row?.id];
     for (const id of ids) {
-      const b = bareId(id);
-      if (HEX.test(b)) removed.add(b);
+      const point = explorePageKey(id);
+      if (point) removed.add(point.key);
+      else valid = false;
     }
   }
   const notes = [];
   for (const n of Array.isArray(body.notes) ? body.notes : []) {
-    const b = bareId(n?.id);
-    if (/^[0-9a-f]{8,64}$/.test(b) && typeof n?.note === 'string' && n.note.trim()) notes.push({ id: b, note: n.note.trim() });
+    if (n?.network !== undefined && n.network !== 'mainnet') continue;
+    const point = explorePageKey(n?.id, undefined, true);
+    if (point && typeof n.note === 'string' && n.note.trim()) notes.push({ id:point.key, note:n.note.trim() });
   }
-  // A server that says it could not read every coin (complete: false) gives a partial list.
-  // authoritative: the server explicitly says it read every coin, Studio publishes included.
-  const authoritative = body.complete === true && body.studio_complete !== false && removed.size > 0;
-  return { removed, notes, complete: body.complete !== false && body.studio_complete !== false && removed.size > 0, authoritative };
+  // Invalid entries cannot make an incomplete answer replace known removals.
+  const complete = valid && body.complete !== false && body.studio_complete !== false && removed.size > 0;
+  return { removed, notes, complete, authoritative:complete && body.complete === true };
 }
 
 function readStored() {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORE_KEY) : null;
-    const v = raw ? JSON.parse(raw) : null;
-    if (!v || !Array.isArray(v.ids)) return null;
-    return new Set(v.ids.map(bareId).filter((b) => HEX.test(b)));
-  } catch { return null; }
+  // v2 discarded every suffix. It and the bundled historical floor can
+  // establish only the original bare IDs and their :0 aliases.
+  for (const key of [STORE_KEY, LEGACY_KEY]) {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+      const v = raw ? JSON.parse(raw) : null;
+      if (!Array.isArray(v?.ids) || (v.network !== undefined && v.network !== 'mainnet')) continue;
+      const ids = new Set();
+      for (const id of v.ids) {
+        const point = explorePageKey(id);
+        if (point && (key === STORE_KEY || point.key === point.hash)) ids.add(point.key);
+      }
+      if (ids.size) return ids;
+    } catch { /* try the previous format */ }
+  }
+  return null;
 }
 
 function writeStored(set) {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORE_KEY, JSON.stringify({ ids: [...set], at: Date.now() }));
+    if (typeof localStorage === 'undefined') return;
+    const ids = [...set], at = Date.now();
+    localStorage.setItem(STORE_KEY, JSON.stringify({network:'mainnet', ids, at}));
+    // Do not hand nonzero keys to an older tab that strips their suffix.
+    localStorage.setItem(LEGACY_KEY, JSON.stringify({ids:ids.filter(id => !id.includes(':')), at}));
   } catch { /* private mode or full storage: the floor still applies */ }
 }
 
@@ -63,28 +85,33 @@ function writeStored(set) {
  * become the new `known`.
  */
 export function mergeRemovedPages(fresh, known, floor = REMOVED_FLOOR) {
-  const removed = new Set(floor);
+  const removed = new Set();
+  for (const id of floor) {
+    const point = explorePageKey(id);
+    if (point) removed.add(point.key);
+  }
   const knownSize = known ? known.size : 0;
   // A fully read answer replaces `known` even when shorter: a Studio coin newly indexed as
   // continuing leaves the list. Anything less is merged with `known` (node restart protection).
   const good = !!fresh && fresh.complete && (fresh.authoritative === true || fresh.removed.size >= knownSize);
   if (fresh) for (const id of fresh.removed) removed.add(id);
   if (!good && known) for (const id of known) removed.add(id);
-  const notes = (fresh ? fresh.notes : []).filter((n) => ![...removed].some((id) => id.startsWith(n.id)));
+  const keys = [...removed];
+  const notes = (fresh ? fresh.notes : []).filter(n => !keys.some(id => noteMatches(id, n.id)));
   return { state: { removed, notes, partial: !good }, good };
 }
 
 export function isRemovedPage(state, ids) {
-  if (!state) return false;
-  return (Array.isArray(ids) ? ids : [ids]).some((id) => state.removed.has(bareId(id)));
+  if (!state?.removed) return false;
+  return (Array.isArray(ids) ? ids : [ids]).some((id) => state.removed.has(explorePageKey(id)?.key));
 }
 
 export function noteFor(state, ids) {
   if (!state) return '';
   for (const id of Array.isArray(ids) ? ids : [ids]) {
-    const b = bareId(id);
+    const b = explorePageKey(id)?.key;
     if (!b) continue;
-    const hit = state.notes.find((n) => b.startsWith(n.id));
+    const hit = state.notes.find((n) => noteMatches(b, n.id));
     if (hit) return hit.note;
   }
   return '';
@@ -115,12 +142,46 @@ export function acceptRemovedPagesBody(body) {
   return state;
 }
 
-export function fetchRemovedPages() {
-  if (cached && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cached);
+// The broad removal filter includes historical and partial data. Proof
+// for a specific template output is deliberately narrower and transient.
+// Never promote a Studio ID, a genesis alias or a browser cache to proof.
+export function verifiedTemplateIds(body, parsed = parseRemovedPages(body)) {
+  const ids = new Set();
+  if (!parsed?.authoritative || body?.success !== true || body.error || body.degraded || body.node_read === false ||
+      body.failed_reads !== 0 || body.kept_from_last_complete !== 0 ||
+      (body.studio_complete !== undefined && body.studio_complete !== true)) return ids;
+  for (const row of body.removed) {
+    if (row?.source === 'event_template' && typeof row.id === 'string' &&
+        /^[a-f0-9]{64}$/.test(row.id) && Array.isArray(row.ids) &&
+        row.ids.length === 2 && row.ids[0] === row.id) ids.add(row.id);
+  }
+  return ids;
+}
+
+export const TemplateRead = createContext(null);
+
+export function fetchRemovedPages(verify = false) {
+  if (!verify && cached && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cached);
   if (!known) known = readStored();
   if (!pending) {
-    pending = fetch(apiUrl('/explore/removed-pages'), { cache: 'no-store', headers: { accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : null))
+    const started = Date.now();
+    // Include the body read. A stalled stream must not block later checks
+    // or supply a late answer after the request has timed out.
+    const controller = new AbortController();
+    let timeout;
+    const deadline = new Promise(resolve => {
+      timeout = setTimeout(() => {
+        resolve(null);
+        controller.abort();
+      }, 12000);
+    });
+    const read = async () => {
+      const response = await fetch(apiUrl('/explore/removed-pages'), {
+        cache: 'no-store', headers: { accept: 'application/json' }, signal: controller.signal,
+      });
+      return response.ok ? response.json() : null;
+    };
+    pending = Promise.race([read(), deadline])
       .catch(() => null)
       .then((b) => {
         const fresh = parseRemovedPages(b);
@@ -129,21 +190,38 @@ export function fetchRemovedPages() {
         cached = state;
         // A partial answer is asked again sooner, so the list catches up once the node is back.
         cachedAt = good ? Date.now() : Date.now() - FRESH_MS + 5000;
-        return state;
+        // Do not store these IDs in cached, known or browser storage.
+        return { ...state, checkedAt:started, spentTemplates:verifiedTemplateIds(b, fresh) };
       })
-      .finally(() => { pending = null; });
+      .finally(() => { clearTimeout(timeout); pending = null; });
   }
   return pending;
 }
 
-export function useRemovedPages() {
+export function useRemovedPages(templateId = '') {
   const [state, setState] = useState(cached);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let alive = true;
-    const read = () => fetchRemovedPages().then((s) => { if (alive) setState(s); });
+    let expiry;
+    const read = () => fetchRemovedPages(!!templateId).then(s => {
+      if (!alive) return;
+      if (!templateId) { setState(s); return; }
+      clearTimeout(expiry);
+      const age = Date.now() - s.checkedAt;
+      const spent = age >= 0 && age < 120000 && s.spentTemplates?.has(templateId);
+      setState({ ...s, templateId, attempt, spent });
+      if (spent) expiry = setTimeout(() => setState(prev => ({ ...prev, spent:false })), 120000 - age);
+    });
     read();
     const t = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) read(); }, 60000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
-  return state;
+    return () => { alive = false; clearInterval(t); clearTimeout(expiry); };
+  }, [templateId, attempt]);
+  if (!templateId) return state;
+  return {
+    ...state,
+    checking:state?.templateId !== templateId,
+    spent:state?.templateId === templateId && state.attempt === attempt && state.spent === true,
+    refresh:() => retry(n => n + 1),
+  };
 }

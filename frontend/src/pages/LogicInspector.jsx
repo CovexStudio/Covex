@@ -1,5 +1,5 @@
 import { useMemo, useState, useLayoutEffect, useRef } from 'react';
-import { Braces, ChevronRight, Play } from 'lucide-react';
+import { Braces, ChevronRight, Play } from '../lib/routeIcons.js';
 import { PathXray, BranchXray } from './LogicXray.jsx';
 import { instructionLocations } from '../lib/nativeInspection.js';
 import { example, compileProject, explanation, witnessPlan } from '../lib/logicProject.js';

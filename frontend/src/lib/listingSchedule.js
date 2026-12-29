@@ -65,11 +65,15 @@ export function eventSchedule(row) {
   return {received,close};
 }
 
+// The directory and tip refresh independently. A new snapshot can
+// arrive between two consecutive status checks.
+export function freshListing(received, now) {
+  return Number.isSafeInteger(received) && received > 0 && Number.isSafeInteger(now) &&
+    received - now <= 40_000 && now - received < 120_000;
+}
+
 export function lifecycle(schedule, tip, now) {
-  if (!schedule) return active;
-  // The directory and tip refresh independently. A new snapshot can
-  // arrive between two consecutive status checks.
-  if (!schedule.received || !Number.isSafeInteger(now) || schedule.received - now > 40_000 || now - schedule.received >= 120_000) return unknown;
+  if (!freshListing(schedule?.received, now)) return unknown;
   if (schedule.label) return {ended:true,label:schedule.label};
   if (!Number.isSafeInteger(tip) || tip <= 0) return unknown;
   // Reaching close_daa enables a close transaction. It doesn't execute one.

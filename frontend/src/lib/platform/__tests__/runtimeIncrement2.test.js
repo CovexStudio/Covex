@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseRequest, parsePage, parsePageParams, METHODS } from '../bridge.js';
 import { historyUrl, historyHandlers, EMPTY_STATE } from '../siteHistory.js';
+import { SDK } from '../../../pages/studio-ide/ideSdk.js';
 import { cleanParams, paramsFromSearch, withParams, frameQuery, sameParams, shareLink, shareImageUrl, deepLink, shareRedirectTarget } from '../siteRoute.js';
 import { shouldResetScroll, keepScrollOnNextNavigation } from '../../scrollToTop.js';
 import { cardRefOk, cardCodeProblem, CARD_KIT_REF } from '../cardStyle.js';
@@ -11,6 +12,22 @@ const ID = 'ab'.repeat(32);
 const req = (method, params) => parseRequest({ cvx: 1, id: 'r1', method, params });
 
 describe('history reads for event sites', () => {
+  it('preserves exact totals and explains how missing address information affects estimates', async () => {
+    const state = { indexed: 3, excluded_amounts: 1, unattributed_transactions: 1, unattributed_deposited: '9007199254740993' };
+    const stats = { ...state, deposited: '9007199254740994', received: '0' };
+    const h = historyHandlers({ eventId: ID, fetchJson: async () => ({ stats, state }) });
+    expect(await h['history.stats']()).toEqual({ stats, state });
+    const info = (name) => SDK.flatMap(g => g.items).find(item => item.name === name);
+    const entry = info('Covex.history.stats()');
+    expect(entry.ret).toContain('state');
+    expect(entry.info).toMatch(/sompi strings/);
+    expect(entry.info).toMatch(/includes unattributed_deposited/);
+    expect(entry.info).toContain('excluded_amounts');
+    const board = info('Covex.history.leaderboard(options)');
+    expect(board.ret).toContain('state');
+    expect(board.info).toMatch(/estimated.*change/);
+    expect(board.info).toMatch(/unattributed_transactions/);
+  });
   it('builds addresses only for a real event id and keeps known options', () => {
     expect(historyUrl('nope', 'list')).toBe('');
     expect(historyUrl(ID, 'list', { limit: 500 })).toMatch(new RegExp(`/site-history/${ID}\\?limit=200$`));
@@ -171,8 +188,11 @@ describe('site kit routes and history (kit script)', () => {
     expect(capped.items).toHaveLength(2);
   });
   it('has share card and a note that history is information only', async () => {
-    const win = boot({ 'page.share': async () => ({ url: 'u', image: 'i' }) }, []);
+    const calls = [];
+    const win = boot({ 'page.link': async () => ({ url: 'u', image: 'i' }) }, calls);
     expect(await win.Covex.page.shareCard()).toEqual({ url: 'u', image: 'i' });
+    expect(calls.some(m => m.method === 'page.share')).toBe(false);
+    expect(calls.find(m => m.method === 'page.link').params.card).toBe(true);
   });
 });
 

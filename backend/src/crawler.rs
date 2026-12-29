@@ -399,7 +399,9 @@ async fn index_block_covenants(
                     amt as f64 / 1e8,
                     tier,
                     &stored_script[..40.min(stored_script.len())],
-                    indexed["zk_tags"]["has_op_zk_precompile"].as_bool().unwrap_or(false),
+                    indexed["zk_tags"]["has_op_zk_precompile"]
+                        .as_bool()
+                        .unwrap_or(false),
                 );
                 // Honest enforcement label, so the auto-generated UI's trust banner can't
                 // call a consensus-enforced covenant "dangerous" NOR claim "on-chain" for
@@ -509,12 +511,26 @@ pub async fn run_crawler(
     // Each cycle we ask the node for the chain delta since this hash; removed chain blocks
     // whose covenant txs were not re-accepted are flagged reorged (pre-finality only).
     let mut last_sink: Option<kaspa_rpc_core::RpcHash> = None;
+    let mut verify_after = std::time::Instant::now();
 
     loop {
         if !client.is_connected() {
+            verify_after = std::time::Instant::now();
             crate::node_status::report_err(&network, "node wRPC not connected (syncing or down)");
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             continue;
+        }
+        // Sample network identity and sync separately from DAG responsiveness.
+        // On reconnect, require a new verification before recording progress.
+        if crate::covenant_builder::is_mainnet(&network)
+            && std::time::Instant::now() >= verify_after
+        {
+            if !crate::wrpc::verified_mainnet(&client).await {
+                crate::node_status::report_err(&network, "mainnet sync or index unavailable");
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                continue;
+            }
+            verify_after = std::time::Instant::now() + std::time::Duration::from_secs(30);
         }
         let dag = match tokio::time::timeout(
             std::time::Duration::from_secs(15),

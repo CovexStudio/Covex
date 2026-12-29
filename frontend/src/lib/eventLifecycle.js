@@ -1,6 +1,5 @@
+import { explorePageKey, exploreRowId } from './explorePageKey.js';
 import { evidenceMismatch, hasSettlementReceipt, rosterIsClosed, UNVERIFIED_SETTLEMENT } from './marketEvidence.js';
-
-const BARE_TX = (value) => String(value || '').split(':')[0].toLowerCase();
 
 const LABELS = Object.freeze({
   open: 'Open for tickets',
@@ -118,8 +117,8 @@ export function buildReviewedEventIndex(apiEvents) {
     const txids = row?.covenant_tx_ids;
     if (Array.isArray(txids)) {
       for (const txid of txids) {
-        const bare = BARE_TX(txid);
-        if (bare) byCovenant.set(bare, { row, projection });
+        const key = explorePageKey(txid)?.key;
+        if (key) byCovenant.set(key, { row, projection });
       }
     }
   }
@@ -139,7 +138,7 @@ export function eventForCovenant(covenant, index) {
   if (explicit && index.byMarketId.has(String(explicit))) {
     return index.byMarketId.get(String(explicit)).projection;
   }
-  const tx = BARE_TX(covenant?.tx_id);
+  const tx = exploreRowId(covenant);
   if (tx && index.byCovenant.has(tx)) return index.byCovenant.get(tx).projection;
   return null;
 }

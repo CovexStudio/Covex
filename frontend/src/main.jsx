@@ -21,6 +21,9 @@ import './styles/phaseOne.css'
 import './styles/covexDefaultUpgrade.css'
 import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import SiteUpdateNotice from './components/SiteUpdateNotice.jsx'
+import { flagSiteUpdate } from './lib/siteUpdate.js'
+import { watchWorkerReplacement } from './lib/siteWorkerUpdate.js'
 import { restoreReturnPathOnBoot } from './lib/returnPath.js';
 import { consumeWalletReturn } from './lib/walletReturn.js';
 import { consumeUrlReturn } from './wallet/hosted/hostedProvider.js';
@@ -53,33 +56,36 @@ window.addEventListener('resize', () => {
 // key - a redundant second source of truth. Keep the single App-level mount.
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <SiteUpdateNotice />
     <ErrorBoundary>
       <App />
     </ErrorBoundary>
   </StrictMode>,
 )
 
-// Register PWA service worker for offline caching. Auto-apply new deploys: when a
-// freshly-installed SW takes control (it calls skipWaiting + clients.claim), reload
-// once so visitors are never pinned to a stale cached app shell. Guarded against loops.
-//
+// Keep drafts and wallet responses in the current document. After a
+// controller swap, pause new approvals and let the visitor choose reload.
 // PRODUCTION ONLY. On a dev origin the SW outlives the dev server it was installed
 // from and answers Vite's own requests (/@vite/client, /src/main.jsx) out of cache or
 // with the app shell, which white-screens the dev build for reasons nothing prints:
 // the registration is `.catch(() => {})`, so it gives no signal either. Nothing here
 // needs offline caching while a dev server is running.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  let swReloading = false
+  const workerUrl = new URL('/sw.js?site=11', window.location.origin)
   const hadController = !!navigator.serviceWorker.controller
+  if (hadController && navigator.serviceWorker.controller.scriptURL !== workerUrl.href) flagSiteUpdate()
+  let first = true
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (swReloading) return
-    // First visit: skipWaiting + clients.claim fires controllerchange with no
-    // prior controller. Reloading here unloads the page the visitor just opened.
-    if (!hadController) return
-    swReloading = true
-    window.location.reload()
+    if (first) {
+      first = false
+      if (!hadController && navigator.serviceWorker.controller?.scriptURL !== workerUrl.href) flagSiteUpdate()
+      if (!hadController) return
+    }
+    flagSiteUpdate()
   })
-  navigator.serviceWorker.register('/sw.js').catch(() => {})
+  navigator.serviceWorker.register(workerUrl.href, { updateViaCache: 'none' })
+    .then(registration => watchWorkerReplacement(registration, navigator.serviceWorker, flagSiteUpdate))
+    .catch(() => {})
 } else if ('serviceWorker' in navigator) {
   // Dev: actively evict a worker a previous production build (or `vite preview`)
   // installed on this same origin. Leaving it registered is what made the guard

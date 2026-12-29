@@ -14,21 +14,21 @@ import { useSpendApproval } from '../lib/useSpendApproval.js';
 import { SpendFeedback } from '../components/SpendApproval.jsx';
 import { boundedApproval } from '../lib/signingRequest.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { ChainId } from '../components/ChainId.jsx';
 import { apiUrl } from '../lib/apiBase.js';
 import { listProjects, getProject, getInstancesFull, getCoin, hideCheck, setOnExplore, coverUrl } from '../lib/platform/api.js';
-import { childSompi } from '../lib/platform/childCoins.js';
+import { childSompi, observedBalance } from '../lib/platform/childCoins.js';
 import { contractOf, planInput, planOutput, typeText } from '../lib/platform/covenantKit.js';
 import { kasToSompi, lockOf, argsFrom, makeQueue, fetchJson, utcDate, listState, defaultExit, checkBody, CHECK_ONLY_NOTE } from '../lib/platform/manageHelpers.js';
 
 // One queue for every background read on this page, so a creator with many events does not hit 429s.
 const queueRead = makeQueue(2);
 const queue = task => queueRead(() => boundedApproval(task, 18000, 'Reading the event timed out.'));
-import { cleanPlan, chooseFunding, summarize, walletRequest, broadcastBody, kas, feeFor, MIN_CHANGE_SOMPI } from '../lib/platform/txSign.js';
-import { fetchWalletCoins } from '../lib/gamePlay.js';
+import { planFunding, reviewSpend } from '../lib/platform/spendIntent.js';
+import { cleanPlan, keylessRequest, walletRequest, kas, feeFor, MIN_CHANGE_SOMPI } from '../lib/platform/txSign.js';
 import { p2pkSpkHex } from '../lib/platform/codec.js';
 import { addressFromScriptHex } from '../wallet/core/txReview.js';
 import { outputScriptForAddress } from '../lib/redeemer/spendSighash.js';
@@ -150,7 +150,10 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
   const [form, setForm] = useState({});
   const [budget, setBudget] = useState('40');
   const [outs, setOuts] = useState(() => [{ to: 'me', kas: BigInt(coin.value) > 2000000n ? kas(BigInt(coin.value) - 2000000n).split(' ')[0] : '' }]);
-  const state = useSpendApproval([me.address, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet, coin.txid, coin.index].join('/'), wallet);
+  const identity = [me.address, wallet.activeWalletId, wallet.appNetwork, wallet.networkMismatch?.wallet, coin.txid, coin.index].join('/');
+  const state = useSpendApproval(identity, wallet);
+  const previousOutputs = useRef([]);
+  useLayoutEffect(() => { previousOutputs.current = []; }, [identity, entry]);
   const e = contract.entries[entry];
 
   const build = useCallback(() => {
@@ -181,28 +184,45 @@ export function SpendForm({ project, coin, me, wallet, onDone, contract: given =
     const send = kind === 'send';
     if (!e) throw new Error('Choose an entry first.');
     const plan = build();
-    const coins = await wait('Reading wallet coins', () => fetchWalletCoins(me.address, me.xonly));
-    const funding = chooseFunding(plan, coins);
-    const summary = summarize(plan, funding, me.xonly);
+    const funding = await wait('Checking the funding amount', () => planFunding(plan, me.address, me.xonly, signal));
     const excess = funding.fee - feeFor(plan, funding.coins.length);
     if (excess >= MIN_CHANGE_SOMPI) {
       throw new Error(`The network fee includes ${kas(excess)} of unallocated value. Add that amount to an output or return it to your wallet before signing.`);
     }
-    const req = walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+    const keyless = !funding.coins.length && !plan.inputs.some(i => i.sig_slots.length);
+    const req = keyless ? keylessRequest(plan, funding, me.xonly) : walletRequest(plan, funding, me.xonly, { project: project.record?.name || '', ...(send ? {} : { note: CHECK_ONLY_NOTE }) });
+    if (!keyless && !req.needsWallet) throw new Error('This spend needs another signer. Open Co-sign.');
+    const proof = await wait('Checking the original input locks and balances', () =>
+      reviewSpend({ plan, funding, request:req, address:me.address, xonly:me.xonly }, { signal }));
+    const summary = proof.summary;
+    const action = keyless ? (send ? 'Submit' : 'Check') : (send ? 'Sign and submit' : 'Sign for check');
+    const purpose = keyless
+      ? (send ? 'Submitting spends the coin without a wallet signature.' : 'The engine will check this spend without signing or sending.')
+      : (send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.');
+    // Compare explicit recipients only. Keep no signatures, automatic change or
+    // history from another account, network, coin or contract entry.
+    signal.throwIfAborted();
+    const outputs = summary.rows.slice(0, plan.outputs.length);
+    const amountChanges = outputs.flatMap(({ spk, sompi, n }, index) => {
+      const prior = previousOutputs.current[index];
+      return prior?.spk === spk && prior.sompi !== sompi ? [{ n, before: prior.sompi, after: sompi }] : [];
+    });
+    previousOutputs.current = outputs.map(({ spk, sompi }) => ({ spk, sompi }));
     await review({
-      ...summary,
+      ...summary, amountChanges,
       walletInputs: funding.fromWallet + funding.change,
       toWallet: summary.rows.filter(row => row.spk === p2pkSpkHex(me.xonly)).reduce((n, row) => n + row.sompi, 0n),
-    }, send ? 'Sign and submit' : 'Sign for check', me.address,
-    `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${send ? 'After wallet approval Covex will submit this spend.' : 'Only the engine will check this signature. Nothing will be sent to Kaspa.'}`);
+    }, action, me.address, `The ${entry} entry spends ${kas(coin.value)} from ${coin.contract || 'the contract'}. ${purpose}`);
+    await wait('Rechecking the selected coins', proof.recheck);
     const signed = req.needsWallet ? await wait('Review and approve in Covex Wallet', () =>
       wallet.signTransactionInputs(req.txJsonString, req.options.signInputs, { covexReview: req.options.covexReview }, signal), 185000) : null;
     progress('Verifying the signed spend');
-    const built = broadcastBody(plan, req, signed, { walletAddress: me.address, checkOnly: !send });
+    if (signed) await wait('Checking the coins after signing', proof.recheck);
+    const built = proof.finish(signed);
     const body = send ? built : checkBody(built);
     if (send) commit('Submitting to Kaspa. Keep this page open.');
     else progress('Checking the spend without submitting');
-    const reply = await submitCovenantSpend(body, { signal });
+    const reply = await submitCovenantSpend(body, { signal, accountAddress:keyless ? undefined : me.address });
     const txid = send ? reply.txid : '';
     if (send && onDone) Promise.resolve().then(onDone).catch(() => {});
     return { txid, message: send ? 'Kaspa accepted the transaction. Confirmation is pending.' : 'The engine accepted this spend. Nothing was sent. Review again to submit it.' };
@@ -305,12 +325,13 @@ function EventBlock({ id, first, me, wallet }) {
     // Read the same snapshot for locked value and spendable coins.
     const got = await queue(() => getInstancesFull(p.id));
     if (!current()) return;
-    let n = 0n;
-    for (const i of got.instances) {
-      if (i && i.unspent !== false) n += BigInt(i.value);
-    }
     const available = await liveCoins(p, got.instances, current);
-    return { ...available, project: p, locked: n + childSompi(got) };
+    const locked = observedBalance(got, p);
+    return {
+      ...available, project: p, locked,
+      child: locked === null ? null : childSompi(got),
+      incomplete: available.incomplete || locked === null,
+    };
   }, [id]);
   const [snapshot, load] = useCoinRead(read);
   const project = snapshot?.project || first;
@@ -330,7 +351,9 @@ function EventBlock({ id, first, me, wallet }) {
         </div>
         <div className="me-event-locked" data-testid="manage-event-locked">
           <span className="me-k">Value locked</span>
-          <span className="me-v">{locked === null ? 'Reading' : locked === false ? 'Not read' : kas(locked)}</span>
+          <span className="me-v" title={snapshot?.child > 0n ? `Includes ${kas(snapshot.child)} in child outputs` : undefined}>
+            {locked === null ? 'Reading' : locked === false ? 'Balance unavailable' : kas(locked)}
+          </span>
         </div>
       </div>
       <details className="me-record">

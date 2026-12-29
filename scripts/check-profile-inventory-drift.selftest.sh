@@ -21,7 +21,9 @@
 # red 15 (exit 1): two CREATE columns share one line -> refuses before either can vanish.
 # red 16 (exit 1): lowercase UPDATE has a malformed SET -> case-insensitive writer refusal.
 # red 17 (exit 1): valid lowercase UPDATE precedes no-WHERE -> consumes one, refuses the other.
-# green: the real tree passes.
+# red 18-22: orphan or dropped CHECK, unsupported startup DDL, malformed columns or unknown bulk bind.
+# red 23-24: undeclared target in an aliased INSERT or conflict update.
+# green: nested startup SQL, bulk bind mapping, test-only SQL exclusion and the real tree.
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 GATE="$HERE/scripts/check-profile-inventory-drift.sh"
@@ -259,6 +261,195 @@ echo "$out" | grep -q "UPDATE without WHERE" || fail "no-WHERE UPDATE: refusal m
 [ ! -f "$TMP/multi-action.json" ] || fail "no-WHERE UPDATE: the generator must not emit a partial inventory"
 echo "ok   [lowercase UPDATE then no-WHERE UPDATE]: first consumed, unbounded writer red, exit 1"
 
+# Use the same copied sources and prove that each refusal produces no partial output.
+rm "$TMP/multi-root/backend/migrations/9998_lowercase_update.sql" \
+   "$TMP/multi-root/backend/migrations/9999_no_where_update.sql"
+refuse_source() {
+  local label="$1" needle="$2" out rc
+  out=$(node "$GEN" --root "$NMULTI_ROOT" --out "$NMULTI_OUT" 2>&1)
+  rc=$?
+  [ "$rc" -eq 1 ] || fail "$label: expected exit 1, got $rc ($out)"
+  echo "$out" | grep -q "$needle" || fail "$label: expected '$needle' ($out)"
+  [ ! -f "$TMP/multi-action.json" ] || fail "$label: generator emitted a partial inventory"
+  echo "ok   [$label]: generator red, exit 1, no partial inventory"
+}
+CHECK_SQL="$TMP/multi-root/backend/migrations/9999_check.sql"
+printf 'ALTER TABLE app.%s VALIDATE CONSTRAINT missing_probe;\n' "$tbl" > "$CHECK_SQL"
+refuse_source 'orphan validation' 'validates unknown CHECK'
+printf 'ALTER TABLE app.%s ADD CONSTRAINT dropped_probe CHECK ((true)) NOT VALID;\n' "$tbl" > "$CHECK_SQL"
+printf 'ALTER TABLE app.%s DROP CONSTRAINT IF EXISTS dropped_probe;\n' "$tbl" >> "$CHECK_SQL"
+printf 'ALTER TABLE app.%s VALIDATE CONSTRAINT dropped_probe;\n' "$tbl" >> "$CHECK_SQL"
+refuse_source 'validation after drop' 'validates unknown CHECK'
+rm "$CHECK_SQL"
+
+mkdir -p "$TMP/multi-root/backend/src/parser_probe"
+PROBE="$TMP/multi-root/backend/src/parser_probe/runtime.rs"
+cat > "$PROBE" <<'RUST'
+const DDL: &str = "CREATE UNLOGGED TABLE app.ignored_probe (
+    one text
+)";
+RUST
+refuse_source 'unsupported startup relation' 'unsupported CREATE TABLE relation form'
+cat > "$PROBE" <<'RUST'
+const DDL: &str = "CREATE TABLE IF NOT EXISTS app.ci_temp (
+    one text, two bigint
+)";
+RUST
+refuse_source 'two startup columns sharing a line' 'multiple CREATE TABLE column items on one line'
+cat > "$PROBE" <<'RUST'
+const DDL: &str = "CREATE TABLE IF NOT EXISTS app.ci_temp (
+    one text,
+    two bigint
+)";
+#[cfg(test)]
+mod tests {
+    mod only_test;
+    const BAD: &str = "CREATE TABLE app.ignore_test (
+        one text, two bigint
+    )";
+}
+// An aliased receipt can write the same column at insertion and from a
+// distinct bind during conflict resolution. Preserve both origins.
+async fn direct_write(raw: String) {
+    sqlx::query_as::<_, (String,)>(
+        "INSERT INTO app.ci_temp AS dst (one, two) VALUES ($1, $2)
+         ON CONFLICT (two) DO UPDATE SET one = COALESCE(EXCLUDED.one, $3)
+         WHERE dst.two=EXCLUDED.two RETURNING one",
+    ).bind("initial").bind(5).bind(raw);
+}
+pub const UPSERT_PROBE: &str = "INSERT INTO app.ci_temp AS dst (one, two)
+    VALUES ($1, $2) ON CONFLICT (two) DO UPDATE SET two=LENGTH(EXCLUDED.one) RETURNING one";
+async fn delegated_write(raw: String) {
+    sqlx::query_as::<_, (Option<String>,)>(UPSERT_PROBE)
+        .bind(raw).bind(17);
+}
+async fn local_write(raw: String) {
+    let stmt = "UPDATE app.ci_temp AS dst SET one = $1 WHERE dst.two = $2 RETURNING two";
+    sqlx::query_as::<_, (Option<i64>,)>(stmt).bind(raw).bind(4);
+}
+fn values_fixture(second: i64) {
+    sqlx::query("INSERT INTO app.ci_temp (one, two) VALUES ('can''t,)write', $1)")
+        .bind(second);
+}
+fn fixture(first: &[String], second: &[i64]) {
+    sqlx::query("UPDATE app.ci_temp a SET two=o.missing FROM unnest($1::text[], $2::bigint[]) AS o(a, b) WHERE a.one=o.a")
+        .bind(first)
+        .bind(second);
+}
+// rustfmt may add braces to a closure inside the expression being matched.
+fn probe_router() {
+    Router::new().route("/probe", post(trace_probe));
+}
+async fn trace_probe(Json(payload): Json<String>) {
+    direct_write(payload.clone()).await;
+    delegated_write(payload.clone()).await;
+    local_write(payload.clone()).await;
+    split_probe(payload.clone()).await;
+    scalar_probe(payload).await;
+}
+async fn scalar_probe(arg: String) {
+    let item = match tokio::task::spawn_blocking(move || {
+        arg
+    }).await {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    sqlx::query("INSERT INTO app.ci_temp (one) VALUES ($1)").bind(item);
+}
+async fn split_probe(arg: String) {
+    let (label, amount) = match Some(1).map(|n| { n + 1 }) {
+        Some(_) => (arg, 42),
+        None => return,
+    };
+    sqlx::query("INSERT INTO app.ci_temp (one, two) VALUES ($1, $2)")
+        .bind(label)
+        .bind(amount);
+}
+RUST
+mkdir -p "$TMP/multi-root/backend/src/parser_probe/runtime/tests"
+cat > "$TMP/multi-root/backend/src/parser_probe/runtime/tests/only_test.rs" <<'RUST'
+fn test_row() {
+    sqlx::query("INSERT INTO app.ci_temp (one) VALUES ($1)").bind("test");
+}
+RUST
+cat > "$TMP/multi-root/backend/src/parser_probe/separate.rs" <<'RUST'
+const UPSERT_PROBE: &str = "UPDATE app.ci_temp SET one=$1 WHERE two=$2 RETURNING one";
+async fn local_const() {
+    sqlx::query_as::<_, (String,)>(UPSERT_PROBE).bind("local").bind(6);
+}
+async fn qualified_const() {
+    sqlx::query_as::<_, (String,)>(crate::parser_probe::runtime::UPSERT_PROBE).bind("imported").bind(8);
+}
+RUST
+refuse_source 'unknown bulk-update alias' 'unknown UNNEST bind'
+sed 's/two=o.missing/two=o.b/' "$PROBE" > "$PROBE.fixed" && mv "$PROBE.fixed" "$PROBE" || fail 'cannot repair the bulk update'
+out=$(node "$GEN" --root "$NMULTI_ROOT" --out "$NMULTI_OUT" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] || fail "startup source: expected exit 0, got $rc ($out)"
+node -e '
+  const inv = require(process.argv[1]);
+  const table = inv.tables.find(t => t.table === "ci_temp");
+  const path = table?.columns.find(c => c.column === "two")?.write_paths;
+  if (inv.tables.some(t => t.table === "ignore_test") || table?.columns.length !== 2 ||
+      !path?.some(w => w.writer.endsWith("runtime.rs::values_fixture") && w.value === "$1 <- second") ||
+      !path?.some(w => w.writer.endsWith("runtime.rs::fixture") && w.value === "$2 <- second")) process.exit(1);
+' "$NMULTI_OUT" || fail 'startup DDL or test exclusion failed, or a quoted INSERT or bulk UPDATE lost its bind'
+echo "ok   [nested startup SQL, test-only exclusion, quoted INSERT and bulk positional bind]: green"
+
+node -e '
+  const table = require(process.argv[1]).tables.find(t => t.table === "ci_temp");
+  const field = (column, fn) => table.columns.find(c => c.column === column).write_paths
+    .find(w => w.writer.endsWith("runtime.rs::" + fn));
+  for (const fn of ["scalar_probe", "split_probe"]) {
+    const row = field("one", fn);
+    if (!row?.reachable || row.provenance !== "user-supplied" || !row.resolution.includes("extractor:payload")) {
+      console.error("braced closure lost the request origin", fn, row);
+      process.exit(1);
+    }
+  }
+  if (field("two", "split_probe")?.provenance !== "covex-derived") process.exit(1);
+' "$NMULTI_OUT" || fail 'a closure before the match arms hid the request or conflated tuple elements'
+echo "ok   [match over a braced closure preserves the scalar and tuple origins]: green"
+
+
+node -e '
+  const table = require(process.argv[1]).tables.find(t => t.table === "ci_temp");
+  const paths = (column, fn) => table.columns.find(c => c.column === column).write_paths
+    .filter(w => w.writer.endsWith("runtime.rs::" + fn));
+  const supplied = w => w.reachable && w.provenance === "user-supplied" && w.value.includes("raw");
+  const failures = [];
+  if (!paths("one", "direct_write").some(w => w.value.startsWith("$1 <-")) ||
+      !paths("one", "direct_write").some(supplied)) failures.push("direct conflict bind");
+  if (!paths("one", "delegated_write").some(supplied) ||
+      !paths("two", "delegated_write").some(supplied)) failures.push("delegated excluded field");
+  if (!paths("one", "local_write").some(supplied)) failures.push("local query_as update");
+  if (table.columns.some(c => c.write_paths.some(w => w.writer.includes("only_test")))) failures.push("nested test-only module");
+  for (const [fn, expected] of [["local_const", "update"], ["qualified_const", "insert"]]) {
+    const rows = table.columns.flatMap(c => c.write_paths.filter(w => w.writer.endsWith("separate.rs::" + fn)));
+    if (!rows.length || rows.some(w => w.statement !== expected)) failures.push("ambiguous SQL reference " + fn);
+  }
+  if (failures.length) throw Error(failures.join(", "));
+' "$NMULTI_OUT" || fail 'aliased or delegated SQL write evidence lost'
+echo "ok   [aliased inserts, conflict and delegated update binds, nested test-only module]: green"
+
+rm "$TMP/multi-action.json"
+cat >> "$PROBE" <<'RUST'
+async fn wrong_column() {
+    sqlx::query("INSERT INTO app.ci_temp AS d (one, unknown) VALUES ($1,$2)").bind("ok").bind(3);
+}
+RUST
+refuse_source 'unknown aliased write column' 'which the schema does not declare'
+
+sed '/^async fn wrong_column()/,$d' "$PROBE" > "$PROBE.fixed" && mv "$PROBE.fixed" "$PROBE" || fail 'cannot restore writer probe'
+cat >> "$PROBE" <<'RUST'
+async fn wrong_target() {
+    sqlx::query("INSERT INTO app.ci_temp AS d (one,two) VALUES ($1,$2)
+                 ON CONFLICT (two) DO UPDATE SET unknown=EXCLUDED.unknown")
+        .bind("ok").bind(3);
+}
+RUST
+refuse_source 'unknown conflict target' 'which the schema does not declare'
+
 # -- green: the real tree ----------------------------------------------------------------------
 out=$(bash "$GATE" 2>&1)
 rc=$?
@@ -266,4 +457,4 @@ rc=$?
 echo "$out" | grep -q "byte for byte" || fail "real tree: the pass line is missing"
 echo "ok   [real tree]: green"
 
-echo "SELFTEST PASS: seventeen refusal paths seen red, green run byte-matches the committed inventory."
+echo "SELFTEST PASS: twenty-four refusal paths seen red, green run byte-matches the committed inventory."

@@ -2,7 +2,8 @@ import { inRequestWindow } from '../../lib/approvalWindow.js';
 import { verifyMessageSignature } from '../../wallet/core/signMessage.js';
 import { schnorrXonlyHexFromAddress } from '../../lib/multiparty/kaspaAddress.js';
 import { apiUrl } from '../../lib/apiBase.js';
-import { toBase64 } from '../../lib/platform/bundle.js';
+import { fileLimit, pathOk, toBase64, typeOk } from '../../lib/platform/bundle.js';
+import { bytesToHex, sha256Hex } from '../../lib/platform/codec.js';
 import { setItemWithEviction } from '../../lib/storageQuota.js';
 
 const TOKEN_KEY = 'covex:studio-session';
@@ -90,30 +91,183 @@ export const listWorkspaces = (token, signal) => call('/platform/studio/projects
   if (!Array.isArray(r?.projects)) throw new Error('Missing Studio projects.');
   return r.projects;
 });
-export const getWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}?files=1`, { token }).then((r) => r.project);
-export const putWorkspace = (token, cid, meta) => call(`/platform/studio/projects/${cid}`, { method: 'PUT', token, body: { meta } });
-export const deleteWorkspace = (token, cid) => call(`/platform/studio/projects/${cid}`, { method: 'DELETE', token });
 const PIECE = 384 * 1024;
-/** Saves one file. A large file goes in pieces, because the public edge takes about 1 MB per request. */
-export async function putFile(token, cid, path, bytes) {
-  const url = `/platform/studio/projects/${cid}/file/${path.split('/').map(encodeURIComponent).join('/')}`;
-  if (bytes.length <= PIECE) return call(url, { method: 'POST', token, body: { data: toBase64(bytes) } });
-  let out = null;
-  for (let at = 0; at < bytes.length; at += PIECE) {
-    const part = bytes.subarray(at, Math.min(bytes.length, at + PIECE));
-    for (let tries = 0; ; tries += 1) {
-      try { out = await call(url, { method: 'POST', token, body: { data: toBase64(part), offset: at, total: bytes.length } }); break; } catch (e) {
-        if (tries >= 3 || (e.status !== 429 && e.status !== 503 && e.status !== 502)) throw e;
-        await new Promise((r) => setTimeout(r, 1000 * (tries + 1)));
-      }
-    }
+const validId = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+export const validRevision = value => Number.isSafeInteger(value?.rev) && value.rev > 0 &&
+  typeof value.view === 'string' && /^[a-f0-9]{32}$/.test(value.view);
+
+function workspaceUrl(token, cid) {
+  if (!validId(token) || !validId(cid)) throw new Error('Reopen this workspace with its original account.');
+  return '/platform/studio/projects/' + cid;
+}
+
+function fileUrl(token, cid, path) {
+  if (typeof path !== 'string' || !pathOk(path) || !typeOk(path) || path.split('/').includes('.')) {
+    throw new Error('Check the workspace file name and type.');
+  }
+  return workspaceUrl(token, cid) + '/file/' + path.split('/').map(encodeURIComponent).join('/');
+}
+
+function guard(revision, creating = false) {
+  if (creating && revision?.rev === 0 && revision.view === undefined) return { expected_rev: 0 };
+  if (!validRevision(revision)) throw new Error('Reopen the saved workspace to check its revision.');
+  return { expected_rev: revision.rev, expected_view: revision.view };
+}
+
+function checkActive(options) {
+  if (options.signal?.aborted || (options.current && !options.current())) {
+    throw new Error('The active workspace changed. Keep your local edits and reopen the correct project.');
+  }
+}
+
+function uncertain() {
+  const err = new Error('Studio could not confirm the saved revision. Keep your local copy and reopen the workspace to compare.');
+  err.code = 'unconfirmed_revision';
+  return err;
+}
+
+// Even a successful HTTP response must identify the exact requested commit.
+// Retrying against a newly read revision would silently overwrite another tab.
+async function mutate(url, token, method, body, options, { advance = true, next } = {}) {
+  checkActive(options);
+  const out = await call(url, { method, token, body, signal: options.signal });
+  checkActive(options);
+  if (out.ok !== true) throw uncertain();
+  if (next !== undefined) {
+    if (out.next !== next || 'rev' in out || 'view' in out) throw uncertain();
+  } else if (!validRevision(out) || 'next' in out || out.rev !== body.expected_rev + Number(advance) ||
+      (body.expected_rev !== 0 && out.view !== body.expected_view)) {
+    throw uncertain();
   }
   return out;
 }
-export const deleteFile = (token, cid, path) => call(`/platform/studio/projects/${cid}/file/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', token, body: { delete: true } });
-export const snapshot = (token, cid, label) => call(`/platform/studio/projects/${cid}/snapshot`, { method: 'POST', token, body: { label } });
-export const listVersions = (token, cid) => call(`/platform/studio/projects/${cid}/versions`, { token }).then((r) => r.versions || []);
-export const getVersion = (token, cid, n) => call(`/platform/studio/projects/${cid}/versions/${n}`, { token }).then((r) => r.version);
+
+export async function getWorkspace(token, cid, signal) {
+  const out = await call(workspaceUrl(token, cid) + '?files=1', { token, signal });
+  if (out.ok !== true || out.project?.cid !== cid || !validRevision(out.project)) throw uncertain();
+  return out.project;
+}
+
+export async function checkWorkspace(token, cid, owner, revision, options = {}) {
+  guard(revision);
+  checkActive(options);
+  const p = await getWorkspace(token, cid, options.signal);
+  checkActive(options);
+  if (p.owner !== owner || p.rev !== revision.rev || p.view !== revision.view) throw uncertain();
+  return p;
+}
+
+// A cached token is indexed by the last account used in this browser.
+// A missing project cannot tell us which account actually owns that token.
+export async function requireStudioOwner(token, owner, options = {}) {
+  checkActive(options);
+  if (!validId(token) || typeof owner !== 'string' || !owner.trim()) {
+    throw new Error('Sign in with the workspace owner before saving.');
+  }
+  const out = await call('/platform/studio/me', { token, signal: options.signal });
+  checkActive(options);
+  if (out.ok !== true || typeof out.address !== 'string' || !out.address.trim()) {
+    throw new Error('Studio could not verify the current account. Keep this tab open and try again.');
+  }
+  if (out.address !== owner) {
+    const error = new Error('This Studio session belongs to another account. Sign in again with the workspace owner.');
+    // Drop the stale cache entry through the existing expired-session recovery path.
+    error.status = 401;
+    error.code = 'owner_mismatch';
+    throw error;
+  }
+  return owner;
+}
+
+export async function putWorkspace(token, cid, meta, revision, options = {}) {
+  const url = workspaceUrl(token, cid);
+  const expected = guard(revision, true);
+  const owner = options.owner;
+  const creating = expected.expected_rev === 0;
+  // Keep the reviewed metadata stable while checking the session.
+  const details = creating ? JSON.parse(JSON.stringify(meta)) : meta;
+  if (creating || owner !== undefined) {
+    for (const recorded of [details?.owner, details?.covenant?.owner]) {
+      if (recorded != null && recorded !== '' && recorded !== owner) {
+        throw new Error('Open this workspace with its original account.');
+      }
+    }
+  }
+  if (creating) await requireStudioOwner(token, owner, options);
+  const out = await mutate(url, token, 'PUT', { meta: details, ...expected }, options);
+  if (out.project?.cid !== cid || out.project.rev !== out.rev) throw uncertain();
+  return out;
+}
+
+export async function deleteWorkspace(token, cid, revision, options = {}) {
+  if (options.confirmed !== true) throw new Error('Confirm workspace deletion first.');
+  return mutate(workspaceUrl(token, cid), token, 'DELETE', guard(revision), options, { advance: false });
+}
+
+/** Large uploads cross the public edge in pieces, with one digest for the complete file. */
+export async function putFile(token, cid, path, bytes, revision, options = {}) {
+  const url = fileUrl(token, cid, path);
+  const base = guard(revision);
+  checkActive(options);
+  if (!(bytes instanceof Uint8Array) || bytes.length > fileLimit(path)) throw new Error('Check the size and contents of ' + path + '.');
+  const sha256 = bytes.length > PIECE && globalThis.crypto?.subtle
+    ? bytesToHex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)))
+    : sha256Hex(bytes);
+  if (bytes.length <= PIECE) {
+    return mutate(url, token, 'POST', { ...base, data: toBase64(bytes), sha256 }, options);
+  }
+  const upload_id = bytesToHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+  for (let offset = 0; offset < bytes.length; offset += PIECE) {
+    const end = Math.min(offset + PIECE, bytes.length);
+    const data = toBase64(bytes.subarray(offset, end));
+    const body = { ...base, data, sha256, upload_id, offset, total: bytes.length };
+    const last = end === bytes.length;
+    for (let tries = 0; ; tries += 1) {
+      try {
+        const out = await mutate(url, token, 'POST', body, options, { next: last ? undefined : end });
+        if (last) return out;
+        break;
+      } catch (e) {
+        // Only replay a refused request or a retryable intermediate piece.
+        // A final commit with a lost response must be reconciled by reading.
+        if (tries >= 3 || !(e.status === 429 || (!last && [502, 503].includes(e.status)))) throw e;
+        await new Promise(resolve => setTimeout(resolve, 1000 * (tries + 1)));
+      }
+    }
+  }
+  throw uncertain();
+}
+
+export async function deleteFile(token, cid, path, revision, options = {}) {
+  if (options.confirmed !== true) throw new Error('Review the files to remove before continuing.');
+  return mutate(fileUrl(token, cid, path), token, 'POST', { delete: true, ...guard(revision) }, options);
+}
+
+export async function snapshot(token, cid, label, revision, options = {}) {
+  const out = await mutate(workspaceUrl(token, cid) + '/snapshot', token, 'POST',
+    { label, ...guard(revision) }, options, { advance: false });
+  if (!Number.isSafeInteger(out.n) || out.n < 1) throw uncertain();
+  return out;
+}
+
+export async function listVersions(token, cid, signal) {
+  const out = await call(workspaceUrl(token, cid) + '/versions', { token, signal });
+  if (out.ok !== true || !Array.isArray(out.versions) ||
+      out.versions.some(v => !Number.isSafeInteger(v?.n) || v.n < 1 || !Number.isSafeInteger(v.rev) || v.rev < 1)) {
+    throw new Error('Studio could not read the saved versions. Try again.');
+  }
+  return out.versions;
+}
+
+export async function getVersion(token, cid, n, signal) {
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error('Choose a saved version.');
+  const out = await call(workspaceUrl(token, cid) + '/versions/' + n, { token, signal });
+  if (out.ok !== true || out.version?.n !== n || !Number.isSafeInteger(out.version.rev) || out.version.rev < 1) {
+    throw new Error('This saved version has changed. Check the version list again.');
+  }
+  return out.version;
+}
+
 export const viewUrl = (view, rev, entry = 'index.html') => apiUrl(`/platform/studio/view/${view}/${rev}/${entry}`);
 
 export function fromBase64(s) {
@@ -133,20 +287,64 @@ function forWorkspace(draft, cid, owner) {
     (!original?.owner || original.owner === owner) &&
     (!original?.covenant_id || original.covenant_id === cid || original.txid === cid);
 }
-export function readDraft(cid, owner) {
+
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function validDraft(draft) {
+  if (!record(draft) || !record(draft.files) ||
+      Object.values(draft.files).some(text => typeof text !== 'string')) return false;
+  const { meta, assets } = draft;
+  if (meta != null) {
+    if (!record(meta)) return false;
+    for (const field of ['name', 'summary', 'event_id', 'fee_vault']) {
+      if (Object.hasOwn(meta, field) && typeof meta[field] !== 'string') return false;
+    }
+    if ((meta.kind != null && !record(meta.kind)) ||
+        (meta.feeds != null && !Array.isArray(meta.feeds)) ||
+        (meta.steps != null && !Array.isArray(meta.steps))) return false;
+  }
+  if (assets == null) return true;
+  if (!record(assets)) return false;
+  for (const [path, data] of Object.entries(assets)) {
+    if (Object.hasOwn(draft.files, path) || typeof data !== 'string' ||
+        data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return false;
+    // Validate the trailing padding bits without decoding every binary in the gallery.
+    const tail = data.slice(-4);
+    if (btoa(atob(tail)) !== tail) return false;
+  }
+  return true;
+}
+
+// Keep a damaged draft distinct from a missing one. Neither automatic saves
+// nor a funded-project handoff may replace the original bytes during recovery.
+export function readDraftState(cid, owner) {
   const s = store();
-  if (!s) return null;
+  const empty = { draft: null, problem: '' };
+  if (!s) return empty;
   try {
-    const draft = JSON.parse(s.getItem(DRAFT_KEY + cid) || 'null');
-    return owner === undefined || forWorkspace(draft, cid, owner) ? draft : null;
-  } catch { return null; }
+    const raw = s.getItem(DRAFT_KEY + cid);
+    if (raw == null) return empty;
+    const draft = JSON.parse(raw);
+    if (owner !== undefined && !forWorkspace(draft, cid, owner)) return empty;
+    if (validDraft(draft)) return { draft, problem: '' };
+  } catch { /* Preserve unreadable data, including invalid JSON. */ }
+  return { draft: null, problem: 'Studio could not read this browser draft. The original data is unchanged. Check your saved workspace or a backup.' };
+}
+
+export function readDraft(cid, owner) {
+  return readDraftState(cid, owner).draft;
+}
+
+function storeDraft(cid, draft) {
+  const s = store();
+  if (!s || !validDraft(draft)) return false;
+  const payload = JSON.stringify({ ...draft, at: Date.now() });
+  return setItemWithEviction(s, DRAFT_KEY + cid, payload, { protectKeys: [DRAFT_KEY + cid], protectIds: [cid] }).ok;
 }
 
 export function writeDraft(cid, draft) {
-  const s = store();
-  if (!s) return false;
-  const payload = JSON.stringify({ ...draft, at: Date.now() });
-  return setItemWithEviction(s, DRAFT_KEY + cid, payload, { protectKeys: [DRAFT_KEY + cid], protectIds: [cid] }).ok;
+  const previous = readDraftState(cid);
+  if (previous.problem || !forWorkspace(previous.draft, cid, draft?.owner || '')) return false;
+  return storeDraft(cid, draft);
 }
 
 // Keep legacy text files readable. Binary assets are separate so a refreshed
@@ -175,10 +373,29 @@ export function saveLocalFiles(cid, workspace, meta, owner = '') {
         assets[path] = toBase64(file.bytes);
       } else files[path] = file.text ?? '';
     }
-    const previous = JSON.parse(store()?.getItem(DRAFT_KEY + cid) || 'null');
-    if (!forWorkspace(previous, cid, owner)) return false;
-    return writeDraft(cid, { files, assets, meta, ...(owner ? { owner, network:'mainnet' } : {}) });
+    const { draft: previous, problem } = readDraftState(cid);
+    if (problem || !forWorkspace(previous, cid, owner)) return false;
+    const next = { files, assets, meta, ...(owner ? { owner, network:'mainnet' } : {}) };
+    // Opening the same draft in two tabs must not look like a new edit.
+    if (previous && JSON.stringify({ ...previous, at: undefined }) === JSON.stringify(next)) return true;
+    return storeDraft(cid, next);
   } catch { return false; }
+}
+
+// Each mounted editor retains the local draft it actually opened. Keep an
+// independently updated or removed browser copy intact until it is reviewed.
+export function draftWriter(cid, owner) {
+  const key = DRAFT_KEY + cid;
+  const read = () => {
+    try { return store()?.getItem(key) ?? null; } catch { return undefined; }
+  };
+  let baseline = read();
+  return (id, files, meta, account) => {
+    if (id !== cid || account !== owner || baseline === undefined || read() !== baseline) return false;
+    if (!saveLocalFiles(cid, files, meta, owner)) return false;
+    baseline = read();
+    return baseline !== undefined;
+  };
 }
 
 // A generated starter is never a newer local version. Clock order alone

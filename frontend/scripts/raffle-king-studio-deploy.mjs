@@ -2,6 +2,7 @@
 // Deploy Raffle King through Covex prepare-deploy / submit-deploy / terminal-config.
 // Never prints wallet keys, mnemonic, or the creator secret.
 
+import { homePath } from './operator-paths.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -22,9 +23,9 @@ import { signPersonalMessage } from '/tmp/covex-sync/frontend/src/wallet/core/si
 
 const API = 'https://covex.studio/api';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const WALLET_PATH = '/home/kasparov/.kaspa-wallets/agent-mainnet.json';
-const SECRET_PATH = '/home/kasparov/.kaspa-wallets/raffle-king-studio.secret';
-const KIT_PATH = '/home/kasparov/.kaspa-wallets/raffle-king-studio.kit.json';
+const WALLET_PATH = homePath('.kaspa-wallets/agent-mainnet.json');
+const SECRET_PATH = homePath('.kaspa-wallets/raffle-king-studio.secret');
+const KIT_PATH = homePath('.kaspa-wallets/raffle-king-studio.kit.json');
 const RESULT_PATH = '/tmp/raffle-king-studio-result.json';
 const SPARE_SOMPI = 5n * 100_000_000n;
 const STAKE_KAS = 2;

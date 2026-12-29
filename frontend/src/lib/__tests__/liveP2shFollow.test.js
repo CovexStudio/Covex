@@ -1,6 +1,7 @@
 import { encodeKaspaAddress, ADDRESS_VERSION } from '../multiparty/kaspaAddress.js';
 import { p2shScript } from '../pageOutpoint.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { watchObservedRead } from '../observedRead.js';
 import {
   dataPushesHex,
   followLiveP2sh,
@@ -34,6 +35,71 @@ const tx = {
 };
 
 describe('live P2SH follow', () => {
+  it('rereads the exact spend and successor once on reconnect and discards a replaced coin', async () => {
+    vi.useFakeTimers();
+    const host = new EventTarget();
+    const page = new EventTarget();
+    const reports = [];
+    let moved = false;
+    let replaced = false;
+    const fetchTxs = vi.fn(async () => [tx]);
+    const fetchUtxos = vi.fn(async addr => addr === address
+      ? (moved ? [] : [coin(ORIGIN, 3, address, '200000000')])
+      : [coin(NEXT, 1, middle, replaced ? '1' : '300000000')]);
+    const stop = watchObservedRead(signal => followLiveP2sh({
+      originTxId: ORIGIN, originIndex:3, originAddress:address, signal, fetchTxs, fetchUtxos,
+    }), result => reports.push(result), { host, page, interval:1000, timeout:500 });
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reports.at(-1).value.txId).toBe(ORIGIN);
+      host.dispatchEvent(new Event('offline'));
+      expect(reports.at(-1).status).toBe('unavailable');
+      moved = true;
+      host.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+      host.dispatchEvent(new Event('online'));
+      host.dispatchEvent(new Event('pageshow'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reports.at(-1).value).toEqual({ txId:NEXT,index:1,address:middle,amountSompi:300000000n,hop:1 });
+      expect(fetchUtxos.mock.calls.map(([addr]) => addr)).toEqual([address, address, middle]);
+      expect(fetchTxs).toHaveBeenCalledOnce();
+      replaced = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(reports.at(-1).value).toBeNull();
+    } finally { stop(); vi.useRealTimers(); }
+  });
+
+  it('refuses contradictory status, transaction IDs and successor fields after a reconnect', async () => {
+    const next = tx.outputs[1];
+    const read = row => followLiveP2sh({
+      originTxId: ORIGIN, originIndex:3, originAddress:address,
+      fetchUtxos: async addr => addr === middle ? [coin(NEXT,1,middle,'300000000')] : [],
+      fetchTxs: async () => [row],
+    });
+    const output = patch => ({ ...tx, outputs:[tx.outputs[0],{ ...next,...patch }] });
+    const matching = output({ value:'300000000', address:middle, scriptHex:p2shScript(middle) });
+    expect((await read({ ...matching, transactionId:NEXT.toUpperCase(), is_accepted:true })).txId).toBe(NEXT);
+    for (const row of [
+      { ...tx, is_accepted:'false' }, { ...tx, isAccepted:0 }, { ...tx, transactionId:LAST },
+      output({ value:1 }), output({ address:final }), output({ scriptPublicKey:{version:1,scriptPublicKey:p2shScript(middle)} }),
+      output({ script_public_key:p2shScript(middle), scriptHex:p2shScript(final) }),
+    ]) expect(await read(row)).toBeNull();
+  });
+
+  it('denies a bounded exact outpoint read if the local wall clock moved backwards', async () => {
+    vi.useFakeTimers();
+    try {
+      const reading = await followLiveP2sh({
+        originTxId:ORIGIN, originIndex:3, originAddress:address,
+        fetchUtxos: async () => {
+          vi.setSystemTime(Date.now()-10000);
+          return [coin(ORIGIN,3,address,'200000000')];
+        },
+      });
+      expect(reading).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('reads only the recorded outpoint, regardless of other payments or row order', async () => {
     const hop = await followLiveP2sh({
       originTxId: ORIGIN, originAddress: address,

@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- this module intentionally co-exports its component(s) with related constants/hooks/helpers (tierPaymentRequest, the single URI/memo builder). That only affects dev Fast Refresh granularity, never the production build or tests; splitting these into separate files is not warranted here. */
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWallet } from '../components/WalletContext';
 import { requireAcceptance } from '../lib/legalGate';
@@ -10,17 +10,22 @@ import TierTransparency from '../components/TierTransparency';
 import TierPaySheet from '../components/TierPaySheet.jsx';
 import TierStatusNotice from '../components/TierStatusNotice.jsx';
 import RenewalPrompt from '../components/RenewalPrompt.jsx';
+import { disablePrompt } from '../lib/renewalPrompt/preference.js';
 import { apiUrl } from '../lib/apiBase';
+import { reviewedTierNote } from '../lib/pendingTierPayment.js';
+import { isMainnet } from '../lib/network.js';
 import { pacedFetch } from '../lib/edgeReadPace.js';
 import {
+  eligiblePaidStatus,
   readTierStatus,
   readRenewal,
   formatValiditySpan,
   tierStatusUnreachable,
   RENEWAL_DUE,
 } from '../lib/paidStatus.js';
-import { readTierQuote, formatKasPrice, formatEurAmount, tierPriceWords } from '../lib/tierQuote.js';
+import { availableTierPrice, tierSaleDeadline, readTierQuote, formatKasPrice, formatEurAmount, pricePeriodLabel, tierPriceWords } from '../lib/tierQuote.js';
 import { TIER_PALETTE } from '../lib/tierPalette';
+import { storagePlans, storageBytes, storageMb, capacityPlan, formatDecimalBytes, walletCapacity } from '../lib/planCapacity.js';
 import './pricing.css';
 import {
   buildKaspaUri,
@@ -33,15 +38,14 @@ import {
 // a backend watching any other address refuses to boot. See deploy/TREASURY-ADDRESS-MISMATCH.md.
 import { MAINNET_TREASURY_ADDRESS } from '../config/treasury.js';
 import { getWalletStorage } from '../lib/platform/api.js';
-import { formatDecimalBytes } from '../components/WalletStorageMeter.jsx';
 
 // PRICES ARE NOT IN THIS FILE. They are operational data served by GET /api/tiers, which the
 // backend reads from a pricing file it re-reads whenever it changes (backend/src/pricing.rs).
 // An operator edits the price on the box and this page shows the new figure on the next load,
 // with no frontend build and no deploy - which is the entire point.
 //
-// The cards and capacity calculator use one set of plan names and allowances.
-// Price and duration still come from the API.
+// What lives here is the product copy that does NOT change when a price does: the name, the
+// description, the feature list and the accent. `price` is filled in at render time from the API.
 //
 // The money-page rule this file follows: NEVER render a price that might be stale. If the tiers
 // call fails we show that the price is unavailable and refuse the payment button, because a wrong
@@ -52,43 +56,18 @@ const API_TIER_NAME = { FREE: 'EXPLORER', BUILDER: 'BUILDER', PRO: 'PRO', MAX: '
 // wording, so every surface renders a figure the same way; re-exported here for existing callers.
 export { formatKasPrice };
 
-const STORAGE_PLANS = [
-  { id: 'FREE', name: 'Free', bytes: 5_000_000, label: '5 MB' },
-  { id: 'BUILDER', name: 'Builder', bytes: 25_000_000, label: '25 MB' },
-  { id: 'PRO', name: 'PRO', bytes: 125_000_000, label: '125 MB' },
-  { id: 'MAX', name: 'MAX', bytes: 500_000_000, label: '500 MB' },
-];
+const TIERS = storagePlans.map(plan => ({ ...plan, accent: TIER_PALETTE[plan.id].color }));
 
-const TIERS = STORAGE_PLANS.map(plan => ({ ...plan, accent: TIER_PALETTE[plan.id].color }));
-const PLACEMENT = {
-  FREE: 'Standard placement',
-  BUILDER: 'Above Free',
-  PRO: 'Above Builder',
-  MAX: 'Above PRO',
-};
-
-function recommendStoragePlan(totalBytes) {
-  for (const p of STORAGE_PLANS) {
-    if (totalBytes <= p.bytes) return { plan: p, overMaxBytes: 0 };
-  }
-  return { plan: null, overMaxBytes: totalBytes - 500_000_000 };
-}
-
-function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelectTier }) {
+function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelectTier, onBuild, validitySpan, loading, checking }) {
   const fileInputRef = useRef(null);
+  const measureButton = useRef(null);
   const [newMb, setNewMb] = useState('4');
-  const [existingMb, setExistingMb] = useState('0');
+  const [editedMb, setEditedMb] = useState(null);
   const [measuredCount, setMeasuredCount] = useState(0);
   const [measuredBytes, setMeasuredBytes] = useState(null);
   const [dragActive, setDragActive] = useState(false);
-  const walletSynced = Boolean(walletStorage && typeof walletStorage.used_bytes === 'number');
-
-  useEffect(() => {
-    if (walletStorage && typeof walletStorage.used_bytes === 'number') {
-      const mb = walletStorage.used_bytes / 1_000_000;
-      setExistingMb(mb === 0 ? '0' : Number(mb.toFixed(3)).toString());
-    }
-  }, [walletStorage]);
+  const walletSynced = !!walletStorage;
+  const existingMb = editedMb ?? (walletSynced ? storageMb(walletStorage.committed) : walletConnected ? '' : '0');
 
   const measureFiles = useCallback((fileList) => {
     const arr = Array.from(fileList || []);
@@ -96,23 +75,56 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
     const total = arr.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
     setMeasuredCount(arr.length);
     setMeasuredBytes(total);
-    setNewMb(Number((total / 1_000_000).toFixed(4)).toString());
+    setNewMb(storageMb(total));
   }, []);
 
-  const parsedNew = measuredBytes !== null ? measuredBytes : Math.max(0, Math.round((parseFloat(newMb) || 0) * 1_000_000));
-  const parsedExisting = Math.max(0, Math.round((parseFloat(existingMb) || 0) * 1_000_000));
-  const totalBytes = parsedNew + parsedExisting;
-  const { plan, overMaxBytes } = recommendStoragePlan(totalBytes);
+  const parsedNew = measuredBytes ?? storageBytes(newMb);
+  const parsedExisting = storageBytes(existingMb);
+  const totalBytes = parsedNew === null || parsedExisting === null ? null : parsedNew + parsedExisting;
+  const recommendation = capacityPlan(totalBytes);
+  const { plan, overMaxBytes } = recommendation || {};
   const matchedTier = plan ? tiersById[plan.id] : null;
+  const free = plan?.id === 'FREE';
+  const paidOffer = matchedTier?.price && validitySpan
+    ? `${formatKasPrice(matchedTier.price)} KAS for ${validitySpan}` : null;
+  const waitingForStorage = walletConnected && walletStorage === null && editedMb === null;
+  const unsafeSum = totalBytes !== null && !Number.isSafeInteger(totalBytes);
+  const badSize = parsedNew === null || unsafeSum;
+  const badStored = (parsedExisting === null && !waitingForStorage) || unsafeSum;
+  const invalid = badSize && badStored ? 'Both sizes are invalid.' : badSize
+    ? 'New event size is invalid.' : 'Already stored amount is invalid.';
+  const guidance = unsafeSum
+    ? 'The combined size is too large to calculate exactly. Enter smaller sizes.'
+    : waitingForStorage && !badSize
+      ? 'Waiting for wallet storage. You can enter a size manually.'
+      : `${invalid} Enter both sizes as numbers without units. Use 0 or a positive value with up to six decimal places.`;
+  const excess = overMaxBytes ? `Exceeds the 500 MB MAX wallet limit by ${formatDecimalBytes(overMaxBytes)}` : '';
+  const remaining = plan ? formatDecimalBytes(plan.bytes - totalBytes) : '';
+  // Invalid entries already explain the problem through aria-describedby.
+  const summary = !recommendation ? '' : plan
+    ? `${storageMb(totalBytes)} MB estimated. We recommend ${plan.name}. ${remaining} left.`
+    : excess;
+  // Announce a complete estimate once the visitor pauses typing. A live
+  // wrapper around the whole result reads out partial labels and buttons.
+  const [announcement, setAnnouncement] = useState('');
+  const lastSummary = useRef(summary);
+  useEffect(() => {
+    if (lastSummary.current === summary) return;
+    const timer = setTimeout(() => {
+      lastSummary.current = summary;
+      setAnnouncement(summary);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [summary]);
 
   return (
     <section className="cxu-finder" aria-labelledby="find-plan-title">
       <div className="cxu-finder-head">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#49EACB] light:text-teal-700">Storage calculator</p>
-          <h2 id="find-plan-title" className="mt-1 text-[20px] font-bold tracking-[-0.02em] text-white light:text-slate-900">Find my plan</h2>
+          <h2 id="find-plan-title" data-focus-fragment="" tabIndex={-1} className="mt-1 text-[20px] font-bold tracking-[-0.02em] text-white light:text-slate-900">Find my plan</h2>
         </div>
-        <p className="text-[13px] text-gray-400 light:text-slate-600">Measure unpacked event files locally in your browser. Nothing is uploaded.</p>
+        <p className="text-[13px] text-gray-400 light:text-slate-600">The calculator adds up file sizes for an estimate. Identical files count once when you publish.</p>
       </div>
 
       <div className="cxu-finder-grid">
@@ -129,9 +141,11 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Select event files"
+            tabIndex={-1}
             multiple
             className="sr-only"
-            onChange={(e) => measureFiles(e.target.files)}
+            onChange={(e) => { measureFiles(e.target.files); e.target.value = ''; }}
           />
           <p className="text-[14px] font-semibold text-white light:text-slate-900">
             {measuredCount > 0
@@ -144,6 +158,7 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
+              ref={measureButton}
               className="cxu-finder-btn"
               onClick={() => fileInputRef.current?.click()}
             >
@@ -153,7 +168,12 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
               <button
                 type="button"
                 className="cxu-finder-btn cxu-finder-btn-ghost"
-                onClick={() => { setMeasuredCount(0); setMeasuredBytes(null); setNewMb('4'); }}
+                onClick={() => {
+                  measureButton.current?.focus();
+                  setMeasuredCount(0);
+                  setMeasuredBytes(null);
+                  setNewMb('4');
+                }}
               >
                 Reset
               </button>
@@ -169,61 +189,71 @@ function FindMyPlan({ walletStorage, walletConnected = false, tiersById, onSelec
               inputMode="decimal"
               value={newMb}
               onChange={(e) => { setMeasuredBytes(null); setMeasuredCount(0); setNewMb(e.target.value); }}
+              aria-invalid={badSize}
+              aria-describedby={badSize ? 'storage-guidance' : undefined}
               aria-label="New event size in MB"
             />
           </label>
           <label className="cxu-finder-field">
-            <span className="cxu-finder-label-row">
-              <span>Already stored in wallet (MB)</span>
-              <span className="cxu-finder-sync" data-sync={walletSynced ? 'wallet' : walletConnected ? 'pending' : 'off'}>
-                {walletSynced
-                  ? `Synced from connected wallet: ${Number((walletStorage.used_bytes / 1_000_000).toFixed(3))} MB live`
-                  : walletConnected
-                    ? 'Reading your wallet storage'
-                    : 'Connect wallet to auto-fill'}
-              </span>
-            </span>
+            <span>Already stored in wallet (MB)</span>
             <input
               type="text"
               inputMode="decimal"
               value={existingMb}
-              onChange={(e) => setExistingMb(e.target.value)}
+              onChange={(e) => setEditedMb(e.target.value)}
+              aria-invalid={badStored}
+              aria-describedby={badStored ? 'storage-guidance' : 'wallet-storage-note'}
               aria-label="Already stored in wallet in MB"
             />
           </label>
 
-          <div className="cxu-finder-result" aria-live="polite">
-            {plan ? (
+          <span id="wallet-storage-note" className="cxu-finder-sync" data-sync={walletSynced ? 'wallet' : walletConnected ? 'pending' : 'off'}>
+            {editedMb !== null && walletConnected ? 'Manual estimate' : walletSynced
+              ? walletStorage.reserved_bytes
+                ? `Includes ${formatDecimalBytes(walletStorage.reserved_bytes)} reserved for uploads`
+                : 'Synced from connected wallet'
+              : walletConnected
+                ? walletStorage === null ? 'Reading wallet storage' : 'Storage unavailable. Enter an estimate.'
+                : 'Connect wallet to auto-fill'}
+          </span>
+
+          <span className="sr-only" role="status" aria-atomic="true">{summary === announcement ? announcement : ''}</span>
+          <div className="cxu-finder-result">
+            {!recommendation ? (
+              <p id="storage-guidance">{guidance}</p>
+            ) : plan ? (
               <>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-[12px] uppercase tracking-[0.14em] text-gray-400 light:text-slate-600">Recommended plan</span>
+                  <span className="plan-result-label text-gray-400 light:text-slate-600">Recommended plan</span>
                   <span className="text-[13px] font-semibold text-[#49EACB] light:text-teal-700">
-                    {formatDecimalBytes(totalBytes)} total
+                    {storageMb(totalBytes)} MB estimated
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="plan-estimate">
                     <strong className="text-[18px] font-bold text-white light:text-slate-900">{plan.name}</strong>
-                    <span className="ml-2 text-[13px] text-gray-300 light:text-slate-600">
-                      {plan.label} reusable storage ({formatDecimalBytes(plan.bytes - totalBytes)} left)
-                    </span>
+                    <p>{plan.label} reusable storage ({remaining} left)</p>
+                    {!free && <p id="plan-estimate-price">{paidOffer || (loading
+                      ? 'Checking prices…' : `Pricing unavailable for ${plan.name}. Check prices above.`)}</p>}
                   </div>
-                  {matchedTier && matchedTier.price !== null ? (
+                  {free || paidOffer ? (
                     <button
                       type="button"
                       className="cxu-finder-btn"
-                      onClick={() => onSelectTier(matchedTier)}
+                      aria-disabled={!free && checking}
+                      aria-describedby={free ? undefined : 'plan-estimate-price'}
+                      onClick={() => free ? onBuild() : !checking && onSelectTier(matchedTier)}
                     >
-                      {matchedTier.price === 0 ? 'Start free' : `Choose ${plan.name}`}
+                      {free ? 'Start free' : checking ? 'Checking plan' : `Choose ${plan.name}`}
                     </button>
                   ) : null}
                 </div>
               </>
             ) : (
               <div>
-                <strong className="text-[15px] font-bold text-amber-300 light:text-amber-700">Exceeds the 500 MB MAX wallet limit</strong>
+                <strong className="text-[15px] font-bold text-amber-300 light:text-amber-700">{excess}</strong>
                 <p className="mt-1 text-[13px] text-gray-300 light:text-slate-600">
-                  Trim at least {formatDecimalBytes(overMaxBytes)} ({overMaxBytes.toLocaleString()} bytes) by compressing media or removing unused assets before publishing.
+                  If all files are new, compress media or remove unused assets before publishing.
                 </p>
               </div>
             )}
@@ -325,7 +355,7 @@ export function PaymentConfirmationView({
 // THE PRICE BLOCK OF A TIER CARD, for every state the API can put a tier in. Exported so each
 // state is pinned by a test without rendering the whole page:
 //   KAS-priced     the figure and the unit, as before euro pricing
-//   EUR-priced     the euro price per month, the struck list price beside it when the file
+//   EUR-priced     the euro price and a separate list-price line when the file
 //                  states one, then the KAS figure at the current rate on its own line
 //   EUR, no rate   the euro price is still known and shown; the KAS line says the amount is
 //                  unavailable, never a number, and the card's button is disabled
@@ -337,12 +367,14 @@ export function TierPriceHero({ tier, validitySpan }) {
   const priceUnknown = tier.price === null;
   const isFree = tier.price === 0;
   const words = tierPriceWords(tier);
+  const periodLabel = pricePeriodLabel(validitySpan);
   const euro = words.currency === 'EUR' && typeof tier.priceEur === 'number' && tier.priceEur > 0;
   const cadence = isFree
     ? 'no payment needed'
     : validitySpan
       ? `one payment, ${validitySpan}`
       : 'one payment';
+  const amount = euro ? formatEurAmount(tier.priceEur) : priceUnknown ? '--' : isFree ? '0' : formatKasPrice(tier.price);
   const big =
     'text-4xl sm:text-5xl font-black tracking-[-0.03em] leading-none text-white light:text-slate-900 tabular-nums';
   const small = 'text-[12px] text-gray-400 light:text-slate-500';
@@ -351,15 +383,12 @@ export function TierPriceHero({ tier, validitySpan }) {
       <div className="mt-4" data-price-state={priceUnknown ? 'eur-no-rate' : 'eur'}>
         <div className="flex items-baseline gap-1.5 flex-wrap">
           <span className={`text-base font-bold tier-text-${tier.id}`}>EUR</span>{' '}
-          <span className={big}>{formatEurAmount(tier.priceEur)}</span>{' '}
-          <span className="text-sm text-gray-400 light:text-slate-500">per month</span>
-          {words.list && (
-            <>
-              <span className="sr-only">list price </span>
-              <s className="text-sm text-gray-500 light:text-slate-500 tabular-nums ml-1">{words.list}</s>
-            </>
-          )}
+          <span className={big} data-plan-amount={amount.length > 12 ? 'extra-long' : amount.length > 6 ? 'long' : 'regular'}>{amount}</span>{' '}
+          {periodLabel && <span className="plan-term">{periodLabel}</span>}
         </div>
+        {words.list && (
+          <div className="plan-list-price">List price <s>{words.list}</s></div>
+        )}
         {/* The KAS figure a payer sends, or the plain statement that there is none right now.
             Never a number that the backend did not serve. */}
         <div className={`${small} mt-1.5`}>{words.kasLine || words.kasNote}</div>
@@ -372,7 +401,7 @@ export function TierPriceHero({ tier, validitySpan }) {
   return (
     <div className="mt-4" data-price-state={priceUnknown ? 'unknown' : isFree ? 'free' : 'kas'}>
       <div className="flex items-baseline gap-1.5 flex-wrap">
-        <span className={big}>{priceUnknown ? '--' : isFree ? '0' : formatKasPrice(tier.price)}</span>
+        <span className={big} data-plan-amount={amount.length > 12 ? 'extra-long' : amount.length > 6 ? 'long' : 'regular'}>{amount}</span>
         {!priceUnknown && <span className={`text-base font-bold tier-text-${tier.id}`}>KAS</span>}
       </div>
       <div className={`${small} mt-1.5`}>{priceUnknown ? 'price unavailable right now' : cadence}</div>
@@ -380,9 +409,31 @@ export function TierPriceHero({ tier, validitySpan }) {
   );
 }
 
+async function currentStatus(address, signal) {
+  const query = '?address='+encodeURIComponent(address || '')+'&network=mainnet';
+  const res = await pacedFetch(apiUrl('/paid-status'+query), {cache:'no-store',signal}, {timeoutMs:12000});
+  if (!res.ok) return tierStatusUnreachable('the tier status service answered HTTP '+res.status);
+  const raw = await res.json();
+  return eligiblePaidStatus(raw,address) ? raw : tierStatusUnreachable();
+}
+
+// Compare the terms on the chosen card and the account that was reviewed.
+// The remaining seconds count down between reads. The actual end may not move.
+export function samePlanReview(tier, address, quote, status, nextQuote, nextStatus, now) {
+  const name = API_TIER_NAME[tier.id];
+  if (!tier.price || !eligiblePaidStatus(status,address) || !eligiblePaidStatus(nextStatus,address) ||
+      availableTierPrice(quote,name,now) !== tier.price || availableTierPrice(nextQuote,name,now) !== tier.price) return false;
+  const row = nextQuote.byName[name];
+  return tier.currency === row.currency && tier.priceEur === row.priceEur && tier.listEur === row.listEur &&
+    tier.quoteValidUntil === nextQuote.quoteValidUntil && tier.rateEurPerKas === nextQuote.rate.eurPerKas &&
+    quote.rate.fetchedAt === nextQuote.rate.fetchedAt && quote.rate.source === nextQuote.rate.source &&
+    ['status','validity_secs','highest_tier','lapsed_tier','paid_at','expires_at'].every(k=>status[k] === nextStatus[k]) &&
+    ['prompt','prompt_enabled','tier','ends_at'].every(k=>status.renewal?.[k] === nextStatus.renewal?.[k]);
+}
+
 const Pricing = () => {
   const navigate = useNavigate();
-  const { address, activeWalletId, connect, sendPayment, prepareWalletWindow, walletMeta, signMessage } = useWallet();
+  const { address, activeWalletId, appNetwork, networkMismatch, connect, sendPayment, prepareWalletWindow, walletMeta, signMessage } = useWallet();
   const TREASURY = getTreasuryAddress();
 
   // Server-confirmed tier sync only - no localStorage pre-write
@@ -405,16 +456,28 @@ const Pricing = () => {
   //
   // Mainnet is the only network this page transacts on (the treasury constant above is
   // the mainnet one), so it is the only network worth asking about.
-  const [tierStatus, setTierStatus] = useState(null);
+  // The token changes even on A -> disconnected -> A, or two providers using one key.
+  const [refresh, setRefresh] = useState(0);
+  const [manualRefresh, setManualRefresh] = useState(false);
+  const mainnet = isMainnet(appNetwork) && !networkMismatch;
+  const scope = useMemo(() => ({address,activeWalletId,appNetwork,networkMismatch,refresh}),
+    [address,activeWalletId,appNetwork,networkMismatch,refresh]);
+  const promptSession = useRef(null);
+  useLayoutEffect(() => {
+    const current = new AbortController();
+    promptSession.current = {scope, signal:current.signal};
+    return () => current.abort();
+  }, [scope]);
+  const [statusRead, setStatusRead] = useState(null);
+  const tierStatus = mainnet && statusRead?.scope === scope ? statusRead.body : null;
   useEffect(() => {
-    let cancelled = false;
-    const query = `?address=${encodeURIComponent(address || '')}&network=mainnet`;
-    pacedFetch(apiUrl(`/paid-status${query}`), {}, { timeoutMs: 12000 })
-      .then((r) => (r.ok ? r.json() : tierStatusUnreachable(`the tier status service answered HTTP ${r.status}`)))
-      .then((d) => { if (!cancelled) setTierStatus(d); })
-      .catch(() => { if (!cancelled) setTierStatus(tierStatusUnreachable()); });
-    return () => { cancelled = true; };
-  }, [address]);
+    if (!mainnet) return;
+    const controller = new AbortController();
+    currentStatus(address,controller.signal)
+      .then(body=>{if (!controller.signal.aborted) setStatusRead({scope,address,body});})
+      .catch(()=>{if (!controller.signal.aborted) setStatusRead({scope,address,body:tierStatusUnreachable()});});
+    return () => controller.abort();
+  }, [address,scope,mainnet]);
   // LIVE PRICES. The backend re-reads its pricing file whenever it changes, so this call is
   // what turns an operator's edit on the box into a new number on this page. Three states are
   // deliberately distinct: `null` = still asking, `{}` map = answered, `'unavailable'` = the
@@ -423,28 +486,46 @@ const Pricing = () => {
   // Since 2026-09-06 the body also carries the currency the tiers are PRICED in (EUR), the
   // exchange rate the KAS figures were made at, and the instant the quote stops being
   // honoured. lib/tierQuote.js reads all of it; nothing about money is parsed anywhere else.
-  const [walletStorage, setWalletStorage] = useState(null);
+  const [storageRead, setStorageRead] = useState(null);
+  const walletStorage = address && storageRead?.scope === scope ? storageRead.value : null;
   useEffect(() => {
-    if (!address) { setWalletStorage(null); return; }
+    if (!address) return;
     let cancelled = false;
     getWalletStorage(address, 'mainnet')
-      .then((d) => { if (!cancelled && d && d.ok) setWalletStorage(d); })
-      .catch(() => { if (!cancelled) setWalletStorage(null); });
+      .then(d => {
+        if (!cancelled) setStorageRead({scope, value: walletCapacity(d, address) || false});
+      })
+      .catch(() => { if (!cancelled) setStorageRead({scope, value:false}); });
     return () => { cancelled = true; };
-  }, [address]);
+  }, [address,scope]);
 
   const [tierQuote, setTierQuote] = useState(null);
+  const [quotedAt, setQuotedAt] = useState(0);
   useEffect(() => {
-    let cancelled = false;
-    fetch(apiUrl('/tiers'))
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => {
-        const quote = readTierQuote(d);
-        if (!cancelled) setTierQuote(Object.keys(quote.byName).length ? quote : 'unavailable');
-      })
-      .catch(() => { if (!cancelled) setTierQuote('unavailable'); });
-    return () => { cancelled = true; };
-  }, []);
+    const controller = new AbortController();
+    let timer;
+    function load() {
+      fetch(apiUrl('/tiers'), { cache:'no-store',signal:controller.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Price unavailable'))))
+        .then((d) => {
+          if (controller.signal.aborted) return;
+          const quote = readTierQuote(d);
+          const now = Math.floor(Date.now()/1000);
+          setQuotedAt(now);
+          setTierQuote(Object.keys(quote.byName).length ? quote : 'unavailable');
+          const saleDeadline = tierSaleDeadline(quote);
+          if (Number.isSafeInteger(saleDeadline) && saleDeadline > now) {
+            timer = setTimeout(()=>{
+              setTierQuote(null);
+              load();
+            }, Math.min(2147483647, Math.max(1,saleDeadline*1000-Date.now())));
+          }
+        })
+        .catch(() => { if (!controller.signal.aborted) setTierQuote('unavailable'); });
+    }
+    load();
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [refresh]);
 
   // The tier cards, joined to whatever the backend currently charges. `price` is a number when
   // it is known and `null` when it is not, and every consumer below branches on that rather
@@ -507,13 +588,13 @@ const Pricing = () => {
       sizes?.disconnect();
       if (frame !== null) cancelAnimationFrame(frame);
     };
-    // The confirmation view replaces this board. Bind the new nodes on return.
+    // The confirmation view hides this board. Remeasure when it returns.
   }, [awaitingConfirmation]);
   const tiers = useMemo(
     () =>
       TIERS.map((t) => {
         const served = pricesKnown ? tierQuote.byName[API_TIER_NAME[t.id]] : null;
-        const price = served ? served.priceKas : null;
+        const price = availableTierPrice(tierQuote,API_TIER_NAME[t.id],quotedAt);
         // Everything the payment sheet says about money rides on this object, so the sheet
         // renders from ONE source: the KAS figure, the euro price, the rate it was made at and
         // the instant the quote stops being honoured.
@@ -535,11 +616,17 @@ const Pricing = () => {
                 : `Pay ${formatKasPrice(price)} KAS`,
         };
       }),
-    [tierQuote, pricesKnown]
+    [tierQuote, pricesKnown, quotedAt]
   );
 
   const tierView = readTierStatus(tierStatus);
   const validitySpan = formatValiditySpan(tierView.validitySecs);
+  const pricingPending = tierQuote === null || (mainnet && tierStatus === null);
+  const pricingProblem = !mainnet ? 'Switch to mainnet and check your wallet network before choosing a paid plan.'
+    : !pricesKnown ? 'Live prices are unavailable. You can still design and test in Build.'
+    : !validitySpan ? 'We could not verify the plan status and duration. Payment is paused.'
+    : tiers.some(t => t.price === null) ? 'Some prices are unavailable. Check again before choosing a paid plan.'
+    : null;
   // THE QUOTE THE RENEWAL PROMPT DISCLOSES. The served tier object for the tier the backend
   // named as due, straight off the same /api/tiers read the cards use, so the prompt and the
   // card can never state two different prices. Null while the read has not landed, has failed,
@@ -549,46 +636,66 @@ const Pricing = () => {
     if (r.state !== RENEWAL_DUE || !r.tier || !pricesKnown) return null;
     // byName is keyed by the API tier name and readRenewal upper-cases the backend's tier,
     // so they meet directly; API_TIER_NAME covers the one id that is renamed (FREE -> EXPLORER).
-    return tierQuote.byName[r.tier] || tierQuote.byName[API_TIER_NAME[r.tier]] || null;
-  }, [tierStatus, tierQuote, pricesKnown]);
+    const key = API_TIER_NAME[r.tier] || r.tier;
+    return availableTierPrice(tierQuote,key,quotedAt) ? tierQuote.byName[key] : null;
+  }, [tierStatus, tierQuote, pricesKnown, quotedAt]);
   // With no wallet connected there is no wallet to report on, so the live notice is only
   // shown once there is an address whose status the backend actually graded.
   const showTierNotice = !!address && tierView.state !== 'unknown';
 
-  const handlePay = useCallback(async (tier) => {
-    // Refuse to open a payment sheet we cannot put a price on. Sending "some amount" to the
-    // treasury is how a customer pays and gets credited nothing.
-    if (tier.price === null) return;
-    // A zero-price tier has nothing to pay, so its button is a navigation. Keyed on the PRICE,
-    // not the tier id: whether a tier is free is now an operator's decision, so the page reads
-    // it from the price rather than assuming which card it is.
-    if (tier.price === 0) {
-      navigate('/sandbox');
-      return;
-    }
-    // Action-triggered legal gate (lib/legalGate.js): the payment sheet is a
-    // complete pay path even with NO wallet connected (kaspa: URI +
-    // treasury address), so the acknowledgment is forced HERE, not only on the
-    // wallet lane. Fail closed: declined = no payment sheet.
-    if (!(await requireAcceptance())) return;
-    setPaymentStatus(null);
-    // Everything the payment sheet says about money rides on this object (lib/tierQuote.js
-    // tierPriceWords): the KAS figure, and for a euro-priced tier the euro price, the rate the
-    // figure was made at and the instant the quote stops being honoured.
-    const tierData = {
-      id: tier.id,
-      name: tier.name,
-      price: tier.price,
-      accent: tier.accent,
-      currency: tier.currency,
-      priceEur: tier.priceEur,
-      listEur: tier.listEur,
-      rateEurPerKas: tier.rateEurPerKas,
-      quoteValidUntil: tier.quoteValidUntil,
+  // Changing the wallet, status or quote invalidates pending acceptance, even
+  // if the same address reconnects before the modal closes.
+  const review = useRef(null);
+  const returnToPlan = useRef(null);
+  const [checking,setChecking] = useState(false);
+  useLayoutEffect(()=>()=>{review.current?.abort();}, [scope,tierStatus,tierQuote]);
+
+  const handlePay = useCallback(async (tier, fromCalculator = false) => {
+    if (tier.price === 0) return navigate('/build');
+    if (!tier.price || !validitySpan || review.current) return;
+    const controller = new AbortController();
+    review.current = controller;
+    const {signal} = controller;
+    const stale = () => signal.aborted || promptSession.current?.scope !== scope;
+    const retry = () => {
+      if (promptSession.current?.signal.aborted) return;
+      toast.error('The plan or wallet could not be confirmed. Review the current details before continuing.');
+      if (!stale()) {
+        setTierQuote(null);
+        setRefresh(n=>n+1);
+      }
     };
-    setPayingTier(tierData);
-    setAwaitingConfirmation({ ...tierData, needWallet: !address });
-  }, [address, navigate]);
+    try {
+      // The payment sheet can be used without a connected wallet. Confirm
+      // acceptance first, then re-read both parts of the offer before opening it.
+      if (!(await requireAcceptance())) return;
+      if (stale()) return retry();
+      setChecking(true);
+      const [prices,status] = await Promise.all([
+        pacedFetch(apiUrl('/tiers'), {cache:'no-store',signal}, {timeoutMs:12000}),
+        currentStatus(address,signal),
+      ]);
+      const quote = prices.ok ? readTierQuote(await prices.json()) : null;
+      if (stale() || !samePlanReview(tier,address,tierQuote,tierStatus,quote,status,Math.floor(Date.now()/1000))) {
+        return retry();
+      }
+      const tierData = {
+        id:tier.id, name:tier.name, price:tier.price, accent:tier.accent,
+        currency:tier.currency, priceEur:tier.priceEur, listEur:tier.listEur,
+        rateEurPerKas:tier.rateEurPerKas, quoteValidUntil:tier.quoteValidUntil,
+        validitySecs:status.validity_secs,
+      };
+      setPaymentStatus(null);
+      setPayingTier(tierData);
+      setAwaitingConfirmation({ ...tierData, needWallet: !address, fromCalculator });
+    } catch {
+      retry();
+    } finally {
+      controller.abort();
+      review.current = null;
+      setChecking(false);
+    }
+  }, [address, navigate, scope, tierQuote, tierStatus, validitySpan]);
 
   // ONE TAP TO RENEW. Resolve the tier the prompt named to the card on this page and hand it
   // to the ordinary pay path, so a renewal is a first payment in every respect: same legal
@@ -607,34 +714,31 @@ const Pricing = () => {
   // is: fetch a challenge, sign it in the wallet, send the signature back. Resolves true only on
   // a server-confirmed save; every other outcome is false, never a silent success.
   const handleDisableRenewalPrompt = useCallback(async () => {
-    if (!address || typeof signMessage !== 'function') return false;
+    const current = promptSession.current;
+    if (!address || typeof signMessage !== 'function' || current?.scope !== scope || current.signal.aborted) return false;
     const windowGate = paymentWindowGate(prepareWalletWindow);
     if (!windowGate.ok) {
       toast.error(windowGate.error);
       return false;
     }
-    const chal = await fetch(apiUrl(`/paid-status/renewal-prompt-challenge/${encodeURIComponent(address)}`))
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    if (!chal?.message || !chal?.nonce) return false;
-    const signature = await signMessage(chal.message);
-    if (!signature) return false;
-    const res = await fetch(apiUrl('/paid-status/renewal-prompt'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address, enabled: false, signature, nonce: chal.nonce }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
-    if (res?.ok) {
-      // Re-read the status so the prompt disappears for the reason the server now reports.
-      setTierStatus((prev) => (prev ? { ...prev, renewal: { ...(prev.renewal || {}), prompt: 'not_due', reason: 'turned_off', prompt_enabled: false } } : prev));
+    const json = async (url, options) => {
+      const res = await fetch(apiUrl(url), { ...options, signal:current.signal, cache:'no-store' });
+      return res.ok ? res.json() : null;
+    };
+    const saved = await disablePrompt(address, current.signal,
+      () => json('/paid-status/renewal-prompt-challenge/' + encodeURIComponent(address)),
+      signMessage,
+      body => json('/paid-status/renewal-prompt', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+      })).catch(() => false);
+    if (saved && !current.signal.aborted) {
+      setStatusRead(prev => prev?.scope === scope && prev.body ? {...prev,body:{...prev.body,
+        renewal:{...prev.body.renewal,prompt:'not_due',reason:'turned_off',prompt_enabled:false}}} : prev);
       toast.success('Done. This wallet will not be asked to renew.');
       return true;
     }
-    if (res?.error) toast.error(res.error);
     return false;
-  }, [address, signMessage, prepareWalletWindow]);
+  }, [address, scope, signMessage, prepareWalletWindow]);
 
   // one tap Covex Wallet payment. The sheet (components/TierPaySheet.jsx) runs the
   // steps in lib/tierPayFlow.js: inside the click it raises the wallet window (connected) or
@@ -650,47 +754,86 @@ const Pricing = () => {
   // naming the address the sheet holds. The note path never falls back to a payment without the
   // note: a wallet that cannot write it gets the exact amount path instead. Returns { error } or
   // { txid }.
-  const sendWithNote = useCallback(async ({ priceKas, note, intent }) => {
+  const sendWithNote = useCallback(async ({ priceKas, note, intent }, payer) => {
     if (!awaitingConfirmation || !payingTier || !intent) return { error: 'Start the payment again.' };
-    if (!note || !priceKas) return { error: 'Start the payment again.' };
+    if (!note || !priceKas || intent.treasury_address !== TREASURY || intent.price_kas !== priceKas ||
+        intent.network !== 'mainnet' || intent.tier !== API_TIER_NAME[payingTier.id]) return { error: 'Start the payment again.' };
+    const session = promptSession.current;
+    const reviewed = reviewedTierNote(payer,session?.scope,payingTier,intent,note);
+    if (!reviewed || session.signal.aborted ||
+        (scope.activeWalletId === 'CovexWeb' && scope.address && scope !== session.scope)) {
+      return {error:'The payment details or wallet changed. Review them before continuing.'};
+    }
     try {
       const { message: memo } = tierPaymentRequest(payingTier.id, priceKas);
       const result = await sendPayment(TREASURY, priceKas, { memo, note });
-      if (result.success) {
+      if (!result || result.outcomeUnknown || result.uncertain ||
+          (result.txid && !result.success) || (result.success && result.error)) return { uncertain:true };
+      if (result.success === true) {
         // Same session hint as before (components/PendingPaymentNotice.jsx); it never grants a
         // tier by itself. The sheet stays open and its progress follows this transaction.
         const txid = result.txid || null;
-        sessionStorage.setItem('payment_broadcast_tx', JSON.stringify({
+        // A missing ID or blocked session storage cannot undo an approval.
+        if (!/^[a-f0-9]{64}$/.test(txid)) return { uncertain:true };
+        try { sessionStorage.setItem('payment_broadcast_tx', JSON.stringify({
           tier: payingTier.name,
           id: payingTier.id,
           network: 'mainnet',
           address: intent.beneficiary,
-          txid: txid || 'pricing-dev-' + Date.now(),
+          provider: 'CovexWeb',
+          reviewed,
+          txid,
           broadcastAt: Date.now(),
-        }));
-        return txid ? { txid } : {};
+        })); } catch { /* The in-memory receipt remains usable. */ }
+        return { txid };
       }
       if (result.noteUnsupported || result.needsWallet) {
         return { error: 'This needs Covex Wallet connected. From any other wallet, pay the exact amount instead.' };
       }
       if (/cancell?ed/i.test(String(result.error || ''))) return { error: 'Payment cancelled.', cancelled: true };
-      return { error: 'Payment failed: ' + (result.error || 'Unknown error') };
-    } catch (err) {
-      if (err?.cancelled || /cancell?ed/i.test(String(err?.message || ''))) return { error: 'Payment cancelled.', cancelled: true };
-      return { error: 'Payment failed: ' + (err.message || 'Network error') };
+      return result.error ? { error: 'Payment failed: ' + result.error } : { uncertain:true };
+    } catch {
+      return { uncertain:true };
     }
-  }, [awaitingConfirmation, payingTier, sendPayment, TREASURY]);
+  }, [awaitingConfirmation, payingTier, sendPayment, TREASURY, scope]);
 
   // Connect exactly Covex Wallet (the one wallet that writes the note). Called inside the click.
   const connectCovex = useCallback(() => connect('CovexWeb'), [connect]);
 
   const cancelPayment = () => {
+    returnToPlan.current = awaitingConfirmation;
     setAwaitingConfirmation(null);
     setPayingTier(null);
     setPaymentStatus(null);
     setProcessing(null);
+    setRefresh(n=>n+1);
   };
 
+  useLayoutEffect(() => {
+    if (awaitingConfirmation) {
+      document.querySelector('.tps-back')?.focus();
+      return;
+    }
+    const origin = returnToPlan.current;
+    if (!origin) return;
+    const fallback = document.querySelector(origin.fromCalculator ? '#find-plan-title' : `[data-cx-tier="${origin.id}"]`);
+    // Let visitors keep navigating during the fresh status read.
+    if (document.activeElement !== document.body && document.activeElement !== fallback) {
+      returnToPlan.current = null;
+      return;
+    }
+    if (pricingPending) {
+      fallback?.focus();
+      return;
+    }
+    returnToPlan.current = null;
+    const control = origin.fromCalculator
+      ? document.querySelector('.cxu-finder-result button')
+      : fallback?.querySelector('button:enabled');
+    (control || fallback)?.focus();
+  }, [awaitingConfirmation, pricingPending]);
+
+  let payment = null;
   if (awaitingConfirmation) {
     const p = awaitingConfirmation;
     // Only the hosted wallet HAS a window this page can raise. An extension approves in a popup
@@ -704,7 +847,7 @@ const Pricing = () => {
     // offered everywhere; mobileNoProvider only means no extension is injected here.
     const mobileNoProvider = isMobile() && !hasInjectedKaspaProvider();
     const covexConnected = Boolean(address) && activeWalletId === 'CovexWeb';
-    return (
+    payment = (
       <PaymentConfirmationView
         tier={p}
         connectedAddress={address || null}
@@ -715,27 +858,34 @@ const Pricing = () => {
         onSendWithNote={sendWithNote}
         onCancel={cancelPayment}
         onShowWallet={showWalletWindow}
-        validitySecs={tierView.validitySecs}
+        validitySecs={p.validitySecs}
       />
     );
   }
 
-  return (
-    <div className="cx-plans relative z-10 max-w-6xl mx-auto px-4 pt-12 pb-16 sm:px-6">
-      <header className="relative isolate z-10 mb-12 max-w-3xl">
+  // Keep the address-keyed calculator mounted during review. It remembers
+  // sizes and a file count, never the selected files or their names.
+  return (<>
+    <span role="status" aria-atomic="true" className="sr-only">
+      {awaitingConfirmation && `Review ${awaitingConfirmation.name}. One payment of ${formatKasPrice(awaitingConfirmation.price)} KAS for ${formatValiditySpan(awaitingConfirmation.validitySecs)}.`}
+    </span>
+    {payment}
+    <div hidden={!!payment} className="cx-plans relative z-10 max-w-6xl mx-auto px-4 pt-8 pb-16 sm:px-6 sm:pt-12">
+      <header className="relative isolate z-10 mb-8">
         <p className="text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green mb-4">Pricing</p>
         <h1 className="relative z-10 h-display text-white light:text-slate-900 mb-5">Reusable storage and <span className="text-kaspa-green light:text-teal-700">placement</span>.</h1>
         <p className="relative z-10 lede text-gray-300 light:text-slate-600 max-w-2xl">
-          All plans include every Studio tool and unlimited events. Storage is shared across your wallet’s events.
-          Paid plans raise your listings in Explore. Network fees are separate.
+          Every plan includes Studio. Your events share one storage allowance per wallet.
+          Compare storage and placement in Explore. Network fees are separate from the plan price.
         </p>
+        <a className="plan-calculator-link" href="#find-plan-title">Calculate storage</a>
       </header>
 
       {/* Where a returning customer finds out what happened to their last payment. Active
           shows the end date, lapsed names the tier that ended, and a failed read says so
           instead of quietly showing them a Free page. */}
       {showTierNotice && (
-        <div className="relative z-10 max-w-3xl mb-12 space-y-3">
+        <div className="relative z-10 max-w-3xl mb-6 space-y-3">
           <TierStatusNotice status={tierStatus} />
           {/* THE QUESTION, when the backend says it is due (and the build has not turned the
               prompt off). The prompt states the amount, the period, the destination address,
@@ -756,7 +906,18 @@ const Pricing = () => {
       {/* Price cards and the policy ledger form one comparison surface. */}
       <section className="pricing-board relative z-10 mb-14" aria-labelledby="tier-options-title">
         <h2 id="tier-options-title" className="sr-only">Choose a tier</h2>
-        {/* P6 (2026-12-24): phones get a sticky plan switcher above the stacked plan cards. */}
+        {(manualRefresh || (!pricingPending && pricingProblem)) && (
+          <div className="plan-notice">
+            <p role="status" aria-atomic="true">{pricingPending ? 'Checking prices and plan duration…' : pricingProblem || 'Prices refreshed.'}</p>
+            <button type="button" aria-disabled={pricingPending} onClick={() => {
+              if (pricingPending) return;
+              setManualRefresh(true);
+              setTierQuote(null);
+              setRefresh(n => n + 1);
+            }}>Refresh prices</button>
+          </div>
+        )}
+        <div className="plan-compare">
         <nav ref={planNav} className="cxu-plan-switch" aria-label="Jump to a plan" data-testid="pricing-plan-switch">
           {tiers.map((tier) => (
             <button
@@ -771,49 +932,55 @@ const Pricing = () => {
           ))}
         </nav>
         <div className="plan-grid">
-          {tiers.map((tier) => {
-            const priceUnknown = tier.price === null;
+          {tiers.map(tier => {
+            const free = tier.id === 'FREE';
+            const missing = tier.price === null;
             const Icon = TIER_PALETTE[tier.id].icon;
             return (
               <Card key={tier.id} className="pricing-tier-card" data-cx-tier={tier.id}
-                tabIndex={-1} role="group" aria-labelledby={'title-' + tier.id}
-                style={{ '--cx-tier': tier.accent }}>
+                tabIndex={-1} role="group" aria-labelledby={'title-' + tier.id} style={{ '--cx-tier': tier.accent }}>
                 <h3 id={'title-' + tier.id} className="plan-name">
                   {tier.name}<Icon aria-hidden="true" size={24} strokeWidth={1.9} />
                 </h3>
-                {tierQuote === null ? <div className="plan-offline">Checking price…</div>
-                  : <TierPriceHero tier={tier} validitySpan={validitySpan} />}
+                {missing && !tier.priceEur ? (
+                  <div className="plan-offline">
+                    {free ? 'No subscription' : tierQuote === null ? 'Checking price' : 'Quote unavailable'}
+                  </div>
+                ) : <TierPriceHero tier={tier} validitySpan={validitySpan} />}
                 <div className="pricing-feature">
                   <p><strong>{tier.label}</strong> reusable storage</p>
-                  <p>{PLACEMENT[tier.id]} on Explore</p>
-                  <p>{priceUnknown ? (tierQuote === null ? 'Checking terms' : 'Terms unavailable')
-                    : tier.price === 0 ? (tier.id === 'FREE' ? 'No expiry' : 'No subscription') : 'Manual renewal only'}</p>
+                  <p>{tier.placement} on Explore</p>
+                  <p>{free ? 'No expiry' : 'Manual renewal only'}</p>
                 </div>
                 <Button
-                  onClick={() => handlePay(tier)}
-                  disabled={priceUnknown}
+                  onClick={() => free ? navigate('/build') : handlePay(tier)}
+                  disabled={!free && (checking || missing || !validitySpan)}
                   variant="kaspa"
                   className="plan-action w-full rounded-xl shadow-none hover:shadow-none focus-visible:shadow-none"
                 >
-                  {tierQuote === null ? 'Please wait' : tier.cta}
+                  {free ? 'Start building' : checking ? 'Checking plan' : !missing && !validitySpan ? 'Duration unavailable' : missing ? 'Payment paused' : tier.cta}
                 </Button>
               </Card>
             );
           })}
         </div>
-        <p className="plan-order">Explore ranks listings from MAX to Free, then by locked KAS within each tier.</p>
-
+        </div>
         <FindMyPlan
+          key={address || 'offline'}
+          validitySpan={validitySpan}
+          checking={checking}
+          loading={pricingPending}
           walletStorage={walletStorage}
           walletConnected={Boolean(address)}
           tiersById={Object.fromEntries(tiers.map((t) => [t.id, t]))}
-          onSelectTier={handlePay}
+          onSelectTier={tier => handlePay(tier, true)}
+          onBuild={() => navigate('/build')}
         />
 
         <TierTransparency className="mt-5" validitySecs={tierView.validitySecs} tierQuote={pricesKnown ? tierQuote : null} />
       </section>
     </div>
-  );
+  </>);
 };
 
 export default Pricing;

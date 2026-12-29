@@ -57,9 +57,8 @@ html.dark body #explorer-results .ev-discovery .ev-search-shell:hover {
 }
 
 html.dark body #explorer-results .ev-discovery .ev-search-shell:focus-within {
-  border: 1.5px solid var(--cxu-kaspa);
+  border: 2px solid var(--cxu-kaspa);
   box-shadow: 0 0 0 3px rgba(73, 234, 203, 0.14), 0 6px 18px rgba(0, 0, 0, 0.28);
-  padding-inline: 14px 2px;
 }
 
 html.dark body #explorer-results .ev-discovery .ev-state-options {
@@ -71,7 +70,7 @@ html.dark body #explorer-results .ev-discovery .ev-state-options {
 }
 
 html.dark body #explorer-results .ev-discovery .ev-state-options button {
-  min-height: 38px;
+  min-height: 44px;
   padding-inline: 15px;
   border-radius: 10px;
   font-size: 13.5px;
@@ -392,8 +391,7 @@ html.dark body .ev-dir-card .ev-bookmark[aria-pressed="true"] {
 /* ==========================================================================
    4. HOME HERO CTA POLISH
    ========================================================================== */
-html.dark body .covex-first-screen a[href="/build"],
-html.dark body .covex-first-screen a[href="/sandbox"] {
+html.dark body .covex-first-screen .covex-build-cta {
   background: linear-gradient(180deg, var(--cxu-kaspa-hi) 0%, var(--cxu-kaspa) 100%);
   color: var(--cxu-kaspa-ink);
   box-shadow:
@@ -402,8 +400,7 @@ html.dark body .covex-first-screen a[href="/sandbox"] {
   transition: transform 160ms ease, filter 160ms ease, box-shadow 180ms ease;
 }
 
-html.dark body .covex-first-screen a[href="/build"]:hover,
-html.dark body .covex-first-screen a[href="/sandbox"]:hover {
+html.dark body .covex-first-screen .covex-build-cta:hover {
   transform: translateY(-1px);
   filter: brightness(1.06);
   box-shadow:
@@ -581,7 +578,10 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head {
 html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cs-xcard-title {
   flex: 0 1 auto;
   min-width: 0;
-  -webkit-line-clamp: 2;
+  /* Keep the title in flow when an event name wraps beside the tier and Save. */
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow-wrap: anywhere;
 }
 html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cx-pmeta-tier { flex: 0 0 auto; }
 html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-save {
@@ -591,10 +591,10 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-save {
   align-items: center;
 }
 html body .ev-dir-card .cx-card-save .ev-bookmark {
-  min-width: 36px;
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   border-radius: 10px;
   background: transparent;
   border: 1px solid transparent;
@@ -648,6 +648,17 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions .
 html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cs-xcard-body { padding-top: 13px; }
 html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-ev-listnote { margin-top: 10px; }
 
+/* Keep code artwork and regular artwork on the same action baseline,
+   including landscape and enlarged type where 1rem can exceed 16px. */
+html body .explorer-live-sites .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-platform {
+  padding: 13px 16px 16px;
+}
+@media (max-width: 420px) {
+  html body .explorer-live-sites .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-platform {
+    padding: 13px 13px 14px;
+  }
+}
+
 /* code cards: tier and bookmark on one row, TVL and buttons on the footer row */
 html body .cs-site.cs-site.cs-site.cs-site.cs-site.cxc-code .cxc-code-head { margin-bottom: 2px; }
 
@@ -690,14 +701,20 @@ html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta
 @media (max-width: 339px) {
   html.dark body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl { font-size: 13px; gap: 4px; }
 }
-/* Narrow phones: keep the whole TVL readout readable. The TVL figure keeps its full
-   width and the footer wraps the Details and Open or Play buttons onto their own row
-   only when the figure would otherwise be cut (for example "Balance unavailable"). */
-@media (max-width: 420px) {
-  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot { flex-wrap: wrap; row-gap: 8px; }
-  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl { flex: 1 0 auto; min-width: max-content; max-width: 100%; }
-  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions { margin-left: auto; }
+/* A grid column can be narrow even on a large screen. Let actions move
+   below a long balance before either one would cover the other. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  align-items: flex-end;
 }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl {
+  flex: 1 0 auto;
+  min-width: max-content;
+  max-width: 100%;
+  align-self: center;
+}
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions { margin-left: auto; }
 
 
 /* ---- Pricing storage highlight & Find My Plan calculator ---- */
@@ -993,30 +1010,14 @@ html.dark body .instrument-page .cxu-finder button.cxu-finder-btn:not(.cxu-finde
   font-weight: 700 !important;
 }
 
-/* Mobile tap targets: Active and Ended keep a 44px touch height. */
-@media (max-width: 767px) {
-  html.dark body #explorer-results .ev-discovery .ev-state-options button,
-  html body #explorer-results .ev-discovery .ev-state-options button { min-height: 44px; }
-}
-@media (max-width: 767px) {
-  html body .ev-dir-card .cx-card-save .ev-bookmark { min-width: 44px; width: 44px; height: 44px; min-height: 44px; }
-}
-
-/* Storage calculator: live wallet sync hint beside "Already stored in wallet (MB)". */
-.cxu-finder-label-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 10px;
-  min-width: 0;
-}
+/* Keep wallet status below the field it describes. */
 .cxu-finder-sync {
-  font-size: 11.5px;
-  font-weight: 600;
+  grid-column: -2 / -1;
+  margin-top: -6px;
+  font-size: .8125rem;
+  font-weight: 500;
   line-height: 1.4;
   color: #a9b6c4;
-  text-align: right;
 }
 .cxu-finder-sync[data-sync="wallet"] { color: #7df5de; }
 html.dark .instrument-page .cxu-finder .cxu-finder-sync { color: #b8c4d1 !important; }

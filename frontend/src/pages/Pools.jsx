@@ -311,7 +311,7 @@ export default function Pools() {
       const plan = planFund({ pool: current, poolUtxos, walletUtxos, fromAddress: payer });
       setNote('Approve the lock in Covex Wallet. The named owner is paid, not the wallet that locks the coin.');
       const signed = await signTransactionInputs(walletTxJson(plan), plan.buyerIndexes);
-      const id = await broadcastTransaction(restTransaction(plan, signaturesFromWallet(signed, plan)));
+      const id = await broadcastTransaction(restTransaction(plan, signaturesFromWallet(signed, plan)), { accountAddress: payer });
       setChain(await fetchAddressUtxos(plan.built.address, 'mainnet'));
       setNote(`Locked. Transaction ${id}.`);
     } catch (error) {
@@ -352,7 +352,7 @@ export default function Pools() {
       const plan = planRefund({ pool, utxos: poolUtxos, position: index, fromAddress: payer });
       setNote('Approve the refund in Covex Wallet. The script pays this coin back after the deadline.');
       const signed = await signTransactionInputs(walletTxJson(plan), [plan.p2shCheckSigIndex]);
-      const id = await broadcastTransaction(restTransaction(plan, signaturesFromWallet(signed, plan)));
+      const id = await broadcastTransaction(restTransaction(plan, signaturesFromWallet(signed, plan)), { accountAddress: payer });
       setChain(await fetchAddressUtxos(built.address, 'mainnet'));
       setNote(`Return submitted. Transaction ${id}.`);
     } catch (error) {

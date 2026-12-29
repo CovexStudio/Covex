@@ -41,6 +41,17 @@ svg { display: inline-block; vertical-align: middle; }
 .cxd-sheet { background: #07090e; color: #e6edf3; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 .cxd-sheet .ed { --ed-accent: #49eacb; --ed-line: rgba(255, 255, 255, 0.09); --ed-muted: #a9b0bd; color: #e6edf3; }
 .cxd-sheet .cd-wrap { --cd-acc: #49eacb; }
+/* ChainId clips its text. Reserve the full touch area inside that clip. */
+.cxd-sheet .cvx-id-copy {
+  margin-block: 0;
+  min-height: 44px;
+  min-width: 44px;
+  opacity: 1;
+  color: #b7c5d2;
+  border-radius: 6px;
+}
+.cxd-sheet .cvx-id-copy:hover { color: #49eacb; }
+.cxd-sheet .cvx-id-copy:focus-visible { outline: 2px solid #49eacb; outline-offset: -3px; }
 .cxd-sheet .ps-fine { color: #c3cad2; opacity: 1; }
 .ps-h3 { color: #f7f8fa; font-weight: 700; }
 .cxd-sheet .cs-btn { border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #f3f5f8; }
@@ -105,6 +116,8 @@ svg { display: inline-block; vertical-align: middle; }
     overflow-x: auto;
     overflow-y: hidden;
     gap: 8px;
+    max-width: none;
+    scroll-padding-inline: 32px;
     margin: -14px -14px 6px;
     padding: 8px 16px;
     background: #07090e;

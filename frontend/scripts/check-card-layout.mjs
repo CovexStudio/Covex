@@ -1,6 +1,7 @@
 // Exercise the real listing grid. --live uses anonymous GETs and local bookmarks
 // only. The optional connected profile is a read-only synthetic provider offline.
 import assert from 'node:assert/strict';
+import { placementFixture } from './placement-fixture.mjs';
 import { readFile, mkdir } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright';
@@ -65,7 +66,10 @@ async function fixtures(page,connected) {
       await new Promise(done=>setTimeout(done,150));
       return r.fulfill({json:sample});
     }
-    if(path==='/api/paid-status')return r.fulfill({json:{highest_tier:['MAX','PRO','BUILDER','FREE'][Number(u.searchParams.get('address')?.split('-').at(-1))%4],status:'active',expires_at:Math.floor(Date.now()/1000)+3600}});
+    if(path==='/api/paid-status'){
+      const owner=Number(u.searchParams.get('address')?.split('-').at(-1));
+      return r.fulfill({json:placementFixture(u,['MAX','PRO','BUILDER',null][owner%4])});
+    }
     if(path.endsWith('/card'))return r.fulfill({contentType:'text/html',body:'<main>Custom project</main>'});
     if(path.endsWith('/cover-video') && process.env.CARD_TEST_VIDEO)return r.fulfill({path:process.env.CARD_TEST_VIDEO,contentType:'video/webm'});
     if(path.endsWith('/cover')){
@@ -73,6 +77,7 @@ async function fixtures(page,connected) {
       if(path.includes(id(7)))return r.fulfill({path:resolve(dir,'apple-touch-icon.png')});
       return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#206e67"/></svg>'});
     }
+    if(u.pathname==='/api/covenants') return r.fulfill({json:{network:'mainnet',covenants:[],offset:0,total:0}});
     if(path.startsWith('/api/'))return r.fulfill({json:{ok:true,covenants:[],ids:[],events:[],projects:[]}});
     const file=resolve(dir,'.'+(r.request().isNavigationRequest()&&!path.endsWith('.html')?'/index.html':path));
     if(u.origin!==origin||!file.startsWith(dir+sep))return r.abort();
@@ -96,15 +101,23 @@ function inspectCards(hit) {
     const card=tile.querySelector('article');
     const body=card.querySelector('.cs-xcard-body,.cxc-platform');
     const art=card.querySelector('.cs-xcard-cover,.cxc-hit');
-    const meta=card.querySelector('.cx-pmeta');
-    const bar=card.querySelector('.cx-pactions');
-    const actions=[...bar.querySelectorAll('a,button')];
-    check(actions.length===3&&actions[2].matches('.ev-bookmark'),'action count');
+    const meta=body.querySelector('.cx-card-head[data-platform-meta]');
+    const foot=body.querySelector('.cx-card-foot');
+    const bar=foot.querySelector('.cx-pactions');
+    const tier=meta.querySelector('[data-event-tier]');
+    const amount=foot.querySelector('.cx-pmeta-tvl');
+    const bookmark=meta.querySelector('.cx-card-save button.ev-bookmark[aria-label][aria-pressed]');
+    const details=bar.querySelector('a.cx-pact-details');
+    const primary=bar.querySelector('a.cx-pact-main');
+    const actions=[bookmark,details,primary];
+    check(card.querySelectorAll('a,button').length===4&&bar.querySelectorAll('a,button').length===2&&
+      actions.every(Boolean)&&new Set(actions).size===3,'per-card action count and placement');
+    check(tier.textContent.trim()!==''&&amount.textContent.trim()!=='','tier and amount');
     const rect=box(card),buttons=box(bar);
     const style=getComputedStyle(card);
     check([style.marginTop,style.marginBottom,style.paddingTop,style.paddingRight].every(v=>parseFloat(v)===0),'prose spacing');
     const href='/studio/c/'+card.dataset.eventId;
-    check(art.getAttribute('href')===href&&actions[0].getAttribute('href')===href&&actions[1].getAttribute('href')===href+'?details','event links');
+    check(art.getAttribute('href')===href&&primary.getAttribute('href')===href&&details.getAttribute('href')===href+'?details','event links');
     const gap=rect.bottom-buttons.bottom;
     minBottom=Math.min(minBottom,gap);
     check(gap>=12,'padding '+gap);
@@ -114,17 +127,27 @@ function inspectCards(hit) {
     if(rows.has(row))check(Math.abs(rows.get(row)-(buttons.bottom+scrollY))<1.5,'uneven baseline '+[rows.get(row),buttons.bottom+scrollY,rect.bottom+scrollY,gap,scrollY].join(' '));
     rows.set(row,buttons.bottom+scrollY);
     for(const peer of tiles.slice(0,i))check(!overlap(box(tile),box(peer)),'neighbor');
-    const pieces=[art,...body.querySelectorAll('h3,p'),meta,bar];
+    const title=meta.querySelector('h3');
+    if(title)check(title.scrollHeight<=title.clientHeight+1&&title.scrollWidth<=title.clientWidth+1&&
+      covers(box(meta),box(title))&&!overlap(box(title),box(foot)),'complete event name must clear the balance and actions');
+    const pieces=[art,meta,foot];
+    for(const group of [meta,foot]){
+      const items=[...group.children];
+      for(const [index,item] of items.entries()){
+        check(covers(box(group),box(item))&&box(item).width>0&&box(item).height>0,'outside row '+item.className);
+        for(const peer of items.slice(0,index))check(!overlap(box(peer),box(item)),'overlap in '+group.className);
+      }
+    }
     for(const [j,el] of pieces.entries()){
       const r=box(el);
       check(r.width>0&&r.height>0&&covers(rect,r)&&(!j||covers(box(body),r)),'outside '+el.className);
       if(j)check(!overlap(r,box(pieces[j-1])),'overlap '+el.className);
     }
-    for(const el of [tile,card,body,...pieces.slice(1),meta.lastElementChild,...actions]){
+    for(const el of [tile,card,body,...pieces.slice(1),bar,tier,amount,...actions]){
       check(el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1,'scroll '+el.className+' '+[el.scrollHeight,el.clientHeight,el.scrollWidth,el.clientWidth,getComputedStyle(el).overflowWrap,getComputedStyle(el).whiteSpace].join(' '));
     }
     for(const [j,el] of actions.entries()){
-      check(covers(buttons,box(el))&&box(el).height>=44&&box(el).width>=44,'button '+j);
+      check(covers(el===bookmark?box(meta):buttons,box(el))&&box(el).height>=44&&box(el).width>=44,'button '+j);
       for(const peer of actions.slice(0,j))check(!overlap(box(peer),box(el)),'actions overlap');
       for(let up=el.parentElement;up&&up!==document.body;up=up.parentElement){
         const {overflowX,overflowY}=getComputedStyle(up);
@@ -135,8 +158,8 @@ function inspectCards(hit) {
       }
     }
     if(hit){
-      bar.scrollIntoView({block:'center',behavior:'instant'});
       for(const el of actions){
+        el.scrollIntoView({block:'center',behavior:'instant'});
         const {left,right,top,bottom}=box(el);
         for(const [x,y] of [[(left+right)/2,(top+bottom)/2],[left+9,top+9],[right-9,bottom-9]]){
           const found=document.elementFromPoint(x,y);
@@ -185,7 +208,7 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
       if(!live){
         assert.equal(await cards.count(),projects.length);
         await page.locator('iframe[data-card-frame]').waitFor({state:'attached'});
-        await page.locator('.cx-ev-listnote').first().waitFor({state:'attached'});
+        await page.locator('.ev-balance-detail summary').first().waitFor({state:'attached'});
         if (!connected && process.env.CARD_TEST_VIDEO && engine === "chromium") {
           await page.waitForFunction(()=>document.querySelector("video[data-cover-video]")?.videoWidth>0);
         }
@@ -195,24 +218,31 @@ for(const engine of (process.env.ENGINES||'chromium firefox webkit').split(' '))
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
         await measure(String(width));
         if (!live&&!connected&&width===390) {
-          const tile=cards.filter({has:page.locator('.cx-ev-listnote')}).first();
+          const tile=cards.filter({has:page.locator('.ev-balance-detail summary')}).first();
           const save=tile.locator('.ev-bookmark');
           const primary=tile.locator('.cx-pact-main');
           await primary.hover();
           await primary.evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished.catch(()=>{}))));
           assert.equal(await primary.evaluate(el=>getComputedStyle(el).transform),'none','action lifted out of its row');
-          await primary.focus();
+          await tile.locator('.cs-xcard-cover,.cxc-hit').focus();
+          for(const next of [save,tile.locator('.cx-pact-details'),primary]){
+            await page.keyboard.press('Tab');
+            assert(await next.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'));
+          }
+          const detail=tile.locator('.ev-balance-detail');
           await page.keyboard.press('Tab');
-          assert(await tile.locator('.cx-pact-details').evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'));
-          await page.keyboard.press('Tab');
-          assert(await save.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineStyle!=='none'));
+          assert(await detail.locator('summary').evaluate(el=>el===document.activeElement));
+          await page.keyboard.press('Enter');
+          assert(await detail.evaluate(el=>el.open&&/\d+ sompi/.test(el.innerText)));
+          await page.keyboard.press('Enter');
+          assert(await detail.evaluate(el=>!el.open));
           await save.tap();
           assert.equal(await save.getAttribute('aria-pressed'),'true');
           await save.tap();
           assert.equal(await save.getAttribute('aria-pressed'),'false');
         }
         if (folder&&!live&&!connected&&[390,1366].includes(width)) {
-          const note=page.locator('.cx-ev-listnote').first();
+          const note=page.locator('.ev-balance-detail summary').first();
           await note.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
           await page.screenshot({path:resolve(folder,engine+(route==='/'?'-home':'-explore')+'-notice-'+width+'.png')});
         }

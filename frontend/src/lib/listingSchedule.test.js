@@ -42,7 +42,7 @@ describe('Explore event status',()=>{
     const row=listing();
     row.project.compiled.PriceEvent.source_sha256='0'.repeat(64);
     expect(eventSchedule(row)).toBeNull();
-    expect(inspect(row)).toEqual({ended:false,label:''});
+    expect(inspect(row)).toEqual({ended:false,label:'Status unavailable'});
   });
   it('requires a current matching root and a valid state',()=>{
     for (const change of [

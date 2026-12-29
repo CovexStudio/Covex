@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import re
 import subprocess
+from route_inventory import api
 
 root = Path(__file__).resolve().parents[1]
 def paths(folder):
@@ -30,7 +31,7 @@ if isinstance(catalog,dict):
     catalog=catalog.get('templates',[])
 def starts(prefix,ext):
     return [p for p in tracked if p.startswith(prefix) and p.endswith(ext) and '__tests__' not in p]
-items=dict(routes=routes, backend_route_literals=backend,
+items=dict(routes=routes, service_handlers=api(root,tracked), backend_route_literals=backend,
     pages=starts('frontend/src/pages/','.jsx'),components=starts('frontend/src/components/','.jsx'),
     event_sites=starts('frontend/src/sites/','.jsx'),
     contract_sources=starts('',('.sil','.silver')), templates=[row.get('id',row.get('name')) for row in catalog if isinstance(row,dict)],

@@ -2,6 +2,8 @@
 // this tab's session storage so the Claim page and the claimed site can pick up where Build
 // stopped: the source, its constructor values, the script, the address and the covenant id.
 // Never a key, never a signature.
+import { claimPoint } from './claimOutput.js';
+
 const KEY = 'covex:publish-handoff';
 const store = () => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { return null; } };
 
@@ -9,7 +11,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 
 /** The shape stored: only what is public on chain or typed by the visitor. */
 export function handoffFrom({ source, constructorArgs, redeemHex, scriptHash, address, covenantId = '', genesisTxId = '', contract = '', coin = null, claimed = false }) {
-  const coinTx = String(coin?.tx_id || coin?.txid || '').toLowerCase();
+  const point = claimPoint(coin);
   return {
     source: String(source || ''),
     constructor_args: Array.isArray(constructorArgs) ? constructorArgs : null,
@@ -21,7 +23,7 @@ export function handoffFrom({ source, constructorArgs, redeemHex, scriptHash, ad
     contract: String(contract || ''),
     // A covenant claimed in Build: its open coin now, which may be later
     // than the genesis output, and the script that coin holds.
-    ...(HEX64.test(coinTx) ? { coin: { tx_id: coinTx, index: Number(coin.index) || 0, redeem_hex: String(coin.redeem_hex || '').toLowerCase() } } : {}),
+    ...(point ? { coin: { ...point, redeem_hex: String(coin.redeem_hex || '').toLowerCase() } } : {}),
     ...(claimed ? { claimed: true } : {}),
     saved_at: Date.now(),
   };

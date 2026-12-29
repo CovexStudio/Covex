@@ -29,7 +29,7 @@ function replay(plan,body){
     n(i.previousOutpoint.index,4),n(i.sequence,8),n(i.sigOpCount,1),n(1,1),n(i.computeBudget,2),data(i.signatureScript),
     n(prev.amount,8),n(0,2),data(prev.scriptPublicKey.slice(4)),n(1,8),n(0,1),n(0,1),n(tx.outputs.length,2),...tx.outputs.flatMap(o=>[n(o.amount,8),n(0,2),
     data(o.scriptPublicKey.scriptPublicKey),n(0,1)]),n(0,2)]);
-  try{execFileSync(exe,['replay2',wire.toString('hex')],{timeout:5000,stdio:'pipe'});return true;}
+  try{execFileSync(exe,['replay2-stdin'],{input:wire,env:{},timeout:5000,stdio:'pipe'});return true;}
   catch(e){if(e.status!==1||/^replay |^hex length/.test(String(e.stderr)))throw e;return String(e.stderr).slice(0,160);}
 }
 const native=it.skipIf(!existsSync(exe));
@@ -147,7 +147,7 @@ function limits(){
 }
 function simulate(req,missing){
   const wire=Buffer.from(plannedWire(req,missing));
-  const result=spawnSync(exe,['replay2',wire.toString('hex')],{timeout:5000,stdio:'pipe'});
+  const result=spawnSync(exe,['replay2-stdin'],{input:wire,env:{},timeout:5000,stdio:'pipe'});
   if(result.status===0)return 'accepted';
   if(result.status===1&&/^InvalidStackOperation/.test(String(result.stderr)))return 'rejected';
   throw new Error('Unrecognized replay status.');

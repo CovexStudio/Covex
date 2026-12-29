@@ -26,7 +26,9 @@ Rate limits are the backend per-IP limiter. Do not scrape around them.
 
 ## Wallet actions
 
-Every wallet method an integration requests (`kaspa_requestAccounts`, `kaspa_signMessage`, `kaspa_sendTransaction`, `kaspa_signPskt`) must be shown for explicit user review in Covex Wallet before signing.
+The Covex Wallet extension exposes `window.covex`. In response to a user gesture, call `requestAccounts()` and handle refusal. Once connected, `getBalance()` and `getReceiveAddress()` read account data. Use the receiving address returned by the wallet.
+
+Each `signMessage()`, `signPskt()` or `sendKaspa()` request requires separate wallet review. Pass amounts in sompi. A payment can be broadcast after approval. If the reply is lost, check the original transaction before retrying. See the [extension example](https://covex.studio/developers).
 
 ## Sandbox
 

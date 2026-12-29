@@ -70,7 +70,7 @@ async function probe(page, path, capture) {
     await expect(title).toBeVisible();
     await expect(title).toHaveText('Studio');
     await expect(title.locator('svg,img,i')).toHaveCount(0);
-    await expect(page.locator('.studio-library .library-empty a[href="/build"]')).toBeVisible();
+    await expect(page.locator('.studio-library .local-start a[href="/build"]')).toBeVisible();
     await expect(page.locator('nav.site-header a[href="/studio"] :is(svg,img,i)')).toHaveCount(0);
   } else if (path === '/pricing') {
     await expect(page.locator('[data-price-state]')).toHaveCount(4);
@@ -196,6 +196,8 @@ async function probe(page, path, capture) {
     const overview=sheet.locator('[data-psrc-view="overview"]');
     await expect(overview).toHaveCount(1);
     await expect(overview).not.toContainText('Remix opens');
+    await expect(overview).not.toContainText(/\bZIP\b/i);
+    await expect(overview.getByRole('button',{name:'Download application'})).toHaveCount(0);
     await expect(overview).not.toContainText('The ZIP preserves');
   }
   await page.keyboard.press('Escape');

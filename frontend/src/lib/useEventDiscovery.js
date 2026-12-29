@@ -5,11 +5,16 @@ import { usePersonalDisplay } from './personalDisplay.js';
 import { useEventMutes } from './eventProtection.js';
 import { eventFilters, indexEvents, savedEvents, saveEvent, selectEvents, SAVED_EVENTS } from './eventDiscovery.js';
 
-// Restore only typed filters on browser Back. Never put a search in a URL,
+// Restore filters and position on browser Back. Never put a search in a URL,
 // persistent storage or a fresh navigation. Always fetch the cards again.
 const recent = new Map();
+function remember(record) {
+  recent.delete(record.key);
+  recent.set(record.key,record);
+  if (recent.size > 12) recent.delete(recent.keys().next().value);
+}
 
-export function useEventDiscovery(enabled, source, listed, tip, checkedAt) {
+export function useEventDiscovery(enabled, source, listed, tip, checkedAt, placementNow) {
   const display=usePersonalDisplay(enabled);
   const mutes=useEventMutes(enabled);
   const {hash,key} = useLocation();
@@ -17,10 +22,11 @@ export function useEventDiscovery(enabled, source, listed, tip, checkedAt) {
   const initial = useMemo(() => enabled ? savedEvents() : null, [enabled]);
   const [changed, setChanged] = useState(null);
   const saved = changed?.initial === initial ? changed.ids : initial;
-  const [shown,setShown] = useState(200);
   const [message,setMessage] = useState('');
-  const previous = edited?.key === key ? edited : recent.get(key);
-  const filters = previous?.hash === hash ? previous.values : eventFilters(enabled ? hash : '');
+  const restored = useMemo(() => enabled ? recent.get(key) : null,[enabled,key]);
+  const previous = edited?.key === key ? edited : restored;
+  const visit = previous?.hash === hash ? previous : null;
+  const filters = visit?.values ?? eventFilters(enabled ? hash : '');
   const metadata = useMemo(() => enabled
     ? new Map(indexEvents(source).map(item => [item.id,{...item,schedule:eventSchedule(item.row)}]))
     : null, [enabled,source]);
@@ -61,14 +67,23 @@ export function useEventDiscovery(enabled, source, listed, tip, checkedAt) {
     } else if (inView(item)) visible.push(item);
     else otherMatches++;
   }
-  function edit(changes) {
+  // A refresh may move the focused listing across the pagination boundary.
+  const index = visit?.position ? visible.findIndex(item => item.id === visit.position.id) : -1;
+  const shown = Math.max(visit?.shown || 200, Math.ceil((index+1)/200)*200);
+  function edit(changes,depth=200) {
     const {query,creator,ended,saved:onlySaved} = {...filters,...changes};
-    const record = {key,hash,values:{query,creator,ended,saved:onlySaved}};
-    setShown(200);
+    const record = {key,hash,shown:depth,values:{query,creator,ended,saved:onlySaved}};
     setEdited(record);
-    recent.set(key,record);
-    if (recent.size > 12) recent.delete(recent.keys().next().value);
+    remember(record);
     setMessage('');
+  }
+  function leaving(id,event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || link.target === '_blank') return;
+    const links = [...event.currentTarget.querySelectorAll('a[href]')];
+    const position = {id,link:links.indexOf(link),top:link.getBoundingClientRect().top};
+    remember({key,hash,shown,values:filters,position});
   }
   function toggle(id) {
     try {
@@ -80,8 +95,8 @@ export function useEventDiscovery(enabled, source, listed, tip, checkedAt) {
     }
   }
   return {filters,edit,metadata,toggle,saved,message,phases,otherMatches,total,uncertain,
-    display,mutes,hiddenHere,
+    display,mutes,hiddenHere,placementNow,leaving,position:visit?.position,
     savedHere:entries.filter(item => saved?.has(item.id)).length,
-    matches:visible.length, more:visible.length>shown, showMore:()=>setShown(n=>n+200),
+    matches:visible.length, more:visible.length>shown, showMore:()=>edit({},shown+200),
     rows:visible.slice(0,shown).map(item => item.row)};
 }

@@ -250,13 +250,24 @@
 .cs-mini-tic span { width: 14px; height: 14px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--cs-accent); background: rgba(255,255,255,0.04); border-radius: 3px; }
 
 /* How */
-.cs-how { display: grid; gap: 16px; }
-.cs-how-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.cs-how-step { position: relative; padding: 18px 18px 18px 64px; border-radius: 18px; background: var(--cs-surface); border: 1px solid var(--cs-line); animation: cs-rise 500ms cubic-bezier(.2,.7,.2,1) calc(var(--i) * 80ms) both; }
-.cs-how-n { position: absolute; left: 16px; top: 16px; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--cs-accent) 18%, transparent); color: var(--cs-accent); font-family: var(--cs-mono); font-weight: 700; }
-.cs-how-step h3 { margin: 0; font-size: 17px; }
-.cs-how-step p { margin: 6px 0 0; color: #C9D1DC; font-size: 14.5px; line-height: 1.55; }
-.cs-facts { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: #C9D1DC; font-size: 14px; line-height: 1.5; }
+.cs-body:has(> .cs-how) {
+  min-block-size: calc(100dvh - var(--cs-chrome) - var(--cs-footer-h, 0px));
+  align-content: start;
+}
+.cs-site[data-theme='tic_match'] .cs-how {
+  background: var(--cs-bg);
+  --cs-accent: #94aeff;
+}
+.cs-how { display: grid; align-items: start; gap: 24px; }
+.cs-how-steps { list-style: none; margin: 0; padding: 0; }
+.cs-how-step { position: relative; padding-inline-start: 34px; }
+.cs-how-step + .cs-how-step { margin-top: 21px; }
+.cs-how-n { position: absolute; inset-inline-start: 2px; top: 2px; color: var(--cs-accent); font: 600 14px/1.5 var(--cs-mono); }
+.cs-how h3 { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; }
+.cs-how p { margin: 5px 0 0; text-wrap: pretty; max-width: 62ch; color: #C9D1DC; font-size: 15px; line-height: 1.55; }
+.cs-payout { padding-top: 20px; border-top: 1px solid var(--cs-line); }
+.cs-payout p + p { margin-top: 12px; }
+
 
 /* History */
 .cs-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
@@ -342,7 +353,8 @@
   .cs-hero-cta { display: flex; }
   .cs-body { padding: 24px 24px 96px; }
   .cs-panel { padding: 22px; }
-  .cs-how-steps { grid-template-columns: 1fr 1fr; }
+  .cs-how { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(24px, 5vw, 72px); }
+  .cs-payout { padding-top: 0; border-top: 0; border-inline-start: 1px solid var(--cs-line); padding-inline-start: clamp(24px, 3vw, 42px); }
   .cs-stats { grid-template-columns: repeat(3, 1fr); }
   .cs-chart svg { height: 280px; }
 }
@@ -354,7 +366,6 @@
   .cs-play-grid { grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); align-items: start; }
   .cs-play-side { position: sticky; top: 76px; }
   .cs-create-wrap { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); align-items: start; }
-  .cs-how-steps { grid-template-columns: repeat(4, 1fr); }
   .cs-stats { grid-template-columns: 1fr 1fr; }
   .cs-stats > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cs-tabs-in { padding: 10px 40px; }
@@ -363,7 +374,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cs-site *, .cs-site *::before, .cs-site *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  .cs-site *, .cs-site *::before, .cs-site *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0s !important; }
   .cs-draw { stroke-dashoffset: 0; }
 }
 
@@ -469,3 +480,16 @@ main.cs-site.cs-site .cs-panel { background: linear-gradient(180deg, var(--cs-su
 /* Owner decision t64s336: one plain line on a kind page whose event moved to a Studio page. */
 .cs-site .cs-moved { margin: 12px auto 0; max-width: 72rem; padding: 0 20px; font-size: 14px; line-height: 1.5; color: #c8ccd4; }
 .cs-site .cs-moved a { color: var(--cs-accent, #49eacb); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+/* A transparent sticky Details button can sit over a wallet action.
+   Reserve the whole row on desktop. Release it on short or narrow screens. */
+main.cs-site[data-template] > .cs-backbar,
+main.cs-site[data-template] > .cs-tabs {
+  background: var(--cs-bg);
+  pointer-events: auto;
+}
+@media (max-width: 767px), (max-height: 520px) {
+  /* SiteBackBar records its physical height inline even when it scrolls away. */
+  main.cs-site[data-template] { --cs-back-h: 0px !important; }
+  main.cs-site[data-template] > .cs-backbar { position: relative; top: 0 !important; }
+}

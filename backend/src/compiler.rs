@@ -771,7 +771,9 @@ struct CompileFiles(std::path::PathBuf);
 
 impl CompileFiles {
     fn new() -> Result<Self> {
-        let path = std::env::temp_dir().canonicalize()?.join(format!("covex_compile_{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("covex_compile_{}", uuid::Uuid::new_v4()));
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -785,7 +787,12 @@ impl CompileFiles {
 
 impl Drop for CompileFiles {
     fn drop(&mut self) {
-        for name in ["contract.sil", "args.json", "artifact.json", "diagnostics.txt"] {
+        for name in [
+            "contract.sil",
+            "args.json",
+            "artifact.json",
+            "diagnostics.txt",
+        ] {
             let _ = std::fs::remove_file(self.0.join(name));
         }
         if std::fs::remove_dir(&self.0).is_err() {
@@ -834,7 +841,9 @@ fn run_silverc(
     }
     // A file avoids blocking on a full pipe while enforcing the deadline.
     let log = std::fs::File::create(&log_file)?;
-    cmd.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
+    cmd.stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
     request.check()?;
     let mut child = cmd.spawn().map_err(|e| {
         tracing::error!(silverc_path = %binary, "Could not start silverc: {e}");
@@ -844,7 +853,9 @@ fn run_silverc(
     if !status.success() {
         tracing::info!("silverc rejected compilation (exit {:?})", status.code());
         let mut buf = Vec::new();
-        std::fs::File::open(&log_file)?.take(8192).read_to_end(&mut buf)?;
+        std::fs::File::open(&log_file)?
+            .take(8192)
+            .read_to_end(&mut buf)?;
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::process::ExitStatusExt;
@@ -874,7 +885,7 @@ fn run_silverc(
     let bytes = limits::read_artifact(&out)?;
     let abi: serde_json::Value = serde_json::from_slice(&bytes).context("Read silverc artifact")?;
     let bytecode = extract_bytecode(&abi)?;
-    if let Err(message) = crate::disassembler::validate_redeem(&bytecode) {
+    if let Err(message) = crate::disassembler::validate_new_redeem(&bytecode) {
         bail!("COMPILE_FAILED_DIAG:{message}");
     }
     Ok((abi, bytecode))
@@ -888,7 +899,8 @@ pub fn compile(unit: &CompileUnit) -> Result<CompiledOutput> {
 fn compile_unit(unit: &CompileUnit, request: &limits::RequestLease) -> Result<CompiledOutput> {
     let sil_source = emit_silverscript(unit);
     let args = build_constructor_args(unit);
-    let (abi_json, bytecode) = run_silverc(&silverc_path(), &sil_source, Some(&args), false, request)?;
+    let (abi_json, bytecode) =
+        run_silverc(&silverc_path(), &sil_source, Some(&args), false, request)?;
 
     // Build script_hex (pure bytecode hex)
     let script_hex: String = bytecode.iter().map(|b| format!("{:02x}", b)).collect();
@@ -1075,12 +1087,18 @@ pub fn silverc_latest_ready() -> bool {
 }
 
 /// Like `compile_source`, but `latest` routes SilverScript source to silverc-latest.
+#[cfg(test)]
 pub fn compile_source_with(
     source: &str,
     constructor_args: Option<&serde_json::Value>,
     latest: bool,
 ) -> Result<CompiledOutput> {
-    compile_preview(source, constructor_args, latest, &limits::RequestLease::default())
+    compile_preview(
+        source,
+        constructor_args,
+        latest,
+        &limits::RequestLease::default(),
+    )
 }
 
 pub(crate) fn compile_preview(
@@ -1097,10 +1115,17 @@ pub(crate) fn compile_preview(
         return compile_unit(&parse_dsl(source)?, request);
     }
     if latest && !silverc_latest_ready() {
-        tracing::error!("silverscript-latest requested but silverc-latest is missing or not the v1.0.2 build");
+        tracing::error!(
+            "silverscript-latest requested but silverc-latest is missing or not the v1.0.2 build"
+        );
         bail!("COMPILER_UNAVAILABLE");
     }
-    compile_verbatim(source, constructor_args, latest.then(silverc_latest_path), request)
+    compile_verbatim(
+        source,
+        constructor_args,
+        latest.then(silverc_latest_path),
+        request,
+    )
 }
 
 pub fn compile_silverscript_with(
@@ -1108,7 +1133,12 @@ pub fn compile_silverscript_with(
     constructor_args: Option<&serde_json::Value>,
     silverc_bin: Option<String>,
 ) -> Result<CompiledOutput> {
-    compile_verbatim(source, constructor_args, silverc_bin, &limits::RequestLease::default())
+    compile_verbatim(
+        source,
+        constructor_args,
+        silverc_bin,
+        &limits::RequestLease::default(),
+    )
 }
 
 fn compile_verbatim(
@@ -1316,8 +1346,7 @@ mod tests {
         );
     }
 
-    const PINNED_SILVERC: &str =
-        "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
+    const PINNED_SILVERC: &str = "1548bbdd442ae3bc0c554dcc224384c738ae0fa40fe679b09bd5ac443fa65a2f";
 
     fn pubkey_arg() -> serde_json::Value {
         let raw = vec![0x11u8; 32];
@@ -1351,7 +1380,10 @@ mod tests {
             eprintln!("skipping language limits: silverc file cannot be read");
             return;
         };
-        assert_eq!(sha, PINNED_SILVERC, "this test ran a compiler other than the pinned silverc");
+        assert_eq!(
+            sha, PINNED_SILVERC,
+            "this test ran a compiler other than the pinned silverc"
+        );
         let limits = language_limits();
         let rows = limits.as_array().expect("limits");
         assert_eq!(rows.len(), 5);
@@ -2202,7 +2234,9 @@ Covenant BlackjackCovenant {
     }
 
     fn declared_arity(source: &str) -> usize {
-        silverscript_constructor_arity(source).expect("complete header").0
+        silverscript_constructor_arity(source)
+            .expect("complete header")
+            .0
     }
 
     #[test]
@@ -2289,7 +2323,10 @@ Covenant BlackjackCovenant {
         for supplied in [0, 1, 3] {
             let args = serde_json::Value::Array(vec![serde_json::json!({}); supplied]);
             let error = compile_source(&input, Some(&args)).unwrap_err().to_string();
-            assert!(error.starts_with("COMPILE_FAILED_DIAG:--> 3:16\n"), "{error}");
+            assert!(
+                error.starts_with("COMPILE_FAILED_DIAG:--> 3:16\n"),
+                "{error}"
+            );
             assert!(error.contains("declares 2 constructor"));
             assert!(error.contains(&format!("but {supplied} were supplied")));
         }
@@ -2328,7 +2365,10 @@ Covenant BlackjackCovenant {
                 assert_eq!(out.language, LANGUAGE_SILVERSCRIPT);
                 assert_eq!(out.contract_name, "Event");
                 assert!(!out.bytecode.is_empty());
-                assert_eq!(reference.get_or_insert_with(|| out.bytecode.clone()), &out.bytecode);
+                assert_eq!(
+                    reference.get_or_insert_with(|| out.bytecode.clone()),
+                    &out.bytecode
+                );
             }
         }
         if silverc_available() {
@@ -2336,7 +2376,9 @@ Covenant BlackjackCovenant {
                 "pragma silverscript ^0.1.0; @CONTRACT@ Event(int initial, ",
                 "{ int value = initial; @ENTRY@ claim(int answer) { require(answer == value); } }"
             ));
-            let error = compile_source(&broken, Some(&args)).unwrap_err().to_string();
+            let error = compile_source(&broken, Some(&args))
+                .unwrap_err()
+                .to_string();
             assert!(error.contains("--> 1:57"), "{error}");
             assert!(!error.contains("declares 0 constructor"));
         }
@@ -2396,11 +2438,18 @@ Covenant BlackjackCovenant {
     async fn capacity_compiler_local() {
         use std::{sync::Arc, time::Instant};
 
-        let workers: usize = std::env::var("COVEX_BENCH_WORKERS").unwrap().parse().unwrap();
-        let rounds: usize = std::env::var("COVEX_BENCH_ROUNDS").unwrap().parse().unwrap();
+        let workers: usize = std::env::var("COVEX_BENCH_WORKERS")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let rounds: usize = std::env::var("COVEX_BENCH_ROUNDS")
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!((1..=64).contains(&workers) && (1..=64).contains(&rounds));
         assert_eq!(silverc_binary_sha256().as_deref(), Some(PINNED_SILVERC));
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/samples/phase1");
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("toccata-engine/samples/phase1");
         let mut fixtures = Vec::new();
         for kind in ["channel", "hashlock", "htlc", "singlesig"] {
             let read = |file: &str| std::fs::read_to_string(dir.join(kind).join(file)).unwrap();
@@ -2454,11 +2503,14 @@ Covenant BlackjackCovenant {
         assert!(!times.is_empty());
         times.sort_unstable();
         let quantile = |pct: usize| times[(times.len() * pct).div_ceil(100) - 1] as f64 / 1000.0;
-        println!("COVEX_CAPACITY {}", serde_json::json!({
-            "workers": workers, "submitted": workers * rounds, "verified": times.len(),
-            "busy": refused, "p50_ms": quantile(50usize), "p95_ms": quantile(95usize),
-            "seconds": seconds, "compiles_s": times.len() as f64 / seconds
-        }));
+        println!(
+            "COVEX_CAPACITY {}",
+            serde_json::json!({
+                "workers": workers, "submitted": workers * rounds, "verified": times.len(),
+                "busy": refused, "p50_ms": quantile(50usize), "p95_ms": quantile(95usize),
+                "seconds": seconds, "compiles_s": times.len() as f64 / seconds
+            })
+        );
     }
 
     #[test]
@@ -2469,10 +2521,18 @@ Covenant BlackjackCovenant {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&first.0).unwrap().permissions().mode() & 0o077, 0);
+            assert_eq!(
+                std::fs::metadata(&first.0).unwrap().permissions().mode() & 0o077,
+                0
+            );
         }
         let dir = first.0.clone();
-        for name in ["contract.sil", "args.json", "artifact.json", "diagnostics.txt"] {
+        for name in [
+            "contract.sil",
+            "args.json",
+            "artifact.json",
+            "diagnostics.txt",
+        ] {
             std::fs::write(first.0.join(name), "one").unwrap();
             assert!(!second.0.join(name).exists());
         }
@@ -2484,8 +2544,16 @@ Covenant BlackjackCovenant {
     #[cfg(unix)]
     #[test]
     fn expired_compiler_is_stopped_and_reaped() {
-        let mut child = std::process::Command::new("sleep").arg("5").spawn().unwrap();
-        let error = wait_for_silverc(&mut child, std::time::Duration::from_millis(15), &limits::RequestLease::default()).unwrap_err();
+        let mut child = std::process::Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .unwrap();
+        let error = wait_for_silverc(
+            &mut child,
+            std::time::Duration::from_millis(15),
+            &limits::RequestLease::default(),
+        )
+        .unwrap_err();
         assert!(error.to_string().contains("timed out"));
         assert!(child.try_wait().unwrap().is_some());
     }

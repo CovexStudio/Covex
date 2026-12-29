@@ -1,3 +1,4 @@
+import { exploreMainnet, explorePageKey } from './explorePageKey.js';
 // A Studio page is saved under the exact outpoint id the creator published from
 // (<tx>:0 for current Studio), while older pages sit under the bare tx id. The
 // config read does not alias the two, so Explore asks for both before it calls a
@@ -12,20 +13,42 @@ export function configHasPage(d) {
   return Object.keys(cfg).length > 0;
 }
 
-export function studioConfigIds(id) {
+// A legacy record can prove a bare storage key for a particular output.
+// Conflicting records leave only the fully qualified spellings eligible.
+export function studioConfigAliases(rows) {
+  const aliases = new Map();
+  for (const row of rows || []) {
+    if (!exploreMainnet(row?.network) || row?.outpoint_index === undefined) continue;
+    const point = explorePageKey(row.tx_id, row.outpoint_index);
+    if (!point || point.explicit) continue;
+    const prior = aliases.get(point.hash);
+    aliases.set(point.hash, prior === undefined || prior === point.key ? point.key : null);
+  }
+  return aliases;
+}
+
+export function studioConfigIds(id, aliases) {
   const raw = String(id || "").trim();
   if (!raw) return [];
-  const bare = raw.split(":")[0];
+  // The zero spelling is the only implicit alias. A page at another
+  // output must never inherit HTML or revision data from that alias.
+  const point = explorePageKey(raw);
+  if (raw.includes(":") && !point) return [];
+  if (point && point.key !== point.hash) {
+    return aliases?.get(point.hash) === point.key ? [point.key, point.hash] : [point.key];
+  }
+  const bare = point?.hash || raw;
   const zero = `${bare}:0`;
   // Ask for the form the row carries first, then its alias.
-  return raw === zero ? [zero, bare] : raw === bare ? [bare, zero] : [raw, bare];
+  if (aliases?.has(bare) && aliases.get(bare) !== bare) return [zero];
+  return point?.explicit ? [zero, bare] : [bare, zero];
 }
 
 // Both forms are asked at the same time ( 2026-11-23 v4, every
 // card loads at once), and the answer is chosen in the same order as before: the
 // first form with a page, else the first form that answered at all.
-export async function readStudioConfigByAlias(id, fetchJson) {
-  const keys = studioConfigIds(id);
+export async function readStudioConfigByAlias(id, fetchJson, aliases) {
+  const keys = studioConfigIds(id, aliases);
   const answers = await Promise.all(keys.map((key) => fetchJson(`/terminal-config/${encodeURIComponent(key)}`)));
   const page = answers.find((d) => configHasPage(d));
   if (page) return page;

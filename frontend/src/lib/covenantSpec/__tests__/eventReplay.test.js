@@ -50,6 +50,8 @@ describe('Exact historical accounting', () => {
 // receipts. No signature is generated and no VM execution is implied.
 const abi = Object.values(counter.abi.contracts)[0];
 const version = {
+  source_sha256:id(202), source_url:'/covenant-src/v/'+id(202)+'.sil', compiled_template_hash:id(201),
+  checks:[{ok:true,want:id(202),got:id(202)}, {ok:true,want:id(201),got:id(201)}],
   verified:true, template_hash:id(201), contract:'Counter', state_fields:['count','owner'],
   prefix_hex:counter.script_hex.slice(0,2), state_len:42, suffix_hex:counter.script_hex.slice(86), abi:abi.entries,
 };

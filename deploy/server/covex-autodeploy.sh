@@ -327,23 +327,62 @@ deploy_scope() {
   fi
 }
 
+# This timer can grade only a single Git identity. A wallet source pin or
+# release-set verifier requires the paired workflow in docs/deployment.md.
+# Refuse before a build and recheck before mutation. The exit guard must
+# never interpret a partial or mixed stamp as a committed release.
+legacy_browser_pair() {
+  python3 - "$1" "$2" "${3:-}" "${4:-}" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+
+def unique(entries):
+    data = dict(entries)
+    if len(data) != len(entries):
+        raise ValueError("duplicate key")
+    return data
+
+
+def stamp(directory):
+    data = json.loads((Path(directory) / "build-info.json").read_bytes(),
+                      object_pairs_hook=unique)
+    if not isinstance(data, dict) or "wallet_commit" in data:
+        raise ValueError("requires independent wallet verification")
+    if data.get("dirty", False) is not False or data.get("release", True) is not True:
+        raise ValueError("development build")
+    protocol = data.get("protocol_version")
+    commit = data.get("commit")
+    if (type(protocol) is not int or protocol <= 0 or not isinstance(commit, str)
+            or len(commit) not in (8, 40, 64) or any(c not in "0123456789abcdef" for c in commit)):
+        raise ValueError("missing identity")
+    return commit, protocol
+
+
+try:
+    site, wallet, checkout, expected = sys.argv[1:]
+    if checkout:
+        release_set = Path(checkout) / "deploy" / "release_set.py"
+        if release_set.exists() or release_set.is_symlink():
+            sys.exit(1)
+    left, right = stamp(site), stamp(wallet)
+    if expected and (left != right or left[0] != expected):
+        sys.exit(1)
+except (ValueError, OSError, RecursionError):
+    sys.exit(1)
+PY
+}
+
 # browser_release_matches <wanted-commit> <site-root> <wallet-root>
 # True only when both browser surfaces already expose one exact, protocol-coherent release. The
 # exit guard uses this after a signal: if install-frontend completed its atomic root swap just before
 # the trap ran, rolling back only the backend would create the skew this deployer exists to prevent.
 browser_release_matches() {
-  local want="$1" site_root="$2" wallet_root="$3"
-  local site_commit site_protocol wallet_commit wallet_protocol
-  site_commit=$(grep -o '"commit":"[^"]*"' "$site_root/build-info.json" 2>/dev/null | cut -d'"' -f4)
-  site_protocol=$(grep -o '"protocol_version":[0-9]*' "$site_root/build-info.json" 2>/dev/null | cut -d: -f2)
-  wallet_commit=$(grep -o '"commit":"[^"]*"' "$wallet_root/build-info.json" 2>/dev/null | cut -d'"' -f4)
-  wallet_protocol=$(grep -o '"protocol_version":[0-9]*' "$wallet_root/build-info.json" 2>/dev/null | cut -d: -f2)
-  [ -n "$want" ] \
-    && [ "$site_commit" = "$want" ] \
-    && [ "$wallet_commit" = "$want" ] \
-    && [ -n "$site_protocol" ] \
-    && [ "$site_protocol" = "$wallet_protocol" ]
+  [ -n "$1" ] || return 1
+  legacy_browser_pair "$2" "$3" "" "$1"
 }
+
 
 # gate_pass_ok <ls-remote output> <full sha>  ->  0 only if the EXACT annotated
 # gate-pass/<sha12> tag is listed and peels to the wanted commit.
@@ -517,6 +556,9 @@ WALLET_RUNNING=$(grep -o '"commit":"[^"]*"' "$WALLET_ROOT/build-info.json" 2>/de
 WALLET_PROTOCOL=$(grep -o '"protocol_version":[0-9]*' "$WALLET_ROOT/build-info.json" 2>/dev/null \
   | cut -d: -f2)
 
+legacy_browser_pair "$SITE_ROOT" "$WALLET_ROOT" \
+  || die "single-repository deployment cannot verify this browser release. Use the reviewed paired workflow in docs/deployment.md."
+
 SCOPE=$(deploy_scope "$RUNNING" "$FE_RUNNING" "$FE_PROTOCOL" "$WALLET_RUNNING" "$WALLET_PROTOCOL" "$WANT")
 case "$SCOPE" in
   none)
@@ -611,6 +653,9 @@ fi
 ) || refuse "could not check out $WANT_SHORT in $SRC"
 AT=$(git -C "$SRC" rev-parse HEAD 2>/dev/null)
 [ "$AT" = "$WANT" ] || refuse "checkout landed on '$AT', not $WANT; refusing to build the wrong tree"
+
+legacy_browser_pair "$SITE_ROOT" "$WALLET_ROOT" "$SRC" \
+  || die "single-repository deployment cannot verify this browser release. Use the reviewed paired workflow in docs/deployment.md."
 
 # ---- 6c. build the backend from the proven source ------------------------------------------------
 # nice/ionice: kaspad, Postgres and the payment verifier own this box; the build takes the leftovers.
@@ -767,6 +812,9 @@ for u in postgresql@18-main nginx covex-kaspad; do
   systemctl is-active --quiet "$u.service" \
     || refuse "$u.service became inactive while this build ran; fix the box before deploying"
 done
+
+legacy_browser_pair "$SITE_ROOT" "$WALLET_ROOT" "$SRC" \
+  || die "single-repository deployment cannot verify this browser release. Use the reviewed paired workflow in docs/deployment.md."
 
 BACKEND_CHANGED=0
 coordinated_backend_rollback() {
