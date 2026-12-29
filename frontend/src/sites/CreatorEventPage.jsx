@@ -1,5 +1,5 @@
 import { readEventHoldings, addressOutputs, registryInstances } from '../lib/platform/eventCoins.js';
-import { descendantInstances } from '../lib/platform/descendantCoins.js';
+import { descendantInstances, withDescendantObservations } from '../lib/platform/descendantCoins.js';
 import { submitCovenantSpend } from '../lib/submitCovenantSpend.js';
 import { resultStepText } from '../lib/resolutionStep.js';
 import { walletSignEntries } from '../lib/p2shSignInputs.js';
@@ -473,7 +473,9 @@ export default function CreatorEventPage() {
           const full = await getInstancesFull(pid);
           const extra = await descendantInstances(full, project, contract, readTx);
           const seen = new Set(rows.map((c) => String(c.txid || '').toLowerCase() + ':' + Number(c.index)));
-          return [...rows, ...extra.filter((c) => !seen.has(c.txid + ':' + c.index))];
+          const added = extra.filter((c) => !seen.has(c.txid + ':' + c.index));
+          const timed = await withDescendantObservations(added, (address) => readJson(`/address/${encodeURIComponent(address)}/utxos`)).catch(() => added);
+          return [...rows, ...timed];
         } catch { return rows; }
       },
       'wallet.address': async () => me(),
