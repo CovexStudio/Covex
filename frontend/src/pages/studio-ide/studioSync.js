@@ -2,7 +2,7 @@
 // A response from a previous mount can never advance the active editor.
 import { LIMITS, fileLimit, pathOk, toBase64, typeOk } from '../../lib/platform/bundle.js';
 import { sha256Hex } from '../../lib/platform/codec.js';
-import { checkWorkspace, deleteFile, fromBase64, putFile, putWorkspace, snapshot, validRevision } from './ideApi.js';
+import { checkWorkspace, deleteFile, draftWriter, fromBase64, localFiles, putFile, putWorkspace, snapshot, validRevision } from './ideApi.js';
 import { fundedIdentity } from './fundedWorkspace.js';
 import { isText } from './ideFiles.js';
 
@@ -12,6 +12,45 @@ const projectChanged = () => new Error('The active workspace changed. Keep your 
 const newerEdits = () => new Error('The files or settings changed. Review the current draft and save again.');
 const validPath = path => pathOk(path) && typeOk(path) && !path.split('/').includes('.');
 const sameDraft = (a, b) => a.files === b.files && a.meta === b.meta;
+
+// A cached session, a lookup in progress or an empty draft is not evidence
+// that this is a new project. Keep the editor empty until the source is known.
+export function workspaceSource({ draft, problem, editable, published, session, discover, starter }) {
+  if (!problem && draft?.files) {
+    const files = localFiles(draft);
+    if (Object.keys(files).length) return { files, generated: false, deferred: false, discover: false };
+  }
+  const recovering = !!(problem || draft || !editable || published || session);
+  const deferred = recovering || !!discover;
+  return { files: deferred ? {} : starter(), generated: true, deferred, discover: !recovering && !!discover };
+}
+
+// Discovering a published title or event ID provides no editable page bytes.
+// Only an opened project or an explicit decision can adopt a replacement.
+export function needsProjectFiles(initial, entry, meta, adopted, problem) {
+  if (adopted) return false;
+  return Boolean(problem || (initial.generated && (initial.deferred || entry?.published || meta?.event_id)));
+}
+
+// A suspended tab can resume with callbacks from before a restore. Check
+// both provenance and the exact objects the editor still has open at write time.
+export function workspaceWriter(cid, owner) {
+  const write = draftWriter(cid, owner);
+  return (open, id, files, meta, account) => open?.ready === true && sameDraft({ files, meta }, open) &&
+    write(id, files, meta, account);
+}
+
+// A session may restore verified files into an untouched editor. Never
+// replace edits or treat an empty response as permission to upload a starter.
+export function shouldRestoreFiles({ initial, discovered, fresh, draft, saved, waiting, remix }) {
+  const pristine = initial.generated && (initial.files === draft.files || fresh === draft.files) &&
+    (initial.meta === draft.meta || discovered === draft.meta) && !draft.dirty.size;
+  const restorable = pristine && Object.keys(saved).length > 0;
+  if (waiting && !restorable) {
+    throw new Error('No editable project could be opened. Check your saved files before continuing.');
+  }
+  return restorable && (waiting || !remix);
+}
 
 // Compare only the editable fields. Retain the saved covenant and any
 // additional fields of legacy projects when an editor changes one setting.

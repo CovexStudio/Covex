@@ -10,9 +10,28 @@ import { ArgField } from './IdeArgs.jsx';
 import { entryList, coinOf, stateRows, stateFields, buildPlan, planFee, planMass, sendBody, walletSpend, sompiKas, kasSompi, MASS_LIMIT } from './ideTx.js';
 import { xonlyOfAddress } from '../../lib/claim/claimModel.js';
 import { kasText } from './ideChain.js';
+import { useStudioCopy } from './ideCanvasColor.js';
+import ManualCopy from './ManualCopy.jsx';
 
 const KINDS = [['state', 'Next state'], ['same', 'Same state'], ['address', 'Kaspa address'], ['script', 'Script']];
 const short = (h) => (h && h.length > 16 ? h.slice(0, 8) + '…' + h.slice(-6) : h || '');
+
+export function SentTransaction({ txid, entry, setToast }) {
+  const { copy, pending, blocked } = useStudioCopy(txid);
+  const copyId = async () => {
+    if (await copy()) setToast('Transaction ID copied.');
+  };
+  return (
+    <li>
+      <div className="ide-sent">
+        <span className="ide-vname">{entry}</span>
+        <button type="button" className="ide-chip ide-mono" aria-busy={pending}
+          aria-label={'Copy transaction ID ending in ' + txid.slice(-6)} onClick={copyId}>{short(txid)}</button>
+      </div>
+      {blocked && <ManualCopy text={txid} label="Full transaction ID" />}
+    </li>
+  );
+}
 
 export function StateView({ facts, redeem, title = 'State now' }) {
   const v = useMemo(() => stateRows(facts, redeem), [facts, redeem]);
@@ -274,7 +293,7 @@ export default function IdeTx({ factsBusy, factsErr, facts, entry: saved, coin: 
       ) : null}
 
       {view === 'sent' ? (
-        sent.length ? <ul className="ide-vlist">{sent.map((x) => <li key={x.txid} className="ide-sent"><span className="ide-vname">{x.entry}</span><button type="button" className="ide-chip ide-mono" onClick={() => { navigator.clipboard?.writeText(x.txid); setToast('Copied the transaction id.'); }}>{short(x.txid)}</button></li>)}</ul> : <p className="ide-fine">Nothing sent from Studio yet.</p>
+        sent.length ? <ul className="ide-vlist">{sent.map(x => <SentTransaction key={x.txid} txid={x.txid} entry={x.entry} setToast={setToast} />)}</ul> : <p className="ide-fine">Nothing sent from Studio yet.</p>
       ) : null}
 
       {view === 'build' ? (<>

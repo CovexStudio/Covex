@@ -2,8 +2,10 @@
 // font of the site with a preview, its size and pixels, and real tools: crop by dragging, resize,
 // compress and convert, save a video frame as a poster, preview a font, and insert the code to use it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { assetList, kindOf, mimeOf, snippetFor, clampCrop, fitSize, ratioOf, derivedPath, clock, ASSET_KINDS, extOf } from './ideAssets.js';
+import { assetList, kindOf, mimeOf, snippetFor, clampCrop, fitSize, ratioOf, derivedPath, clock, loadPreviewFont, ASSET_KINDS, extOf } from './ideAssets.js';
 import { bytesText } from './ideChecks.js';
+import { useStudioCopy } from './ideCanvasColor.js';
+import ManualCopy from './ManualCopy.jsx';
 
 const RATIOS = ['Free', '1:1', '4:3', '3:2', '16:9', '9:16', '4:5', '21:9'];
 const FORMATS = [['webp', 'WebP'], ['jpeg', 'JPEG'], ['png', 'PNG']];
@@ -18,7 +20,8 @@ function useObjectUrl(path, file) {
 
 async function encodeCanvas(canvas, type, quality) {
   const blob = await new Promise((r) => canvas.toBlob(r, `image/${type}`, type === 'png' ? undefined : quality));
-  if (!blob) throw new Error('This browser could not write that format.');
+  // Canvas may silently return PNG when it cannot encode the requested format.
+  if (!blob?.size || blob.type !== `image/${type}`) throw new Error(`This browser could not encode ${type.toUpperCase()}. Choose another format.`);
   return new Uint8Array(await blob.arrayBuffer());
 }
 
@@ -35,23 +38,35 @@ function ImageTools({ path, file, files, onSave, onInsert, setToast }) {
   const imgRef = useRef(null);
   const boxRef = useRef(null);
   const drag = useRef(null);
-  const [nat, setNat] = useState(null);
+  const [image, setImage] = useState(null);
+  const nat = image?.url === url ? image.size : null;
   const [ratio, setRatio] = useState('Free');
   const [crop, setCrop] = useState(null);
   const [maxW, setMaxW] = useState(0);
   const [fmt, setFmt] = useState('webp');
   const [q, setQ] = useState(0.82);
-  const [out, setOut] = useState(null);
+  const [encoded, setEncoded] = useState(null);
   const [busy, setBusy] = useState(false);
   const svg = extOf(path) === 'svg';
 
-  const onLoad = () => { const i = imgRef.current; if (i) { setNat({ w: i.naturalWidth, h: i.naturalHeight }); setCrop({ x: 0, y: 0, w: i.naturalWidth, h: i.naturalHeight }); } };
-  const r = nat && crop ? clampCrop(crop, nat.w, nat.h, ratioOf(ratio)) : null;
-  const size = r ? fitSize(r.w, r.h, maxW) : null;
+  const onLoad = ({ currentTarget }) => {
+    const { naturalWidth: w, naturalHeight: h } = currentTarget;
+    drag.current = null;
+    setImage({ url, size: w && h ? { w, h } : null });
+    setCrop({ x: 0, y: 0, w, h });
+  };
+  const r = useMemo(() => nat && crop ? clampCrop(crop, nat.w, nat.h, ratioOf(ratio)) : null, [crop, nat, ratio]);
+  // A prior result is immediately ineligible for saving while a new job runs.
+  const job = useMemo(() => r && !svg ? { r, size: fitSize(r.w, r.h, maxW), fmt, q } : null, [r, svg, maxW, fmt, q]);
+  const size = job?.size;
+  const result = encoded?.job === job ? encoded : null;
+  const out = result?.bytes;
 
   // Draw and encode whenever a setting changes, so the size shown is the real size of the result.
   useEffect(() => {
-    if (!r || !imgRef.current || svg) return undefined;
+    const source = imgRef.current;
+    if (!job || !source) return undefined;
+    const { r, size, fmt, q } = job;
     let dead = false;
     const t = setTimeout(async () => {
       try {
@@ -59,35 +74,39 @@ function ImageTools({ path, file, files, onSave, onInsert, setToast }) {
         c.width = size.w; c.height = size.h;
         const g = c.getContext('2d');
         g.imageSmoothingQuality = 'high';
-        g.drawImage(imgRef.current, r.x, r.y, r.w, r.h, 0, 0, size.w, size.h);
+        g.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, size.w, size.h);
         const bytes = await encodeCanvas(c, fmt, q);
-        if (!dead) setOut(bytes);
-      } catch (e) { if (!dead) { setOut(null); setToast(String(e.message || e)); } }
+        if (!dead) setEncoded({ job, bytes });
+      } catch (e) { if (!dead) setEncoded({ job, error: e?.message || 'Image conversion failed.' }); }
     }, 180);
     return () => { dead = true; clearTimeout(t); };
-  }, [r?.x, r?.y, r?.w, r?.h, size?.w, size?.h, fmt, q, svg]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job]);
 
   const toImg = (e) => {
     const b = boxRef.current.getBoundingClientRect();
-    const k = nat.w / b.width;
-    return { x: Math.max(0, Math.min(nat.w, (e.clientX - b.left) * k)), y: Math.max(0, Math.min(nat.h, (e.clientY - b.top) * k)) };
+    if (!nat || !b.width || !b.height) return null;
+    return {
+      x: Math.max(0, Math.min(nat.w, (e.clientX - b.left) * nat.w / b.width)),
+      y: Math.max(0, Math.min(nat.h, (e.clientY - b.top) * nat.h / b.height)),
+    };
   };
   const down = (e) => {
-    if (!nat) return;
+    const p = toImg(e);
+    if (!p || drag.current) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    const p = toImg(e);
-    const inside = r && p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
-    drag.current = inside ? { mode: 'move', p, r } : { mode: 'new', p };
+    const inside = r && (r.w < nat.w || r.h < nat.h) && p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+    drag.current = { id: e.pointerId, mode: inside ? 'move' : 'new', p, r };
   };
   const move = (e) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || d.id !== e.pointerId) return;
     const p = toImg(e);
+    if (!p) return;
     if (d.mode === 'move') setCrop({ ...d.r, x: d.r.x + p.x - d.p.x, y: d.r.y + p.y - d.p.y });
     else setCrop({ x: Math.min(p.x, d.p.x), y: Math.min(p.y, d.p.y), w: Math.max(8, Math.abs(p.x - d.p.x)), h: Math.max(8, Math.abs(p.y - d.p.y)) });
   };
-  const up = () => { drag.current = null; };
+  const up = (e) => { if (drag.current?.id === e.pointerId) drag.current = null; };
   const nudge = (e) => {
     if (!r) return;
     const s = e.shiftKey ? 10 : 1;
@@ -104,26 +123,28 @@ function ImageTools({ path, file, files, onSave, onInsert, setToast }) {
       const ext = fmt === 'jpeg' ? 'jpg' : fmt;
       const target = replace && extOf(path) === ext ? path : derivedPath(files, path, replace ? '' : (r.w !== nat.w || r.h !== nat.h ? '-crop' : '-small'), ext);
       onSave(target, out, replace && target !== path ? path : '');
-      setToast(`Saved ${target}, ${bytesText(out.length)}.`);
+      setToast(`Updated ${target} in this draft (${bytesText(out.length)}).`);
     } finally { setBusy(false); }
   };
 
   const before = bytesOf(file).length;
-  const sb = boxRef.current?.getBoundingClientRect();
-  const k = nat && sb ? sb.width / nat.w : 0;
+  const cropStyle = r && !svg && (r.w < nat.w || r.h < nat.h) ? {
+    left: 100 * r.x / nat.w + '%', top: 100 * r.y / nat.h + '%',
+    width: 100 * r.w / nat.w + '%', height: 100 * r.h / nat.h + '%',
+  } : null;
   return (
     <div className="ide-stack">
       <div className="ide-crop-stage">
         <div
           ref={boxRef} className="ide-crop-box" tabIndex={svg ? -1 : 0} role={svg ? undefined : 'application'}
           aria-label={svg ? undefined : 'Crop area. Drag to draw a crop, drag inside it to move, arrow keys nudge.'}
-          onPointerDown={svg ? undefined : down} onPointerMove={svg ? undefined : move} onPointerUp={up} onPointerCancel={up} onKeyDown={svg ? undefined : nudge}
+          onPointerDown={svg ? undefined : down} onPointerMove={svg ? undefined : move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={svg ? undefined : nudge}
         >
-          <img ref={imgRef} src={url} alt={`Preview of ${path}`} onLoad={onLoad} draggable={false} />
-          {r && k && !svg && (r.w !== nat.w || r.h !== nat.h) ? <span className="ide-crop-rect" style={{ left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k }} aria-hidden="true" /> : null}
+          <img key={url} ref={imgRef} src={url} alt={`Preview of ${path}`} onLoad={onLoad} onError={() => setImage({ url, size: null })} draggable={false} />
+          {cropStyle && <span className="ide-crop-rect" style={cropStyle} aria-hidden="true" />}
         </div>
       </div>
-      <p className="ide-fine">{nat ? `${nat.w} by ${nat.h} px` : 'Reading'}, {bytesText(before)}{svg ? '. SVG stays sharp at any size, so it needs no resizing.' : ''}</p>
+      <p className="ide-fine">{nat ? `${nat.w} by ${nat.h} px` : image?.url === url ? 'Preview unavailable' : 'Reading'}, {bytesText(before)}{svg ? '. SVG stays sharp at any size, so it needs no resizing.' : ''}</p>
       {!svg && nat ? (
         <>
           <div className="ide-seg ide-seg-scroll" role="radiogroup" aria-label="Crop shape">
@@ -148,7 +169,7 @@ function ImageTools({ path, file, files, onSave, onInsert, setToast }) {
           </div>
           <div className="ide-asset-out" role="status">
             <span>Result {size ? `${size.w} by ${size.h} px` : ''}</span>
-            <strong>{out ? bytesText(out.length) : 'Working'}</strong>
+            <strong>{out ? bytesText(out.length) : result?.error || 'Working'}</strong>
             {out ? <span className={out.length < before ? 'ide-mint' : 'ide-amber'}>{out.length < before ? `${Math.round((1 - out.length / before) * 100)}% smaller` : 'larger than now'}</span> : null}
           </div>
           <div className="ide-row">
@@ -168,24 +189,35 @@ function ImageTools({ path, file, files, onSave, onInsert, setToast }) {
 function VideoTools({ path, file, files, onSave, onInsert, setToast }) {
   const url = useObjectUrl(path, file);
   const ref = useRef(null);
-  const [meta, setMeta] = useState(null);
+  const [loaded, setLoaded] = useState(null);
+  const meta = loaded?.url === url ? loaded : null;
   const [t, setT] = useState(0);
-  const [poster, setPoster] = useState('');
+  const [saved, setSaved] = useState(null);
+  const poster = saved?.url === url && files[saved.path] ? saved.path : '';
+  const [busy, setBusy] = useState(false);
   const grab = async () => {
     const v = ref.current;
-    if (!v || !v.videoWidth) return;
-    const c = document.createElement('canvas');
-    c.width = v.videoWidth; c.height = v.videoHeight;
-    c.getContext('2d').drawImage(v, 0, 0);
-    const bytes = await encodeCanvas(c, 'webp', 0.86);
-    const target = derivedPath(files, path, '-poster', 'webp');
-    onSave(target, bytes, '');
-    setPoster(target);
-    setToast(`Saved the frame at ${clock(v.currentTime)} as ${target}.`);
+    if (!v || !meta || busy) return;
+    if (!v.videoWidth || v.seeking || v.readyState < 2) { setToast('Wait for the selected frame to load.'); return; }
+    const time = v.currentTime;
+    setBusy(true);
+    try {
+      const c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      const bytes = await encodeCanvas(c, 'webp', 0.86);
+      if (ref.current !== v) return;
+      const target = derivedPath(files, path, '-poster', 'webp');
+      onSave(target, bytes, '');
+      setSaved({ url, path: target });
+      setToast(`Added the frame at ${clock(time)} to this draft as ${target}.`);
+    } catch {
+      if (ref.current === v) setToast('Could not save this frame as a WebP poster.');
+    } finally { setBusy(false); }
   };
   return (
     <div className="ide-stack">
-      <video ref={ref} src={url} className="ide-asset-video" controls muted playsInline preload="metadata" onLoadedMetadata={(e) => setMeta({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight, d: e.currentTarget.duration })} onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} />
+      <video key={url} ref={ref} src={url} className="ide-asset-video" controls muted playsInline preload="metadata" onLoadedMetadata={({ currentTarget: v }) => { setLoaded({ url, w: v.videoWidth, h: v.videoHeight, d: v.duration }); setT(v.currentTime); }} onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} />
       <p className="ide-fine">{meta ? `${meta.w} by ${meta.h} px, ${clock(meta.d)} long` : 'Reading'}, {bytesText(bytesOf(file).length)}</p>
       {meta ? (
         <label className="ide-field"><span>Frame {clock(t)}</span>
@@ -193,7 +225,7 @@ function VideoTools({ path, file, files, onSave, onInsert, setToast }) {
         </label>
       ) : null}
       <div className="ide-row">
-        <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!meta} onClick={grab}>Save this frame as a poster</button>
+        <button type="button" className="ide-btn ide-btn-sm ide-btn-mint" disabled={!meta || busy} onClick={grab}>Save this frame as a poster</button>
         <button type="button" className="ide-btn ide-btn-sm" onClick={() => onInsert(snippetFor(path, 'html', { poster }))}>Insert as HTML</button>
       </div>
       <p className="ide-fine">A poster shows while the video loads and where video cannot play. Covers can use the video too.</p>
@@ -202,24 +234,18 @@ function VideoTools({ path, file, files, onSave, onInsert, setToast }) {
 }
 
 function FontTools({ path, file, onInsert }) {
-  const [ok, setOk] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const ok = preview?.file === file ? preview.ok : null;
   const [text, setText] = useState('');
   const fam = useMemo(() => `covex-asset-${path.replace(/[^a-z0-9]/gi, '')}`, [path]);
-  useEffect(() => {
-    let dead = false;
-    try {
-      const face = new FontFace(fam, bytesOf(file));
-      face.load().then((f) => { if (!dead) { document.fonts.add(f); setOk(true); } }).catch(() => setOk(false));
-    } catch { setOk(false); }
-    return () => { dead = true; };
-  }, [fam, file]);
+  useEffect(() => loadPreviewFont(fam, bytesOf(file), ready => setPreview({ file, ok: ready })), [fam, file]);
   return (
     <div className="ide-stack">
       <input className="ide-input" placeholder="Type to preview" value={text} onChange={(e) => setText(e.target.value)} aria-label="Preview text" />
       <div className="ide-font-sheet" style={{ fontFamily: ok ? `"${fam}", system-ui` : 'system-ui' }}>
         {[44, 28, 18, 14].map((s) => <p key={s} style={{ fontSize: s }}>{text || 'Sphinx of black quartz, judge my vow 0123456789'}</p>)}
       </div>
-      <p className="ide-fine">{ok ? 'Loaded.' : 'Reading the font.'} {bytesText(bytesOf(file).length)}</p>
+      <p className="ide-fine" role="status">{ok ? 'Loaded.' : ok === false ? 'Font preview unavailable. Showing the system font.' : 'Reading the font.'} {bytesText(bytesOf(file).length)}</p>
       <button type="button" className="ide-btn ide-btn-sm" onClick={() => onInsert(snippetFor(path, 'css'))}>Insert @font-face</button>
     </div>
   );
@@ -247,7 +273,8 @@ export default function IdeAssets({ files, onUpload, onSave, onRemove, onInsert,
   const cur = sel && files[sel] ? sel : '';
 
   const drop = (e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) onUpload(e.dataTransfer.files); };
-  const copy = async (p) => { try { await navigator.clipboard.writeText(p); setToast(`Copied ${p}`); } catch { setToast(p); } };
+  const { copy, pending, blocked } = useStudioCopy(cur);
+  const copyPath = async () => { if (await copy()) setToast('Asset path copied.'); };
 
   if (cur) {
     const k = kindOf(cur);
@@ -257,9 +284,10 @@ export default function IdeAssets({ files, onUpload, onSave, onRemove, onInsert,
         <div className="ide-row">
           <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => setSel('')}>All assets</button>
           <span className="ide-grow" />
-          <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => copy(cur)}>Copy path</button>
+          <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={copyPath} aria-busy={pending}>Copy path</button>
         </div>
         <h3 className="ide-h3 ide-wrap">{cur}</h3>
+        {blocked && <ManualCopy text={cur} label="Asset path" />}
         {k === 'Images' ? <ImageTools key={cur} {...props} /> : k === 'Video' ? <VideoTools key={cur} {...props} /> : k === 'Fonts' ? <FontTools key={cur} {...props} /> : <SoundTools key={cur} {...props} />}
         {confirm === cur ? (
           <div className="ide-row" role="alert">

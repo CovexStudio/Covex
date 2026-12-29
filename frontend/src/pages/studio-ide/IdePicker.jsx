@@ -9,6 +9,7 @@ import { pickerId, kas } from './projectRows.js';
 import { useObservedRead } from '../../components/useObservedRead.js';
 import { readWorkspaceCoin } from './ideChain.js';
 import { readDraft } from './ideApi.js';
+import { useStudioCopy } from './ideCanvasColor.js';
 import { pruneOldStudioDrafts, clearOldLocalDrafts } from '../../lib/storageQuota.js';
 import { readArchive, changeArchive, selectProjects } from './projectGallery.js';
 import LocalGallery from './LocalGallery.jsx';
@@ -40,12 +41,8 @@ function Covenant({row,owner,single,archived,archive}) {
   const amount=bound?kas(current.value_sompi):match?kas(match.amount):'';
   const state=row.funding || row.kind;
   const stage=amount && state==='Pending confirmation'?'Funded':current?.unspent===false && !match?'Recorded output spent':state;
-  const [copied,result]=useState('');
+  const {copy,copied,pending,blocked}=useStudioCopy(row.id);
   const label=row.tx?'Transaction ID':'Covenant ID';
-  async function copy(){
-    try { await navigator.clipboard.writeText(row.id);result('Copied'); }
-    catch { result('Select and copy the full ID');toggle(true); }
-  }
   return <li className="studio-project">
     <ProjectPreview key={row.event || row.id} row={row} owner={owner} draft={draft}/>
     <div className="project-info">
@@ -64,9 +61,10 @@ function Covenant({row,owner,single,archived,archive}) {
       {edited>0 && edited!==row.published && edited!==row.created && <ProjectDate label="Last updated" stamp={edited}/>}
       {!row.compiled && <div className="project-identity">
         <span title={row.id}>{label} ending in <code>{row.id.slice(-6)}</code></span>
-        <button type="button" aria-label={'Copy '+label.toLowerCase()} onClick={copy}>{copied==='Copied'?<Check size={16}/>:<Copy size={16}/>}</button>
-        <span role="status">{copied}</span>
+        <button type="button" aria-label={'Copy '+label} aria-busy={pending} onClick={copy}>{copied?<Check size={16}/>:<Copy size={16}/>}</button>
+        <span role="status">{copied?'Copied':blocked?'Select and copy the full ID below.':''}</span>
       </div>}
+      {!row.compiled && blocked && !expanded && <div className="project-detail"><code>{row.id}</code></div>}
       {expanded && <div className="project-detail">{label}<code>{row.id}</code>
         {row.local && row.kind!=='Spent' && <Link to="/build?mode=spend">Inspect a spend</Link>}
         <Link to="/studio/my-covenants">Inspect saved covenants</Link>

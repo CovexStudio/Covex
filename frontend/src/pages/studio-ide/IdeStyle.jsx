@@ -5,6 +5,8 @@ import { usePick } from './ideBus.js';
 import { useEffect, useMemo, useState } from 'react';
 import { colorCss, gradientCss, paletteCss, FONT_STACKS, isFontFile, fontFaceCss, typeCss, clipPathCss, svgPath, boxCss, BLEND_MODES, animationCss } from './ideStyle.js';
 import { familyFromFile } from './fontConvert.js';
+import { useStudioCopy } from './ideCanvasColor.js';
+import ManualCopy from './ManualCopy.jsx';
 
 const TOOLS = [['color', 'Color'], ['gradient', 'Gradient'], ['type', 'Type'], ['shape', 'Shape'], ['box', 'Box'], ['motion', 'Motion']];
 
@@ -34,14 +36,15 @@ function ColorField({ label, color, alpha, onColor, onAlpha }) {
 }
 
 function Out({ code, onInsert, preview }) {
-  const [copied, setCopied] = useState(false);
+  const { copy, copied, pending, blocked } = useStudioCopy(code);
   return (
     <div className="ide-style-out">
       {preview}
-      <pre className="ide-style-code" data-testid="ide-style-code">{code}</pre>
+      {blocked ? <ManualCopy text={code} label="Generated code" />
+        : <pre className="ide-style-code" data-testid="ide-style-code">{code}</pre>}
       <div className="ide-row">
         <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" data-testid="ide-style-insert" onClick={() => onInsert(code)}>Insert at cursor</button>
-        <button type="button" className="ide-btn ide-btn-sm" onClick={() => { navigator.clipboard?.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" className="ide-btn ide-btn-sm" onClick={copy} aria-busy={pending} aria-live="polite">{copied ? 'Copied' : 'Copy'}</button>
       </div>
     </div>
   );

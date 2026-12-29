@@ -1,4 +1,4 @@
-// ideAssets.js (design stream). Pure helpers for the Assets manager: kinds, snippets, crop maths
+// ideAssets.js (design stream). Helpers for the Assets manager: kinds, snippets, crop maths
 // and file names. The canvas work lives in IdeAssets.jsx.
 
 export const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
@@ -74,8 +74,9 @@ export function clampCrop(r, W, H, ratio = 0) {
 
 /** Output size for a crop scaled down to fit maxW (never scaled up). */
 export function fitSize(w, h, maxW) {
-  if (!maxW || w <= maxW) return { w, h };
-  return { w: Math.round(maxW), h: Math.max(1, Math.round((h * maxW) / w)) };
+  if (!Number.isFinite(maxW) || maxW <= 0 || w <= maxW) return { w, h };
+  const width = Math.max(1, Math.round(maxW));
+  return { w: width, h: Math.max(1, Math.round((h * width) / w)) };
 }
 
 /** "16:9" -> 1.777..., "Free" -> 0. */
@@ -86,8 +87,32 @@ export function ratioOf(s) {
 
 /** Time as m:ss.t for the video scrubber. */
 export function clock(t) {
-  const v = Math.max(0, Number(t) || 0);
-  const m = Math.floor(v / 60);
-  const s = v - m * 60;
-  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+  const tenths = Number.isFinite(t) ? Math.max(0, Math.round(t * 10)) : 0;
+  const seconds = Math.floor(tenths / 10) % 60;
+  return `${Math.floor(tenths / 600)}:${String(seconds).padStart(2, '0')}.${tenths % 10}`;
+}
+
+// Each mounted preview owns only the face it added. A late load cannot put
+// an old project's font back into the document after a switch.
+export function loadPreviewFont(name, bytes, onReady) {
+  let active = true;
+  let installed;
+  const fonts = globalThis.document?.fonts;
+  Promise.resolve().then(async () => {
+    if (!active) return;
+    try {
+      const face = await new FontFace(name, bytes).load();
+      if (!active) return;
+      fonts.add(face);
+      installed = face;
+    } catch {
+      if (active) onReady?.(false);
+      return;
+    }
+    onReady?.(true);
+  });
+  return () => {
+    active = false;
+    if (installed) fonts.delete(installed);
+  };
 }

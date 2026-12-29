@@ -78,9 +78,12 @@ const PAIRS = { calm: [7, 2], bold: [5, 0], playful: [4, 1], precise: [0, 10], w
 export const RATIOS = [['1.2', 'Minor third'], ['1.25', 'Major third'], ['1.333', 'Perfect fourth'], ['1.414', 'Augmented fourth'], ['1.5', 'Perfect fifth'], ['1.618', 'Golden']];
 
 export function fontsIn(files) {
-  return Object.keys(files || {}).filter((p) => /\.(woff2?)$/i.test(p)).map((p) => {
-    const fam = p.split('/').pop().replace(/\.(woff2?)$/i, '').replace(/[-_](regular|bold|italic|variable|vf|wght)/gi, '').replace(/[-_]+/g, ' ').trim();
-    return { name: fam || 'Your font', path: p, stack: '"' + (fam || 'Your font') + '", system-ui, sans-serif', kind: 'yours' };
+  const seen = new Set();
+  return Object.keys(files || {}).filter((p) => /\.(woff2?)$/i.test(p)).sort().map((p) => {
+    const family = p.split('/').pop().replace(/\.woff2?$/i, '').replace(/[-_]+/g, ' ').trim() || 'Your font';
+    const name = seen.has(family.toLowerCase()) ? family + ' (' + p + ')' : family;
+    seen.add(family.toLowerCase());
+    return { name, path: p, stack: '"' + name + '", system-ui, sans-serif', kind: 'yours' };
   });
 }
 
@@ -152,7 +155,7 @@ function textureCss(t, a) {
   return '';
 }
 
-export function artCss(a) {
+export function artCss(a, fontFaces = '') {
   const t = a.tokens;
   const sc = typeScale(a.ratio);
   const vars = [
@@ -170,6 +173,7 @@ export function artCss(a) {
   ];
   return [
     ':root{' + vars.join(';') + ';color-scheme:dark}',
+    fontFaces,
     'html{background:var(--c-bg);color:var(--c-text);font-family:var(--f-text);font-size:var(--t0);line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}',
     'body{margin:0;min-height:100dvh;background-color:var(--c-bg)}',
     'h1,h2,h3{font-family:var(--f-display);font-weight:var(--w-display);letter-spacing:var(--track-display);line-height:1.04;text-wrap:balance;margin:0}',
@@ -388,6 +392,22 @@ export function addToHtml(html, tag, where = 'body') {
   if (where === 'head' && /<\/head>/i.test(h)) return h.replace(/<\/head>/i, '  ' + tag + '\n</head>');
   if (/<\/body>/i.test(h)) return h.replace(/<\/body>/i, '  ' + tag + '\n</body>');
   return h + '\n' + tag + '\n';
+}
+
+export function addDesignBlock({ code, files, activePath, onInsert, onWrite, onAppend }) {
+  let inserted = true;
+  if (/\.html$/i.test(activePath || '')) {
+    // A clipboard fallback leaves the document unchanged. Do not write a
+    // dependent stylesheet or report that the block was inserted.
+    if (onInsert(code.html) !== true) return false;
+  } else {
+    const current = files['index.html']?.text || '';
+    const next = addToHtml(current, code.html.replace(/\n/g, '\n  '));
+    inserted = next !== current;
+    if (inserted) onWrite('index.html', next);
+  }
+  onAppend('style.css', code.css);
+  return inserted;
 }
 
 export function addAfterBodyOpen(html, tag) {

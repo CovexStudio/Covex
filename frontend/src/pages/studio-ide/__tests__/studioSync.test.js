@@ -4,7 +4,7 @@ import { draftWriter, readDraft } from '../ideApi.js';
 import { runLine } from '../ideTerminal.js';
 import {
   createStudioSync, decodeSavedFiles, fileChanges, restoredSettings, reviewCreation, reviewReplacement, sameSettings,
-  saveMessage, verifyWorkspace,
+  saveMessage, verifyWorkspace, needsProjectFiles, workspaceSource, workspaceWriter, shouldRestoreFiles,
 } from '../studioSync.js';
 
 const cid = '31'.repeat(32);
@@ -85,6 +85,107 @@ function fixture({ existing = true, intercept } = {}) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('treats a published name or event ID as metadata, never consent to use starter files', () => {
+  const generated = { generated: true };
+  for (const [source, meta] of [[{ ...entry, published: cid }, {}], [entry, { ...settings, event_id: cid }]]) {
+    expect(needsProjectFiles(generated, source, meta, false, '')).toBe(true);
+    expect(needsProjectFiles(generated, source, meta, true, '')).toBe(false);
+    expect(needsProjectFiles({ generated: false }, source, meta, false, '')).toBe(false);
+  }
+  expect(needsProjectFiles(generated, entry, settings, false, 'Damaged local copy')).toBe(true);
+  expect(needsProjectFiles(generated, entry, settings, false, '')).toBe(false);
+});
+
+it.each([
+  { published: cid },
+  { session },
+  { discover: true },
+  { editable: false },
+  { problem: 'Unreadable browser data' },
+  { draft: { files: {}, meta: { event_id: cid } } },
+])('does not even generate starter bytes while identifying a source, case %#', state => {
+  const starter = vi.fn(() => ({ 'index.html': { text: 'Placeholder' } }));
+  const initial = workspaceSource({ editable: true, starter, ...state });
+  expect(starter).not.toHaveBeenCalled();
+  expect(initial.files).toEqual({});
+  expect(needsProjectFiles(initial, entry, settings, false, '')).toBe(true);
+  expect(initial.discover).toBe(!!state.discover);
+  expect(needsProjectFiles(initial, entry, settings, true, '')).toBe(false);
+});
+
+it('distinguishes an existing design from a new funded page even if a session is available', () => {
+  const starter = vi.fn(() => ({ 'index.html': { text: 'New design' } }));
+  const restored = workspaceSource({
+    draft: { files: original }, editable: true, published: cid, discover: true, session, starter,
+  });
+  expect(restored.files).toEqual(decodeSavedFiles(project()));
+  expect(needsProjectFiles(restored, entry, { event_id: cid }, false, '')).toBe(false);
+  expect(starter).not.toHaveBeenCalled();
+  const fresh = workspaceSource({ editable: true, starter });
+  expect(fresh.files['index.html'].text).toBe('New design');
+  expect(needsProjectFiles(fresh, entry, settings, false, '')).toBe(false);
+  expect(starter).toHaveBeenCalledTimes(1);
+});
+
+it('restores a signed-in published workspace only from verified saved files and without an upload', async () => {
+  const initial = { ...workspaceSource({ editable: true, session }), meta: settings };
+  const discovered = { ...settings, event_id: cid };
+  const draft = { files: initial.files, meta: discovered, dirty: new Set(), removals: new Set() };
+  const context = { initial, discovered, draft, waiting: true };
+  const saved = decodeSavedFiles(project());
+  expect(() => shouldRestoreFiles({ ...context, saved: {} })).toThrow('No editable project');
+  expect(() => shouldRestoreFiles({ ...context, saved, draft: { ...draft, files: { ...initial.files } } })).toThrow();
+  expect(() => shouldRestoreFiles({ ...context, saved, draft: { ...draft, meta: { ...discovered } } })).toThrow();
+  expect(() => shouldRestoreFiles({ ...context, saved, draft: { ...draft, dirty: new Set(['app.js']) } })).toThrow();
+  expect(shouldRestoreFiles({ ...context, saved })).toBe(true);
+  const { calls, scope } = fixture();
+  draft.files = saved;
+  draft.meta = restoredSettings(scope.project.meta, discovered);
+  const queue = createStudioSync({ ...scope, baseMeta: draft.meta, read: () => draft });
+  expect(queue.pending()).toBe(false);
+  await queue.flush();
+  expect(calls).toEqual([]);
+});
+
+it('keeps discovery metadata and stale suspension callbacks out of the browser draft, then saves verified edits', () => {
+  const storage = new Map();
+  const setItem = vi.fn((k, v) => storage.set(k, v));
+  vi.stubGlobal('localStorage', { getItem: key => storage.get(key) ?? null, setItem });
+  const initial = { ...workspaceSource({ editable: false }), meta: settings };
+  const discovered = { ...settings, event_id: cid };
+  const current = { files: initial.files, meta: discovered };
+  let adopted = false;
+  const save = workspaceWriter(cid, owner);
+  const write = (...args) => save({
+    ...current, ready: !needsProjectFiles(initial, entry, current.meta, adopted, ''),
+  }, ...args);
+  const suspended = () => write(cid, initial.files, discovered, owner);
+  expect(suspended()).toBe(false);
+  current.files = decodeSavedFiles(project());
+  expect(write(cid, current.files, current.meta, owner)).toBe(false);
+  adopted = true;
+  expect(suspended()).toBe(false);
+  expect(setItem).not.toHaveBeenCalled();
+  expect(write(cid, current.files, current.meta, owner)).toBe(true);
+  current.meta = { ...current.meta, name: 'Owner update' };
+  expect(write(cid, current.files, discovered, owner)).toBe(false);
+  expect(write(cid, current.files, current.meta, owner)).toBe(true);
+  expect(suspended()).toBe(false);
+  expect(readDraft(cid, owner)).toMatchObject({ files: original, meta: current.meta });
+});
+
+it('restores only over an untouched default and leaves an adopted replacement for explicit comparison', () => {
+  const initial = { ...workspaceSource({ editable: true, discover: true }), meta: settings };
+  const fresh = { 'index.html': { text: 'Default design' } };
+  const draft = { files: fresh, meta: settings, dirty: new Set() };
+  const saved = decodeSavedFiles(project());
+  expect(shouldRestoreFiles({ initial, draft, saved, fresh })).toBe(true);
+  expect(shouldRestoreFiles({ initial, draft, saved, fresh, remix: true })).toBe(false);
+  expect(shouldRestoreFiles({ initial, draft, saved })).toBe(false);
+  draft.dirty.add('index.html');
+  expect(shouldRestoreFiles({ initial, draft, saved, fresh })).toBe(false);
+});
 
 it('opens an identical legacy workspace without writing metadata or files', async () => {
   const { calls, state, queue } = fixture();

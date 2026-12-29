@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { addressHint } from '../lib/addressHint.js';
 import { Link } from 'react-router-dom';
-import { listingCount } from '../lib/eventDiscovery.js';
+import { eventFilterLink, listingCount } from '../lib/eventDiscovery.js';
 import { activePlacementRank } from '../lib/explorerSort.js';
 import { uint64 } from '../lib/exactUint.js';
 import './discoveryTools.css';
@@ -75,10 +75,11 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
     activeButton.current?.focus();
   }
   const Heading=home?'h2':'h1';
-  const unit=ended ? 'ended event' : 'listing';
-  const count=ended || directory.uncertain
-    ? (filtered ? display.count(matches)+' of ' : '') + display.count(total)+' '+unit+(total===1?'':'s')
-    : listingCount(total,matches,filtered,display.count);
+  // Incomplete timing data can confirm a listing, but cannot establish it is live.
+  const count=failed?'Count unavailable':!ready?'Loading listings'
+    : !ended && directory.uncertain
+      ? (filtered ? display.count(matches)+' of ' : '') + display.count(total)+(total===1?' listing':' listings')
+      : listingCount(total,matches,filtered,display.count,ended);
   return <section className="ev-directory ev-discovery" aria-label="Public listings">
     <Heading className="sr-only" data-title-plain>Explore listings</Heading>
     <div className="ev-dir-controls">
@@ -89,7 +90,13 @@ export function DiscoveryTools({directory,ready,failed,children,lookup,home}) {
           <button type="button" aria-pressed={ended} onClick={()=>edit({ended:true})}>Ended</button>
         </div>
         <p className="ev-count" role="status" aria-atomic="true" data-listed-count={ready&&!failed?total:undefined}>
-          {ready&&!failed?count:failed?'Count unavailable':'Loading listings'}
+          {home && !filtered ? <Link className="community-directory" to={eventFilterLink({ended})}>
+            {ready || failed ? <><span className="sr-only">Explore events </span>{count}</> :
+              <>Explore events<span className="sr-only"> {count}</span></>}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7"/>
+            </svg>
+          </Link> : count}
         </p>
       </div>}
     </div>

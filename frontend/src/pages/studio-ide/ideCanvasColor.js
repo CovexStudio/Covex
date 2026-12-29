@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 
 export function parseLayerColor(value) {
   const match = /^#?([a-f0-9]{3}|[a-f0-9]{6})$/i.exec(value.trim());
@@ -43,13 +43,52 @@ export function useHexField(value, onChange) {
   };
 }
 
-export async function copyDesignValue(text, notify, clipboard) {
+export async function copyDesignValue(text, notify, clipboard, { success, failure } = {}) {
+  let copied = false;
   try {
-    await (clipboard ?? navigator.clipboard).writeText(text);
-  } catch {
-    notify?.('Clipboard unavailable. Select and copy the value manually.');
-    return false;
-  }
-  notify?.('Copied.');
-  return true;
+    const target = clipboard === undefined ? globalThis.navigator?.clipboard : clipboard;
+    if (typeof text === 'string' && typeof target?.writeText === 'function') {
+      const request = target.writeText(text);
+      if (typeof request?.then === 'function') copied = await request !== false;
+    }
+  } catch { /* Clipboard access can fail before or after the write begins. */ }
+  notify?.(copied ? success ?? 'Copied.' : failure ?? 'Clipboard unavailable. Select and copy the value manually.');
+  return copied;
+}
+
+// A browser may leave a permission request open as the user switches tools.
+// Only the latest request for this panel can update its confirmation or fallback.
+export function studioCopyController(report) {
+  let version = 0;
+  let timer;
+  const reset = () => {
+    version += 1;
+    clearTimeout(timer);
+  };
+  const copy = async value => {
+    reset();
+    const current = version;
+    report('pending', value);
+    const ok = await copyDesignValue(value);
+    if (current !== version) return false;
+    report(ok ? 'copied' : 'blocked', value);
+    if (ok) timer = setTimeout(() => report('idle', ''), 1500);
+    return ok;
+  };
+  return { copy, reset };
+}
+
+export function useStudioCopy(text) {
+  const [result, report] = useState(null);
+  const source = useMemo(() => ({ text }), [text]);
+  const action = useMemo(() => studioCopyController((phase, value) => {
+    report({ source, phase, value });
+  }), [source]);
+  useLayoutEffect(() => action.reset, [action]);
+  const current = result?.source === source ? result : null;
+  return {
+    copy: () => action.copy(text), copyValue: action.copy, value: current?.value,
+    pending: current?.phase === 'pending', copied: current?.phase === 'copied',
+    blocked: current?.phase === 'blocked',
+  };
 }
