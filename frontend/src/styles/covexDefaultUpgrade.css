@@ -1071,24 +1071,26 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl 
   }
 }
 
-/* Bookmark: 36 px visual, 44 by 44 px touch area on touch screens. */
-@media (pointer: coarse), (max-width: 767px) {
-  html body .ev-dir-card .cx-card-save .ev-bookmark,
-  html.dark body .ev-dir-card .cx-card-save .ev-bookmark {
-    position: relative;
-    min-width: 36px;
-    width: 36px;
-    height: 36px;
-    min-height: 36px;
-  }
-  html body .ev-dir-card .cx-card-save .ev-bookmark::after {
-    content: "";
-    position: absolute;
-    inset: -4px;
-  }
-  html.dark body #explorer-results .ev-discovery .ev-state-options button,
-  html body #explorer-results .ev-discovery .ev-state-options button { min-height: 44px; }
+/* Bookmark: 36 px visual, 44 by 44 px touch area at every screen size. */
+html body .ev-dir-card .cx-card-save .ev-bookmark,
+html.dark body .ev-dir-card .cx-card-save .ev-bookmark {
+  position: relative;
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
 }
+html body .ev-dir-card .cx-card-save .ev-bookmark::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+html.dark body #explorer-results .ev-discovery .ev-state-options button,
+html body #explorer-results .ev-discovery .ev-state-options button { min-height: 44px; }
 
 /* P6 (2026-12-24): sticky plan switcher on phones. Hidden from tablet width up, where the
    plan cards sit side by side. */
@@ -1127,7 +1129,23 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl 
   .pricing-board [data-cx-tier] { scroll-margin-top: calc(var(--cx-plan-picker, 54px) + 10px); }
 }
 
-/* P6: storage calculator controls reach 44 px on touch screens. */
-@media (max-width: 767px), (pointer: coarse) {
-  .cxu-finder-btn, .cxu-finder-field input { min-height: 44px; }
+/* P6: storage calculator controls reach 44 px at every screen size. */
+.cxu-finder-btn, .cxu-finder-field input { min-height: 44px; }
+
+/* P3: preserve the complete TVL readout at every width. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot { flex-wrap: wrap; row-gap: 8px; }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pmeta-tvl { flex: 0 0 auto; min-width: max-content; max-width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-foot .cx-pactions { margin-left: auto; }
+
+/* Long event titles expand their own row instead of running into the footer. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cs-xcard-title {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
+
+html body #explorer-results .ev-discovery .ev-state-options button,
+html.dark body #explorer-results .ev-discovery .ev-state-options button { min-width: 44px; }

@@ -901,16 +901,15 @@ function FilteredEmptyState({ headline, body, onClear, secondary }) {
 
 
 let shortcutReturn;
-function ProjectShortcuts({children, className}) {
+function useProjectShortcuts() {
   const {key,hash} = useLocation();
   const navigationType = useNavigationType();
-  const nav = useRef(null);
   const remember = event => {
     if (event.defaultPrevented || event.button !== 0 || event.altKey || event.metaKey ||
-        event.shiftKey || event.ctrlKey || !event.target.closest('a')) return;
+        event.shiftKey || event.ctrlKey || !event.target.closest('.project-shortcuts a, a.community-directory')) return;
     const href = event.target.closest('a').getAttribute('href');
     if (!href || href.startsWith('#')) return;
-    shortcutReturn = {key, href, top:window.scrollY};
+    shortcutReturn = {key, href, inset:event.target.closest('a').getBoundingClientRect().top};
   };
   useLayoutEffect(() => {
     const saved = shortcutReturn;
@@ -918,17 +917,23 @@ function ProjectShortcuts({children, className}) {
     const inputs = ['wheel','touchstart','pointerdown','keydown'];
     let frame;
     const repair = () => {
-      if (!nav.current || shortcutReturn !== saved) return;
-      const link = [...nav.current.querySelectorAll('a')].find(a => a.getAttribute('href') === saved.href);
+      if (shortcutReturn !== saved) return;
+      const link = [...document.querySelectorAll('.project-shortcuts a, a.community-directory')].find(a => a.getAttribute('href') === saved.href);
       if (!link) return;
       if (document.activeElement === document.body || document.activeElement?.matches('main, [role=main]')) {
         link.focus({ preventScroll:true });
       }
       const {top,bottom} = link.getBoundingClientRect();
       if (top >= 64 && bottom <= window.innerHeight) return;
-      window.scrollTo({top:saved.top,behavior:'instant'});
+      const position = Math.max(0, window.scrollY + top - saved.inset);
+      window.scrollTo({top:position, behavior:'instant'});
     };
+    // Event cards can arrive after Back has already restored the page.
+    const observer = new ResizeObserver(repair);
+    const results = document.getElementById('explorer-results');
+    if (results) observer.observe(results);
     const cleanup = () => {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       clearTimeout(timer);
       for (const name of inputs) window.removeEventListener(name,finish,true);
@@ -937,7 +942,7 @@ function ProjectShortcuts({children, className}) {
       cleanup();
       if (shortcutReturn === saved) shortcutReturn = undefined;
     };
-    const timer = setTimeout(()=>{repair();finish();},250);
+    const timer = setTimeout(()=>{repair();finish();},15000);
     for (const name of inputs) window.addEventListener(name,finish,{capture:true,passive:true});
     repair();
     frame = requestAnimationFrame(()=>{
@@ -946,12 +951,11 @@ function ProjectShortcuts({children, className}) {
     });
     return cleanup;
   },[key,hash,navigationType]);
-  return <nav ref={nav} className={`project-shortcuts ${className}`} aria-label="Project shortcuts" onClickCapture={remember}>
-    {children}
-  </nav>;
+  return remember;
 }
 
 export default function Explorer({ exploreOnly = false } = {}) {
+  const rememberShortcut = useProjectShortcuts();
   const {tipDaa, checkedAt} = useMainnetTipDaa();
   const { address } = useWallet();
 
@@ -1950,7 +1954,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
       {exploreOnly ? null : (<>
       <section ref={firstScreenRef} className="covex-first-screen relative z-10 flex min-h-[calc(100dvh-4rem)] flex-col justify-start px-4 pt-2 sm:px-6 lg:justify-start">
         <div className="covex-aurora" style={{ top: 0, left: 0, right: 0, marginLeft: 'auto', marginRight: 'auto', width: 900, height: 420, maxWidth: '92vw' }} aria-hidden="true" />
-        <ProjectShortcuts className="covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
+        <nav aria-label="Build and explore" onClickCapture={rememberShortcut} className="project-shortcuts covex-first-screen-inner relative max-w-6xl mx-auto grid w-full items-center gap-4 pt-3 text-left sm:gap-10 sm:pt-5 flex-1 min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-stretch lg:gap-6 xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <div className="isolate relative z-10 flex h-full min-w-0 flex-col justify-center py-4 text-left animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
           <h1 className="h-display covex-hook-title text-white light:text-slate-900 mb-3 animate-[slide-up_0.55s_cubic-bezier(0.16,1,0.3,1)_0.05s_both]">
             Interactive<br />
@@ -1967,15 +1971,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
               <Link to="/build" className="px-8 font-bold">Build a covenant</Link>
             </Button>
           </div>
-          <p className="studio-options">
-            In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.
-          </p>
-          <p className="studio-consent">Design without a wallet. Approve funding and publication separately.</p>
           </div>
-          <div className="covex-community-path lg:self-end">
           <a
             href="#explorer-results"
-            className="covex-community-cta group"
+            className="covex-community-cta group mt-6 sm:mt-12 lg:mt-0 lg:self-end"
             data-community-hook="1"
             aria-label="See what the Kaspa community has built"
             onClick={(event) => {
@@ -1983,8 +1982,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
               const node = document.getElementById('explorer-results');
               if (!node) return;
               event.preventDefault();
-              node.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+              // The loading cards can collapse during an animated scroll on Back.
+              const smooth = liveCountReady && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
               node.focus({ preventScroll: true });
+              node.scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', block: 'start' });
             }}
           >
             <h2 className="covex-community-cta-copy">
@@ -2010,18 +2011,11 @@ export default function Explorer({ exploreOnly = false } = {}) {
               <path d="M12 40 L24 56 L36 40" stroke="#49eacb" strokeWidth="3.25" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </a>
-          <Link className="community-directory" to="/explore">
-            Explore events
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M3 12h17m-7-7 7 7-7 7"/>
-            </svg>
-          </Link>
-          </div>
-        </ProjectShortcuts>
+        </nav>
       </section>
       </>)}
 
-      <div id="explorer-results" tabIndex={-1} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14 scroll-mt-[4rem]">
+      <div id="explorer-results" tabIndex={-1} onClickCapture={rememberShortcut} className="covex-explore-band relative z-10 w-full px-3 sm:px-6 lg:px-8 pb-14">
         <DiscoveryTools directory={directory} ready={liveCountReady} failed={creatorEvents.failed}
           home={!exploreOnly} lookup={!browseDirectory}>
           <form
@@ -2379,6 +2373,10 @@ export default function Explorer({ exploreOnly = false } = {}) {
             )}
           </>
         )}
+        {!exploreOnly && <nav aria-label="Studio projects" className="project-shortcuts studio-project-links">
+          <p>In Studio, <Link to="/studio?new=1" state={{fromHome:true}}>start blank</Link> or <Link to="/studio?import=1" state={{fromHome:true}}>import a project</Link>.</p>
+          <p>Design without a wallet. Approve funding and publication separately.</p>
+        </nav>}
       </div>
     </>
   );

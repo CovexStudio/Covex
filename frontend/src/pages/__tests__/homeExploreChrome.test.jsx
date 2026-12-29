@@ -7,6 +7,7 @@ import { createElement as e } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { installBrowserEnvStub } from '../../__tests__/helpers/browserEnvStub.js';
 import IntentPaths from '../../components/IntentPaths.jsx';
+import { DiscoveryTools } from '../DiscoveryTools.jsx';
 import { eventCardTvl, eventCardStatus } from '../../lib/eventOrder.js';
 import { lockedValueFoot } from '../../lib/standingEvents.js';
 
@@ -23,6 +24,26 @@ const controls = EXPLORER.slice(EXPLORER.indexOf('id="explorer-search"'), EXPLOR
 beforeAll(() => { installBrowserEnvStub(); });
 
 describe('home hero doors and CTAs', () => {
+  const listing = ({total = 2, home = true, ended = true, query = '', saved = false} = {}) => {
+    const directory = {filters:{query, ended, saved}, total, matches:1, rows:[{}], mutes:{}, display:{count:String}};
+    return renderToStaticMarkup(e(MemoryRouter, null, e(DiscoveryTools, {directory, home, ready:true})));
+  };
+  it('opens the corresponding public event view and counts only that status', () => {
+    const ended = listing();
+    expect(ended).toContain('2 ended events');
+    expect(ended).toContain('href="/explore#events?view=ended"');
+    expect(ended).not.toContain('live events');
+    expect(listing({total:1, home:false})).toContain('1 ended event');
+    expect(listing({ended:false})).toContain('href="/explore"');
+    expect(listing({ended:false, home:false})).not.toContain('community-directory');
+  });
+  it('keeps filtered counts local without a link that discards or exposes the selection', () => {
+    for (const html of [listing({query:'private search text'}), listing({saved:true})]) {
+      expect(html).toContain('1 of 2 ended events');
+      expect(html).not.toContain('community-directory');
+      expect(html).not.toContain('private search text');
+    }
+  });
   const html = () => renderToStaticMarkup(e(MemoryRouter, null, e(IntentPaths)));
 
   it('renders the four canonical titles, bodies, and targets', () => {
@@ -62,12 +83,22 @@ describe('home hero doors and CTAs', () => {
     expect(hero).not.toContain('Open Studio');
     expect(hero).not.toContain('to="/studio"');
     expect(EXPLORER).toContain('href="#explorer-results"');
-    expect(EXPLORER).toContain('<Link className="community-directory" to="/explore">');
-    expect(EXPLORER).toContain('Explore events');
+    // On a slow return from Studio the temporary list may disappear mid-jump.
+    const jump = EXPLORER.slice(EXPLORER.indexOf('href="#explorer-results"'), EXPLORER.indexOf('<h2 className="covex-community-cta-copy"'));
+    expect(jump).toContain("liveCountReady && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches");
+    expect(jump).toContain("behavior: smooth ? 'smooth' : 'instant'");
+    expect(jump.indexOf('node.focus({ preventScroll: true })')).toBeGreaterThan(-1);
+    expect(jump.indexOf('node.scrollIntoView')).toBeGreaterThan(jump.indexOf('node.focus'));
+    const listingTools = read('pages/DiscoveryTools.jsx');
+    expect(listingTools).toContain('<Link className="community-directory" to={eventFilterLink({ended})}>');
+    expect(listingTools).toContain('Explore events');
     expect(EXPLORER).toContain('covex-first-screen');
     expect(EXPLORER).toContain('min-h-[calc(100dvh-4rem)]');
     expect(EXPLORER).toContain('firstScreenRef');
-    expect(EXPLORER).toContain('scroll-mt-[4rem]');
+    // Account for the fixed header exactly once when jumping to listings.
+    expect(read('index.css')).toContain('scroll-padding-top: calc(4rem + 20px)');
+    expect(EXPLORER).not.toMatch(/id="explorer-results"[^>]+scroll-mt-/);
+    expect(read('index.css')).toMatch(/#explorer-results\s*\{\s*scroll-margin-top:\s*env\(safe-area-inset-top, 0px\)/);
     expect(EXPLORER).not.toContain('aria-label="Filter by kind"');
     expect(EXPLORER).not.toContain('id="covenant-type-panel"');
     expect(EXPLORER).not.toContain('Search by any word, kind, or address'); // empty field, aria-label Search
@@ -99,6 +130,8 @@ describe('home hero doors and CTAs', () => {
     expect(cta).toContain('border: 0');
     expect(cta).toContain('color: #f7f8fa');
     expect(cta).toContain('.covex-community-cta-kaspa');
+    // The entire link already has a focus ring, including its arrow.
+    expect(css).not.toMatch(/\.covex-community-cta:focus-visible\s+\.covex-community-cta-copy\s*\{[^}]*outline\s*:/);
     expect(cta).toContain('color: #49eacb');
     expect(cta).toContain('text-align: left');
     expect(cta).toContain('clamp(1.45rem, 2.8vw + 0.5vh, 2.15rem)');
@@ -111,9 +144,10 @@ describe('home hero doors and CTAs', () => {
     expect(hero).not.toContain('Start Building');
     expect(hero).toContain('Write spending rules in');
     expect(hero).toContain('Kaspa enforces them.');
-    expect(hero).toContain('to="/studio?new=1"');
-    expect(hero).toContain('to="/studio?import=1"');
-    expect(hero).toContain('Approve funding and publication separately.');
+    const afterResults = EXPLORER.slice(EXPLORER.indexOf('id="explorer-results"'));
+    expect(afterResults).toContain('to="/studio?new=1"');
+    expect(afterResults).toContain('to="/studio?import=1"');
+    expect(afterResults).toContain('Approve funding and publication separately.');
     expect(hero).not.toContain('one signature');
     expect(hero).toContain('SilverScript');
     expect(hero).toContain('<br />');
@@ -156,6 +190,15 @@ describe('home hero doors and CTAs', () => {
     expect(EXPLORER).not.toContain('Prefer a consensus-enforced primitive? Deploy one directly.');
     expect(EXPLORER).not.toContain('ShieldCheck');
   });
+});
+
+it('gives the opening screen one Build action and one jump to the listings', () => {
+  expect(hero.match(/<Link\s/g)).toHaveLength(1);
+  expect(hero.match(/<a\s/g)).toHaveLength(1);
+  expect(hero.match(/<p\s/g)).toHaveLength(1);
+  expect(hero).toContain('href="#explorer-results"');
+  expect(hero).not.toMatch(/studio-options|studio-consent|community-directory|studio\?new|studio\?import/);
+  expect(hero.indexOf('Build a covenant')).toBeLessThan(hero.indexOf('data-community-hook'));
 });
 
 describe('Explore catalog is read fresh', () => {
@@ -235,7 +278,7 @@ describe('Explore chrome', () => {
     expect(filterRow).not.toMatch(/explorer-live-count|covex-mint-control|explorer-funding/);
     expect(directory).not.toMatch(/<select|Sort events|Newest first|Name, A to Z/);
     expect(directory).toContain('<Heading className="sr-only"');
-    expect(directory).toContain('listingCount(total,matches,filtered,display.count)');
+    expect(directory).toContain('listingCount(total,matches,filtered,display.count,ended)');
     expect(directory).toContain('data-listed-count={ready&&!failed?total:undefined}');
     expect(directory).not.toMatch(/Card estimate|Search all listings|How are listings ordered/);
     const css=read('pages/discoveryTools.css');

@@ -1136,10 +1136,6 @@ html.dark {
 .covex-community-cta:focus-visible .covex-community-cta-kaspa {
   text-shadow: 0 0 22px rgba(73, 234, 203, 0.35);
 }
-.covex-community-cta:focus-visible .covex-community-cta-copy {
-  outline: 2px solid #49eacb;
-  outline-offset: 8px;
-}
 .covex-community-cta-arrow {
   display: block;
   width: 1.7rem;
@@ -1263,8 +1259,9 @@ html.dark {
   .covex-community-cta .covex-scroll-cue {
     animation-name: covex-nudge-down;
   }
+  /* Root scroll padding already clears the fixed header. */
   #explorer-results {
-    scroll-margin-top: calc(4rem + env(safe-area-inset-top, 0px));
+    scroll-margin-top: env(safe-area-inset-top, 0px);
   }
 }
 @media (max-width: 767px) and (max-height: 700px) {

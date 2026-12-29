@@ -64,9 +64,8 @@ export function selectEvents(index, filters, saved) {
 }
 
 // Count the complete public set before limiting the number of mounted cards.
-export function listingCount(total, matches, filtered, count=String) {
-  // Owner: next to the Explore search bar, show how many live events there are.
-  const noun = total === 1 ? 'live event' : 'live events';
+export function listingCount(total, matches, filtered, count=String, ended=false) {
+  const noun = (ended ? 'ended' : 'live') + (total === 1 ? ' event' : ' events');
   return (filtered ? count(matches)+' of ' : '') + count(total)+' '+noun;
 }
 
