@@ -1,3 +1,4 @@
+import { openStudioCanvas, showPreviewOptions } from './studio-open.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -181,7 +182,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
     artifact:{contract_name:'Treasury',script_hex:'51',abi:{},entries:[{name:'release'}]}
   }])));
   await page.goto(base+'/studio/w/'+'a'.repeat(64),{waitUntil:'domcontentloaded'});
-  await page.getByTestId('ide-canvas').waitFor();
+  await openStudioCanvas(page);
   await snapshot('design');
   const button = name => page.getByRole('button',{name,exact:true}).first();
   if(width<900) await page.locator('.cvs-view').click();
@@ -207,6 +208,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await inserted.waitFor();
   await snapshot('custom');
   await button('Preview').click();
+  await showPreviewOptions(page);
   await page.locator('#ide-scene').selectOption('pending');
   await button('Edit screen').click();
   await page.locator('.ide-screen-form input').fill('Waiting on indexing');

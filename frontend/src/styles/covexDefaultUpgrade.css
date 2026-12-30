@@ -1126,3 +1126,20 @@ html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head .cs-xcard-titl
 
 html body #explorer-results .ev-discovery .ev-state-options button,
 html.dark body #explorer-results .ev-discovery .ev-state-options button { min-width: 44px; }
+
+/* Replaced cards: the title always shows in full, and on narrow phones it takes its own row
+   with the badges below it. */
+html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head:has([data-event-replaced]) .cs-xcard-title {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+@media (max-width: 399px) {
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head:not(.cxc-code-head):has([data-event-replaced]) { flex-wrap: wrap; row-gap: 6px; }
+  html body .cs-site.cs-site.cs-site.cs-site.cs-xcard .cx-card-head:not(.cxc-code-head):has([data-event-replaced]) .cs-xcard-title { flex: 1 0 100%; width: 100%; }
+}

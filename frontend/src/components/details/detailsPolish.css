@@ -1,0 +1,29 @@
+/* Details polish: one row of section links on wider screens and 44 px touch areas on phones. */
+@media (min-width: 768px) {
+  .cxd-body .ed-toc {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 0;
+    scrollbar-width: thin;
+  }
+  .cxd-body .ed-toc > .ed-toc-link {
+    flex: 1 0 auto;
+    padding-inline: 6px;
+    min-inline-size: 44px;
+    font-size: 0.84rem;
+    letter-spacing: 0;
+  }
+  .cxd-body .ed-toc:has(> :nth-child(9)) > .ed-toc-link { padding-inline: 3px; font-size: 0.78rem; letter-spacing: -0.01em; }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .cxd-body .cvx-id { min-height: 44PX; }
+  .cxd-body .cvx-id-copy { min-width: 44PX; min-height: 44PX; margin-block: 0; }
+  .cxd-body .ed-link { display: inline-flex; align-items: center; min-height: 44PX; min-width: 44PX; text-align: left; vertical-align: middle; }
+  .cxd-body summary { min-height: 44PX; }
+  .cxd-body summary:not(.opl-summary) { align-content: center; }
+  .cxd-body :is(.ed-btn, .ed-chip, .ed-tab, .cxc-btn) { min-height: 44PX; }
+  .cxd-body .psrc :is(button, a, summary, select) { min-height: 44PX; }
+  .cxd-body .psrc a { display: inline-flex; align-items: center; }
+  .cxd-body :is(select, input:not([type='checkbox'], [type='radio'], [type='range'])) { min-height: 44PX; }
+}

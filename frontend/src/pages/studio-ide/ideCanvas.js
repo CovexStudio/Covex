@@ -16,7 +16,7 @@ export const BOARD_SIZES = [
   ['tablet', 'Tablet 768 by 1024', 768, 1024],
   ['phone', 'Phone 390 by 844', 390, 844],
   ['square', 'Square 1080 by 1080', 1080, 1080],
-  ['cover', 'Cover 1600 by 900', 1600, 900],
+  ['cover', 'Cover 1600 by 1000', 1600, 1000],
 ];
 export const FONT_STACKS = [
   ['System sans', 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'],
@@ -36,7 +36,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const color = (v, d) => (HEX.test(String(v || '')) ? String(v).toLowerCase() : d);
 
 export function emptyBoard(kind = 'page') {
-  const s = kind === 'cover' ? [1600, 900] : [1440, 900];
+  const s = kind === 'cover' ? [1600, 1000] : [1440, 900];
   return { w: s[0], h: s[1], bg: { color: '#05070a', color2: '', angle: 135, gtype: 'linear', image: '', fit: 'cover' }, space: 0, items: [] };
 }
 export function emptyCanvas() { return { v: 1, boards: { page: emptyBoard('page'), cover: emptyBoard('cover') } }; }
@@ -76,6 +76,8 @@ function cleanItem(it, i) {
 }
 function cleanBoard(b, kind) {
   const e = emptyBoard(kind);
+  // An empty cover board saved at the old 16:9 size takes the 16:10 card shape.
+  if (kind === 'cover' && b?.w === 1600 && b?.h === 900 && !b.items?.length) b = { ...b, h: 1000 };
   const bg = b?.bg || {};
   return {
     w: clamp(Math.round(num(b?.w, e.w)), 100, 4000), h: clamp(Math.round(num(b?.h, e.h)), 100, 8000),

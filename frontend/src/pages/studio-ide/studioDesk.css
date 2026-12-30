@@ -46,7 +46,7 @@
 .ide-root.studio-desk[data-phone='0'] .ide-top .ide-crumb { flex: 1 1 180px; gap: 10px; min-width: 112px; }
 .ide-root.studio-desk .ide-top .ide-crumb a.ide-studio {
   display: inline-flex; align-items: center; min-height: 44px;
-  font: 500 .875rem/1.3 Inter,system-ui,sans-serif; color: #b6c4ca;
+  font: italic 400 22px/1 'Instrument Serif', Georgia, 'Times New Roman', serif; color: #e9fbf6;
 }
 .ide-root.studio-desk .ide-top .ide-crumb a.ide-studio:hover { color: var(--ide-mint); }
 .ide-root.studio-desk .ide-top .ide-crumb-name {

@@ -1,4 +1,5 @@
 // Run through check-wallet-account.mjs --library with an isolated provider.
+import { openStudioCanvas } from './studio-open.mjs';
 import assert from 'node:assert/strict';
 export async function verifyLibrary({page,origin,engine,button,menu,other,address,shot,settle,status,widths}) {
   const header=page.locator('.site-header');
@@ -88,10 +89,10 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   });
   await project.getByText('Open in Studio').click();
   const canvas=page.getByTestId('ide-canvas');
-  await canvas.waitFor();
+  await openStudioCanvas(page);
   await page.getByTestId('ide-origin').filter({hasText:'Address unavailable'}).waitFor();
   assert.doesNotMatch(await page.locator('.ide-status').innerText(),/0 KAS at address/);
-  assert.equal(await page.locator('.ide-crumb a').innerText(),'Projects');
+  assert.equal(await page.locator('.ide-crumb a').innerText(),'Studio');
   await canvas.locator('.desk-library button').first().click();
   const visibility=canvas.getByLabel('Layer visibility by screen width');
   await visibility.selectOption('compact');
@@ -119,9 +120,9 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   assert.equal(await liveFrame.count(),0);
   const layer=staticFrame.contentFrame().getByText('Your words',{exact:true});
   await layer.waitFor({state:'attached'});
-  for(const name of ['Desktop','Phone','Tablet']){
+  for(const name of ['1440','390','768']){
     await page.getByRole('radio',{name,exact:true}).click();
-    await layer.waitFor({state:name==='Phone'?'visible':'hidden'});
+    await layer.waitFor({state:name==='390'?'visible':'hidden'});
     await shot('preview-'+name);
   }
   await run.click();

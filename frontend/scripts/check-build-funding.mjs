@@ -1,5 +1,6 @@
 // Isolated Build UI with one ephemeral signer. On reload only the synthetic
 // public address and index response survive. No network request can escape.
+import { expectCodeView } from './studio-open.mjs';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { chromium, firefox, webkit } from 'playwright';
@@ -191,7 +192,7 @@ for(const engine of process.argv.length>2 ? process.argv.slice(2) : ['chromium']
         await ui('funded-studio').waitFor();
         await ui('studio-ide').waitFor();
       if (draft) await page.getByText('index.html',{exact:true}).first().waitFor();
-      else await ui('ide-canvas').waitFor();
+      else await expectCodeView(page);
         assert.equal(await ui('funded-studio').textContent(),'accepted');
         assert.equal(page.url(),studio);
         assert.equal(await page.evaluate(()=>window.completed),draft?0:1);
@@ -220,7 +221,7 @@ for(const engine of process.argv.length>2 ? process.argv.slice(2) : ['chromium']
       await ui('funded-studio').waitFor();
       await ui('studio-ide').waitFor();
       if (draft) await page.getByText('index.html',{exact:true}).first().waitFor();
-      else await ui('ide-canvas').waitFor();
+      else await expectCodeView(page);
       if (process.env.REPORT) await page.screenshot({path:process.env.REPORT+'/'+engine+'-'+mode+'.png'});
       assert.equal(page.url(),studio);
       assert.equal(await ui('funded-studio').textContent(),lose?'confirmed':'accepted');

@@ -1,6 +1,7 @@
 // Node 22.15+ and a local Vite build. No live wallet, origin, provider or RPC.
 // Example from frontend/ in a network namespace with no external interfaces
 //   COVEX_PROJECT_BUILD=../preview node scripts/check-project-actions.mjs
+import { expectCodeView } from './studio-open.mjs';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import {readFile, mkdir, realpath, stat} from 'node:fs/promises';
@@ -228,7 +229,7 @@ async function exercise(browser, engine, phone) {
       await click('Send transaction');
       if(count===1){
         await page.waitForURL(origin+'/studio/w/'+id);
-        await page.getByTestId('ide-canvas').waitFor();
+        await expectCodeView(page);
         const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('covex:my-covenants')||'[]'));
         const item=saved.find(item=>item.txid===id);
         assert.equal(item?.submission,'accepted');

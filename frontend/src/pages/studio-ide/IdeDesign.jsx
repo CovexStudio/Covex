@@ -536,8 +536,10 @@ function CheckTool({ files, art, setToast }) {
   );
 }
 
-export default function IdeDesign({ files, cid, activePath, onInsert, onWrite, setToast }) {
-  const [tool, setTool] = useState('direction');
+export default function IdeDesign({ files, cid, activePath, onInsert, onWrite, setToast, only }) {
+  const tools = only ? TOOLS.filter(([k]) => only.includes(k)) : TOOLS;
+  const [picked, setTool] = useState(tools[0][0]);
+  const tool = only && !only.includes(picked) ? only[0] : picked;
   usePick('design', setTool);
   const [opts, setOpts] = useState(() => { try { const v = JSON.parse(localStorage.getItem(artKey(cid)) || 'null'); if (v?.moods) return v; } catch { /* fresh */ } return { moods: ['calm'], energy: 55, density: 45, corners: 40, contrastBoost: 50, harmony: '', texture: '', layout: '', n: 0 }; });
   const [fontPick, setFontPick] = useState(null);
@@ -550,7 +552,7 @@ export default function IdeDesign({ files, cid, activePath, onInsert, onWrite, s
   return (
     <div className="ide-pad ide-stack ide-design">
       <div className="ide-tools-grid" role="tablist" aria-label="Design tools">
-        {TOOLS.map(([k, l, d]) => <button key={k} type="button" role="tab" aria-selected={tool === k} className={'ide-tool' + (tool === k ? ' is-on' : '')} onClick={() => setTool(k)} title={d}><span className="ide-tool-name">{l}</span></button>)}
+        {tools.map(([k, l, d]) => <button key={k} type="button" role="tab" aria-selected={tool === k} className={'ide-tool' + (tool === k ? ' is-on' : '')} onClick={() => setTool(k)} title={d}><span className="ide-tool-name">{l}</span></button>)}
       </div>
       <p className="ide-fine">{TOOLS.find((x) => x[0] === tool)?.[2]}</p>
       {tool === 'direction' ? <Direction cid={cid} files={files} onWrite={onWrite} setToast={setToast} art={art} setArt={setArt} opts={opts} setOpts={setOpts} /> : null}

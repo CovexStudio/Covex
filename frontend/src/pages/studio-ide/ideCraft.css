@@ -203,4 +203,4 @@ html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=tr
 html.covex-ide-open:has(#build-desk[data-expanded=true], .cvs-root[data-focus=true]) .ide-root {top:0}
 html.covex-ide-open:has(#build-desk[data-expanded=true]) .ide-root :is(.bd-heading,.ide-notice) {display:none}
 html.covex-ide-open .ide-root .ide-notice {border:none;background:transparent}
-.ide-root.studio-desk .ide-top .ide-studio {font:600 14px/1.3 Inter,system-ui,sans-serif;letter-spacing:normal;color:var(--ide-mint)}
+.ide-root.studio-desk .ide-top .ide-studio {font:italic 400 22px/1 'Instrument Serif',Georgia,'Times New Roman',serif;letter-spacing:.005em;color:#e9fbf6}

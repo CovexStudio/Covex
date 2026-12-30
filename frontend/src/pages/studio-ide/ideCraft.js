@@ -1,6 +1,7 @@
 // ideCraft.js (design stream). Small pure helpers the workspace chrome reads.
 
 const LANG = [
+  [/\.sil$/i, 'SilverScript'],
   [/\.html?$/i, 'HTML'], [/\.css$/i, 'CSS'], [/\.m?js$/i, 'JavaScript'], [/\.json$/i, 'JSON'],
   [/\.svg$/i, 'SVG'], [/\.txt$/i, 'Text'], [/\.csv$/i, 'CSV'], [/\.glsl$/i, 'GLSL'], [/\.md$/i, 'Markdown'],
 ];
@@ -11,6 +12,7 @@ export function langOf(path = '') {
 }
 
 const GROUPS = [
+  { id: 'covenant', label: 'Covenant', re: /\.sil$/i },
   { id: 'pages', label: 'Pages', re: /\.html?$/i },
   { id: 'styles', label: 'Styles', re: /\.css$/i },
   { id: 'scripts', label: 'Scripts', re: /\.(m?js|glsl)$/i },

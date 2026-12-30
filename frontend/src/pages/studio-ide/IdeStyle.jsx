@@ -53,8 +53,10 @@ const styleOf = (decls) => Object.fromEntries(String(decls).split('\n').map((l) 
   return [k, l.slice(i + 1).trim()];
 }));
 
-export default function IdeStyle({ files, onInsert, activePath }) {
-  const [tool, setTool] = useState('color');
+export default function IdeStyle({ files, onInsert, activePath, only }) {
+  const tools = only ? TOOLS.filter(([id]) => only.includes(id)) : TOOLS;
+  const [picked, setTool] = useState(tools[0][0]);
+  const tool = only && !only.includes(picked) ? only[0] : picked;
   usePick('style', setTool);
   const [c, setC] = useState({ color: '#49eacb', alpha: 1, format: 'hex' });
   const [pal, setPal] = useState([]);
@@ -127,7 +129,7 @@ export default function IdeStyle({ files, onInsert, activePath }) {
   return (
     <div className="ide-pad ide-stack ide-style" data-testid="ide-style">
       <div className="ide-seg ide-style-tabs" role="tablist" aria-label="Style tool">
-        {TOOLS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tool === id} className={`ide-seg-btn${tool === id ? ' is-on' : ''}`} onClick={() => setTool(id)}>{label}</button>)}
+        {tools.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tool === id} className={`ide-seg-btn${tool === id ? ' is-on' : ''}`} onClick={() => setTool(id)}>{label}</button>)}
       </div>
 
       {tool === 'color' ? (

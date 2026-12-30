@@ -90,6 +90,10 @@ import './ideLook.css';
 import './idePhoneFix.css';
 import './ideWorkspace.css';
 import './studioDesk.css';
+import CoverCard from './CoverCard.jsx';
+import { PHONE_QUERY, COMPACT_QUERY, canvasWasOpen, rememberCanvasOpen, DESIGN_OF, COVENANT_TABS, FILE_TABS, groupOf, RAIL, railOn, MODES, modeOf } from './studioWorkspace.js';
+import './studioWorkspace.css';
+const DesignInspector = lazy(() => import('./DesignInspector.jsx'));
 
 const IdeEditor = lazy(() => import('./IdeEditor.jsx'));
 const IdeInspect = lazy(() => import('./IdeInspect.jsx'));
@@ -106,9 +110,10 @@ const IdeState = lazy(() => import('./IdeTx.jsx').then((m) => ({ default: m.Stat
 
 const COVEX_WALLETS = new Set(['Covex', 'CovexWeb']);
 const DEVICES = [
-  { id: 'phone', label: 'Phone', w: 390, h: 844 },
-  { id: 'tablet', label: 'Tablet', w: 768, h: 1024 },
-  { id: 'desktop', label: 'Desktop', w: 1440, h: 900 },
+  { id: 'small', label: '320', name: 'Small phone', w: 320, h: 568 },
+  { id: 'phone', label: '390', name: 'Phone', w: 390, h: 844 },
+  { id: 'tablet', label: '768', name: 'Tablet', w: 768, h: 1024 },
+  { id: 'desktop', label: '1440', name: 'Desktop', w: 1440, h: 900 },
   { id: 'tv', label: 'TV', w: 3840, h: 2160 },
   { id: 'compare', label: 'All', w: 1440, h: 900 },
 ];
@@ -120,7 +125,7 @@ const ACTIVITIES = [
   { id: 'assets', label: 'Assets' },
   { id: 'pages', label: 'Pages' },
   { id: 'canvas', label: 'Canvas' },
-  { id: 'design', label: 'Themes' },
+  { id: 'design', label: 'Design' },
   { id: 'style', label: 'Style' },
   { id: 'parts', label: 'Parts' },
   { id: 'covenant', label: 'Covenant' },
@@ -141,6 +146,7 @@ const GUIDE = [
   { at: 'publish', title: 'Publish to Covex', text: 'Add a name, a cover and a short summary. Review the publication request in Covex Wallet. Page review follows.' },
 ];
 const ICONS = {
+  look: <><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.4-1.8-.3-.9.3-1.9 1.3-1.9H17a4 4 0 0 0 4-4c0-5.2-4-10.3-9-10.3Z" /><path d="M8 12h.01M10 8h.01M14.5 8h.01" strokeWidth="2.6" /></>,
   canvas: <><rect x="3" y="3" width="18" height="18" rx="2.5" /><rect x="6.5" y="7" width="7" height="5" rx="1" /><circle cx="15.5" cy="15.5" r="2.5" /><path d="M6.5 16.5h4" /></>,
   parts: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M17.5 14v7M14 17.5h7" /></>,
   inspect: <><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5 16 16M8.5 11h5M11 8.5v5" /></>,
@@ -277,6 +283,11 @@ function Workspace({ cid }) {
   const me = wallet.address || '';
   const covexWallet = COVEX_WALLETS.has(wallet.activeWalletId);
   const phone = useMedia('(max-width: 899px)');
+  const narrow = useMedia(PHONE_QUERY);
+  const compact = useMedia(COMPACT_QUERY);
+  const wide = useMedia('(min-width: 768px) and (min-height: 500px) and (orientation: landscape)');
+  const shell = narrow ? 'phone' : phone ? 'tablet' : compact ? 'compact' : 'desktop';
+  const tabletSplit = shell === 'tablet' && wide;
 
   const [entry, setEntry] = useState(() => readMine(cid));
   const [liveLookup, setLiveLookup] = useState(() => cid && !entry ? 'pending' : 'done');
@@ -351,7 +362,9 @@ function Workspace({ cid }) {
   const [rev, setRev] = useState(0);
   const [saveState, setSaveState] = useState('local');
   const [dirty, setDirty] = useState(() => new Set());
-  const [device, setDevice] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 900 ? 'phone' : 'desktop'));
+  const [device, setDevice] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 360 ? 'small' : typeof window !== 'undefined' && window.innerWidth < 900 ? 'phone' : 'desktop'));
+  const [previewKind, setPreviewKind] = useState('page');
+  const [previewOpts, setPreviewOpts] = useState(false);
   const [zoom, setZoom] = useState('fit');
   const [autoReload, setAutoReload] = useState(true);
   const [frameKey, setFrameKey] = useState(0);
@@ -359,12 +372,24 @@ function Workspace({ cid }) {
   useEffect(() => { if (!files['index.html']?.text) setScene(''); }, [files]);
   const canvasMemory = useRef(null);
   const rememberDesign = useCallback(state => { canvasMemory.current = state; }, []);
-  const [startCanvas] = useState(() => editable && !!(files['covex-canvas.json'] || noLocalFiles));
-  const [activity, setActivity] = useState(startCanvas ? 'canvas' : 'files');
+  const [startCanvas] = useState(() => editable && canvasWasOpen(cid));
+  const [activity, setActivityRaw] = useState(startCanvas ? 'canvas' : 'files');
+  const [designTab, setDesignTab] = useState('colour');
+  const [designTarget, setDesignTarget] = useState('page');
+  const [designRight, setDesignRight] = useState(false);
+  const [canvasStart, setCanvasStart] = useState(null);
+  const [designPick, setDesignPick] = useState(null);
+  const [tabletW, setTabletW] = useState(() => Math.round(layoutWidth() / 2));
+  const setActivity = useCallback((a) => {
+    if (a !== 'canvas') setCanvasStart(null);
+    if (a !== 'look' && DESIGN_OF[a]) { setDesignTab(DESIGN_OF[a]); setActivityRaw('look'); return; }
+    setActivityRaw(a);
+  }, []);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sidePinned, setSidePinned] = useState(false);
   const [sideOpen, setSideOpen] = useState(() => startCanvas || layoutWidth() >= 1120);
   const [bottomOpen, setBottomOpen] = useState(false);
   const [layout, setLayout] = useState('split');
-  const [moreTools, setMoreTools] = useState(false);
   const [wrap, setWrap] = useState(() => {
     try { return localStorage.getItem('covex:studio-wrap') !== 'off'; } catch { return true; }
   });
@@ -390,12 +415,13 @@ function Workspace({ cid }) {
     return () => cancelAnimationFrame(frame);
   }, [wrap, mode, phone]);
   const [bottomTab, setBottomTab] = useState('console');
-  const [sideW, setSideW] = useState(248);
+  const [sideW, setSideW] = useState(280);
+  const [designW, setDesignW] = useState(340);
   const [previewW, setPreviewW] = useState(() => Math.round(layoutWidth() * 0.4));
   useEffect(() => {
     if (!phone) setPreviewW(width => width < 300 ? Math.max(300, Math.round(layoutWidth() * 0.4)) : width);
   }, [phone]);
-  const [bottomH, setBottomH] = useState(190);
+  const [bottomH, setBottomH] = useState(220);
   // The terminal opens tall enough to read a few commands and their answers.
   useEffect(() => { if (bottomTab === 'terminal') setBottomH((h) => (h < 280 ? 280 : h)); }, [bottomTab]);
   const [logs, setLogs] = useState([]);
@@ -436,6 +462,10 @@ function Workspace({ cid }) {
   const [guide, setGuide] = useState(-1);
   useEffect(() => { if (guide >= 0) setSideOpen(true); }, [guide]);
   const [mTab, setMTab] = useState(() => (startCanvas ? 'side' : 'code'));
+  useEffect(() => {
+    if (!editable) return;
+    rememberCanvasOpen(cid, activity === 'canvas' && (phone ? mTab === 'side' : sideOpen));
+  }, [cid, editable, activity, sideOpen, phone, mTab]);
   const [newFile, setNewFile] = useState(null);
   const tsTimers = useRef({});
   const [styleMode, setStyleMode] = useState('element');
@@ -1061,7 +1091,8 @@ function Workspace({ cid }) {
   // approval applies to one mounted, visible version only. React replaces
   // the scope on edits, restore, account changes and navigation. Checking
   // identity during render avoids a one-frame execution before cleanup.
-  const visiblePreview = phone ? mTab === 'preview' : mode === 'preview' || mode === 'split';
+  const splitOn = tabletSplit && (mTab === 'code' || mTab === 'preview' || (mTab === 'side' && activity !== 'canvas'));
+  const visiblePreview = phone ? mTab === 'preview' || splitOn : mode === 'preview' || mode === 'split';
   const pageFile = files[previewPage] ? previewPage : HOME;
   const pageText = files[pageFile]?.text;
   const needsSdk = useMemo(() => !liveOnly && !view && requiresStudioSdk(pageText), [liveOnly, view, pageText]);
@@ -1251,8 +1282,8 @@ function Workspace({ cid }) {
     return () => ro.disconnect();
   }, [phone, mTab, sideOpen]);
 
-  const dev0 = DEVICES.find((d) => d.id === device) || DEVICES[2];
-  const canTurn = dev0.id === 'phone' || dev0.id === 'tablet' || dev0.id === 'compare';
+  const dev0 = DEVICES.find((d) => d.id === device) || DEVICES[3];
+  const canTurn = dev0.id === 'small' || dev0.id === 'phone' || dev0.id === 'tablet' || dev0.id === 'compare';
   const dev = canTurn && landscape && dev0.id !== 'compare' ? { ...dev0, w: dev0.h, h: dev0.w } : dev0;
   // Moving in or out of All swaps the main frame element, so the bridge restarts on the new one.
   const pickDevice = (id) => { if (id === 'compare') setScene(''); if ((id === 'compare') !== (device === 'compare')) setFrameKey((k) => k + 1); setDevice(id); };
@@ -1436,9 +1467,9 @@ function Workspace({ cid }) {
   };
 
   const go = (a) => {
-    if (!phone && (a === 'inspect' || a === 'style') && layout === 'code') setLayout('split');
+    if (!phone && (a === 'inspect' || DESIGN_OF[a]) && layout === 'code') setLayout('split');
     if (phone) { setActivity(a); setMTab('side'); return; }
-    if (activity === a && sideOpen) setSideOpen(false); else { setActivity(a); setSideOpen(true); }
+    if (activity === (DESIGN_OF[a] ? 'look' : a) && sideOpen) setSideOpen(false); else { setActivity(a); setSideOpen(true); }
   };
 
   useEffect(() => {
@@ -1514,10 +1545,17 @@ function Workspace({ cid }) {
   const guideAt = guide >= 0 ? GUIDE[guide]?.at : '';
 
   const sitePages = pageList(files);
+  const group = groupOf(activity);
+  const panelTitle = activity === 'look' ? 'Design' : group === 'covenant' ? 'Covenant' : ACTIVITIES.find((a) => a.id === activity)?.label;
+  const subTabs = group === 'covenant' ? COVENANT_TABS : phone && group === 'files' ? FILE_TABS : null;
+  const openCanvas = (key) => { setActivity('canvas'); setCanvasStart(key); setSideOpen(true); if (phone) setMTab('side'); };
+  const coverTool = <IdeCover cover={cover} onCover={setCover} title={meta.name} files={files} onWriteCode={writeCoverCode} videos={fileList.filter((p) => /\.(mp4|webm)$/i.test(p))} video={coverVideo ?? existing?.record?.card?.video ?? ''} onVideo={setCoverVideo} cardMode={existing?.record?.card?.mode || ''} />;
   const sidePanel = (
-    <aside className={`ide-side${guideAt === activity || (guideAt === 'files' && activity === 'files') ? ' ide-glow' : ''}`} aria-label={ACTIVITIES.find((a) => a.id === activity)?.label}>
+    <aside className={`ide-side${guideAt === activity || (guideAt === 'files' && activity === 'files') ? ' ide-glow' : ''}`} aria-label={panelTitle} data-panel={activity}>
       <div className="ide-side-head">
-        <h2 className="ide-side-title">{ACTIVITIES.find((a) => a.id === activity)?.label}</h2>
+        <h2 className="ide-side-title">{panelTitle}</h2>
+        {shell === 'desktop' && activity === 'look' ? <button type="button" className="sw-pin" aria-pressed={designRight} onClick={() => setDesignRight((v) => !v)}>{designRight ? 'Dock left' : 'Dock right'}</button> : null}
+        {shell === 'compact' ? <button type="button" className="sw-pin" aria-pressed={sidePinned} onClick={() => setSidePinned((v) => !v)}>{sidePinned ? 'Unpin' : 'Pin'}</button> : null}
         {activity === 'files' ? (
           <div className="ide-side-acts">
             <button type="button" className="ide-icon-btn" aria-label="New file" title="New file" onClick={() => setNewFile('')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
@@ -1526,6 +1564,11 @@ function Workspace({ cid }) {
           </div>
         ) : null}
       </div>
+      {subTabs ? (
+        <div className="sw-tabs sw-subtabs" role="tablist" aria-label={group === 'covenant' ? 'Covenant tools' : 'File tools'}>
+          {subTabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={activity === id} className={activity === id ? 'is-on' : ''} onClick={() => setActivity(id)}>{label}</button>)}
+        </div>
+      ) : null}
       <div className="ide-side-body" ref={(el) => { if (el && el.dataset.at !== activity) { el.dataset.at = activity; el.scrollTop = 0; } }}>
         {activity === 'files' ? (
           <>
@@ -1542,7 +1585,7 @@ function Workspace({ cid }) {
               </div>
             ) : (<>
             <div className="ide-tree-groups">
-              {fileGroups(fileList).map((g) => (
+              {fileGroups(entry?.source ? [SIL, ...fileList.filter((p) => p !== SIL)] : fileList).map((g) => (
                 <div key={g.id} className="ide-tree-group">
                   <h3 className="ide-tree-head"><span>{g.label}</span><span className="ide-tree-count">{g.paths.length}</span></h3>
                   <ul className="ide-tree" role="tree" aria-label={g.label}>
@@ -1551,10 +1594,10 @@ function Workspace({ cid }) {
                 const depth = p.split('/').length - 1;
                 return (
                   <li key={p} role="treeitem" aria-selected={active === p} className={`ide-tree-item${active === p ? ' is-active' : ''}${dirty.has(p) ? ' is-dirty' : ''}`} style={{ paddingLeft: 10 + depth * 14 }}>
-                    <button type="button" className="ide-tree-open" onClick={() => (files[p]?.bytes ? (setActivity('assets'), setToast(`${p} is in Assets. Use it in your code as ${p}.`)) : openTab(p))}>
+                    <button type="button" className="ide-tree-open" onClick={() => (files[p]?.bytes ? (setActivity('assets'), setToast(`${p} is in Design, under Media. Use it in your code as ${p}.`)) : openTab(p))}>
                       <span className={`ide-ficon tone-${ic.tone}`}>{ic.label}</span>
                       <span className="ide-tree-name">{shown(p)}</span>
-                      <span className="ide-tree-size">{bytesText(files[p]?.bytes ? files[p].bytes.length : new TextEncoder().encode(files[p]?.text || '').length)}</span>
+                      <span className="ide-tree-size">{bytesText(files[p]?.bytes ? files[p].bytes.length : new TextEncoder().encode(p === SIL ? (silText ?? readSil()) : files[p]?.text || '').length)}</span>
                       {dirty.has(p) ? <span className="ide-sr">, not saved yet</span> : null}
                     </button>
                     {confirmDel === p ? (
@@ -1562,7 +1605,7 @@ function Workspace({ cid }) {
                         <button type="button" className="ide-btn ide-btn-danger ide-btn-sm" onClick={() => { removeFile(p); setConfirmDel(''); }}>Delete</button>
                         <button type="button" className="ide-btn ide-btn-sm" onClick={() => setConfirmDel('')}>Keep</button>
                       </span>
-                    ) : p !== 'index.html' ? (
+                    ) : p !== 'index.html' && p !== SIL ? (
                       <button type="button" className="ide-icon-btn ide-tree-del" aria-label={`Delete ${p}`} title="Delete" onClick={() => setConfirmDel(p)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" /></svg></button>
                     ) : null}
                   </li>
@@ -1598,6 +1641,17 @@ function Workspace({ cid }) {
           />
         ) : null}
         {activity === 'search' ? <IdeSearch files={files} onJump={jumpTo} onReplace={replaceIn} setToast={setToast} /> : null}
+        {activity === 'look' ? (
+          <Suspense fallback={<div className="ide-loading">Loading</div>}>
+            <DesignInspector picked={designPick} files={files} tab={designTab} onTab={setDesignTab} target={designTarget} onTarget={setDesignTarget}
+              write={writeQuiet} toast={setToast} onInsert={insertCode} activePath={active} cid={cid}
+              onJump={(p, t) => { const col = t.start - (files[p]?.text || '').lastIndexOf('\n', t.start - 1); jumpTo(p, t.line, col, t.value.length); if (phone) setMTab('code'); }}
+              assets={{ onUpload: uploadAssets, onSave: putAsset, onRemove: removeFile, onInsert: insertCode, setToast }}
+              cover={cover} title={meta.name} coverTool={coverTool} onCanvas={openCanvas}
+              pinned={designRight}
+              inspect={<Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense>} />
+          </Suspense>
+        ) : null}
         {activity === 'assets' ? <IdeAssets files={files} onUpload={uploadAssets} onSave={putAsset} onRemove={removeFile} onInsert={insertCode} setToast={setToast} /> : null}
         {activity === 'covenant' ? (
           <div className="ide-pad ide-stack">
@@ -1651,7 +1705,7 @@ function Workspace({ cid }) {
             {styleMode === 'element' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspect repl={(code, mode) => termCtx.repl(code, mode)} files={files} onWrite={writeTextFile} hasPreview={!!(view && rev > 0)} onPicking={(on) => { if (phone) setMTab(on ? 'preview' : 'side'); }} openPreview={() => { openPreview(previewPage || HOME); if (phone) setMTab('preview'); }} /></Suspense> : styleMode === 'tokens' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeTokens files={files} onWrite={writeQuiet} setToast={setToast} onJump={(p, t) => { const col = t.start - (files[p]?.text || '').lastIndexOf('\n', t.start - 1); jumpTo(p, t.line, col, t.value.length); if (phone) setMTab('code'); }} /></Suspense> : <IdeStyle files={files} activePath={active} onInsert={insertCode} />}
           </>
         ) : null}
-        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
+        {activity === 'canvas' && phone ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={true} startBoard={canvasStart} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : null}
         {activity === 'canvas' && !phone ? <p className="ide-fine">The canvas is open in the main area.</p> : null}
         {activity === 'parts' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeParts facts={facts} covenantId={root?.covenant_id || ''} files={files} onWrite={writeQuiet} openFile={(p) => { if (files[p]) openTab(p); }} setToast={setToast} /></Suspense> : null}
         {activity === 'inspect' ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeInspector facts={facts} coin={coin} isDraft={false} onRefresh={refreshChain} /></Suspense> : null}
@@ -1917,25 +1971,46 @@ function Workspace({ cid }) {
       aria-description={studioPreviewLabel({
         scene: !!screen, saved: runningSaved, revision: Number(rev), published: liveOnly && runningPreview,
         running: !!(localLive && liveLocalDoc), layout: !!lookDoc,
-      })} hidden={phone && mTab !== 'preview'}>
-      <div className="ide-preview-bar">
-        <div className="ide-seg" role="radiogroup" aria-label="Device">
+      })} hidden={phone && !visiblePreview} data-kind={previewKind} data-opts={previewOpts ? '1' : '0'}>
+      <div className="ide-preview-bar sw-pbar">
+        <div className="ide-seg sw-kind" role="group" aria-label="Preview shows">
+          {[['page', 'Page'], ['cover', 'Cover']].map(([k, l]) => <button key={k} type="button" aria-pressed={previewKind === k} className={`ide-seg-btn${previewKind === k ? ' is-on' : ''}`} onClick={() => setPreviewKind(k)}>{l}</button>)}
+        </div>
+        <div className="ide-seg sw-devices" role="radiogroup" aria-label="Device">
           {DEVICES.map((d) => (
-            <button key={d.id} type="button" role="radio" aria-checked={device === d.id} className={`ide-seg-btn${device === d.id ? ' is-on' : ''}`} onClick={() => pickDevice(d.id)}>{d.label}</button>
+            <button key={d.id} type="button" role="radio" aria-checked={device === d.id} title={d.name ? d.name + ', ' + d.w + ' by ' + d.h : d.label} className={`ide-seg-btn${device === d.id ? ' is-on' : ''}${d.name ? '' : ' is-extra'}`} onClick={() => pickDevice(d.id)}>{d.label}</button>
           ))}
+        </div>
+        <button type="button" className={`ide-icon-btn sw-opts-btn${previewOpts ? ' is-on' : ''}`} aria-expanded={previewOpts} aria-label="Preview options" title="Preview options" onClick={() => setPreviewOpts((v) => !v)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg></button>
+        <div className="sw-opts">
+        <div className="sw-opts-extra">
+          <div className="ide-seg sw-kind-m" role="group" aria-label="Preview shows">
+            {[['page', 'Page'], ['cover', 'Cover']].map(([k, l]) => <button key={k} type="button" aria-pressed={previewKind === k} className={`ide-seg-btn${previewKind === k ? ' is-on' : ''}`} onClick={() => setPreviewKind(k)}>{l}</button>)}
+          </div>
+          <div className="ide-seg" role="group" aria-label="More devices">
+            {DEVICES.filter((d) => !d.name).map((d) => <button key={d.id} type="button" aria-pressed={device === d.id} className={`ide-seg-btn${device === d.id ? ' is-on' : ''}`} onClick={() => pickDevice(d.id)}>{d.label}</button>)}
+          </div>
         </div>
         {canTurn ? <button type="button" className={`ide-icon-btn${landscape ? ' is-on' : ''}`} aria-pressed={landscape} aria-label="Turn sideways" title="Turn sideways (Alt+R)" onClick={() => setLandscape((v) => !v)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2" transform={landscape ? 'rotate(90 12 12)' : undefined} /><path d="M3 9a9 9 0 0 1 4-5M21 15a9 9 0 0 1-4 5" /></svg></button> : null}
         {device === 'compare' ? <span className="ide-fine ide-nowrap">Side by side</span> : (<>
           <div className="ide-seg ide-zoom" role="radiogroup" aria-label="Zoom">{[['fit', 'Fit'], ['0.5', '50%'], ['1', '100%']].map(([z, l]) => <button key={z} type="button" role="radio" aria-checked={zoom === z} className={`ide-seg-btn${zoom === z ? ' is-on' : ''}`} title="Zoom (Alt+Z)" onClick={() => setZoom(z)}>{l}</button>)}</div>
-          <span className="ide-fine ide-nowrap">{dev.w} by {dev.h}{scale !== 1 ? `, ${Math.round(scale * 100)}%` : ''}</span>
+          <span className="ide-fine ide-nowrap sw-num">{dev.w} by {dev.h}{scale !== 1 ? `, ${Math.round(scale * 100)}%` : ''}</span>
         </>)}
         <span className="ide-grow" />
         {!screen && <label className="ide-toggle"><input type="checkbox" checked={autoReload} onChange={(e) => setAutoReload(e.target.checked)} /><span>Auto reload</span></label>}
         <button type="button" className="ide-icon-btn" aria-label="Reload preview" title={`Reload (${MOD}+Enter)`} onClick={reload}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg></button>
+        </div>
       </div>
+      {previewKind === 'cover' && visiblePreview ? (
+        <div className="sw-cover-stage">
+          <CoverCard files={files} cover={cover} title={meta.name} width={dev.w < 600 ? 340 : 420} />
+          <p className="ide-fine">Your 16:10 cover as an Explore card shows it.</p>
+          <button type="button" className="ide-btn ide-btn-sm" onClick={() => { setDesignTarget('cover'); setDesignTab('media'); setActivity('look'); setSideOpen(true); if (phone) setMTab('side'); }}>Edit cover</button>
+        </div>
+      ) : null}
       {!liveOnly && files['index.html']?.text ? (
-        <LifecycleControls scene={screen} setScene={chooseScreen} html={files['index.html'].text}
-          save={html => { replaceIn('index.html', html); setToast('Updated index.html. Check the screen in preview.'); }} />
+        <div className="sw-scenes"><LifecycleControls scene={screen} setScene={chooseScreen} html={files['index.html'].text}
+          save={html => { replaceIn('index.html', html); setToast('Updated index.html. Check the screen in preview.'); }} /></div>
       ) : null}
       {!screen && view && rev > 0 ? (
         <div className="ide-urlbar">
@@ -1997,7 +2072,7 @@ function Workspace({ cid }) {
           <div className="ide-look" data-testid="ide-live-site">
             <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
               {/* Phones load it only while the Preview tab is open: a hidden frame has no size, and the live page needs one. */}
-              {!phone || mTab === 'preview' ? <iframe className="ide-frame" title={`${meta.name || 'The event'} as visitors see it`} src={`/studio/c/${encodeURIComponent(meta.event_id)}`} referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} /> : null}
+              {!phone || visiblePreview ? <iframe className="ide-frame" title={`${meta.name || 'The event'} as visitors see it`} src={`/studio/c/${encodeURIComponent(meta.event_id)}`} referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} /> : null}
             </div>
             <div className="ide-look-bar">
               <p className="ide-look-text"><strong>Live on Covex.</strong> The published event, as visitors see it. Its files open in the editor when its owner signs in with Covex Wallet.</p>
@@ -2108,6 +2183,7 @@ function Workspace({ cid }) {
         <button type="button" role="tab" aria-selected={bottomTab === 'problems'} className={`ide-btab${bottomTab === 'problems' ? ' is-on' : ''}`} onClick={() => setBottomTab('problems')}>Problems{problems.length ? <span className={`ide-badge${errors ? ' is-err' : ''}`}>{problems.length}</span> : null}</button>
         <button type="button" role="tab" aria-selected={bottomTab === 'checks'} className={`ide-btab${bottomTab === 'checks' ? ' is-on' : ''}`} onClick={() => setBottomTab('checks')}>Checks{checks.length ? <span className={`ide-badge${checkFix ? ' is-err' : ''}`}>{checks.length}</span> : null}</button>
         <span className="ide-grow" />
+        {phone ? <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet sw-cmd" onClick={() => setPalette(true)}>Commands</button> : null}
         {bottomTab === 'console' ? <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet" onClick={() => setLogs([])}>Clear</button> : null}
         <button type="button" className="ide-icon-btn" aria-label="Hide panel" title={`Hide (${MOD}+J)`} onClick={() => phone ? setMTab('code') : setBottomOpen(false)}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
       </div>
@@ -2132,7 +2208,7 @@ function Workspace({ cid }) {
   );
 
   const openTool = a => {
-    if (!phone && (a === 'inspect' || a === 'style') && layout === 'code') setLayout('split');
+    if (!phone && (a === 'inspect' || DESIGN_OF[a]) && layout === 'code') setLayout('split');
     setActivity(a); setSideOpen(true); if (phone) setMTab('side'); };
   const toggleTools = () => phone ? setMTab(t => t === 'side' ? 'code' : 'side') : setSideOpen(v => !v);
   const toggleConsole = () => {
@@ -2140,11 +2216,20 @@ function Workspace({ cid }) {
     else if (canvasOpen) { chooseLayout('split'); setBottomOpen(true); }
     else setBottomOpen(v => !v);
   };
-  const pick = (area, tool) => { openTool(area); setTimeout(() => pickTool(area, tool), 30); };
+  const pick = (area, tool) => {
+    if (area === 'design' || area === 'style') {
+      openTool('look'); setDesignTarget('page');
+      setDesignTab(tool === 'type' ? 'type' : ['color', 'gradient', 'check'].includes(tool) ? 'colour' : 'shape');
+      setDesignPick({ area, tool });
+      pickTool(area, tool);
+      return;
+    }
+    openTool(area); setTimeout(() => pickTool(area, tool), 30);
+  };
   const showPanel = (t) => { if (canvasOpen) chooseLayout('split'); setBottomTab(t); setBottomOpen(true); if (phone) setMTab('console'); };
   const paletteItems = [
     ...ACTIVITIES.map((a) => ({ id: `go-${a.id}`, group: 'Tools', label: `Open ${a.label}`, keys: [a.key ? `Alt ${a.key}` : '', `G ${a.go}`].filter(Boolean).join(' or '), run: () => openTool(a.id) })),
-    ...[['direction', 'Direction', 'a full look from your mood'], ['color', 'Color', 'palettes and ramps'], ['type', 'Type', 'font pairing and fluid sizes'], ['layout', 'Layout', 'grids, stages and building blocks'], ['blocks', 'Blocks', 'buttons, cards, seats, boards'], ['motion', 'Motion', 'timelines and easing'], ['scene', 'Scene', 'live backgrounds'], ['sound', 'Sound', 'interface sounds'], ['check', 'Check', 'contrast, reading and speed']].map(([k, l, d]) => ({ id: `design-${k}`, group: 'Design', label: `Design: ${l}, ${d}`, run: () => pick('design', k) })),
+    ...[['color', 'Color', 'palettes and ramps'], ['type', 'Type', 'font pairing and fluid sizes'], ['layout', 'Layout', 'grids, stages and building blocks'], ['blocks', 'Blocks', 'buttons, cards, seats, boards'], ['motion', 'Motion', 'timelines and easing'], ['scene', 'Scene', 'live backgrounds'], ['sound', 'Sound', 'interface sounds'], ['check', 'Check', 'contrast, reading and speed']].map(([k, l, d]) => ({ id: `design-${k}`, group: 'Design', label: `Design: ${l}, ${d}`, run: () => pick('design', k) })),
     ...[['color', 'Color'], ['gradient', 'Gradient'], ['type', 'Type'], ['shape', 'Shape'], ['box', 'Box'], ['motion', 'Motion']].map(([k, l]) => ({ id: `style-${k}`, group: 'Style', label: `Style: ${l}`, run: () => pick('style', k) })),
     { id: 'tx-build', group: 'Covenant', label: 'Transactions: build, test and sign a spend', run: () => pick('tx', 'build') },
     { id: 'tx-page', group: 'Covenant', label: 'Transactions: spends asked for by your page', run: () => pick('tx', 'page') },
@@ -2159,7 +2244,7 @@ function Workspace({ cid }) {
       id: 'screen-' + id, group: 'Preview', label: 'Preview screen: ' + label, run: () => chooseScreen(id),
     })) : []),
     { id: 'reload', group: 'Preview', label: 'Reload preview', keys: `${MOD} Enter`, run: reload },
-    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.label}`, run: () => { pickDevice(d.id); if (phone || canvasOpen || layout === 'code') chooseLayout('preview'); } })),
+    ...DEVICES.map((d) => ({ id: `dev-${d.id}`, group: 'Preview', label: d.id === 'compare' ? 'Preview every screen side by side' : `Preview on ${d.name ? d.name.toLowerCase() + ', ' + d.w : d.label}`, run: () => { pickDevice(d.id); if (phone || canvasOpen || layout === 'code') chooseLayout('preview'); } })),
     ...[['fit', 'Fit the preview to the panel'], ['0.5', 'Preview at half size'], ['1', 'Preview at full size']].map(([z, l]) => ({ id: `zoom-${z}`, group: 'Preview', label: l, keys: 'Alt Z', run: () => setZoom(z) })),
     { id: 'turn', group: 'Preview', label: landscape ? 'Turn the preview upright' : 'Turn the preview sideways', keys: 'Alt R', run: () => setLandscape((v) => !v) },
     { id: 'new', group: 'Files', label: 'New file', run: () => { openTool('files'); setNewFile(''); } },
@@ -2173,7 +2258,7 @@ function Workspace({ cid }) {
     { id: 'font+', group: 'Editor', label: 'Larger code', run: () => setFontSize((f) => Math.min(22, f + 1)) },
     { id: 'font-', group: 'Editor', label: 'Smaller code', run: () => setFontSize((f) => Math.max(11, f - 1)) },
     { id: 'reset-view', group: 'View', label: 'Reset layout and code size', run: () => {
-      setFontSize(13.5); setSideW(300); setPreviewW(Math.round(layoutWidth() * 0.4)); setBottomH(190);
+      setFontSize(13.5); setSideW(280); setDesignW(340); setDesignRight(false); setPreviewKind('page'); setPreviewW(Math.round(layoutWidth() * 0.4)); setBottomH(220);
       setZoom('fit'); setLandscape(false); setSideOpen(true); setLayout('split'); setActivity('files'); setMTab('code');
     } },
     { id: 'wrap', group: 'View', label: wrap ? 'Stop wrapping long lines' : 'Wrap long lines', run: toggleWrap },
@@ -2195,20 +2280,46 @@ function Workspace({ cid }) {
     ...fileList.filter((p) => !files[p]?.bytes).map((p) => ({ id: `file-${p}`, group: 'Open a file', label: p, run: () => openTab(p) })),
   ];
 
-  const primaryTools = ['files', 'search', 'assets', 'pages', 'design', 'style', 'parts', 'covenant', 'versions'];
-  const visibleTools = ACTIVITIES.filter(({ id }) =>
-    id !== 'publish' && id !== 'canvas' && (primaryTools.includes(id) || moreTools || activity === id || guideAt === id));
+  const mMode = modeOf(mTab, activity);
+  const chooseMode = (id) => {
+    if (id === 'files') { if (groupOf(activity) !== 'files') setActivity('files'); setMTab('side'); }
+    else if (id === 'design') { if (groupOf(activity) !== 'design' || (mTab === 'side' && activity === 'canvas')) setActivity('look'); setMTab('side'); }
+    else setMTab(id);
+  };
+  const modeNav = (
+    <nav className="ide-mobile-nav sw-modes" aria-label="Studio">
+      {MODES.map(([id, label]) => (
+        <button key={id} type="button" className={`ide-mnav${mMode === id ? ' is-on' : ''}`} aria-current={mMode === id ? 'page' : undefined} onClick={() => chooseMode(id)}>{label}{id === 'console' && errors ? <span className="ide-badge is-err">{errors}</span> : null}</button>
+      ))}
+    </nav>
+  );
+  const menuItems = [...(!session ? ['Save to Covex'] : []), 'Commands', 'Covenant', 'Versions', 'Export .zip', 'Keyboard shortcuts'];
+  const runMenu = (label) => {
+    setMenuOpen(false);
+    if (label === 'Save to Covex') signIn();
+    else if (label === 'Commands') setPalette(true);
+    else if (label === 'Covenant') openTool('covenant');
+    else if (label === 'Versions') openTool('versions');
+    else if (label === 'Export .zip') exportZip();
+    else setKeysOpen(true);
+  };
+  const dockRight = shell === 'desktop' && designRight && activity === 'look';
+  const isLook = activity === 'look';
+  const sideSplitter = isLook
+    ? (dockRight ? <Splitter axis="x" value={-designW} min={-520} max={-280} onChange={(v) => setDesignW(-v)} label="Resize side panel" /> : <Splitter axis="x" value={designW} min={280} max={520} onChange={setDesignW} label="Resize side panel" />)
+    : <Splitter axis="x" value={sideW} min={240} max={520} onChange={setSideW} label="Resize side panel" />;
   const originText = root ? 'Output verified' : coin?.unspent === false ? 'Output spent' :
     chainRead?.status === 'unavailable' ? 'Check unavailable' :
     chainRead?.value?.checked && !chainRead.value.address ? 'Address unavailable' :
     entry.submission === 'accepted' ? 'Awaiting indexing' :
     chainRead?.value?.checked === true && !coin && chainRead.value.address ? 'No open output found' : 'Checking funding';
   return createPortal(
-    <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} style={{ '--ide-side-w': `${sideW / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
+    <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} data-shell={shell} data-dock={dockRight ? 'right' : 'left'} data-pin={sidePinned ? '1' : '0'} data-split={splitOn ? '1' : '0'} style={{ '--sw-split': `${tabletW / 16}rem`, '--ide-side-w': `${(isLook ? designW : sideW) / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
 
         <div className="ide-crumb">
-          <Link to="/studio?pick=1" className="ide-studio" title="Back to Studio projects">Projects</Link>
+          <Link to="/studio?pick=1" className="ide-studio" aria-label="Studio projects" title="Back to Studio projects">Studio</Link>
+          <span className="ide-crumb-sep" aria-hidden="true" />
           <span className="ide-crumb-name" title={meta.name || name}>{meta.name || plainName(name) || 'Covenant'}</span>
           {originText ? <span className="ide-origin" data-testid="ide-origin" title={root ? "Open output verified on Kaspa" : "Editing is available while Studio checks the current output."}>{originText}</span> : null}
           <span className="ide-save-slot"><span className={`ide-save is-${saveState}`} role="status">{saveLabel}</span></span>
@@ -2234,6 +2345,17 @@ function Workspace({ cid }) {
         {/* Not an account login: one signed Covex Wallet message keeps this workspace and its versions on Covex for that wallet. */}
         {!session && !phone ? <button type="button" className="ide-hbtn is-text" disabled={sessionBusy} onClick={signIn} aria-label="Save to Covex with Covex Wallet" title="Keep this workspace and its versions on Covex for your wallet. One signed message in Covex Wallet, no transaction. Until then it is saved in this browser."><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></svg><span>{sessionBusy ? 'Waiting' : 'Save to Covex'}</span></button> : null}
 
+        {phone ? (
+          <div className="sw-menu-wrap">
+            <button type="button" className="ide-hbtn is-icon sw-menu-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+            {menuOpen ? (<>
+              <button type="button" className="sw-menu-scrim" aria-label="Close menu" tabIndex={-1} onClick={() => setMenuOpen(false)} />
+              <div className="sw-menu" role="menu" aria-label="More actions" onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
+                {menuItems.map((label, i) => <button key={label} type="button" role="menuitem" autoFocus={i === 0} onClick={() => runMenu(label)}>{label}</button>)}
+              </div>
+            </>) : null}
+          </div>
+        ) : null}
         <button type="button" className="ide-hbtn is-primary" aria-label="Publish event" onClick={() => go('publish')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V5" /><path d="m7 10 5-5 5 5" /><path d="M5 19h14" /></svg><span>Publish</span></button>
       </header>
       <IdeNotice />
@@ -2247,53 +2369,51 @@ function Workspace({ cid }) {
 
       {phone ? (
         <div className="ide-mobile">
+          {shell === 'tablet' ? modeNav : null}
           <div className="ide-mobile-body">
             {mTab === 'side' ? (
               <div className="ide-mobile-side">
-                <div className="ide-seg ide-seg-scroll" role="tablist" aria-label="Tools" ref={toolStripRef}>
-                  {ACTIVITIES.map((a) => <button key={a.id} type="button" role="tab" aria-selected={activity === a.id} className={`ide-seg-btn${activity === a.id ? ' is-on' : ''}`} onClick={() => setActivity(a.id)}>{a.label}</button>)}
-                </div>
                 {sidePanel}
               </div>
-            ) : mTab === 'code' ? editor : mTab === 'preview' ? null : bottom}
+            ) : null}
+            {mTab === 'code' || splitOn ? editor : null}
+            {splitOn ? <Splitter axis="x" value={tabletW} min={260} max={Math.max(300, Math.round(layoutWidth()) - 260)} onChange={setTabletW} label="Resize preview" /> : null}
+            {mTab === 'console' ? bottom : null}
             {/* Hiding Preview unmounts its frame and revokes permission to run. */}
             {preview}
           </div>
-          <nav className="ide-mobile-nav" aria-label="Studio">
-            {[['side', 'Tools'], ['code', 'Code'], ['preview', 'Preview'], ['console', 'Console']].map(([id, label]) => (
-              <button key={id} type="button" className={`ide-mnav${mTab === id ? ' is-on' : ''}`} aria-current={mTab === id ? 'page' : undefined} onClick={() => setMTab(id)}>{label}{id === 'console' && errors ? <span className="ide-badge is-err">{errors}</span> : null}</button>
-            ))}
-            <button type="button" className="ide-mnav" aria-label="Commands" aria-haspopup="dialog" onClick={() => setPalette(true)}>Search</button>
-          </nav>
+          {shell === 'phone' ? modeNav : null}
         </div>
       ) : (
         <div className="ide-main">
-          <nav className="ide-activity" aria-label="Tools">
-            {visibleTools.map((a) => (
-              <button key={a.id} type="button" className={`ide-act${activity === a.id && sideOpen ? ' is-on' : ''}${guideAt === a.id ? ' ide-glow' : ''}`} aria-label={a.label} aria-pressed={activity === a.id && sideOpen} title={`${a.label} (${a.key ? `Alt+${a.key}, ` : ''}G then ${a.go})`} onClick={() => go(a.id)}>
-                <Icon id={a.id} />
-                <span className="ide-act-label">{a.label === 'Transactions' ? 'Tx' : a.label}</span>
-              </button>
+          <nav className="ide-activity sw-rail" aria-label="Tools">
+            {RAIL.map((items, g) => (
+              <div key={g} className="sw-rail-group">
+                {items.map(([id, label]) => {
+                  const on = sideOpen && railOn(id, activity);
+                  const key = ACTIVITIES.find((a) => a.id === (id === 'look' ? 'design' : id));
+                  return (
+                    <button key={id} type="button" className={`ide-act${on ? ' is-on' : ''}${guideAt && railOn(id, guideAt) ? ' ide-glow' : ''}`} aria-label={label} aria-pressed={on} title={`${label}${key ? ` (${key.key ? `Alt+${key.key}, ` : ''}G then ${key.go})` : ''}`} onClick={() => (on ? setSideOpen(false) : go(id))}>
+                      <Icon id={id} />
+                      <span className="ide-act-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             ))}
-            <button type="button" className="ide-act desk-more" aria-label={moreTools ? 'Fewer tools' : 'More tools'}
-              aria-expanded={moreTools} onClick={() => setMoreTools(v => !v)}>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={moreTools ? 'M5 12l5-5 5 5' : 'M5 8l5 5 5-5'} />
-              </svg>
-              <span className="ide-act-label">{moreTools ? 'Less' : 'More'}</span>
-            </button>
           </nav>
-          {sideOpen && activity !== 'canvas' ? (<>{sidePanel}<Splitter axis="x" value={sideW} min={220} max={560} onChange={setSideW} label="Resize side panel" /></>) : null}
+          {sideOpen && activity !== 'canvas' && !dockRight ? (<>{sidePanel}{sideSplitter}</>) : null}
           <div className="ide-center">
             <div className={'ide-work' + (activity === 'canvas' && sideOpen ? ' is-canvas' : '')}>
-              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
+              {activity === 'canvas' && sideOpen ? <Suspense fallback={<div className="ide-loading">Loading</div>}><IdeCanvas key={cid} memory={canvasMemory} rememberDesign={rememberDesign} files={files} onWrite={writeQuiet} onSaveAsset={putAsset} creator={me} setToast={setToast} phone={false} startBoard={canvasStart} openAssets={() => go('assets')} openFile={(p) => { if (files[p]) { openTab(p); if (phone) setMTab('code'); } }} /></Suspense> : (<>
               {editor}
               {layout === 'split' ? <Splitter axis="x" value={-previewW} min={-Math.round(layoutWidth() * 0.7)} max={-300} onChange={(v) => setPreviewW(-v)} label="Resize preview" /> : null}
               </>)}
               <div className="ide-work-preview" style={{ display: canvasOpen || layout === 'code' ? 'none' : 'contents' }}>{preview}</div>
             </div>
-            {bottomOpen && !(activity === 'canvas' && sideOpen) ? (<><Splitter axis="y" value={-bottomH} min={-520} max={-90} onChange={(v) => setBottomH(-v)} label="Resize console" />{bottom}</>) : null}
+            {bottomOpen && !(activity === 'canvas' && sideOpen) ? (<><Splitter axis="y" value={-bottomH} min={-520} max={-120} onChange={(v) => setBottomH(-v)} label="Resize console" />{bottom}</>) : null}
           </div>
+          {sideOpen && dockRight ? (<>{sideSplitter}{sidePanel}</>) : null}
         </div>
       )}
 

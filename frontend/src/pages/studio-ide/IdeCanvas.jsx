@@ -175,15 +175,15 @@ function creatorKit(creator) {
   catch { return { creator, kit: emptyKit() }; }
 }
 
-export default function IdeCanvas({ files, memory, rememberDesign, onWrite, beforeWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator, localOnly = false }) {
+export default function IdeCanvas({ files, memory, rememberDesign, onWrite, beforeWrite, setToast, phone, openAssets, openFile, onSaveAsset, creator, localOnly = false, startBoard }) {
   const fileText = files?.[CANVAS_FILE]?.text;
   const { doc: fileDoc, problem } = useMemo(() => readCanvas(fileText), [fileText]);
   const [previous] = useState(() => resumeCanvas(memory?.current, files));
-  const [boardKey, setBoardKey] = useState(previous?.boardKey || 'page');
+  const [boardKey, setBoardKey] = useState(startBoard || previous?.boardKey || 'page');
   const [draft, setDraft] = useState(null);
   const doc = draft || fileDoc;
   const board = doc.boards[boardKey];
-  const [sel, setSel] = useState(previous?.selected || []);
+  const [sel, setSel] = useState(startBoard && startBoard !== previous?.boardKey ? [] : previous?.selected || []);
   const [tool, setTool] = useState('select');
   const [viewOpen, setViewOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(true);
@@ -1250,7 +1250,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, befo
             <label className="cvs-toggle"><input type="checkbox" checked={scaleLayers}
               onChange={(e) => setScaleLayers(e.target.checked)} />Scale unlocked layers</label>
           ) : null}
-          {boardKey === 'cover' ? <p className="cvs-fine">Covers are 1600 by 900. Keep this size so the card is never cut off.</p> : <p className="cvs-fine">The page keeps this aspect ratio. Scaling centers the old board inside the new size.</p>}
+          {boardKey === 'cover' ? <><p className="cvs-fine">Covers are 1600 by 1000, the 16:10 shape of every Explore card.</p>{board.w !== 1600 || board.h !== 1000 ? <button type="button" className="cvs-btn" onClick={() => scaleBoard(1600, 1000)}>Resize to 1600 by 1000</button> : null}</> : <p className="cvs-fine">The page keeps this aspect ratio. Scaling centers the old board inside the new size.</p>}
         </div>
         <div className="cvs-sec">
           <p className="cvs-h5">Background</p>

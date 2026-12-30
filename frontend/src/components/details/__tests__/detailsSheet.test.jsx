@@ -89,6 +89,6 @@ it('loads the ordered Details styles inside the shadow root without injecting in
   const css = SRC('components/details/detailsShadow.css');
   expect(Array.from(css.matchAll(/@import ['"]([^'"]+)['"]/g), match => match[1])).toEqual([
     './detailsSheet.css', './eventDetails.css', './covenantDetails.css', '../ChainId.css',
-    './detailsFixed.css', './publishedSource.css', './eventReplay.css',
+    './detailsFixed.css', './publishedSource.css', './eventReplay.css', './detailsPolish.css',
   ]);
 });

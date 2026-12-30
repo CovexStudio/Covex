@@ -1,4 +1,5 @@
 // Run with the isolated frontend build and local Playwright engines only.
+import { openStudioCanvas } from './studio-open.mjs';
 import {chromium,firefox,webkit} from 'playwright';
 import fs from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
@@ -67,7 +68,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
         artifact:{contract_name:'Family',script_hex:'51',abi:{},entries:[{name:'release'}]}
       }])));
       await page.goto('http://localhost/studio/w/'+'e'.repeat(64),{waitUntil:'domcontentloaded'});
-      await get('ide-canvas').waitFor();
+      await openStudioCanvas(page);
       await shot('funded');
       const board=get('cvs-board');
       const items=board.locator('.cvs-item');
@@ -234,7 +235,7 @@ for(const engine of (process.env.BROWSERS||'chromium').split(' ')){
       await page.locator('.cvs-layer-name').filter({hasText:'Instructions title'}).waitFor();
       assert.deepEqual(await layers(),originalStack);
       await press(button('Preview').first());
-      for(const device of ['Phone','Tablet','Desktop']) {
+      for(const device of ['320','390','768','1440']) {
         const preset=page.getByRole('radio',{name:device,exact:true});
         await press(preset);
         assert.equal(await preset.getAttribute('aria-checked'),'true');

@@ -61,6 +61,7 @@ export function sortPaths(paths) {
 
 export function fileIcon(p) {
   const ext = String(p).split('.').pop().toLowerCase();
+  if (ext === 'sil') return { label: 'SIL', tone: 'mint' };
   if (ext === 'html') return { label: 'HTML', tone: 'orange' };
   if (ext === 'css') return { label: 'CSS', tone: 'blue' };
   if (ext === 'js' || ext === 'mjs') return { label: 'JS', tone: 'yellow' };

@@ -83,7 +83,7 @@ describe('ideCanvas', () => {
   it('draws the cover board as SVG and leaves video out', () => {
     const b = { ...emptyCanvas().boards.cover, bg: { color: '#000000', color2: '#ffffff', angle: 90, image: '', fit: 'cover' }, items: [box('e1', 0, 0, 100, 50, { type: 'ellipse' }), { ...newItem('video', board), id: 'v1', src: 'assets/a.mp4' }] };
     const svg = canvasSvg(b);
-    expect(svg).toContain('viewBox="0 0 1600 900"');
+    expect(svg).toContain('viewBox="0 0 1600 1000"');
     expect(svg).toContain('<ellipse cx="50" cy="25" rx="50" ry="25"');
     expect(svg).toContain('url(#cvx-bg)');
     expect(svg).not.toContain('a.mp4');
