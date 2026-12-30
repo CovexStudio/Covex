@@ -2,7 +2,7 @@
 // wallet operations, selection of an outcome or submission are performed.
 import {schnorr} from '@noble/curves/secp256k1';
 import {blake2b} from '@noble/hashes/blake2b';
-import {EDITOR_REDEEM_LIMIT,visitInstructions} from '../rawInstruction.js';
+import {EDITOR_REDEEM_LIMIT,visitInstructions} from '../instructionReader.js';
 import {p2shSpkHex} from '../platform/codec.js';
 import {bytes,hex,ensure,fieldsOnly,intString,snapshot,utf8,string} from './wire.js';
 

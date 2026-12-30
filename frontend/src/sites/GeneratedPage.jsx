@@ -8,7 +8,7 @@ import { ChainId } from '../components/ChainId.jsx';
 import { extractSpec } from '../lib/covenantSpec/extract.js';
 import { decodeState, siteModel, addressOfXonly } from '../lib/claim/claimModel.js';
 import { recallRedeem } from '../lib/claim/liveRedeem.js';
-import { getInstances, postHint } from '../lib/platform/api.js';
+import { getInstances, postHint, readIndexedTx } from '../lib/platform/api.js';
 import { coinsOf, callRecord, hintOutputs } from '../lib/platform/generated.js';
 import { kas } from '../lib/platform/txSign.js';
 import ClaimCallPanel from './ClaimCallPanel.jsx';
@@ -77,9 +77,7 @@ export default function GeneratedPage({ project }) {
     // Track the new coins: read the transaction back, keep outputs whose script this browser just made.
     const tryHint = async (n) => {
       try {
-        const r = await fetch(`https://api.kaspa.org/transactions/${encodeURIComponent(String(txid))}?resolve_previous_outpoints=no`, { headers: { accept: 'application/json' } });
-        if (!r.ok) throw new Error('not yet');
-        const tx = await r.json();
+        const tx = await readIndexedTx(txid);
         const outputs = hintOutputs(project, tx.outputs, (h) => recallRedeem(h));
         if (outputs.length) await postHint({ project_id: project.id, txid: String(txid), outputs });
         load();
