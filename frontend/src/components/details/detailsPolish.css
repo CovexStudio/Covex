@@ -16,6 +16,10 @@
   }
   .cxd-body .ed-toc:has(> :nth-child(9)) > .ed-toc-link { padding-inline: 3px; font-size: 0.78rem; letter-spacing: -0.01em; }
 }
+@media (min-width: 768px) and (max-width: 860px) {
+  .cxd-sheet:has(.ed-toc > :nth-child(9)) { width: 100%; }
+  .cxd-body .ed-toc:has(> :nth-child(9)) { margin-inline: -8px; }
+}
 @media (max-width: 767px), (pointer: coarse) {
   .cxd-body .cvx-id { min-height: 44PX; }
   .cxd-body .cvx-id-copy { min-width: 44PX; min-height: 44PX; margin-block: 0; }
