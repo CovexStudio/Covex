@@ -39,7 +39,7 @@ describe('CC-111: no shared strip above event sites, Details and Back through th
     expect(sdk).toContain("call('page.chrome', { details: own })");
     expect(bridge).toContain("'page.explore': () => ''");
     expect(bridge).toContain("'page.chrome':");
-    expect(page).toContain("'page.explore': async () => { window.location.assign('/'); return true; }");
+    expect(page).toContain("'page.explore': async () => { window.location.assign('/explore'); return true; }");
   });
 });
 

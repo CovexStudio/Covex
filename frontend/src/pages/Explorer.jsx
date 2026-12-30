@@ -1964,7 +1964,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
             Write spending rules in <span className="text-kaspa-green light:text-emerald-700 font-semibold">SilverScript</span>. Kaspa enforces them.
           </p>
           <div className="covex-hero-actions flex flex-wrap gap-3">
-            <Link to="/build" className="covex-build-link">Build a covenant</Link>
+            <Link to="/build" className="covex-build-link">Build your own Covenant</Link>
           </div>
           </div>
           <a
@@ -2349,7 +2349,7 @@ export default function Explorer({ exploreOnly = false } = {}) {
 
                 {/* Keep the return to Build outside the event cards. */}
                 {(showSpentHistory || publicEvents.length >= 4) && <div className="explore-build-band mt-8 flex justify-center px-2">
-                  <Link to="/build" className="covex-build-link">Build a covenant</Link>
+                  <Link to="/build" className="covex-build-link">Build your own Covenant</Link>
                 </div>}
               </div>
             )}

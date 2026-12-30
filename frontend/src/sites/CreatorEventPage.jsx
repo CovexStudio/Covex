@@ -710,7 +710,7 @@ export default function CreatorEventPage() {
       'page.link': async ({ page: pg, params }) => ({ url: shareLink(window.location.origin, project.id, covenantId, pg === undefined || pg === null ? pageFromParam(searchRef.current.get('page')) : pageFromParam(pg), params) }),
       'page.back': async () => { window.history.back(); return true; },
       // Covex.backToExplore(): leaves the event for Explore.
-      'page.explore': async () => { window.location.assign('/'); return true; },
+      'page.explore': async () => { window.location.assign('/explore'); return true; },
       // Preserve the kit handshake. A creator link cannot replace the host control.
       'page.chrome': async () => true,
       'page.details': async (p) => { openDetails(p?.part); return true; },

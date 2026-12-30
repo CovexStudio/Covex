@@ -393,6 +393,7 @@ function Workspace({ cid }) {
   const [wrap, setWrap] = useState(() => {
     try { return localStorage.getItem('covex:studio-wrap') !== 'off'; } catch { return true; }
   });
+  const [lookNoteOff, setLookNoteOff] = useState(false);
   const canvasOpen = !phone && activity === 'canvas' && sideOpen;
   const mode = canvasOpen ? 'canvas' : layout;
   const chooseLayout = (next) => {
@@ -2100,8 +2101,11 @@ function Workspace({ cid }) {
             <div className={`ide-device is-${dev0.id}${canTurn && landscape ? ' is-turned' : ''}`} style={{ width: dev.w * scale, height: frameH * scale }}>
               <iframe className="ide-frame" title="How your page looks, scripts off" srcDoc={lookDoc} sandbox="" referrerPolicy="no-referrer" style={{ width: dev.w, height: frameH, transform: `scale(${scale})` }} />
             </div>
-            {!canRunPreview && !sdkPending && <div className="ide-look-bar" data-testid="ide-look-bar">
+            {!canRunPreview && !sdkPending && !lookNoteOff && <div className="ide-look-chip" data-testid="ide-look-bar" role="status">
               <p className="ide-look-text"><strong>Scripts off.</strong> {view ? 'Save this version before running the page.' : 'You can review the layout without running the page.'}</p>
+              <button type="button" className="ide-look-chip-x" aria-label="Dismiss the scripts off note" title="Dismiss" onClick={() => setLookNoteOff(true)}>
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+              </button>
             </div>}
           </div>
         ) : (

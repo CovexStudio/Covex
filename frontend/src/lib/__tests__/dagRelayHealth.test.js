@@ -87,3 +87,30 @@ describe('guardDagFrameFetch', () => {
     await expect(res.json()).resolves.toBeUndefined();
   });
 });
+
+describe('CC-114 DAG request guard', () => {
+  it('replaces a heightDifference that is not a finite number and leaves real numbers alone', async () => {
+    const { badHeightDifference, safeDagArgs } = await import('../dagRelayHealth.js');
+    for (const v of ['NaN', 'undefined', 'null', 'Infinity', 'abc']) expect(badHeightDifference('/dag-api/head?heightDifference=' + v)).toBe(true);
+    for (const v of ['9', '14', '0']) expect(badHeightDifference('/dag-api/head?heightDifference=' + v)).toBe(false);
+    expect(badHeightDifference('/dag-api/appConfig')).toBe(false);
+    const [fixed] = safeDagArgs(['/dag-api/head?heightDifference=NaN'], { innerWidth: 390 });
+    expect(fixed).not.toMatch(/NaN/);
+    expect(fixed).toMatch(/heightDifference=\d+$/);
+    expect(safeDagArgs(['/dag-api/head?heightDifference=9'])[0]).toBe('/dag-api/head?heightDifference=9');
+  });
+
+  it('never sends NaN from the guarded frame and shares identical reads made close together', async () => {
+    const raw = vi.fn(async () => ({
+      ok: true, status: 200, headers: { get: () => 'application/json' },
+      json: async () => ({ blocks: [] }), clone() { return { ...this }; },
+    }));
+    const iframe = { contentWindow: { fetch: raw, addEventListener: vi.fn(), innerWidth: 320 } };
+    expect(guardDagFrameFetch(iframe)).toBe(true);
+    await iframe.contentWindow.fetch('/dag-api/head?heightDifference=NaN');
+    expect(raw).toHaveBeenCalledTimes(1);
+    expect(String(raw.mock.calls[0][0])).not.toMatch(/NaN/);
+    await Promise.all([iframe.contentWindow.fetch('/dag-api/head?heightDifference=9'), iframe.contentWindow.fetch('/dag-api/head?heightDifference=9')]);
+    expect(raw).toHaveBeenCalledTimes(2);
+  });
+});

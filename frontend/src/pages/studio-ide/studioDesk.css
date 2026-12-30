@@ -348,3 +348,38 @@
 @media (pointer: coarse) {
   .ide-root.studio-desk .ide-script-choice button { min-height:44px; }
 }
+
+/* CC-114: on narrow phones the code editor scrolls sideways instead of breaking identifiers mid-word. */
+@media (max-width: 480px) {
+  .ide-root.studio-desk[data-wrap=on] .ide-editor .cm-content,
+  .ide-root.studio-desk[data-wrap=on] .ide-editor .cm-line {
+    white-space: pre;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  .ide-root.studio-desk .ide-editor .cm-scroller { overflow-x: auto; }
+}
+
+/* CC-114: the static preview note is a small chip in the top right corner of the preview pane.
+   The pane keeps a strip of padding above the frame, so the chip never covers the preview. */
+.ide-root.studio-desk .ide-look:has(> .ide-look-chip) { position: relative; padding-top: 52px; }
+.ide-root.studio-desk .ide-look > .ide-look-chip {
+  position: absolute; top: 6px; right: 8px; order: 0; z-index: 3;
+  display: flex; flex-direction: row; align-items: center; gap: 4px;
+  box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); min-height: 40px;
+  margin: 0; padding: 2px 2px 2px 12px;
+  border-radius: 999px; border: 1px solid var(--ide-line); background: #12171b;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.ide-root.studio-desk .ide-look > .ide-look-chip .ide-look-text { flex: 0 1 auto; font-size: 12px; line-height: 1.35; }
+.ide-root.studio-desk .ide-look-chip-x {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: -4px 0; padding: 0;
+  border: 0; border-radius: 999px; background: transparent; color: #aeb6c2; cursor: pointer;
+}
+.ide-root.studio-desk .ide-look-chip-x:hover { color: #f3f5f8; background: rgba(255, 255, 255, 0.06); }
+.ide-root.studio-desk .ide-look-chip-x:focus-visible { outline: 2px solid #49eacb; outline-offset: -2px; }
+@media (max-width: 480px) {
+  .ide-root.studio-desk .ide-look:has(> .ide-look-chip) { padding-top: 60px; }
+  .ide-root.studio-desk .ide-look > .ide-look-chip { left: 6px; right: 6px; max-width: none; width: auto; border-radius: 14px; }
+}

@@ -93,6 +93,74 @@ function looksLikeHtmlJsonError(message) {
   return /Unexpected token\s*['"]?<|is not valid JSON|Failed to execute 'json'/i.test(String(message || ''));
 }
 
+// CC-114: the relayed DAG app asks for /dag-api/head?heightDifference=NaN once at startup,
+// before its timeline is measured. That request is never sent: the value is replaced with a finite
+// number before the request leaves, and the app's next poll uses its own measured number. Identical DAG reads that repeat
+// within a short window share one network request, which lowers bursts against the rate limit.
+export const DAG_DEDUPE_MS = 700;
+const dagRecent = new Map();
+
+function dagUrlOf(input) {
+  if (typeof input === 'string') return input;
+  if (input && typeof input === 'object') {
+    if (typeof input.url === 'string') return input.url;
+    if (typeof input.href === 'string') return input.href;
+  }
+  return '';
+}
+
+export function badHeightDifference(url) {
+  const m = /[?&]heightDifference=([^&#]*)/.exec(String(url || ''));
+  if (!m) return false;
+  let v = m[1];
+  try { v = decodeURIComponent(v); } catch { /* keep raw */ }
+  if (/^(nan|undefined|null|infinity|-infinity)$/i.test(v.trim())) return true;
+  return v.trim() !== '' && !Number.isFinite(Number(v));
+}
+
+function fallbackHeight(w) {
+  try {
+    const width = Number(w && (w.innerWidth || (w.document && w.document.documentElement && w.document.documentElement.clientWidth)));
+    if (Number.isFinite(width) && width > 0) return Math.max(4, Math.min(40, Math.ceil(width / 80)));
+  } catch { /* use the default */ }
+  return 12;
+}
+
+/** Returns the args to send. A heightDifference that is not a finite number is replaced, never sent. */
+export function safeDagArgs(args, w) {
+  const input = args[0];
+  const url = dagUrlOf(input);
+  if (!/\/dag-api\//.test(url) || !badHeightDifference(url)) return args;
+  const next = url.replace(/([?&]heightDifference=)[^&#]*/, (all, pre) => pre + String(fallbackHeight(w)));
+  if (typeof input === 'string') return [next, ...args.slice(1)];
+  if (typeof Request === 'function' && input instanceof Request) return [new Request(next, input), ...args.slice(1)];
+  return [next, ...args.slice(1)];
+}
+
+function copyDagResponse(res) {
+  try { return res && typeof res.clone === 'function' ? res.clone() : res; } catch { return res; }
+}
+
+function dagDedupeKey(args) {
+  const url = dagUrlOf(args[0]);
+  if (!/\/dag-api\//.test(url)) return '';
+  const init = args[1];
+  const method = String((init && init.method) || (args[0] && typeof args[0] === 'object' && args[0].method) || 'GET').toUpperCase();
+  if (method !== 'GET') return '';
+  return url;
+}
+
+function guardDagResponse(res) {
+  if (!res || typeof res.json !== 'function') return res;
+  const origJson = res.json.bind(res);
+  res.json = function guardedJson() {
+    const ct = contentTypeOf(res.headers);
+    if (!res.ok || /html/i.test(ct)) return Promise.resolve(undefined);
+    return origJson().catch(() => undefined);
+  };
+  return res;
+}
+
 /** Wrap window.fetch so.json() on a non-JSON or failed response resolves quietly. */
 export function guardDagFrameFetch(iframe) {
   try {
@@ -102,16 +170,19 @@ export function guardDagFrameFetch(iframe) {
     if (typeof raw !== 'function') return false;
     w.__cvxDagFetchGuarded = true;
     w.fetch = function guardedFetch(...args) {
-      return raw.apply(this, args).then((res) => {
-        if (!res || typeof res.json !== 'function') return res;
-        const origJson = res.json.bind(res);
-        res.json = function guardedJson() {
-          const ct = contentTypeOf(res.headers);
-          if (!res.ok || /html/i.test(ct)) return Promise.resolve(undefined);
-          return origJson().catch(() => undefined);
-        };
-        return res;
-      }).catch(() => undefined);
+      const fixed = safeDagArgs(args, w);
+      const key = dagDedupeKey(fixed);
+      if (key) {
+        const hit = dagRecent.get(key);
+        const now = Date.now();
+        if (hit && now - hit.at < DAG_DEDUPE_MS) return hit.promise.then(copyDagResponse).then(guardDagResponse).catch(() => undefined);
+        const promise = raw.apply(this, fixed);
+        dagRecent.set(key, { at: now, promise });
+        promise.catch(() => { if (dagRecent.get(key)?.promise === promise) dagRecent.delete(key); });
+        if (dagRecent.size > 40) { for (const [k, v] of dagRecent) { if (now - v.at >= DAG_DEDUPE_MS) dagRecent.delete(k); } }
+        return promise.then(copyDagResponse).then(guardDagResponse).catch(() => undefined);
+      }
+      return raw.apply(this, fixed).then(guardDagResponse).catch(() => undefined);
     };
     if (typeof w.addEventListener === 'function') {
       w.addEventListener('unhandledrejection', (event) => {

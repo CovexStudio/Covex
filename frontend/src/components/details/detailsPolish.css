@@ -31,3 +31,7 @@
   .cxd-body .psrc a { display: inline-flex; align-items: center; }
   .cxd-body :is(select, input:not([type='checkbox'], [type='radio'], [type='range'])) { min-height: 44PX; }
 }
+
+/* CC-114: the Fullscreen control on source panels and the byte toggle are at least 44 by 44 px at every width. */
+.psrc .psrc-actions button[aria-label='Fullscreen'] { min-width: 44px; min-height: 44px; padding-inline: 10px; flex: none; }
+.cxd-body .opl-data-toggle, .opl-data-toggle { min-width: 44px; min-height: 44px; justify-content: center; }

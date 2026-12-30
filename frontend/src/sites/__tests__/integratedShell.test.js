@@ -11,7 +11,7 @@ describe('integrated event shell (CC-51 SHELL.md gates)', () => {
     expect(SRC).not.toContain('by its creator');
     expect(SRC).toMatch(/<DetailsSheet icon>\{project \? <EventDetails project=\{project\} embedded /);
     expect(SRC).toContain("'page.chrome': async () => true");
-    expect(SRC).toContain("'page.explore': async () => { window.location.assign('/'); return true; }");
+    expect(SRC).toContain("'page.explore': async () => { window.location.assign('/explore'); return true; }");
   });
   it('hides only the cover block in integrated mode', () => {
     expect(SRC).not.toContain('ps-trust');

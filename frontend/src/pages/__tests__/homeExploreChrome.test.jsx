@@ -104,7 +104,7 @@ describe('home hero doors and CTAs', () => {
     expect(gallery).toContain('Import project');
     expect(gallery).not.toMatch(/StudioExample|Nightwalk|Open example/);
     expect(hero).toContain('to="/build"');
-    expect(hero).toContain('Build a covenant');
+    expect(hero).toContain('Build your own Covenant');
     expect(hero).not.toContain('Start Building');
     expect(hero).not.toContain('Open Studio');
     expect(hero).not.toContain('to="/studio"');
@@ -166,7 +166,7 @@ describe('home hero doors and CTAs', () => {
     expect(cta).not.toContain('#ff5a52');
     const arrow = css.slice(css.indexOf('.covex-community-cta-arrow'), css.indexOf('.explorer-search-shell:focus-within'));
     expect(arrow).toContain('rgba(73, 234, 203, 0.45)');
-    expect(hero).toContain('Build a covenant');
+    expect(hero).toContain('Build your own Covenant');
     expect(hero).not.toContain('Start Building');
     expect(hero).toContain('Write spending rules in');
     expect(hero).toContain('Kaspa enforces them.');
@@ -195,7 +195,7 @@ describe('home hero doors and CTAs', () => {
     const copyAt = EXPLORER.indexOf('Covenants on<br');
     expect(copyAt).toBeGreaterThan(-1);
     expect(EXPLORER).not.toContain('Covenants for');
-    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build a covenant', copyAt));
+    const copyPanel = EXPLORER.slice(EXPLORER.lastIndexOf('<div className="isolate relative z-10 flex h-full min-w-0', copyAt), EXPLORER.indexOf('Build your own Covenant', copyAt));
     expect(copyPanel).not.toContain('bg-[#12161e]');
     expect(copyPanel).not.toContain('backdrop-blur');
     expect(EXPLORER).not.toContain('shadow-[0_0_40px_28px_#07080c]');
@@ -203,7 +203,8 @@ describe('home hero doors and CTAs', () => {
     expect(action).not.toMatch(/shimmer|blur\(/);
     expect(hero).not.toContain('animate-[slide-up');
     const targets = EXPLORER.match(/<Link to="\/build" className="covex-build-link">Build a covenant<\/Link>/g);
-    expect(targets).toHaveLength(5);
+    expect(targets).toHaveLength(3);
+    expect(EXPLORER.match(/<Link to="\/build" className="covex-build-link">Build your own Covenant<\/Link>/g)).toHaveLength(2);
     expect(read('pages/AddressPortfolio.jsx')).toContain(targets[0]);
     const app = read('App.jsx');
     expect(read('pages/Chess.jsx')).not.toContain('setHostedSite');
@@ -212,7 +213,7 @@ describe('home hero doors and CTAs', () => {
     expect(app).toContain('path="/sandbox"');
     expect(app).toContain('path="/recover"');
     expect(EXPLORER).toContain('id="explorer-results"');
-    const doorAt = EXPLORER.lastIndexOf('Build a covenant');
+    const doorAt = EXPLORER.lastIndexOf('Build your own Covenant');
     const door = EXPLORER.slice(doorAt - 800, doorAt + 80);
     expect(doorAt).toBeGreaterThan(-1);
     expect(door).toContain('to="/build"');
@@ -234,7 +235,7 @@ it('gives the opening screen one Build action and one jump to the listings', () 
   expect(hero.match(/<p\s/g)).toHaveLength(1);
   expect(hero).toContain('href="#explorer-results"');
   expect(hero).not.toMatch(/studio-options|studio-consent|community-directory|studio\?new|studio\?import/);
-  expect(hero.indexOf('Build a covenant')).toBeLessThan(hero.indexOf('data-community-hook'));
+  expect(hero.indexOf('Build your own Covenant')).toBeLessThan(hero.indexOf('data-community-hook'));
 });
 
 describe('Explore catalog is read fresh', () => {
