@@ -5,7 +5,7 @@ import { readTokens, addToken, colorHex } from './ideTokens.js';
 import { familyFromFile } from './fontConvert.js';
 import { CANVAS_FILE, HTML_START, HTML_END, CSS_START, CSS_END, readCanvas, writeCanvas, canvasHtml, canvasCss, canvasSvg, putBlock, newItem, libraryItem } from './ideCanvas.js';
 import { COVER_FILE, BLANK_COVER, COVER_W, COVER_H } from './coverCode.js';
-import { COVER_TOKENS } from '../../lib/platform/movingCover.js';
+import { COVER_TOKENS, CUSTOM_NAME, parseCoverValues } from '../../lib/platform/movingCover.js';
 
 export const COVER_MARK = '<!-- covex-canvas -->';
 export const SAFE = 0.06;
@@ -159,7 +159,7 @@ export function writeBoard(files, key, board) {
       changes.push(['index.html', putBlock(html, HTML_START, HTML_END, canvasHtml(pg), 'body')]);
       changes.push(['style.css', putBlock(css, CSS_START, CSS_END, canvasCss(pg, fonts), 'end')]);
     }
-  } else changes.push([COVER_FILE, canvasSvg(next.boards.cover).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK)]);
+  } else changes.push([COVER_FILE, keepCoverValues(cur, canvasSvg(next.boards.cover).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK))]);
   return { changes, problem: '' };
 }
 export function boardOf(files, key) { return readCanvas(files[CANVAS_FILE]?.text).doc.boards[key]; }
@@ -228,3 +228,100 @@ export function addPageBinding(html, snippet) {
 }
 
 export function setRootToken(css, name, value) { return addToken(css, name, value); }
+
+// CC-115: creator data on the cover. A named value with from "data:<source>.<field>" reads one of
+// the event's data sources (covex-data.json) or a Covex chain feed, and {{name}} shows it on the cover.
+const META_RE = /<metadata\b[^>]*>[\s\S]*?<\/metadata\s*>/gi;
+const DATA_FIELD_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+
+/** The covex_values metadata element of a cover, or an empty string. */
+export function coverValuesBlock(svg) {
+  for (const m of String(svg || '').matchAll(META_RE)) if (m[0].includes('covex_values')) return m[0];
+  return '';
+}
+
+/** Keeps the named cover values when the canvas writes cover.svg again. */
+export function keepCoverValues(previous, next) {
+  const block = coverValuesBlock(previous);
+  const out = String(next || '');
+  if (!block || out.includes('covex_values')) return next;
+  return out.replace(/(<svg[^>]*>)/i, (all) => all + block);
+}
+
+/** Named values declared on a cover, as a list. */
+export function coverValueList(svg) {
+  const { defs } = parseCoverValues(svg);
+  return Object.entries(defs).map(([name, d]) => ({ name, ...d }));
+}
+
+function valuesMetadata(defs) {
+  const json = JSON.stringify({ covex_values: defs }).replace(/</g, '\\u003c');
+  return '<metadata>' + json + '</metadata>';
+}
+
+function withDefs(svg, defs) {
+  const block = coverValuesBlock(svg);
+  const meta = Object.keys(defs).length ? valuesMetadata(defs) : '';
+  if (block) return svg.replace(block, () => meta);
+  if (!meta) return svg;
+  return svg.replace(/(<svg[^>]*>)/i, (all) => all + meta);
+}
+
+/** Problem text for a cover value name and its data source, or an empty string. */
+export function coverDataProblem({ name, source, field }) {
+  const n = String(name || '');
+  if (!CUSTOM_NAME.test(n)) return 'A value name is lowercase letters, digits or _, starting with a letter, at most 24 long.';
+  if (COVER_TOKENS.includes(n)) return n + ' is already a built in value. Pick another name.';
+  if (!DATA_FIELD_RE.test(String(source || ''))) return 'Pick a data source.';
+  if (!DATA_FIELD_RE.test(String(field || ''))) return 'Pick a field of that source.';
+  return '';
+}
+
+/**
+ * Declares a named value fed by a data source on cover.svg and, when asked, adds {{name}} as text.
+ * Returns { svg, problem }.
+ */
+export function putCoverDataValue(svgText, o, { addText = true } = {}) {
+  const problem = coverDataProblem(o);
+  if (problem) return { svg: svgText, problem };
+  let svg = svgText || BLANK_COVER;
+  if (!/<svg\b/i.test(svg) || !/<\/svg>\s*$/i.test(svg)) return { svg: svgText, problem: 'cover.svg needs an <svg> root and a closing </svg>.' };
+  const parsed = parseCoverValues(svg);
+  if (parsed.problem) return { svg: svgText, problem: parsed.problem };
+  const defs = { ...parsed.defs };
+  const format = ['number', 'int', 'kas', 'text'].includes(o.format) ? o.format : 'text';
+  const def = { from: 'data:' + o.source + '.' + o.field, format };
+  const dec = o.decimals === '' || o.decimals === undefined || o.decimals === null ? undefined : Number(o.decimals);
+  if (dec !== undefined && format === 'number') {
+    if (!(Number.isInteger(dec) && dec >= 0 && dec <= 8)) return { svg: svgText, problem: 'Decimals is 0 to 8.' };
+    def.decimals = dec;
+  }
+  for (const k of ['prefix', 'suffix', 'fallback']) {
+    const t = o[k] === undefined ? '' : String(o[k]);
+    if (t.length > 24) return { svg: svgText, problem: 'Before, after and fallback text are up to 24 characters.' };
+    if (t || k === 'fallback') def[k] = t;
+  }
+  if (!Object.prototype.hasOwnProperty.call(defs, o.name) && Object.keys(defs).length >= 12) return { svg: svgText, problem: 'At most 12 named values per cover.' };
+  defs[o.name] = def;
+  svg = withDefs(svg, defs);
+  const token = new RegExp('\\{\\{\\s*' + o.name + '\\s*\\}\\}');
+  if (addText && !token.test(svg)) {
+    const text = '<text x="' + COVER_W / 2 + '" y="' + Math.round(COVER_H * 0.62) + '" text-anchor="middle" font-family="system-ui, sans-serif" font-size="96" font-weight="700" fill="#ffffff">{{' + o.name + '}}</text>';
+    svg = svg.replace(/<\/svg>\s*$/i, () => '  ' + text + '\n</svg>\n');
+  }
+  const after = parseCoverValues(svg);
+  if (after.problem) return { svg: svgText, problem: after.problem };
+  return { svg, problem: '' };
+}
+
+/** Removes a named value and its {{name}} text from a hand written cover. */
+export function dropCoverDataValue(svgText, name) {
+  const svg = String(svgText || '');
+  const parsed = parseCoverValues(svg);
+  if (parsed.problem || !Object.prototype.hasOwnProperty.call(parsed.defs, name)) return { svg: svgText, problem: parsed.problem || '' };
+  const defs = { ...parsed.defs };
+  delete defs[name];
+  let out = withDefs(svg, defs);
+  out = out.replace(new RegExp('[ \\t]*<text\\b[^>]*>(?:(?!<\\/text>)[\\s\\S])*?\\{\\{\\s*' + name + '\\s*\\}\\}[\\s\\S]*?<\\/text\\s*>\\n?', 'g'), '');
+  return { svg: out, problem: '' };
+}

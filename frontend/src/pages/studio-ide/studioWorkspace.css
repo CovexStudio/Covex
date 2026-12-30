@@ -243,3 +243,16 @@
 .ide-root.studio-desk[data-shell][data-split='1'] .sw-pbar > .sw-opts-btn { order: 2; margin: 0; }
 .ide-root.studio-desk[data-shell][data-split='1'] .sw-pbar > .sw-opts { order: 3; }
 .ide-root.studio-desk[data-shell][data-split='1'] .ide-preview[data-opts='0'] .sw-pbar > .sw-opts { display: none; }
+
+/* CC-115: Wrap shows as off where wrapping is disabled (480 px and below). */
+.ide-root.studio-desk .desk-wrap:disabled { opacity: .55; cursor: default; background: transparent; color: var(--ide-dim); }
+.ide-root.studio-desk .desk-fmtsave[aria-pressed=true] { background: #17312f; color: var(--ide-mint); }
+.ide-root.studio-desk .ide-ed-bar .desk-cursor-bar { font-variant-numeric: tabular-nums; }
+@media (max-width: 599px) {
+  .ide-root.studio-desk .ide-ed-bar .desk-cursor-bar { display: none; }
+}
+
+/* CC-115: on phones the toast sits above the bottom pane switcher instead of over the panel content. */
+@media (max-width: 599px) {
+  .ide-root.studio-desk .ide-toast { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+}

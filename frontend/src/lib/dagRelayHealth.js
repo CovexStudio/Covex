@@ -82,7 +82,10 @@ export async function probeDagRelay(opts = {}) {
   if (!isDagShellHtml(shell.status, shell.contentType, shell.body)) {
     return { ok: false, reason: 'shell', status: shell.status, contentType: shell.contentType };
   }
-  const api = await readOnce(fetchImpl, apiPath, timeoutMs);
+  // CC-115: the DAG frame already read appConfig when it started. When that read succeeded
+  // recently, the health check uses it instead of asking the relay a second time.
+  const seen = opts.fetchImpl ? null : recentDagAppConfig(apiPath);
+  const api = seen || await readOnce(fetchImpl, apiPath, timeoutMs);
   if (!isJsonPayload(api.status, api.contentType, api.body)) {
     return { ok: false, reason: 'api', status: api.status, contentType: api.contentType };
   }
@@ -137,6 +140,35 @@ export function safeDagArgs(args, w) {
   return [next, ...args.slice(1)];
 }
 
+// CC-115: the last good appConfig answer read by the DAG frame, kept for a short while.
+export const DAG_APP_CONFIG_REUSE_MS = 60000;
+let dagAppConfigSeen = null;
+
+function isAppConfigUrl(url) {
+  return /\/dag-api\/appConfig(?:[?#]|$)/.test(String(url || ''));
+}
+
+function rememberDagAppConfig(url, promise) {
+  if (!isAppConfigUrl(url) || !promise || typeof promise.then !== 'function') return;
+  promise.then(async (res) => {
+    try {
+      if (!res || !res.ok || typeof res.clone !== 'function') return;
+      const copy = res.clone();
+      const body = await copy.text();
+      const contentType = contentTypeOf(copy.headers);
+      if (isJsonPayload(copy.status, contentType, body)) dagAppConfigSeen = { at: Date.now(), ok: true, status: copy.status, contentType, body };
+    } catch { /* the health check reads it itself */ }
+  }, () => {});
+}
+
+export function recentDagAppConfig(apiPath = DAG_API_HEALTH_PATH, now = Date.now()) {
+  if (!isAppConfigUrl(apiPath) || !dagAppConfigSeen) return null;
+  if (now - dagAppConfigSeen.at > DAG_APP_CONFIG_REUSE_MS) return null;
+  return { ...dagAppConfigSeen };
+}
+
+export function forgetDagAppConfig() { dagAppConfigSeen = null; }
+
 function copyDagResponse(res) {
   try { return res && typeof res.clone === 'function' ? res.clone() : res; } catch { return res; }
 }
@@ -177,6 +209,7 @@ export function guardDagFrameFetch(iframe) {
         const now = Date.now();
         if (hit && now - hit.at < DAG_DEDUPE_MS) return hit.promise.then(copyDagResponse).then(guardDagResponse).catch(() => undefined);
         const promise = raw.apply(this, fixed);
+        rememberDagAppConfig(key, promise);
         dagRecent.set(key, { at: now, promise });
         promise.catch(() => { if (dagRecent.get(key)?.promise === promise) dagRecent.delete(key); });
         if (dagRecent.size > 40) { for (const [k, v] of dagRecent) { if (now - v.at >= DAG_DEDUPE_MS) dagRecent.delete(k); } }

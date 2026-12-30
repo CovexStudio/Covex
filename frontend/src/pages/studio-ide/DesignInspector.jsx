@@ -10,11 +10,13 @@ import { addToken, colorHex } from './ideTokens.js';
 import { align, distribute, newItem, libraryItem } from './ideCanvas.js';
 import { COVER_FILE } from './coverCode.js';
 import { COVER_TOKENS } from '../../lib/platform/movingCover.js';
+import { DATA_FILE, readDataConfig } from '../../lib/platform/siteData.js';
 import { DESIGN_TABS } from './studioWorkspace.js';
 import {
   rgbHex, hslHex, hexHsv, hsvHex, ratio, contrastLevels, nearestPassing, harmony, cssPath, paletteOf, putSection,
   OPEN_FONTS, projectFonts, ROLES, defaultRoles, typeScale, typeCssFor, pageWords, writeBoard, boardOf,
   PRIMITIVES, addShape, layoutCss, spacingCss, bindCover, addPageBinding, COVER_MARK,
+  coverValueList, putCoverDataValue, dropCoverDataValue, coverDataProblem,
 } from './designInspector.js';
 
 const IdeDesign = lazy(() => import('./IdeDesign.jsx'));
@@ -398,6 +400,94 @@ function Shape({ files, target, write, board, toast, onInsert, activePath, cid }
 }
 
 const COVER_LABELS = { pot: 'KAS locked', open: 'Open count', live: 'Live count', done: 'Done count', coins: 'Coin count' };
+
+// CC-115: values from the creator's own data sources (any public HTTPS JSON API in covex-data.json) on the cover.
+function CoverData({ files, write, board, toast }) {
+  const cfgText = files[DATA_FILE]?.text || '';
+  const sources = useMemo(() => (cfgText ? readDataConfig(cfgText).sources : []), [cfgText]);
+  const svg = files[COVER_FILE]?.text || '';
+  const declared = coverValueList(svg).filter((d) => String(d.from || '').startsWith('data:'));
+  const choices = sources.flatMap((s) => Object.keys(s.fields).map((f) => s.name + '.' + f));
+  const [pick, setPick] = useState('');
+  const [name, setName] = useState('');
+  const [format, setFormat] = useState('number');
+  const [decimals, setDecimals] = useState('2');
+  const [prefix, setPrefix] = useState('');
+  const [suffix, setSuffix] = useState('');
+  const [fallback, setFallback] = useState('');
+  const chosen = pick && choices.includes(pick) ? pick : choices[0] || '';
+  const autoName = chosen ? chosen.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '').slice(0, 24) : '';
+  const valueName = name || autoName;
+  const [source, field] = chosen ? [chosen.slice(0, chosen.indexOf('.')), chosen.slice(chosen.indexOf('.') + 1)] : ['', ''];
+  const problem = chosen ? coverDataProblem({ name: valueName, source, field }) : '';
+  const add = () => {
+    if (!chosen) { toast('Add a data source below first.'); return; }
+    if (problem) { toast(problem); return; }
+    const o = { name: valueName, source, field, format, decimals: format === 'number' ? decimals : '', prefix, suffix, fallback };
+    const cur = files[COVER_FILE]?.text;
+    const canvasMade = !cur || cur.includes(COVER_MARK);
+    let base = cur;
+    if (canvasMade) {
+      const b = boardOf(files, 'cover');
+      const token = '{{' + valueName + '}}';
+      if (!b.items.some((i) => i.type === 'text' && String(i.text || '').includes(token))) {
+        const spot = libraryItem('text', b);
+        const res = writeBoard(files, 'cover', { ...b, items: [...b.items, newItem('text', b, { id: spot.id, x: spot.x, y: spot.y, text: token, name: valueName })] });
+        if (res.problem) { toast(res.problem); return; }
+        for (const [path, text] of res.changes) if (path !== COVER_FILE) write(path, text);
+        const cov = res.changes.find(([path]) => path === COVER_FILE);
+        if (cov) base = cov[1];
+      }
+    }
+    const r = putCoverDataValue(base, o, { addText: !canvasMade });
+    if (r.problem) { toast(r.problem); return; }
+    write(COVER_FILE, r.svg);
+    toast(valueName + ' added to the cover. It shows ' + chosen + ' to visitors.');
+  };
+  const remove = (n) => {
+    const cur = files[COVER_FILE]?.text || '';
+    let base = cur;
+    if (cur.includes(COVER_MARK)) {
+      const b = boardOf(files, 'cover');
+      const token = new RegExp('\\{\\{\\s*' + n + '\\s*\\}\\}');
+      const res = writeBoard(files, 'cover', { ...b, items: b.items.filter((i) => !(i.type === 'text' && token.test(String(i.text || '')))) });
+      if (res.problem) { toast(res.problem); return; }
+      for (const [path, text] of res.changes) if (path !== COVER_FILE) write(path, text);
+      const cov = res.changes.find(([path]) => path === COVER_FILE);
+      if (cov) base = cov[1];
+    }
+    const r = dropCoverDataValue(base, n);
+    write(COVER_FILE, r.svg);
+    toast(n + ' removed from the cover.');
+  };
+  return (
+    <section className="sw-sec" data-testid="sw-cover-data">
+      <h3>Data from your APIs on the cover</h3>
+      {declared.length ? (
+        <ul className="ide-list sw-cover-values">{declared.map((d) => (
+          <li key={d.name}><span><code className="ide-code-inline">{'{{' + d.name + '}}'}</code> {String(d.from).slice(5)}</span>
+            <button type="button" className="ide-btn ide-btn-sm" onClick={() => remove(d.name)} aria-label={'Remove ' + d.name}>Remove</button></li>
+        ))}</ul>
+      ) : null}
+      {choices.length ? (
+        <>
+          <Field label="Source and field"><select className="ide-input" value={chosen} onChange={(e) => { setPick(e.target.value); setName(''); }}>{choices.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+          <Field label="Name on the cover"><input className="ide-input ide-mono" value={valueName} onChange={(e) => setName(e.target.value.trim().toLowerCase())} spellCheck="false" /></Field>
+          <Field label="Format"><select className="ide-input" value={format} onChange={(e) => setFormat(e.target.value)}><option value="number">Number</option><option value="int">Whole number</option><option value="kas">KAS from sompi</option><option value="text">Text</option></select></Field>
+          <div className="ide-row">
+            {format === 'number' ? <Field label="Decimals"><input className="ide-input" type="number" min="0" max="8" value={decimals} onChange={(e) => setDecimals(e.target.value)} /></Field> : null}
+            <Field label="Before"><input className="ide-input" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="$" /></Field>
+            <Field label="After"><input className="ide-input" value={suffix} onChange={(e) => setSuffix(e.target.value)} placeholder=" USD" /></Field>
+          </div>
+          <Field label="When the value is missing or old"><input className="ide-input" value={fallback} onChange={(e) => setFallback(e.target.value)} placeholder="Updating" /></Field>
+          {problem ? <p className="ide-fine">{problem}</p> : null}
+          <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" onClick={add} disabled={!!problem}>Add to cover</button>
+        </>
+      ) : <p className="ide-fine">No data sources yet. Add any public HTTPS API that answers JSON below, then pick one of its fields here.</p>}
+      <p className="ide-fine">Covex reads the API for visitors through its own data service, so the cover stays within the security rules of Covex. API values are information for visitors; the covenant checks only its own rules.</p>
+    </section>
+  );
+}
 function Data({ files, target, write, board, toast, onInsert }) {
   const [v, setV] = useState('pot');
   const [last, setLast] = useState('');
@@ -418,8 +508,11 @@ function Data({ files, target, write, board, toast, onInsert }) {
         <h3>Live value on the cover</h3>
         <Field label="Value"><select className="ide-input" value={v} onChange={(e) => setV(e.target.value)}>{COVER_TOKENS.map((t) => <option key={t} value={t}>{COVER_LABELS[t]}</option>)}</select></Field>
         <button type="button" className="ide-btn ide-btn-mint ide-btn-sm" onClick={add}>Add to cover</button>
-        <p className="ide-fine">The cover reads these from your event's own coins. Switch to Page to show values from an API.</p>
-      </section></div>
+        <p className="ide-fine">The cover reads these from your event's own coins.</p>
+      </section>
+      <CoverData files={files} write={write} board={board} toast={toast} />
+      <div className="sw-embed"><IdeData files={files} onWrite={write} onInsert={() => {}} /></div>
+      </div>
     );
   }
   return (

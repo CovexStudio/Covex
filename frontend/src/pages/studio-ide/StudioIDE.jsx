@@ -284,6 +284,8 @@ function Workspace({ cid }) {
   const covexWallet = COVEX_WALLETS.has(wallet.activeWalletId);
   const phone = useMedia('(max-width: 899px)');
   const narrow = useMedia(PHONE_QUERY);
+  // CC-115: at 480 px and below the editor scrolls sideways, so wrapping is off there.
+  const wrapNarrow = useMedia('(max-width: 480px)');
   const compact = useMedia(COMPACT_QUERY);
   const wide = useMedia('(min-width: 768px) and (min-height: 500px) and (orientation: landscape)');
   const shell = narrow ? 'phone' : phone ? 'tablet' : compact ? 'compact' : 'desktop';
@@ -406,7 +408,9 @@ function Workspace({ cid }) {
       if (phone) setMTab(next === 'preview' ? 'preview' : 'code');
     }
   };
+  const wrapShown = wrap && !wrapNarrow;
   const toggleWrap = () => {
+    if (wrapNarrow) return;
     setWrap(!wrap);
     try { localStorage.setItem('covex:studio-wrap', wrap ? 'off' : 'on'); } catch { /* Session only. */ }
   };
@@ -1893,8 +1897,8 @@ function Workspace({ cid }) {
     </div>
   );
   const wrapControl = (
-    <button className="ide-ed-act desk-wrap" type="button" onClick={toggleWrap} aria-pressed={wrap}
-      aria-label="Wrap long lines" title="Wrap long lines without changing the file">Wrap</button>
+    <button className="ide-ed-act desk-wrap" type="button" onClick={toggleWrap} aria-pressed={wrapShown} disabled={wrapNarrow}
+      aria-label="Wrap long lines" title={wrapNarrow ? 'Long lines scroll sideways on small screens' : 'Wrap long lines without changing the file'}>Wrap</button>
   );
   const editor = (
     <section className={`ide-editor${guideAt === 'editor' ? ' ide-glow' : ''}`} aria-label="Editor">
@@ -1937,8 +1941,10 @@ function Workspace({ cid }) {
           {problems.filter((x) => x.file === active).length ? <button type="button" className="ide-ed-chip is-warn" onClick={() => showPanel('problems')}>{problems.filter((x) => x.file === active).length} to look at</button> : null}
           <span className="ide-ed-meta">{langOf(active)}</span>
           <span className="ide-ed-meta">{(files[active].text || '').split('\n').length.toLocaleString('en-US')} lines</span>
+          <span className="ide-ed-meta desk-cursor-bar">{`Line ${cursor.line}, column ${cursor.col}`}</span>
           {wrapControl}
           <button type="button" className="ide-ed-act" title="Format this file (Shift+Alt+F)" onClick={formatNow}>Format</button>
+          <button type="button" className="ide-ed-act desk-fmtsave" aria-pressed={fmtSave} title="Format files when saving" onClick={toggleFmtSave}>{fmtSave ? 'Format on save' : 'Format on save off'}</button>
         </div>
       ) : null}
       <div className="ide-editor-body">
@@ -2265,7 +2271,7 @@ function Workspace({ cid }) {
       setFontSize(13.5); setSideW(280); setDesignW(340); setDesignRight(false); setPreviewKind('page'); setPreviewW(Math.round(layoutWidth() * 0.4)); setBottomH(220);
       setZoom('fit'); setLandscape(false); setSideOpen(true); setLayout('split'); setActivity('files'); setMTab('code');
     } },
-    { id: 'wrap', group: 'View', label: wrap ? 'Stop wrapping long lines' : 'Wrap long lines', run: toggleWrap },
+    { id: 'wrap', group: 'View', label: wrapShown ? 'Stop wrapping long lines' : 'Wrap long lines', run: toggleWrap },
     ...(!phone ? ['code', 'split', 'preview'].map(key => ({
       id: 'layout-' + key, group: 'View', label: { code: 'Focus on code', split: 'Split code and preview', preview: 'Focus on preview' }[key],
       run: () => chooseLayout(key),
@@ -2318,7 +2324,7 @@ function Workspace({ cid }) {
     entry.submission === 'accepted' ? 'Awaiting indexing' :
     chainRead?.value?.checked === true && !coin && chainRead.value.address ? 'No open output found' : 'Checking funding';
   return createPortal(
-    <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrap ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} data-shell={shell} data-dock={dockRight ? 'right' : 'left'} data-pin={sidePinned ? '1' : '0'} data-split={splitOn ? '1' : '0'} style={{ '--sw-split': `${tabletW / 16}rem`, '--ide-side-w': `${(isLook ? designW : sideW) / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
+    <div id="workspace-main" tabIndex={-1} className="ide-root studio-desk" data-layout={mode} data-wrap={wrapShown ? 'on' : 'off'} data-testid="studio-ide" data-phone={phone ? '1' : '0'} data-shell={shell} data-dock={dockRight ? 'right' : 'left'} data-pin={sidePinned ? '1' : '0'} data-split={splitOn ? '1' : '0'} style={{ '--sw-split': `${tabletW / 16}rem`, '--ide-side-w': `${(isLook ? designW : sideW) / 16}rem`, '--ide-preview-w': `${previewW / 16}rem`, '--ide-bottom-h': `${bottomH / 16}rem` }}>
       <header className="ide-top">
 
         <div className="ide-crumb">
@@ -2431,12 +2437,10 @@ function Workspace({ cid }) {
           ) : null}
           <span className="ide-st is-strong" title={'Contract ' + name}>{meta.name || plainName(name) || 'Covenant'}{facts ? `, ${facts.size.toLocaleString('en-US')} byte script` : ''}</span>
           <span className="ide-st" role="status">{saveLabel}</span>
-          <span className="ide-st desk-cursor">{canvasOpen ? 'Design canvas' : active ? `${langOf(active)}, line ${cursor.line}, column ${cursor.col}` : 'No file open'}</span>
           <span className="ide-grow" />
           <button type="button" className={`ide-st ide-st-btn${errors ? ' is-err' : problems.length ? ' is-warn' : ''}`} onClick={() => showPanel('problems')}>{problems.length ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}` : 'No problems'}</button>
           <button type="button" className={`ide-st ide-st-btn${checkFix ? ' is-err' : checks.length ? ' is-warn' : ''}`} onClick={() => showPanel('checks')}>{checks.length ? `Checks: ${checkFix} to fix, ${checks.length - checkFix} to look at` : 'Checks pass'}</button>
           <span className="ide-st is-wide" title="Page size and the limit">{bytesText(Object.values(files).reduce((n, f) => n + (f.bytes ? f.bytes.length : (f.text || '').length), 0))} of {bytesText(LIMITS.total)}</span>
-          <button type="button" className="ide-st ide-st-btn is-wide" onClick={toggleFmtSave}>{fmtSave ? 'Format on save' : 'Format on save off'}</button>
           <span className="ide-st" title="Kaspa DAA score of the newest block">{tip ? `DAA ${Number(tip.daa).toLocaleString('en-US')}` : 'DAA reading'}</span>
           {tvl !== null ? <span className="ide-st is-mint">{kasText(tvl)} at address</span> : null}
           <span className="ide-st">{me && covexWallet ? 'Covex Wallet' : me ? 'Not Covex Wallet' : 'No wallet'}</span>

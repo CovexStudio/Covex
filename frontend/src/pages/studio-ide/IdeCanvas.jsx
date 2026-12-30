@@ -17,6 +17,7 @@ import { useHexField } from './ideCanvasColor.js';
 import { spaceLayers, resizeLayer, rotationFromDrag, sizePatch, resizedBoard } from './ideCanvasGeometry.js';
 import { emptyHistory, recordEdit, replayEdit, rememberCanvas, resumeCanvas } from './ideCanvasHistory.js';
 import { canvasMedia } from './ideCanvasMedia.js';
+import { keepCoverValues } from './designInspector.js';
 import './ideCanvas.css';
 
 const COVER_MARK = '<!-- covex-canvas -->';
@@ -433,7 +434,7 @@ export default function IdeCanvas({ files, memory, rememberDesign, onWrite, befo
     const cv = next.boards.cover;
     const cur = files['cover.svg']?.text;
     if (key === 'cover' && (cur == null || cur.includes(COVER_MARK))) {
-      const svg = canvasSvg(cv).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK);
+      const svg = keepCoverValues(cur, canvasSvg(cv).replace(/(<svg[^>]*>)/, '$1' + COVER_MARK));
       if (svg !== cur) changes.push(['cover.svg',svg]);
     }
     if (beforeWrite && !beforeWrite(changes)) return false;
