@@ -44,13 +44,16 @@ import { netHandlers } from '../lib/platform/netBridge.js';
 import { storeHandlers } from '../lib/platform/viewerStore.js';
 import { decodeCvx1, p2pkSpkHex } from '../lib/platform/codec.js';
 import { runStep } from '../lib/platform/keeper.js';
+import { archivedRounds } from '../lib/eventRound.js';
+import { withEntryLock, projectCommits, findKeptSecret } from '../lib/platform/derivedSteps.js';
+import DerivedSteps from './DerivedSteps.jsx';
 import { readChainTip } from '../lib/composer/nowDaa.js';
 import { findDue, matchDue } from '../lib/platform/stepReadings.js';
 import { createEventReviews } from '../lib/platform/eventReviews.js';
 import { useObservedRead } from '../components/useObservedRead.js';
 import { useDialog } from '../lib/useDialog.js';
 import { inRequestWindow } from '../lib/approvalWindow.js';
-import { idbStore, sessionKey, forgetKey, projectKeys, sessionSignatures, sessionSecret, revealSecret } from '../lib/platform/session.js';
+import { idbStore, sessionKey, forgetKey, projectKeys, sessionSignatures, sessionSecret, revealSecret, commitments } from '../lib/platform/session.js';
 import { cosignHandlers, messageHandlers } from '../lib/platform/cosign.js';
 import { addSignatures } from '../lib/platform/partialSpend.js';
 import { spendStory } from '../lib/platform/spendStory.js';
@@ -118,6 +121,12 @@ async function reviewAndRun(project, d, reviews, signal) {
   return out.txid;
 }
 
+function derivesSteps(project) {
+  const feed = archivedRounds();
+  return (project?.record?.contracts || []).some(c => feed.reads(c?.source) &&
+    Object.values(project.compiled?.[c.name]?.entries || {}).some(e => (e.params || []).some(p => p.type?.kind === 'datasig')));
+}
+
 function OpenSteps({ project, reviews }) {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
@@ -127,7 +136,8 @@ function OpenSteps({ project, reviews }) {
   const read = useCallback(signal => findDue(project, signal), [project]);
   const status = useObservedRead(read, enabled ? version + 1 : false, 30000, 18000);
   const due = status?.value;
-  if (!enabled) return null;
+  const derived = derivesSteps(project);
+  if (!enabled) return derived ? <DerivedSteps project={project} reviews={reviews} /> : null;
   const run = async (item, id) => {
     setBusy(id);
     setNote('');
@@ -144,7 +154,7 @@ function OpenSteps({ project, reviews }) {
       <h5 className="ps-h3">Public actions</h5>
       {!status ? <p role="status" className="ps-fine">Checking event outputs</p> :
         status.status !== 'ok' ? <p className="ps-fine" role="status">Current outputs or timing unavailable. <button type="button" className="ed-link" onClick={retry}>Check again</button></p> :
-        !due.length ? <p className="ps-fine">No action is due right now.</p> : (
+        !due.length ? (derived ? null : <p className="ps-fine">No action is due right now.</p>) : (
           <ul className="ps-list">
             {due.map((item, index) => {
               const id = [item.rule.label, item.inst.txid, item.inst.index, index].join(':');
@@ -158,6 +168,7 @@ function OpenSteps({ project, reviews }) {
             })}
           </ul>
         )}
+      {derived ? <DerivedSteps project={project} reviews={reviews} heading={false} emptyNote={status?.status === 'ok' && !due.length} /> : null}
       {note ? <p className="ps-fine" role="status">{note}</p> : null}
     </>
   );
@@ -487,7 +498,18 @@ export default function CreatorEventPage() {
         return { xonly: k.xonly, label };
       },
       'session.secret': async ({ label, create = true }) => sessionSecret(store, pid, label, { create }),
-      'session.reveal': async ({ label }) => revealSecret(store, pid, label),
+      'session.reveal': async ({ label }) => {
+        try { return await revealSecret(store, pid, label); } catch (err) {
+          // A secret kept elsewhere in this browser still counts when this covenant committed to it.
+          if (derivesSteps(project)) {
+            for (const commit of projectCommits(project)) {
+              const secret = await findKeptSecret(commit, store);
+              if (secret) return { label, secret, ...commitments(secret) };
+            }
+          }
+          throw err;
+        }
+      },
       'session.forget': async ({ label }) => { await forgetKey(store, pid, label); return true; },
       'tx.sign': ({ plan: raw }) => reviews.run(async signal => {
         const sessionKeys = new Set((await projectKeys(store, pid)).keys());
@@ -535,11 +557,13 @@ export default function CreatorEventPage() {
         dispatch.release(body, reviews.signal());
         return { body, genesis_covenant_id: req.genesisId, signed_by: req.needsWallet ? 'wallet' : 'session' };
       }),
-      'tx.send': async ({ body, check_only: checkOnly }) => {
+      'tx.send': async ({ body: sent, check_only: checkOnly }) => {
+        let body = sent;
         if (!checkOnly && !dispatch.hasPermit(body, reviews.signal())) {
           await reviews.run(async signal => {
             const holdings = readEventHoldings(await getInstancesFull(pid, { signal }), Date.now(), project);
             const walletXonly = walletRef.current?.address ? (xonlyOfAddress(walletRef.current.address) || '') : '';
+            if (holdings.complete && derivesSteps(project)) body = withEntryLock(project, body, holdings.coins);
             const prepared = holdings.complete ? prepareKeylessSpend(body, holdings.coins, walletXonly) : null;
             if (!prepared) {
               throw new Error('No current approval matches this transaction. Review it again before submitting.');

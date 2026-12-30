@@ -151,3 +151,19 @@ svg { display: inline-block; vertical-align: middle; }
 .ed-srcbox > summary .ed-dim { min-width: 0; }
 .cxc-hash-one { min-width: 0; max-width: 100%; }
 .cxc-hash-one .cvx-id { max-width: 100%; }
+
+/* Keyless steps read from the covenant source. */
+.ds-wrap { display: grid; gap: 10px; min-width: 0; }
+.ds-wrap .ps-h3 { margin: 0; }
+.ds-wrap .ps-fine { margin: 0; overflow-wrap: anywhere; }
+.ds-list { display: grid; gap: 10px; min-width: 0; }
+.ds-item { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; }
+.ds-row, .ds-secret { display: grid; gap: 8px; min-width: 0; }
+.ds-btn { box-sizing: border-box; justify-self: start; min-height: 44px; min-width: 44px; max-width: 100%; padding: 10px 18px; border: 0; border-radius: 10px; background: #49EACB; color: #071013; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+.ds-btn:hover:not(:disabled) { background: #6ff0d6; }
+.ds-btn:focus-visible, .ds-input:focus-visible { outline: 2px solid #49EACB; outline-offset: 2px; }
+.ds-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.ds-btn-quiet { background: transparent; color: #f3f5f8; border: 1px solid rgba(255, 255, 255, 0.2); }
+.ds-btn-quiet:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.ds-input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; background: #0b0f15; color: #f3f5f8; font: inherit; font-size: 16px; }
+@media (max-width: 520px) { .ds-btn { justify-self: stretch; width: 100%; } }

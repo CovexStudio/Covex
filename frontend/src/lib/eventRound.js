@@ -7,6 +7,7 @@ import { safeUint } from './exactUint.js';
 import { keyHex } from './keyHex.js';
 import { assertSchnorrVerifies } from './redeemer/verifySchnorr.js';
 import { readSpendJson } from './spendJson.js';
+import { apiUrl } from './apiBase.js';
 
 export const ROUND_BYTES = 4096;
 const DOMAIN = 'koracle-price:v2:KAS-USD:';
@@ -108,5 +109,27 @@ export function verifyEventRound(kind, row, record, daa) {
   return {
     round: { message: record.message, signature: record.signature },
     price, confidence, ts, number, key, start, end, replaces: phase === 2,
+  };
+}
+
+/** Read-only access to the public archive of signed rounds, for a covenant that checks this message. */
+export function archivedRounds(signal, fetchImpl = globalThis.fetch) {
+  const base = '/koracle/kas-usd';
+  const get = async path => {
+    const r = await fetchImpl(apiUrl(base + path), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error('The signed round archive did not answer.');
+    return r.json();
+  };
+  let latest = null;
+  return {
+    fields,
+    timeField: 'ts',
+    priceField: 'price_e8',
+    reads: source => typeof source === 'string' && source.toLowerCase().includes(domainHex),
+    latest: () => (latest ||= get('/rounds?limit=1').then(j => j?.rounds?.[0] || null)),
+    first: async (from, to) => {
+      const j = await get('/first-at-or-after?ts=' + from + '&window=' + (BigInt(to) - BigInt(from)));
+      return j?.ok && j.in_window !== false ? j.round || null : null;
+    },
   };
 }
