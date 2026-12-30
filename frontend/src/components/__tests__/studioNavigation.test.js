@@ -17,15 +17,33 @@ describe('Studio navigation',()=>{
     const app = read('App.jsx');
     expect(app.match(/\{showStudio && <Link to="\/studio"/g)).toHaveLength(2);
     expect(app.match(/<Link to="\/studio"/g)).toHaveLength(2);
+    expect(app.match(/<Link to="\/studio"[^>]*.*?>Studio<\/Link>/g)).toHaveLength(2);
     expect(read('components/StudioProjects.jsx')).not.toContain('covex.studio.exists.');
   });
   it('leaves explicit blank and import actions and no bundled example in either library state',()=>{
     const source=read('pages/studio-ide/LocalGallery.jsx');
-    expect(source).toContain('Start blank');
+    expect(source).toContain('New draft');
     expect(source).toContain('Import project');
     expect(source).not.toMatch(/StudioExample|Open example|nightwalk/i);
     expect(read('pages/studio-ide/library.css')).not.toContain('.studio-example');
     expect(read('pages/studio-ide/library.css')).not.toContain('1.1fr');
+  });
+  it('separates opening a funded covenant, drafting locally and resetting page files',()=>{
+    const source=read('pages/studio-ide/LocalGallery.jsx');
+    const picker=read('pages/studio-ide/IdePicker.jsx');
+    const editor=read('pages/studio-ide/StudioIDE.jsx');
+    expect(picker).toMatch(/<h1 [^>]+>Studio<\/h1>/);
+    expect(picker).toContain('Open by ID');
+    const intro=source.indexOf('funded covenant');
+    expect(intro).toBeGreaterThan(-1);
+    expect(source.indexOf('Local drafts')).toBeGreaterThan(intro);
+    expect(source).toContain('Build a covenant');
+    expect(source).toContain('Drafts stay in this browser.');
+    expect(editor).toContain('>Reset page files</button>');
+    expect(editor).toContain('Reset page files · index.html, style.css and app.js');
+    expect(editor).toContain('Reset the page files?');
+    expect(editor).toContain('Your other files stay.');
+    expect(source + editor).not.toMatch(/Start(?:ed)? blank/i);
   });
   it('rejects empty rosters, source edits, simulated, foreign and claimed-only references',()=>{
     expect(visible()).toBe(false);

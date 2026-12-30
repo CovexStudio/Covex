@@ -23,7 +23,7 @@ describe('readme path links', () => {
       expect(source,page).toMatch(/<Link to="\/build" className="covex-build-link">Build a covenant<\/Link>/);
       expect(source,page).not.toContain('Build your own Covenant');
     }
-    expect(SRC).toContain('Start blank');
+    expect(SRC).toContain('New draft');
     expect(SRC).toContain('Import project');
     expect(SRC).toContain('saved work');
     expect(SRC).toContain('to="/studio"');

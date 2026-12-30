@@ -204,7 +204,11 @@ async function run(browser,engine,width) {
   };
   const noExample=async()=>{
     await expect(page.getByTestId('ide-picker')).toBeVisible();
-    await expect(button(page,'Start blank')).toBeVisible();
+    const title=page.locator('#ide-picker-title');
+    await expect(title).toHaveText('Studio');
+    await expect(title.locator('svg,img,i')).toHaveCount(0);
+    await expect(button(page,'Open by ID')).toBeVisible();
+    await expect(button(page,'New draft')).toBeVisible();
     await expect(button(page,'Import project')).toBeVisible();
     await expect(page.locator('.studio-example, .studio-example-stage, iframe[title*="Nightwalk" i]')).toHaveCount(0);
     await expect(button(page,'Open example')).toHaveCount(0);
@@ -249,6 +253,28 @@ async function run(browser,engine,width) {
     await go('blank-library','/studio?pick=1');
     await noExample();
     await expect(page.locator('.local-item')).toHaveCount(0);
+    const intro=page.locator('.library-intro');
+    await expect(intro).toContainText('Open a funded covenant by ID');
+    const build=intro.getByRole('link',{name:'Build a covenant'});
+    await expect(build).toHaveAttribute('href','/build');
+    await expect(page.getByRole('heading',{name:'Local drafts'})).toBeVisible();
+    await expect(page.locator('.site-header a[href="/studio"]')).toHaveCount(0);
+    await settle(page);
+    const actions=await page.locator('.studio-access,.library-intro a,.draft-entry button').evaluateAll(nodes=>nodes.map(node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();
+      return {x,y,width,height,edge:document.documentElement.clientWidth};
+    }));
+    assert.equal(actions.length,4);
+    for(const action of actions)assert(action.height>=44 && action.width>=44 && action.x>=0 && action.x+action.width<=action.edge+.01,'Clipped Studio chooser action');
+    assert(actions[0].y<actions[1].y && actions[1].y<actions[2].y,'Open the funded event before offering a local draft');
+    if(reports)await page.screenshot({path:resolve(reports,prefix+'-studio-landing.png')});
+    await button(page,'New draft').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog').getByRole('heading',{name:'New draft'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button(page,'New draft')).toBeFocused();
+    await go('cancelled-new-draft','/pricing');
+    await anonymous('cancelled-new-draft');
     const picker=page.getByRole('dialog',{name:'Import project'});
     await go('import','/studio?import=1');
     await expect(picker.locator('input[type=file]')).toBeVisible();

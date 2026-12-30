@@ -97,7 +97,7 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await expect(page.locator('#ide-picker-title')).toBeVisible();
         await shot('studio');
         await expect(page.locator('.studio-ghost')).toHaveCount(0);
-        await expect(button('Start blank')).toBeVisible();
+        await expect(button('New draft')).toBeVisible();
         const expectNoExample = async () => {
           await expect(button('Open example')).toHaveCount(0);
           await expect(page.locator('.studio-example,iframe[title*="Nightwalk" i]')).toHaveCount(0);
@@ -118,12 +118,12 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         // A keyboard user can move on as soon as the dialog leaves the DOM.
         // Exercise that interval before the next animation frame. A delayed
         // second focus restoration must not steal their new destination.
-        for (const [action, title] of [['Start blank','New project'],['Import project','Import project']]) {
+        for (const [action, title] of [['New draft','New project'],['Import project','Import project']]) {
           await button(action).focus();
           await page.keyboard.press('Enter');
           const modal = page.getByRole('dialog',{name:title});
           await expect(modal).toBeVisible();
-          const nextAction=button(action==='Start blank'?'Import project':'Start blank');
+          const nextAction=button(action==='New draft'?'Import project':'New draft');
           await nextAction.evaluate(next => {
             const modal = document.querySelector('dialog[open]');
             if (!modal) throw new Error('Expected an open Studio dialog');
@@ -198,11 +198,11 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         await expect(button('Remove this copy')).toBeDisabled();
         await page.keyboard.press('Escape');
         await expect(remove.first()).toBeFocused();
-        await button('Start blank').focus();
+        await button('New draft').focus();
         await page.keyboard.press('Enter');
         await expect(page.getByRole('dialog',{name:'New project'})).toBeVisible();
         await page.keyboard.press('Escape');
-        await expect(button('Start blank')).toBeFocused();
+        await expect(button('New draft')).toBeFocused();
         await importShowcase('Space');
         await expect(input).toHaveValue(/Nightwalk/);
         assert.notEqual(page.url(),first);
@@ -250,7 +250,7 @@ for (const name of (process.env.ENGINES || 'chromium firefox webkit').split(' ')
         // the fold. A deleted opener cannot receive focus again.
         if (width === 768) {
           await page.goto(origin+'/studio');
-          const start = button('Start blank');
+          const start = button('New draft');
           await expect(page.locator('.local-item')).toHaveCount(3);
           await page.evaluate(()=>new Promise((resolve,reject)=>{
             const open=indexedDB.open('covex.studio.local',1);

@@ -170,7 +170,7 @@ for (const engine of (process.env.BROWSERS||'chromium').split(' ')) {
   await page.goto(base+'/studio?pick=1');
   await page.getByTestId('ide-picker').waitFor();
   assert.equal(await page.locator(`a[href$="${saved}"]`).count(),0);
-  await page.getByRole('link',{name:'Open Build',exact:true}).click();
+  await page.getByTestId('ide-picker').getByRole('link',{name:'Build a covenant',exact:true}).click();
   await page.locator('.bd-file summary').click();
   await page.locator(`.bd-menu a[href$="${saved}"]`).click();
   await page.getByTestId('logic-studio').waitFor();

@@ -80,7 +80,7 @@ describe('home hero doors and CTAs', () => {
     expect(results).not.toMatch(/to="\/studio\?(new|import)=1"/);
     expect(read('styles/covex-ds.css')).not.toContain('.studio-project-links');
     const studio = read('pages/studio-ide/LocalGallery.jsx');
-    expect(studio).toContain('Start blank');
+    expect(studio).toContain('New draft');
     expect(studio).toContain('Import project');
   });
 
@@ -106,7 +106,7 @@ describe('home hero doors and CTAs', () => {
     expect(read('pages/studio-ide/StudioLanding.jsx')).toContain('<IdePicker');
     expect(read('pages/studio-ide/IdePicker.jsx')).toContain('<LocalGallery');
     const gallery=read('pages/studio-ide/LocalGallery.jsx');
-    expect(gallery).toContain('Start blank');
+    expect(gallery).toContain('New draft');
     expect(gallery).toContain('Import project');
     expect(gallery).not.toMatch(/StudioExample|Nightwalk|Open example/);
     expect(hero).toContain('to="/build"');

@@ -185,7 +185,7 @@ html body .ide-root .ide-seg-btn.is-on { background-image: none; }
 .ide-insp-args code { word-break: break-all; }
 .ide-side-body > .ide-insp, .ide-side-body > .ide-insp-mode { margin: 12px 14px; }
 
-/* Style > Tokens, Start blank, short screens. */
+/* Style > Tokens, page reset, short screens. */
 .ide-tokens code { font-family: var(--ide-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 0.92em; color: #cfe9e2; white-space: nowrap; }
 .ide-tok-file { display: grid; gap: 8px; }
 .ide-tok-group { display: grid; gap: 6px; }

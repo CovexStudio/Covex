@@ -83,11 +83,27 @@
 
 /* Keep the first action close to the description on both wide and short screens. */
 .studio-library .library-empty-copy { min-width: 0; }
-.studio-library .library-gate {max-width:38rem;margin-inline:auto}
+.studio-library:has(.library-gate) {max-width:40rem}
+.studio-library .library-title {flex-wrap:wrap}
+.studio-library .library-gate {max-width:none;margin-top:clamp(24px,6vh,64px)}
 .studio-library .library-gate .library-empty-copy p {max-width:48ch;line-height:1.55}
-@media (max-width: 899px) {
-  .studio-library .library-gate {margin-top:clamp(22px,4.2vh,40px)}
-  .studio-library .library-gate .library-empty-copy p {margin-block:12px 20px}
+.studio-library .library-gate .library-intro p {margin-block:12px 20px}
+.studio-library .library-gate .draft-entry {
+  border-top:1px solid #263237;
+  margin-top:clamp(24px,5vh,48px);
+  padding-top:clamp(20px,4vh,36px);
+}
+.studio-library .draft-entry h3 {margin:0;font:600 18px/1.3 Inter,system-ui,sans-serif;letter-spacing:-.02em;color:#eef6f6}
+.studio-library .library-gate .draft-entry p {font-size:15px;margin-block:6px 16px}
+.studio-library .local-actions>* {overflow-wrap:anywhere;white-space:normal}
+.studio-library .project-dialog form>div {flex-wrap:wrap}
+.studio-library .project-dialog form>div>input {flex:1 1 11rem}
+.studio-library .project-dialog form>div>.open-work {flex:1 0 auto}
+.studio-library :is(button,a):focus-visible {outline:2px solid #56ebcd;outline-offset:3px}
+@media (max-width:440px) {
+  .studio-library .library-gate .library-intro .open-work {width:100%}
+  .studio-library .library-gate .library-intro h2 {text-wrap:balance}
+  .studio-library .local-actions>button {min-width:min(100%,7.75rem)}
 }
 /* Keep the project's actions separate, including the import and open dialogs. */
 .ide-root dialog.project-dialog :is(button, a) {

@@ -37,12 +37,12 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await page.goto(origin+'/studio');
   await picker.waitFor();
   await button.waitFor();
-  await page.getByText('Open Build',{exact:true}).waitFor();
+  await picker.getByRole('link',{name:'Build a covenant',exact:true}).waitFor();
   await checkLink();
   assert.equal(await picker.locator('.studio-project,a[href^="/studio/w/"]').count(),0);
   assert.doesNotMatch(await picker.innerText(),/Other account/);
   await shot('ineligible');
-  await picker.getByText('Open Build',{exact:true}).click();
+  await picker.getByRole('link',{name:'Build a covenant',exact:true}).click();
   await page.getByRole('button',{name:'Raw script',exact:true}).click();
   const input=page.getByTestId('build-editor-input');
   await input.fill('OpTrue');
@@ -240,7 +240,7 @@ export async function verifyLibrary({page,origin,engine,button,menu,other,addres
   await page.evaluate(next=>{window.next=next;window.reading={available:'1100000000'};},other);
   await reconnect.locator('[data-wallet-id="Covex"]').tap();
   await status('11 KAS');
-  await picker.getByText('Open Build',{exact:true}).waitFor();
+  await picker.getByRole('link',{name:'Build a covenant',exact:true}).waitFor();
   assert.equal(await picker.locator('.studio-project').count(),0);
   await checkLink();
   assert.equal(await picker.locator('a[href^="/studio/w/"]').count(),0);

@@ -883,19 +883,19 @@ function Workspace({ cid }) {
     setDirty((d) => new Set(d).add(path));
     log('ok', `Saved ${path}.`);
   };
-  // Start blank. The three page files go back to a plain page; every other file stays,
+  // Reset page files. The three page files go back to a plain page; every other file stays,
   // and a version is kept first when signed in, so nothing is lost.
   const startBlank = async () => {
-    const msg = 'Start blank? index.html, style.css and app.js go back to a plain page. Your other files stay. ' + (session ? 'A version of the current files is kept first, so you can open it again in Versions.' : 'You are not signed in, so export a .zip first if you want a copy.');
+    const msg = 'Reset the page files? This replaces index.html, style.css and app.js with a plain page. Your other files stay. ' + (session ? 'A version of the current files is kept first, so you can open it again in Versions.' : 'You are not signed in, so export a .zip first if you want a copy.');
     if (typeof window !== 'undefined' && !window.confirm(msg)) return;
     if (session) {
-      try { await flushAll(); await snapshot(session.token, cid, 'Before Start blank'); } catch (e) { log('error', `Version: ${e.message || e}. Nothing was changed.`); return; }
+      try { await flushAll(); await snapshot(session.token, cid, 'Before resetting page files'); } catch (e) { log('error', `Version: ${e.message || e}. Nothing was changed.`); return; }
     }
     const fresh = starterFiles(plainName(facts?.contract || entry?.contract));
     setFiles((f) => { const n = { ...f }; for (const [p, text] of Object.entries(fresh)) n[p] = { text }; return n; });
     setDirty((d) => { const n = new Set(d); for (const p of Object.keys(fresh)) n.add(p); return n; });
-    log('ok', 'Started blank. index.html, style.css and app.js are a plain page again.');
-    setToast('Started blank. Your other files are unchanged.');
+    log('ok', 'Reset index.html, style.css and app.js to a plain page.');
+    setToast('Page files reset. Your other files are unchanged.');
   };
   const writeCoverCode = () => {
     if (!files[COVER_FILE]) {
@@ -1627,7 +1627,7 @@ function Workspace({ cid }) {
                   <p className="ide-side-foot-row"><span>{fileList.length} {fileList.length === 1 ? 'file' : 'files'}, {bytesText(used)}</span><span>of {bytesText(LIMITS.total)}</span></p>
                   <div className="ide-meter" role="meter" aria-label="Page size" aria-valuemin={0} aria-valuemax={LIMITS.total} aria-valuenow={used}><span style={{ width: `${Math.max(1, Math.min(100, (used / LIMITS.total) * 100))}%` }} /></div>
                   <p className="ide-side-foot-help">Upload media, fonts or a project ZIP. Large photos convert to WebP.</p>
-                  <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet ide-blank-btn" data-testid="ide-start-blank" onClick={startBlank}>Start blank</button>
+                  <button type="button" className="ide-btn ide-btn-sm ide-btn-quiet ide-blank-btn" data-testid="ide-start-blank" onClick={startBlank}>Reset page files</button>
                 </div>
               );
             })()}
@@ -2261,7 +2261,7 @@ function Workspace({ cid }) {
     { id: 'save', group: 'Files', label: 'Save a version', keys: `${MOD} S`, run: () => session && flushAll().then(() => snapshot(session.token, cid, 'Saved by hand')).then(() => log('ok', 'Saved a version.')).catch((e) => log('error', `Version: ${e.message || e}`)) },
     { id: 'find', group: 'Files', label: 'Find in all files', keys: `${MOD} Shift F`, run: () => openTool('search') },
     { id: 'zip', group: 'Files', label: 'Export the project as .zip', keys: `${MOD} Shift E`, run: exportZip },
-    { id: 'blank', group: 'Files', label: 'Start blank: reset index.html, style.css and app.js', run: startBlank },
+    { id: 'blank', group: 'Files', label: 'Reset page files · index.html, style.css and app.js', run: startBlank },
     { id: 'import', group: 'Files', label: 'Import files or a .zip', run: () => { openTool('files'); setTimeout(() => uploadRef.current?.click(), 80); } },
     { id: 'format', group: 'Editor', label: 'Format this file', keys: 'Shift Alt F', run: formatNow },
     { id: 'fmtsave', group: 'Editor', label: fmtSave ? 'Stop formatting on save' : 'Format files when saving', run: toggleFmtSave },

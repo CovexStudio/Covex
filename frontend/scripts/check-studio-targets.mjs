@@ -6,7 +6,7 @@ async function check(browser,width,engine){
  const {ctx,page,events,prefix,capture}=await fixture(browser,width,engine,{studio:true,remembered:false});
  try {
    await page.goto(origin+'/studio',{waitUntil:'domcontentloaded'});
-   const create=page.getByRole('button',{name:'Start blank',exact:true});await create.waitFor();
+   const create=page.getByRole('button',{name:'New draft',exact:true});await create.waitFor();
    await settle(page);
    // An editor can contain compact controls beside a neutral margin.
    // Isolate the application's delegation without wiring a real action.

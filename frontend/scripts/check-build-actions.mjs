@@ -183,11 +183,12 @@ function verify(m,state,label) {
 
 async function probe(page,screen,report,release) {
   const {id,path,selector}=screen;
+  const actionName=id==='hero'||id==='listings'?'Build your own Covenant':'Build a covenant';
   const {width,height,prefix}=report;
   const response=await page.goto(origin+path,{waitUntil:'domcontentloaded'});
   assert.equal(response.status(),200);
   if(id==='hero'){
-    const hero=page.locator(selector).getByRole('link',{name:'Build a covenant',exact:true});
+    const hero=page.locator(selector).getByRole('link',{name:actionName,exact:true});
     await expect(hero).toBeVisible();
     await expect.poll(()=>report.reads['/api/explore/bundle']).toBe(1);
     await expect(page.locator('.ev-dir-card')).toHaveCount(0);
@@ -206,8 +207,9 @@ async function probe(page,screen,report,release) {
     await expect(page.locator('#explorer-results [role="status"][aria-busy="true"]')).toHaveCount(0);
     await expect(page.locator('#explorer-results .explore-build-band')).toBeAttached();
   }
-  const link=page.locator(selector).getByRole('link',{name:'Build a covenant',exact:true});
-  await expect(page.locator(selector).getByText('Build a covenant',{exact:true})).toHaveCount(1);
+  const link=page.locator(selector).getByRole('link',{name:actionName,exact:true});
+  await expect(page.locator(selector).getByText(actionName,{exact:true})).toHaveCount(1);
+  await expect(page.locator(selector).locator('.covex-build-link')).toHaveCount(1);
   await expect(link).toHaveCount(1);
   await expect(link).toHaveClass(/\bcovex-build-link\b/);
   await expect(link).toHaveAttribute('href','/build');

@@ -732,6 +732,12 @@ html:root body a.covex-build-link {
   border-radius: 10px 3px 10px 3px;
   touch-action: manipulation;
 }
+@media (max-width: 360px) {
+  html:root body a.covex-build-link {
+    gap: .75rem;
+    padding-inline: 1rem;
+  }
+}
 html body a.covex-build-link::before {
   content: "";
   position: absolute;

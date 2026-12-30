@@ -87,7 +87,7 @@ export default function Readme() {
               Write the spending rules in <Link to="/build" className={A}>Build</Link> or map out spending paths in <Link to="/design" className={A}>Logic Studio</Link>. The <Link to="/opcodes" className={A}>opcode reference</Link> explains individual instructions.
             </p>
             <p className={P}>
-              You can design the page before funding. Open <Link to="/studio" className={A}>Studio</Link> and choose <strong>Start blank</strong> or <strong>Import project</strong>. Local drafts stay in this browser. The Studio link appears in the main menu when you have saved work or an event associated with your connected wallet.
+              In <Link to="/studio" className={A}>Studio</Link>, choose <strong>Open by ID</strong> for a funded covenant. To design before funding, choose <strong>New draft</strong> or <strong>Import project</strong>. Local drafts stay in this browser. The Studio link appears in the main menu when you have saved work or an event associated with your connected wallet.
             </p>
             <ol className="cx-tiles mt-6">
               {PATH_STEPS.map(([t, d]) => (

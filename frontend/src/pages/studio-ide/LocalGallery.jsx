@@ -89,12 +89,21 @@ export default function LocalGallery({ empty }) {
   return <>
     <div className={first ? 'library-empty library-gate local-start' : 'local-start local-compact'}>
       <div className="library-empty-copy">
-        {first && <h2>Design your event page</h2>}
-        <p>Use the canvas or edit the code. Projects are saved in this browser. Export a copy to use another device.</p>
-        <div className="local-actions">
-          <button ref={start} type="button" className="open-work" onClick={()=>setMode('new')}>Start blank</button>
-          <button ref={importButton} type="button" className="local-secondary" onClick={()=>setMode('import')}>Import project</button>
-          <Link to="/build">Open Build</Link>
+        {first && <div className="library-intro">
+          <h2>Design your event page</h2>
+          <p>Open a funded covenant by ID to work on its page. To publish, verify the funding output and approve the page with the owner’s wallet.</p>
+          <Link className="open-work" to="/build">Build a covenant</Link>
+        </div>}
+        <div className="draft-entry">
+          {first && <>
+            <h3>Local drafts</h3>
+            <p>Design and test before funding. Drafts stay in this browser.</p>
+          </>}
+          <div className="local-actions">
+            <button ref={start} type="button" className="local-secondary" onClick={()=>setMode('new')}>New draft</button>
+            <button ref={importButton} type="button" className="local-secondary" onClick={()=>setMode('import')}>Import project</button>
+            {!first && <Link to="/build">Build a covenant</Link>}
+          </div>
         </div>
       </div>
     </div>
@@ -123,11 +132,11 @@ export default function LocalGallery({ empty }) {
     }}/>}
     {mode && <dialog ref={dialog} className="project-dialog local-dialog" aria-label={mode==='new'?'New project':'Import project'}
       onCancel={e=>{ e.preventDefault(); if (!busy) cancel(); }}>
-      <h2>{mode==='new'?'Start blank':'Import a local copy'}</h2>
+      <h2>{mode==='new'?'New draft':'Import a local copy'}</h2>
       <form onSubmit={create}>
         {mode==='new' ? <label>Project name<input autoFocus name="name" maxLength={80} defaultValue="Untitled design" onFocus={e=>e.target.select()}/></label>
           : <label>Studio project (.json)<input autoFocus type="file" name="file" accept=".json" required /></label>}
-        <p>{mode==='new'?'You can rename your project at any time.':'Import checks the saved contents. It does not verify the author. Scripts stay off and the original project is preserved.'}</p>
+        <p>{mode==='new'?'Design and test in this browser. Export a copy to use another device. Publishing requires a verified funded covenant.':'Import checks the saved contents. It does not verify the author. Scripts stay off and the original project is preserved.'}</p>
         {error && <p role="alert">{error}</p>}
         <div className="local-actions">
           <button type="submit" className="open-work" disabled={busy}>{mode==='new'?'Create project':'Import copy'}</button>
