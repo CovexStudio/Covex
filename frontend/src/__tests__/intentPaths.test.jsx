@@ -7,12 +7,9 @@ import { createElement as e } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { installBrowserEnvStub } from './helpers/browserEnvStub.js';
 import IntentPaths from '../components/IntentPaths.jsx';
+import Readme from '../pages/Readme.jsx';
 
-// ── Intent-first homepage doors (design review P1) ──────────────────────────
-// The homepage led with a 7-chip / 28-type inventory; new visitors need at
-// most four outcome-shaped paths ahead of the taxonomy. Pins: exactly four
-// doors, every door routes to a surface that exists, and Explorer renders the
-// doors between the hero and the catalog.
+// The guide offers four starting points. Explore keeps its own single action.
 
 const srcRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(srcRoot, rel), 'utf8');
@@ -30,10 +27,13 @@ describe('IntentPaths', () => {
   it('every door routes to a surface that exists', () => {
     const out = html();
     const hrefs = [...out.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).sort();
-    expect(hrefs).toEqual(['/explore', '/sandbox#claim', '/recover', '/sandbox'].sort());
+    expect(hrefs).toEqual(['/explore', '/build#claim', '/recover', '/build'].sort());
     // The routes are real: App.jsx declares each path (or the in-page anchor
     // target exists in Explorer).
     const app = read('App.jsx');
+    expect(app).toContain('path="/build"');
+    expect(app).toContain('path="/explore"');
+    expect(read('pages/Sandbox.jsx')).toContain("location.hash === '#claim'");
     expect(app).toContain('path="/sandbox"');
     expect(app).toContain('path="/recover"');
     expect(read('pages/Explorer.jsx')).toContain('id="explorer-results"');
@@ -42,8 +42,8 @@ describe('IntentPaths', () => {
   it('uses the four canonical doors', () => {
     const out = html();
     const doors = [
-      ['Build a covenant', 'Write, test and review funding.'],
-      ['Claim a covenant', 'Made elsewhere? Bring it in.'],
+      ['Build a covenant', 'Write spending rules and test them with sample data.'],
+      ['Claim a covenant', 'Verify a covenant you created outside Covex.'],
       ['Recover funds', 'Check supported spending paths.'],
       ['See live events', 'Browse public listings.'],
     ];
@@ -62,6 +62,11 @@ describe('IntentPaths', () => {
   });
 
   it('Learn How It Works carries the start-here doors', () => {
+    const guide = renderToStaticMarkup(e(MemoryRouter, null, e(Readme)));
+    expect(guide.match(/>Build a covenant</g)).toHaveLength(1);
+    expect(guide.match(/class="covex-build-link"/g)).toHaveLength(1);
+    expect(guide.match(/href="\/roadmap"/g)).toHaveLength(1);
+    expect(guide.slice(0, guide.indexOf('</header>'))).not.toContain('href="/roadmap"');
     const readme = read('pages/Readme.jsx');
     expect(readme).toContain('<IntentPaths />');
     expect(read('pages/Explorer.jsx')).not.toContain('<IntentPaths />');

@@ -307,8 +307,8 @@ export default function Whitepaper() {
               </P>
             </section>
 
-            <div className="mt-16 flex flex-wrap gap-x-6">
-              <Link to="/build" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-kaspa-green underline-offset-4 hover:underline light:text-teal-700">Build your own Covenant</Link>
+            <div className="mt-16 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link to="/build" className="covex-build-link">Build a covenant</Link>
               <Link to="/opcodes" className="inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">Opcodes</Link>
             </div>
 

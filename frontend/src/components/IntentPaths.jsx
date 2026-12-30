@@ -1,17 +1,11 @@
 import { Link } from 'react-router-dom';
 
-// Four doors. Text and a border only: no icons, no fifth card.
-// See live events is a plain link because it leaves this page for the funded list on Explore.
+// The guide has one primary action. Keep the other entry points beside it.
 const PATHS = [
   {
-    title: 'Build a covenant',
-    body: 'Write, test and review funding.',
-    to: '/sandbox',
-  },
-  {
     title: 'Claim a covenant',
-    body: 'Made elsewhere? Bring it in.',
-    to: '/sandbox#claim',
+    body: 'Verify a covenant you created outside Covex.',
+    to: '/build#claim',
   },
   {
     title: 'Recover funds',
@@ -21,28 +15,21 @@ const PATHS = [
   {
     title: 'See live events',
     body: 'Browse public listings.',
-    href: '/explore',
+    to: '/explore',
   },
 ];
 
 export default function IntentPaths() {
-  const cardCls = 'cvx-sheet intent-card isolate relative z-10 block min-h-11 px-4 py-3 text-left';
   return (
-    <nav aria-label="Start here" className="relative z-10 w-full">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {PATHS.map((path) => {
-          const inner = (
-            <>
-              <div className="text-[13px] font-semibold text-[#f7f8fa]">{path.title}</div>
-              <p className="mt-0.5 text-[12px] leading-snug text-white/92">{path.body}</p>
-            </>
-          );
-          if (path.href) {
-            return <a key={path.href} href={path.href} className={cardCls}>{inner}</a>;
-          }
-          return <Link key={path.to} to={path.to} className={cardCls}>{inner}</Link>;
-        })}
-      </div>
+    <nav aria-label="Start here" className="relative z-10 mt-6 flex w-full flex-wrap items-center gap-x-6 gap-y-2">
+      <Link to="/build" className="covex-build-link"
+        aria-description="Write spending rules and test them with sample data.">Build a covenant</Link>
+      {PATHS.map(({title, body, to}) => (
+        <Link key={to} to={to} aria-description={body}
+          className="inline-flex min-h-11 items-center text-[15px] font-medium text-kaspa-green underline-offset-4 hover:underline light:text-teal-700">
+          {title}
+        </Link>
+      ))}
     </nav>
   );
 }

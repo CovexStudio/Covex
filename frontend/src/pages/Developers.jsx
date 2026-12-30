@@ -426,9 +426,9 @@ const receive = await covex.getReceiveAddress();`}</code></pre>
           </ul>
         </section>
 
-        <Link to="/sandbox" className="mt-10 inline-flex min-h-11 items-center text-sm font-semibold text-[#49eacb]">
-          Open Build
-        </Link>
+        <div className="mt-10">
+          <Link to="/build" className="covex-build-link">Build a covenant</Link>
+        </div>
       </div>
     </div>
   );

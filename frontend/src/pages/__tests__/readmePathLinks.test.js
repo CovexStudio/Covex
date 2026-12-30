@@ -13,7 +13,21 @@ describe('readme path links', () => {
     for (const to of ['to="/opcodes"', 'to="/pricing"', 'to="/risk"', 'to="/recover"', 'to="/build"']) {
       expect(SRC).toContain(to);
     }
-    expect(SRC).toContain('Build your own Covenant');
+    expect(SRC).not.toContain('>Build a covenant</Link>');
+    expect(SRC.match(/<IntentPaths \/>/g)).toHaveLength(1);
+  });
+
+  it('uses the same direct Build action across guides and recovery from missing links', () => {
+    for (const page of ['About','Whitepaper','Developers','NotFound']) {
+      const source = readFileSync(new URL('../' + page + '.jsx',import.meta.url), 'utf8');
+      expect(source,page).toMatch(/<Link to="\/build" className="covex-build-link">Build a covenant<\/Link>/);
+      expect(source,page).not.toContain('Build your own Covenant');
+    }
+    expect(SRC).toContain('Start blank');
+    expect(SRC).toContain('Import project');
+    expect(SRC).toContain('saved work');
+    expect(SRC).toContain('to="/studio"');
+    expect(SRC).not.toContain('to return to a funded project.');
   });
 
   it('distinguishes score deadlines, clock estimates and submission', () => {
@@ -40,5 +54,8 @@ describe('readme path links', () => {
     expect(SRC).not.toContain('template');
     expect(SRC).toContain('Refund deadline');
     expect(SRC).toContain('The event URL identifies the publication.');
+    expect(SRC).toContain('incurs a network fee without another wallet prompt');
+    expect(SRC).toContain('timing of each transaction is public');
+    expect(SRC).toContain('Creator notes are separate from verification results');
   });
 });

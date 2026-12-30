@@ -36,7 +36,7 @@ const PATH_STEPS = [
   ['Write or import', 'Use Build for SilverScript, experimental Argent or raw scripts. Enter the constructor values for your contract.'],
   ['Compile and test', 'Inspect the script and try both a valid spend and a failure with sample data. A successful simulation does not guarantee network acceptance.'],
   ['Review & Fund', 'Save the recovery files first. For supported scripts, check the network, amount, fee, change and spending conditions before approving the deposit.'],
-  ['Design in Studio', 'After node acceptance, Studio opens the funded workspace. You can edit while confirmation is pending.'],
+  ['Review the funded project', 'Once the node accepts the transaction, check the funding output in Studio. You can edit the page while confirmation is pending.'],
   ['Publish', 'Preview the page and check the public files. Once the funding output is verified, approve the publication record separately with one signature.'],
 ];
 
@@ -56,21 +56,13 @@ export default function Readme() {
         <header className="max-w-3xl pt-10 sm:pt-14">
           <p className="mb-4 text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">How Covex works</p>
           <h1 className="h-display text-white light:text-slate-900">
-            Money that follows its own <span className="text-kaspa-green light:text-teal-700">rules</span>.
+            From rules to a <span className="text-kaspa-green light:text-teal-700">live event</span>
           </h1>
           <p className="lede mt-5 max-w-2xl">
-            A Covex event is a covenant on Kaspa with an interface around it. The covenant holds the KAS and decides who can move it. The interface is how people take part.
+            A covenant sets the conditions for spending KAS. Covex lets you write those rules and design the page people use to take part. Kaspa checks each transaction against the rules.
           </p>
-          <div className="mt-6">
-            <Link to="/build" className="cx-btn cx-btn-mint">Build your own Covenant</Link>
-          </div>
-          <Link to="/roadmap" className={A + " mt-3 inline-flex min-h-11 items-center"}>What’s next for Covex</Link>
-        </header>
-
-        <div className="mt-8 max-w-[40rem]">
-          <p className="mb-3 text-[12px] font-bold uppercase tracking-[0.22em] text-kaspa-green light:text-teal-700">Start here</p>
           <IntentPaths />
-        </div>
+        </header>
 
         <nav className="mt-10 flex max-w-3xl flex-wrap gap-x-5 gap-y-1" aria-label="On this page">
           {SECTIONS.map((s) => (
@@ -82,7 +74,7 @@ export default function Readme() {
           <section>
             <H2 id="idea">An event is a covenant with an interface</H2>
             <p className={P}>
-              A covenant is a set of spending rules locked onto coins on Kaspa. Once KAS sits under those rules, Kaspa itself checks every spend against them. No person, and not Covex, can move the coins any other way or change the rules later.
+              An event page can change after publication. An edit to the page cannot change the spending rules on an existing output. Open Details on the event to compare the published description with the script.
             </p>
             <p className={P}>
               A participant prepares a transaction that satisfies a spending path and submits it for validation. A deadline alone does not trigger a payment. Covex never decides an outcome, holds your signing keys or initiates a payment. It never broadcasts a settlement on its own.
@@ -92,7 +84,10 @@ export default function Readme() {
           <section>
             <H2 id="path">From code to publication</H2>
             <p className={P}>
-              Start in <Link to="/build" className={A}>Build</Link>. See the <Link to="/opcodes" className={A + ' inline-block max-w-full align-baseline'}>Opcode reference</Link> for instruction details. Use <Link to="/design" className={A}>Logic Studio</Link> for editable spending paths. Open <Link to="/studio" className={A}>Studio</Link> to return to a funded project.
+              Write the spending rules in <Link to="/build" className={A}>Build</Link> or map out spending paths in <Link to="/design" className={A}>Logic Studio</Link>. The <Link to="/opcodes" className={A}>opcode reference</Link> explains individual instructions.
+            </p>
+            <p className={P}>
+              You can design the page before funding. Open <Link to="/studio" className={A}>Studio</Link> and choose <strong>Start blank</strong> or <strong>Import project</strong>. Local drafts stay in this browser. The Studio link appears in the main menu when you have saved work or an event associated with your connected wallet.
             </p>
             <ol className="cx-tiles mt-6">
               {PATH_STEPS.map(([t, d]) => (
@@ -133,7 +128,7 @@ export default function Readme() {
               Open Details to compare the published rules, exact script bytes and interface files where available. In Verification, check the creator signature and file hashes separately. A successful check alone cannot show whether you can spend a coin.
             </p>
             <p className={P}>
-              The panel looks the same on every event and never takes the event's colours, so you can compare events fairly. A creator's own comments show only as a note marked as not checked.
+              Covex displays Details outside the creator’s page. Creator notes are separate from verification results.
             </p>
           </section>
 
@@ -174,7 +169,7 @@ export default function Readme() {
               A price, countdown or score can help explain an event. Only the evidence checked by the script affects a spend. For eligible events, choose Remix to inspect the code and create your own local draft.
             </p>
             <p className={P}>
-              Players can chat inside an event. Messages are sent on Kaspa and sealed so only the people in the chat can read them.
+              Where chat is available, enabling it requires a wallet signature and a deposit to a chat key in this browser. Each message uses that key and incurs a network fee without another wallet prompt. Messages between two players are encrypted. The timing of each transaction is public.
             </p>
           </section>
 
@@ -193,6 +188,7 @@ export default function Readme() {
             <p className={P}>
               Before you put KAS into any event, read the <Link to="/risk" className={A}>Risk Disclosure</Link>. To learn about the network itself, start with <Link to="/kaspa" className={A}>What is Kaspa</Link>, and for the technical design read the <Link to="/whitepaper" className={A}>Whitepaper</Link>.
             </p>
+            <Link to="/roadmap" className={A + " mt-3 inline-flex min-h-11 items-center"}>What’s next for Covex</Link>
           </section>
         </div>
       </div>

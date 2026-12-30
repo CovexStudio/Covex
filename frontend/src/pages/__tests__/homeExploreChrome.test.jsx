@@ -53,12 +53,13 @@ describe('home hero doors and CTAs', () => {
     expect(out).toContain('Claim a covenant');
     expect(out).toContain('Recover funds');
     expect(out).toContain('See live events');
-    expect(out).toContain('href="/sandbox"');
-    expect(out).toContain('href="/sandbox#claim"');
+    expect(out).toContain('href="/build"');
+    expect(out).toContain('href="/build#claim"');
     expect(out).toContain('href="/recover"');
     expect(out).toContain('href="/explore"');
     expect(INTENT).toContain('min-h-11');
-    expect(INTENT).toContain('cvx-sheet');
+    expect(out.match(/class="covex-build-link"/g)).toHaveLength(1);
+    expect(out).not.toMatch(/intent-card|cvx-sheet/);
     expect(INTENT).not.toContain('bg-[#0c0e14]');
     expect(out).not.toContain('<svg');
   });
@@ -83,11 +84,16 @@ describe('home hero doors and CTAs', () => {
     expect(studio).toContain('Import project');
   });
 
-  it('keeps Roadmap in Docs and off the Explore footer', () => {
+  it('keeps Roadmap in Docs and Developers while every social footer stays consistent', () => {
     const app = read('App.jsx');
-    const footer = app.slice(app.indexOf('<footer className="site-footer'), app.indexOf('</footer>'));
-    expect(footer).toContain("navSec !== 'explore' &&");
+    const footers = app.match(/<footer\b[\s\S]*?<\/footer>/g);
+    expect(footers).toHaveLength(1);
+    const [footer] = footers;
+    expect(footer).not.toMatch(/roadmap|navSec/i);
+    expect(footer.match(/<(?:Link|a)\b/g)).toHaveLength(3);
     expect(read('components/LearnMenu.jsx')).toContain("['Roadmap', '/roadmap']");
+    expect(read('pages/Developers.jsx')).toContain('to="/roadmap"');
+    expect(read('pages/Readme.jsx')).toContain('to="/roadmap"');
     expect(app).toContain('<Route path="/roadmap"');
     expect(footer).toContain('https://github.com/CovexStudio');
     expect(footer).toContain('https://x.com/covexstudio');

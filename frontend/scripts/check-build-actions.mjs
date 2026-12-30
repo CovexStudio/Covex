@@ -26,10 +26,15 @@ const sample={
     instances:[{txid:p.id,index:0,value:String((i+1)*100000000),unspent:true}],
   }])),
 };
-const screens=[
+// Run GUIDES=only when reviewing just the supporting pages.
+const guideScreens=['about','developers','readme','whitepaper','missing-page'].map(id=>({
+  id,path:'/'+id,selector:'#main-content',
+}));
+const screens=process.env.GUIDES==='only'?guideScreens:[
   {id:'hero',path:'/',selector:'.covex-hero-actions'},
   {id:'listings',path:'/explore',selector:'.explore-build-band'},
   {id:'portfolio',path:'/address/'+address,selector:'[data-testid="address-empty"]'},
+  ...guideScreens,
 ];
 
 function fixture(path) {
@@ -47,7 +52,7 @@ function fixture(path) {
   return {ok:true,covenants:[],ids:[],events:[],projects:[],templates:[]};
 }
 
-async function isolate(context,report) {
+async function isolate(context,report,ready) {
   await context.routeWebSocket('**/*',ws=>{
     const url=new URL(ws.url());
     if(url.hostname!=='localhost'||!['/api/ws','/ws'].includes(url.pathname))report.errors.push('Unexpected socket '+url.pathname);
@@ -64,6 +69,7 @@ async function isolate(context,report) {
     if(path==='/sw.js'||req.headers()['service-worker']==='script')return route.abort();
     if(path.startsWith('/api/')){
       report.reads[path]=(report.reads[path]||0)+1;
+      if(path==='/api/explore/bundle')await ready;
       return route.fulfill({headers:{'cache-control':'no-store'},json:fixture(path)});
     }
     if(path.startsWith('/dag-api/'))return route.fulfill({json:{}});
@@ -175,23 +181,50 @@ function verify(m,state,label) {
   }
 }
 
-async function probe(page,screen,report) {
+async function probe(page,screen,report,release) {
   const {id,path,selector}=screen;
   const {width,height,prefix}=report;
   const response=await page.goto(origin+path,{waitUntil:'domcontentloaded'});
   assert.equal(response.status(),200);
-  if(id==='listings'){
+  if(id==='hero'){
+    const hero=page.locator(selector).getByRole('link',{name:'Build a covenant',exact:true});
+    await expect(hero).toBeVisible();
+    await expect.poll(()=>report.reads['/api/explore/bundle']).toBe(1);
+    await expect(page.locator('.ev-dir-card')).toHaveCount(0);
+    await settle(hero);
+    report.firstPaint=await hero.evaluate(inspect);
+    verify(report.firstPaint,'loading',id);
+    await page.screenshot({path:resolve(folder,prefix+'-hero-loading.png')});
+    release();
+  }
+  // The hero renders before the directory has an answer. Verify both
+  // surfaces before scrolling so a skeleton cannot stand in for the page.
+  if(id==='listings'||id==='hero'){
     const cards=page.locator('.ev-dir-card');
     await expect(cards).toHaveCount(projects.length);
     assert.deepEqual((await cards.locator('h3').allTextContents()).sort(),projects.map(p=>p.record.name).sort());
+    await expect(page.locator('#explorer-results [role="status"][aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('#explorer-results .explore-build-band')).toBeAttached();
   }
   const link=page.locator(selector).getByRole('link',{name:'Build a covenant',exact:true});
+  await expect(page.locator(selector).getByText('Build a covenant',{exact:true})).toHaveCount(1);
   await expect(link).toHaveCount(1);
   await expect(link).toHaveClass(/\bcovex-build-link\b/);
   await expect(link).toHaveAttribute('href','/build');
   await expect(link).toBeVisible();
   const item={id,path,selector,states:{}};
   report.actions.push(item);
+  await expect(page.locator('a[title="Open the Studio workspace"]')).toHaveCount(0);
+  const footer=page.locator('footer.site-footer');
+  await expect(footer).toHaveCount(1);
+  await expect(footer.getByRole('link')).toHaveCount(3);
+  item.footer=await footer.locator('a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+  assert.deepEqual(item.footer,['/','https://x.com/covexstudio','https://github.com/CovexStudio']);
+  await footer.evaluate(el=>el.scrollIntoView({block:'end',behavior:'instant'}));
+  await settle(footer);
+  await expect(footer).toBeInViewport();
+  await page.screenshot({path:resolve(folder,prefix+'-'+id+'-footer.png')});
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   const position=async()=>{
     await link.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     await settle(link);
@@ -217,6 +250,11 @@ async function probe(page,screen,report) {
   await settle(link);
   if(id!=='hero')await position();
   const rest=await measure('rest');
+  if(id==='hero') {
+    for (const prop of ['x','y','width','height']) {
+      assert(Math.abs(rest[prop]-report.firstPaint[prop])<1,'hero '+prop+' shifted after listings loaded');
+    }
+  }
   // Force a real reflow and return to the exact original viewport.
   await page.setViewportSize({width:width+1,height:height-16});
   await settle(link);
@@ -267,24 +305,38 @@ for(const name of (process.env.ENGINES||'chromium').trim().split(/\s+/)){
       const prefix=name+'-'+width+'-build';
       const report={prefix,engine:name,version:browser.version(),emulated:true,isolated:true,indexDigest,
         width,height,actions:[],errors:[],reads:{},passed:false};
-      const context=await browser.newContext({viewport:{width,height},hasTouch:width<768,
-        colorScheme:'dark',reducedMotion:width<=768?'reduce':'no-preference',locale:'en-US'});
       try {
-        await isolate(context,report);
-        const page=await context.newPage();
-        page.setDefaultTimeout(7500);
-        page.on('pageerror',error=>report.errors.push(error.message));
-        page.on('popup',()=>report.errors.push('Unexpected popup'));
-        for(const screen of screens)await probe(page,screen,report);
+        // A direct visit must not depend on a previous route's data cache.
+        // Keep the entire interaction into Build in the same tab.
+        for(const screen of screens){
+          const context=await browser.newContext({viewport:{width,height},hasTouch:width<768,
+            colorScheme:'dark',reducedMotion:width<=768?'reduce':'no-preference',locale:'en-US'});
+          let release;
+          const ready=new Promise(resolve=>{release=resolve;});
+          if(screen.id!=='hero')release();
+          try {
+            await isolate(context,report,ready);
+            const page=await context.newPage();
+            page.setDefaultTimeout(7500);
+            page.on('pageerror',error=>report.errors.push({id:screen.id,message:error.message,stack:error.stack}));
+            page.on('popup',()=>report.errors.push('Unexpected popup'));
+            await probe(page,screen,report,release);
+          } catch(error) {
+            const page=context.pages()[0];
+            if(page)await page.screenshot({path:resolve(folder,prefix+'-failed.png')}).catch(()=>{});
+            throw error;
+          } finally {
+            release();
+            await context.close();
+          }
+          assert.deepEqual(report.errors,[]);
+        }
         report.passed=true;
         console.log(prefix,report.actions.map(a=>[a.id,a.states.rest.ratio.toFixed(2),a.opened.action]));
       } catch(error) {
         report.error=error.message;
-        const page=context.pages()[0];
-        if(page)await page.screenshot({path:resolve(folder,prefix+'-failed.png')}).catch(()=>{});
         throw error;
       } finally {
-        await context.close();
         writeFileSync(resolve(folder,prefix+'.json'),JSON.stringify(report,null,2)+'\n');
       }
     }

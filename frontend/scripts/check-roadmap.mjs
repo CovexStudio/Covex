@@ -124,7 +124,14 @@ async function interop(browser,width,engine) {
     await page.goto(origin+'/readme',{waitUntil:'domcontentloaded'});
     await page.locator('.cx-readme').waitFor();
     await settle(page);
-    await page.locator('footer.site-footer a[href="/roadmap"]').click();
+    const footer = page.locator('footer.site-footer');
+    await expect(footer.getByRole('link')).toHaveCount(3);
+    await expect(footer.locator('a[href="/roadmap"]')).toHaveCount(0);
+    await expect(footer.getByRole('link', {name:'Covex on GitHub'})).toHaveCount(1);
+    await expect(footer.getByRole('link', {name:/Covex on X/})).toHaveCount(1);
+    const roadmap = page.locator('.cx-readme a[href="/roadmap"]');
+    await expect(roadmap).toHaveAccessibleName('What’s next for Covex');
+    await roadmap.click();
     await page.locator('.rm-page').waitFor();
     await settle(page);
     const start=events.urls.length;

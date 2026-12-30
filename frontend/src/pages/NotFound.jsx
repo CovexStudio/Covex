@@ -49,7 +49,7 @@ export default function NotFound() {
           Page not <span className="text-kaspa-green light:text-teal-700">found</span>
         </h1>
         <p className="lede mx-auto mt-4 max-w-xl">
-          This page is not here. The link may be wrong, or the page may have moved.
+          Check the link or search for a covenant by name or transaction ID.
         </p>
 
         <div className="cx-glass mt-8 w-full max-w-lg p-4 sm:p-5 text-left">
@@ -101,8 +101,8 @@ export default function NotFound() {
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Link to="/" className="cx-btn cx-btn-mint">See live events</Link>
-          <Link to="/sandbox" className="cx-btn cx-btn-ghost">Build your own Covenant</Link>
+          <Link to="/explore" className="cx-btn cx-btn-ghost">Explore events</Link>
+          <Link to="/build" className="covex-build-link">Build a covenant</Link>
         </div>
       </div>
     </div>

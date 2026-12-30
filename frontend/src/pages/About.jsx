@@ -17,7 +17,7 @@ const PRODUCT_MAP = [
     number: '03',
     label: 'Studio',
     title: 'Build the event interface around the rules.',
-    body: 'Design and preview the page for a funded covenant. Remix starts an independent draft in Build and carries no funds or approvals.',
+    body: 'Start with a blank page, import a project or return to an existing event. Preview the layout before funding. A remix creates a separate draft without funds or approvals.',
   },
   {
     number: '04',
@@ -142,14 +142,12 @@ export default function AboutPage() {
                 Listing and funding are separate. A missing event card does not prove that a coin was spent. Keep the transaction ID, output index, script and recovery information so you can check the coin independently.
               </p>
               <p className="mt-4 text-[16px] leading-[1.7] text-[#e6e8ed] light:text-slate-700">
-                Want the full picture? <Link to="/readme" className="text-kaspa-green underline-offset-4 hover:underline">How Covex works</Link> walks through an event from start to finish.
+                <Link to="/readme" className="text-kaspa-green underline-offset-4 hover:underline">How Covex works</Link> explains how to prepare, fund and publish an event.
               </p>
             </section>
 
             <section>
-              <Link to="/build" className="mt-2 inline-flex min-h-11 items-center text-[15px] text-[#d7dbe2] underline-offset-4 hover:underline light:text-slate-800">
-                Build your own Covenant
-              </Link>
+              <Link to="/build" className="covex-build-link">Build a covenant</Link>
             </section>
           </div>
         </div>
