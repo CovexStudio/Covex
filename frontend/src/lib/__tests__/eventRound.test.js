@@ -2,26 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { readPublicRound, verifyEventRound } from '../eventRound.js';
 import { eventStepBody, roundArgs } from '../eventSteps.js';
 
-// Already public KX2 round 4442 in backend/src/silverscript_spend.rs.
-// Only the time window and event context are simulated. No signer is used.
-const key = '579fc9cd25c7f61a52f44739fbba5db6fa4bd8fd6e29737698324c518d83f2ac';
-const signed = {
-  message: 'koracle-price:v2:KAS-USD:2766000:2500:1795461528:4442',
-  signature: '3f9d0c06f88007b83acf53740267d324a243482540c9f025be580ca2d76ca344e1c08979679662d8965848e04a39d807218a634b4360ccf959deddee6e3670bd',
-};
-const ts = 1795461528;
-const cv = { koracle_pk: Array.from(Buffer.from(key, 'hex')), threshold_e8: 5000000, resolve_ts: ts, resolve_window: 600 };
+import { schnorr } from '@noble/curves/secp256k1';
+import { blake2b } from '@noble/hashes/blake2b';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+
+const ts = 1860000700;
+const testOnly = new Uint8Array(32).fill(17);
+const key = bytesToHex(schnorr.getPublicKey(testOnly));
+const prefix = 'fixture:v2:KAS-USD:';
+const message = prefix + '2816000:2512:' + ts + ':6701';
+const digest = blake2b(utf8ToBytes(message), { dkLen: 32 });
+const signed = { message, signature: bytesToHex(schnorr.sign(digest, testOnly, new Uint8Array(32))) };
+const cv = { signer_pk: Array.from(Buffer.from(key, 'hex')), threshold_e8: 5000000, resolve_ts: ts, resolve_window: 600 };
 const row = {
   kind: 'price_event', covenant_id: 'ab'.repeat(32), state: { phase: 1 }, ctor_values: cv,
   current_coin: { tx_id: 'de'.repeat(32), index: 0, unspent: true, value_sompi: 200000000 },
-  redeem_hex: '19' + Buffer.from('koracle-price:v2:KAS-USD:').toString('hex') + '20' + key + 'd7',
+  redeem_hex: prefix.length.toString(16) + Buffer.from(prefix).toString('hex') + '20' + key + 'd7',
 };
 const review = (evidence = signed, event = row) => verifyEventRound('price_event', event, evidence);
 
-describe('signed event observation imported or retrieved from the archive', () => {
+describe('signed event observation imported from a public record', () => {
   it('checks a public signature and forwards only the original witness fields', () => {
-    const json = JSON.stringify({ ...signed, symbol: 'KAS-USD', price_e8: 2766000, conf_e8: 2500,
-      pubkey: key, round: 4442, ts, verified: true, fetched_at: ts + 4 });
+    const json = JSON.stringify({ ...signed, symbol: 'KAS-USD', price_e8: 2816000, conf_e8: 2512,
+      pubkey: key, round: 6701, ts, verified: true, fetched_at: ts + 4 });
     const checked = review(readPublicRound(json));
     expect(checked.round).toEqual(signed);
     const plan = eventStepBody(row.kind, row, 'propose', { round: checked.round });
@@ -44,20 +47,20 @@ describe('signed event observation imported or retrieved from the archive', () =
       '{"round":{}}'.repeat(500), 'null', '[]']) expect(() => readPublicRound(text)).toThrow();
   });
   it('requires an exact signed domain and canonical integer fields', () => {
-    for (const [from, to] of [['KAS', 'BTC'], ['v2', 'v3'], ['2766000', '02766000'], ['2500', '-1'],
-      ['2500', '1e3'], ['4442', '4442\n'], ['4442', '1234567890123'], ['4442', '4442:0']]) {
+    for (const [from, to] of [['KAS', 'BTC'], ['v2', 'v3'], ['2816000', '02816000'], ['2512', '-1'],
+      ['2512', '1e3'], ['6701', '6701\n'], ['6701', '1234567890123'], ['6701', '6701:0']]) {
       expect(() => roundArgs({ ...signed, message: signed.message.replace(from, to) })).toThrow();
     }
   });
   it('rejects metadata conflicts, altered signatures, framing bytes and altered signed values', () => {
-    for (const patch of [{ verified: false }, { round: 4443 }, { price_e8: '02766000' }, { conf_e8: true },
+    for (const patch of [{ verified: false }, { round: 6702 }, { price_e8: '02816000' }, { conf_e8: true },
       { pubkey: '11'.repeat(32) }, { digest: '22'.repeat(32) }, { symbol: 'BTC-USD' }, { ts: ts + 1 },
       { signature: signed.signature + '01' }, { signature: '00'.repeat(64), verified: true },
-      { message: signed.message.replace('2500', '2501') }]) expect(() => review({ ...signed, ...patch })).toThrow();
+      { message: signed.message.replace('2512', '2513') }]) expect(() => review({ ...signed, ...patch })).toThrow();
   });
   it('never obtains the signing key from the receipt, a guessed default or malformed bytes', () => {
-    for (const koracle_pk of [null, [], [256 + cv.koracle_pk[0], ...cv.koracle_pk.slice(1)], '11'.repeat(32)]) {
-      expect(() => review({ ...signed, pubkey: key }, { ...row, ctor_values: { ...cv, koracle_pk } })).toThrow();
+    for (const signer_pk of [null, [], [256 + cv.signer_pk[0], ...cv.signer_pk.slice(1)], '11'.repeat(32)]) {
+      expect(() => review({ ...signed, pubkey: key }, { ...row, ctor_values: { ...cv, signer_pk } })).toThrow();
     }
     expect(() => review(signed, { ...row, redeem_hex: '20' + key })).toThrow();
     expect(() => review(signed, { ...row, state: { phase: 1, oracle_pk: 'ff'.repeat(32) } })).toThrow();
@@ -70,7 +73,7 @@ describe('signed event observation imported or retrieved from the archive', () =
     }
   });
   it('preserves the range boundaries and observation deadlines of the other supported shapes', () => {
-    const pool = { ...row, kind: 'pool_event', ctor_values: { ...cv, t1_e8: 2000000, t2_e8: 2766000, t3_e8: 5000000 } };
+    const pool = { ...row, kind: 'pool_event', ctor_values: { ...cv, t1_e8: 2000000, t2_e8: 2816000, t3_e8: 5000000 } };
     const proof = verifyEventRound(pool.kind, pool, signed);
     expect(eventStepBody(pool.kind, pool, 'propose', proof).next_state.prop_side).toBe(2);
     for (const kind of ['guess_cent', 'guess_pips']) {
@@ -78,7 +81,7 @@ describe('signed event observation imported or retrieved from the archive', () =
       expect(() => verifyEventRound(kind, guess, signed, 49)).toThrow(/DAA/);
       const accepted = verifyEventRound(kind, guess, signed, 50);
       expect(eventStepBody(kind, guess, kind === 'guess_cent' ? 'attest' : 'propose', accepted).next_state.settled)
-        .toBe(kind === 'guess_cent' ? 3 : 277);
+        .toBe(kind === 'guess_cent' ? 3 : 282); // 2,816,000 at 1e8 scale rounds to 0.0282.
     }
   });
 });

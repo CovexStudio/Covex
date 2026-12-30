@@ -148,16 +148,17 @@ export function durationOfDaa(v) {
 }
 
 /** A readable name for an identifier: x_pk -> "X key", owner_pk -> "owner key". */
-export function humanName(id) {
+export function humanName(id, role) {
   const s = String(id || '');
-  if (/^init_/.test(s)) return humanName(s.slice(5));
-  // Constructor ids such as koracle_pk are on-chain names. Show a generic label, never the project.
-  if (/koracle/i.test(s)) {
+  if (/^init_/.test(s)) return humanName(s.slice(5), role);
+  // Explain the verified message role without promoting a constructor label to an identity.
+  if (role === 'price' || /^(?:price_signer|price_source|feed|attestor)(?:_|$)/i.test(s)) {
     if (/(_pk|pk_)/i.test(s) || /key/i.test(s)) return visitorWords('price signer key');
     if (/_sig|sig_/i.test(s) || /signature/i.test(s)) return visitorWords('price signer signature');
     if (/round/i.test(s)) return visitorWords('price round');
     return visitorWords('price signer');
   }
+  if (role === 'message') return visitorWords('message verification key');
   const ix = s.match(/^([A-Za-z_]\w*)\[([A-Za-z_]\w*|\d+)\]$/);
   if (ix) return `key in the ${humanName(ix[1])} list at ${/^\d+$/.test(ix[2]) ? `position ${ix[2]}` : humanName(ix[2])}`;
   const base = s
@@ -318,7 +319,7 @@ export function wordsFor(expr, ctx) {
   let m;
   const L = ctx.phases || {};
   if ((m = e.match(/^checkSig\(\s*(\w+)\s*,\s*(.+)\)$/))) return { kind: 'signature', key: keyOf(m[2]), text: `signed with the ${humanName(keyOf(m[2]))}` };
-  if ((m = e.match(/^checkMsgSig\(\s*(\w+)\s*,\s*(.+),\s*(pubkey\(.+\)|\w+)\s*\)$/))) return { kind: 'oracle', key: keyOf(m[3]), text: `carries a message signed by the ${humanName(keyOf(m[3]))} (checked on chain)` };
+  if ((m = e.match(/^checkMsgSig\(\s*(\w+)\s*,\s*(.+),\s*(pubkey\(.+\)|\w+)\s*\)$/))) return { kind: 'oracle', key: keyOf(m[3]), text: `carries a message signed by the ${humanName(keyOf(m[3]), 'message')} (checked on chain)` };
   if ((m = e.match(/^checkSigEcdsa\(\s*(\w+)\s*,\s*(.+)\)$/))) return { kind: 'signature', key: keyOf(m[2]), text: `signed with the ${humanName(keyOf(m[2]))} (ECDSA)` };
   if ((m = e.match(/^tx\.time\s*(>=|>|<=|<)\s*(.+)$/))) {
     const late = m[1].startsWith('>');

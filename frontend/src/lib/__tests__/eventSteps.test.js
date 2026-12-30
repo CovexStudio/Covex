@@ -14,12 +14,12 @@ describe('event steps (price_event, guess_cent), the same bodies the replay2 gat
     expect(readReceipt(receiptHex(-1, 5)).choice).toBe(-1);
     expect(() => readReceipt('6b00')).toThrow();
   });
-  it('turns a signed koracle round into witness args', () => {
-    const r = roundArgs({ message: 'koracle-price:v2:KAS-USD:2713000:3987:1795433988:4174', signature: 'aa' });
-    expect(r.price_e8).toBe(2713000);
-    expect(r.ts).toBe(1795433988);
-    expect(r.args.price_s).toBe(Buffer.from('2713000').toString('hex'));
-    expect(centsOf(2713000)).toBe(3);
+  it('turns the signed round into exact witness arguments', () => {
+    const r = roundArgs({ message: 'example:v2:KAS-USD:2718000:4018:1860000700:9041', signature: 'aa' });
+    expect(r.price_e8).toBe(2718000);
+    expect(r.ts).toBe(1860000700);
+    expect(r.args.price_s).toBe(Buffer.from('2718000').toString('hex'));
+    expect(centsOf(2718000)).toBe(3);
     expect(centsOf(2499999)).toBe(2);
     expect(centsOf(2500000)).toBe(3);
   });

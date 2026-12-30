@@ -59,7 +59,7 @@ function textHex(s) {
   return Array.from(new TextEncoder().encode(String(s)), (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/* * The witness args of one signed koracle round ("koracle-price:v2:KAS-USD:price:conf:ts:round"). */
+/** The four witnessed decimal fields of an existing signed price round. */
 export function roundArgs(round) {
   const [price, conf, ts, n] = roundFields(round);
   return { price_e8: Number(price), ts: Number(ts), args: { price_s: textHex(price), conf_s: textHex(conf), ts_s: textHex(ts), round_s: textHex(n), rs: String(round.signature || '') } };
@@ -141,7 +141,7 @@ export function stepNeedsFeeCoin(kind, entry, row = null) {
 
 /**
  * The prepare-move body for one step. `receipt` is { tx_id, index, value_sompi, redeem_hex } for
- * pay, improve and release; `round` is a signed koracle round for propose and attest.
+ * pay, improve and release. A signed round supplies the proposal or attestation.
  */
 export function eventStepBody(kind, row, entry, { receipt, round, networkFee = NETWORK_FEE_SOMPI } = {}) {
   const st = row?.state || {};

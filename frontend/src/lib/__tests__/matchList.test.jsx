@@ -1070,8 +1070,8 @@ it('names the live coin a finished tic tac toe pays', () => {
   it('shows a matching round signature and hides the signature bytes', () => {
     const secret = hexToBytes('77'.repeat(32));
     const pk = bytesToHex(schnorr.getPublicKey(secret));
-    const message = 'koracle-price:v2:KAS-USD:3000000:1:1700000000:1';
-    const sig = bytesToHex(schnorr.sign(blake2b(new TextEncoder().encode(message), { dkLen: 32 }), secret));
+    const message = 'example:v2:KAS-USD:3000000:1:1700000000:1';
+    const sig = bytesToHex(schnorr.sign(blake2b(new TextEncoder().encode(message), { dkLen: 32 }), secret, new Uint8Array(32)));
     const html = renderToStaticMarkup(
       <MatchListBody
         shape="price_line"
@@ -1093,7 +1093,7 @@ it('names the live coin a finished tic tac toe pays', () => {
             resolveTs: 1700000000,
             resolveWindow: 600,
             roundSig: sig,
-            koraclePk: pk,
+            publicKey: pk, signedMessage: message,
           },
         }}
       />,
@@ -1123,7 +1123,7 @@ it('names the live coin a finished tic tac toe pays', () => {
             resolveTs: 1700000000,
             resolveWindow: 600,
             roundSig: `${sig}01`,
-            koraclePk: pk,
+            publicKey: pk, signedMessage: message,
           },
         }}
       />,

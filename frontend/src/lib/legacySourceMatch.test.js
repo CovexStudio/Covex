@@ -5,20 +5,20 @@ import { ctorArgsFor, ctorParamsOf, matchLegacyVersion } from './legacySourceMat
 const SRC = `pragma silverscript ^0.1.0;
 // a comment with contract Fake(int nope)
 contract PriceEvent(
-    byte[32] koracle_pk,
+    byte[32] issuer_pk,
     int threshold_e8,
     pubkey init_owner
 ) {
 }`;
 const shaOf = (t) => [...sha256(new TextEncoder().encode(t))].map((x) => x.toString(16).padStart(2, '0')).join('');
-const row = { ctor_values: { koracle_pk: Array(32).fill(1), threshold_e8: 5000000, init_owner: 'ab'.repeat(32) } };
+const row = { ctor_values: { issuer_pk: Array(32).fill(1), threshold_e8: 5000000, init_owner: 'ab'.repeat(32) } };
 const legacy = { legacy: true, source_url: '/covenant-src/v/x.sil', source_sha256: shaOf(SRC) };
 const current = { legacy: false, source_url: '/covenant-src/v/y.sil', source_sha256: 'y' };
 
 describe('ctorParamsOf', () => {
   it('reads the contract header in order and ignores comments', () => {
     expect(ctorParamsOf(SRC)).toEqual([
-      { type: 'byte[32]', name: 'koracle_pk' },
+      { type: 'byte[32]', name: 'issuer_pk' },
       { type: 'int', name: 'threshold_e8' },
       { type: 'pubkey', name: 'init_owner' },
     ]);

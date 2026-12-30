@@ -104,6 +104,14 @@ async function run(browser,engine,width) {
   const fixture={events:[],saved:[],stage:'start',requests:[],wait:null};
   const trace=()=>fixture.requests.filter(r=>r.stage===fixture.stage);
   const scope=stage=>{fixture.stage=stage;};
+  // Header visibility precedes the lazy pricing page. Require both reads to
+  // finish on the current document before a cross-document navigation.
+  const pricingReads=()=>Promise.all(['/api/tiers','/api/paid-status'].map(async path=>{
+    const response=await page.waitForResponse(r=>new URL(r.url()).pathname===path);
+    assert.equal(response.status(),200,path);
+    assert.equal(await response.finished(),null,path+' did not finish');
+    assert.equal(typeof await response.json(),'object',path);
+  }));
   await context.exposeBinding('__studioViolation',(_,message)=>problems.push(message));
   await context.addInitScript({content:bootstrap});
   context.on('serviceworker',()=>problems.push('Unexpected service worker'));
@@ -164,7 +172,10 @@ async function run(browser,engine,width) {
   const audit=()=>page.evaluate(()=>window.__returnAudit);
   const go=async(stage,path)=>{
     scope(stage);
-    const res=await page.goto(origin+path,{waitUntil:'domcontentloaded'});
+    const [res]=await Promise.all([
+      page.goto(origin+path,{waitUntil:'domcontentloaded'}),
+      path==='/pricing'?pricingReads():Promise.resolve()
+    ]);
     assert.equal(res.status(),200);
   };
   const screen=async(label,expected,capture=false)=>{
@@ -306,7 +317,7 @@ async function run(browser,engine,width) {
     await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
     await go('saved','/pricing');
     await screen('saved',true,true);
-    await page.reload({waitUntil:'domcontentloaded'});
+    await Promise.all([pricingReads(),page.reload({waitUntil:'domcontentloaded'})]);
     await screen('reloaded',true);
     const key='covex.draft.visibility.v1.'+hash('design/'+id);
     const restricted=hash(key+'/mainnet/'+owner);
@@ -317,7 +328,7 @@ async function run(browser,engine,width) {
     },{key,value});
     await setVisibility(restricted);
     await screen('private-logged-out',false);
-    await page.reload({waitUntil:'domcontentloaded'});
+    await Promise.all([pricingReads(),page.reload({waitUntil:'domcontentloaded'})]);
     await anonymous('private-after-reload');
     await setVisibility('invalid');
     await screen('damaged-private',false);

@@ -23,17 +23,30 @@ for m in q["modules"]:
     if m not in BASE_MODULES: problems.append(f"quarantine may only shrink, new module listed: {m}")
 for k in q["kinds"]:
     if k not in BASE_KINDS: problems.append(f"quarantine may only shrink, new kind listed: {k}")
+# A social image is shared by all projects. Prove the exact read-only
+# registration and reject aliases, duplicate paths and kind-specific code.
+card = "/og-event/:id/:file"
+bindings = []
+source = re.compile(r"""(?i)(?:\.(?:get|post|request)\s*\(|(?:issuer|oracle|attestor|feed|provider)(?:_?(?:URL|ENDPOINT|ORIGIN|BASE|HOST))?\s*[:=])\s*(?:r#*)?["'](?:https?|wss?)://[a-z0-9]""")
 routes = set()
 for name in os.listdir(src):
     if not name.endswith(".rs"): continue
     text = open(os.path.join(src, name), encoding="utf-8", errors="replace").read()
     routes.update(re.findall(r'\.route\(\s*"([^"]+)"', text))
+    if card in re.findall(r'\.route\(\s*"([^"]+)"', text):
+        exact = re.findall(r'\.route\(\s*"/og-event/:id/:file"\s*,\s*get\(\s*image_handler\s*\)\s*\)', text)
+        allowed = name == "site_share.rs" and len(exact) == 1 and not TERMS.search(text)
+        allowed = allowed and 'file != "card.png"' in text and 'async fn image_handler(' in text
+        bindings.extend([allowed] * len(re.findall(r'\.route\(\s*"/og-event/:id/:file"', text)))
+    if name in q["generic_modules"] or name.startswith("observation_"):
+        if source.search(text): problems.append("generic backend code contains a preconfigured external source")
     if ROUTE.search(name) and name not in q["modules"]: problems.append(f"module names an event kind outside the quarantine: src/{name}")
-    if name in q["generic_modules"]:
+    if name in q["generic_modules"] or name.startswith("observation_"):
         n = len(TERMS.findall(text))
         if n: problems.append(f"generic module src/{name} mentions an event kind {n} times")
-        if re.search(r"koracle", text, re.I): problems.append(f"generic module src/{name} names an outside data service")
+        # Mandatory private release inspection scans the entire tree and diffs separately.
 for r in sorted(routes):
+    if r == card and bindings == [True]: continue
     if ROUTE.search(r) and r not in q["routes"]: problems.append(f"route names an event kind outside the quarantine: {r}")
 for r in q["routes"]:
     if r not in routes: notes.append(f"route {r} is gone; drop it from the quarantine")

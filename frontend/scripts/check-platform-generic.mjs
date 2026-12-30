@@ -10,6 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hardcodedSource } from './source-boundary.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -48,7 +49,7 @@ export function appRoutes(text) {
   return [...text.matchAll(/path="([^"]+)"/g)].map((m) => m[1]);
 }
 
-export function checkPlatformGeneric({ snapshot = false } = {}) {
+export function checkPlatformGeneric({ snapshot = false, exclusions = [] } = {}) {
   const q = JSON.parse(readFileSync(join(here, 'legacy-quarantine.json'), 'utf8'));
   const fq = q.frontend || {};
   const problems = [];
@@ -87,10 +88,18 @@ export function checkPlatformGeneric({ snapshot = false } = {}) {
   const ar = readFileSync(join(src, 'lib/argentStudio.js'), 'utf8');
   if (!/export const ARGENT_EXAMPLES = Object\.freeze\(\[\]\);/.test(ar)) problems.push('Build ships starter code again: ARGENT_EXAMPLES must stay empty');
   // No ties to any outside data service: the creator declares every signer.
-  for (const rel of surfaceFiles()) {
-    if (/koracle/i.test(readFileSync(join(src, rel), 'utf8'))) problems.push(`Studio file names an outside data service: src/${rel}`);
+  const boundary = surfaceFiles();
+  for (const dir of ['lib/observations', 'components/observations', 'pages/studio-ide']) {
+    if (existsSync(join(src, dir))) {
+      for (const name of readdirSync(join(src, dir))) {
+        if (/\.jsx?$/.test(name)) boundary.push(join(dir, name));
+      }
+    }
   }
-  if (existsSync(SDK)) for (const name of readdirSync(SDK)) if (/koracle/i.test(readFileSync(join(SDK, name), 'utf8'))) problems.push(`site SDK names an outside data service: public/site-sdk/${name}`);
+  for (const rel of boundary) {
+    if (hardcodedSource(readFileSync(join(src, rel), 'utf8'), exclusions)) problems.push('Studio includes a preconfigured external source');
+  }
+  if (existsSync(SDK)) for (const name of readdirSync(SDK)) if (hardcodedSource(readFileSync(join(SDK, name), 'utf8'), exclusions)) problems.push('The SDK includes a preconfigured external source');
   // No contract source baked into the Studio surface or the creator platform.
   for (const rel of surfaceFiles()) {
     if (/pragma silverscript|^\s*contract\s+\w+\s*\(/m.test(readFileSync(join(src, rel), 'utf8'))) problems.push(`Studio file carries contract source: src/${rel}`);

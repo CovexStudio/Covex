@@ -60,9 +60,12 @@ describe('legacy event observation options', () => {
     <EventDepositPanel kind={kind} title="Sample" daa={daa}
       row={{ ...row({ phase }), ctor_values: { threshold_e8: 5000000, attest_daa: 20 } }} />,
   );
-  it('keeps archive lookup and local import separate, with no pending transaction', () => {
+  it('shows the signed step with one explicit import and no automatic source or prepared transaction', () => {
     const html = panel(1);
     expect(html).toContain('Propose the signed price round');
+    expect(html).toContain('<h3>Propose the signed price round</h3>');
+    expect(html).not.toContain('>Propose the signed price round</button>');
+    expect(html.match(/type="file"/g)).toHaveLength(1);
     expect(html).toContain('Import a signed round');
     expect(html).toContain('Verify pasted round');
     expect(html).not.toContain('Prepare transaction');

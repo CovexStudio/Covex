@@ -7,7 +7,7 @@
 //
 // It fails on: an em or en dash; the words bet, wager, odds, jackpot, gamble, casino, lottery,
 // pot, gate, stake, template, parimutuel, prediction market, winner takes; "Covex built" or "Covex
-// runs"; an outside service name (Koracle). Legal pages and source code shown as code may quote a word on purpose; each such string
+// runs", or an outside service name. Legal and code quotations are reviewed individually.
 // is listed in scripts/visitor-copy-allow.json with its reason, and that list may only shrink.
 //
 // Usage: node scripts/check-visitor-copy.mjs [--report] (exit 1 on any problem)
@@ -15,6 +15,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { includesExcludedText } from './source-boundary.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -30,14 +31,14 @@ export const SITE_WORD = /(?<![-./{_\w])(?:web ?sites?|sites?)(?![-_}/\w]|\.\w)/
 export const OUTSIDE_FACTS = /\boutside facts\b/i;
 const SITE_SKIP = [];
 // RULES.md: no outside service names in Covex copy.
-// Flag Koracle / koracle.xyz and Cloudflare in prose. Do not flag protocol tokens (koracle-price,
-// koracle_pk) or the functional /koracle/ API path the app still calls.
-export const OUTSIDE = /(?<![\w./])(?:koracle|cloudflare)(?![-_\w/])/i;
+// Never embed a private exclusion list here. External review also checks
+// identifiers, filenames, generated output, tooling and removed lines.
+export const OUTSIDE = /(?<![\w./])cloudflare(?![-_\w/])/i;
 // Build (/sandbox) belongs to release work; its copy is reported, not gated, until it
 // is reviewed there. Generated data carries its own source of truth.
 const SKIP = [/^pages\/Sandbox\.jsx$/, /^components\/Build[A-Z]\w*\.jsx$/, /^components\/ArgentPanel\.jsx$/, /^generated\//];
 
-export function problemsIn(text, rel = '') {
+export function problemsIn(text, rel = '', exclusions = []) {
   const p = [];
   // The public inspector identifies the website separately from covenant code.
   const sourceLabel = rel === 'components/details/PublishedSource.jsx' &&
@@ -48,7 +49,7 @@ export function problemsIn(text, rel = '') {
   const b = text.match(BANNED);
   if (b) p.push(`word "${b[1]}"`);
   if (COVEX_RUNS.test(text)) p.push('says Covex built or runs');
-  if (OUTSIDE.test(text)) p.push('names an outside service');
+  if (OUTSIDE.test(text) || includesExcludedText(text, exclusions)) p.push('names an outside service');
   return p;
 }
 
@@ -137,19 +138,25 @@ export function loadAllow() {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { allow: [] };
 }
 
-export function checkVisitorCopy({ files = siteFiles() } = {}) {
+export function checkVisitorCopy({ files = siteFiles(), exclusions = [] } = {}) {
   const { allow = [], baseline = null } = loadAllow();
   const used = new Set();
   const problems = [];
   const reported = [];
   for (const rel of files) {
     const skip = SKIP.some((re) => re.test(rel));
-    for (const s of copyStrings(readFileSync(join(src, rel), 'utf8'))) {
-      const p = problemsIn(s.text, rel);
+    const raw = readFileSync(join(src, rel), 'utf8');
+    if (includesExcludedText(raw, exclusions)) {
+      problems.push({ file: 'withheld', line: 0, problems: ['names an outside service'], text: '' });
+      continue;
+    }
+    for (const s of copyStrings(raw)) {
+      const p = problemsIn(s.text, rel, exclusions);
       if (!p.length) continue;
       const a = allow.find((x) => x.file === rel && s.text.includes(x.text));
       if (a) { used.add(a); continue; }
-      (skip ? reported : problems).push({ file: rel, line: s.line, problems: p, text: s.text.slice(0, 140) });
+      const outside = p.includes('names an outside service');
+      (skip && !outside ? reported : problems).push({ file: rel, line: s.line, problems: p, text: outside ? '' : s.text.slice(0, 140) });
     }
   }
   const notes = allow.filter((a) => !used.has(a)).map((a) => `allow entry no longer needed, drop it: src/${a.file}: ${a.text.slice(0, 60)}`);

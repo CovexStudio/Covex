@@ -94,12 +94,13 @@ describe('summary grammar', () => {
 });
 
 describe('oracle constructor names stay generic', () => {
-  it('names koracle_pk as a price signer key, not the project', () => {
-    expect(humanName('koracle_pk')).toBe('price signer key');
-    expect(humanName('init_koracle_pk')).toBe('price signer key');
-    expect(humanName('koracle_sig')).toBe('price signer signature');
-    expect(humanName('koracle_round')).toBe('price round');
-    expect(humanName('koracle')).toBe('price signer');
+  it('describes the verified role and never infers an operator from a field label', () => {
+    expect(humanName('feed_pk')).toBe('price signer key');
+    expect(humanName('init_example_pk', 'price')).toBe('price signer key');
+    expect(humanName('sample_sig', 'price')).toBe('price signer signature');
+    expect(humanName('feed_round')).toBe('price round');
+    expect(humanName('attestor')).toBe('price signer');
+    expect(humanName('sample_pk', 'message')).toBe('message verification key');
     expect(humanName('owner_pk')).toBe('owner key');
   });
 });

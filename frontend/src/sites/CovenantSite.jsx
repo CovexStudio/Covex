@@ -8,7 +8,8 @@ import CoinNote from '../components/CoinNote.jsx';
 // the wallet actions, its history read from the chain, and its script. The listing only holds
 // coins the node shows unspent with a covenant id; nothing is made up, signed or sent here
 // without the player's wallet, and the covenant on Kaspa decides every outcome.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { historyContext, importHistory, HISTORY_BYTES } from './roundHistory.js';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { apiUrl } from '../lib/apiBase';
 import { useWallet } from '../components/WalletContext';
@@ -25,7 +26,7 @@ import {
 } from './siteBoards.jsx';
 import {
   EVENT_KIND_SET, GAME_KIND_SET, SITE_COPY, allRows, contractFeeText, chartPrice, countdown, durationText, feeRangeText,
-  eventTitle, findRow, koraclePoints, liveDaa, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
+  eventTitle, findRow, liveDaa, nextDeadline, phaseLabel, poolSizes, rangeLabels, rangeOf, rowStats, siteKindOf,
   sitePath, usdOfE8, joinOffer, ticBelowMinimum, heroCounts, kindLabel, lobbyRow,
   isPlayGame, listSectionLabel, actionSectionLabel, heroPrimaryLabel, heroSecondaryLabel, feeVaultLine, siteTabLabels,
   creatorOf,
@@ -248,21 +249,68 @@ function EventVisual({ kind, row }) {
       <button type="button" className="cs-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>
         {open ? 'Hide price history' : 'Show price history'}
       </button>
-      {open ? <EventHistory kind={kind} row={row} /> : <EventStats kind={kind} row={row} points={[]} />}
+      {open ? <EventHistory key={historyContext(row)} kind={kind} row={row} /> : <EventStats kind={kind} row={row} points={[]} />}
     </>
   );
 }
 
-// Unmount on close so reopening cannot show an earlier response during refresh.
+// Imported history lives in this panel only. Closing it clears the data.
 function EventHistory({ kind, row }) {
-  const archive = useJson('/koracle/kas-usd/rounds', { every: 60000 });
-  const points = useMemo(() => archive.error ? [] : koraclePoints(archive.body), [archive.error, archive.body]);
+  const current = useRef(null);
+  const [history, setHistory] = useState(null);
+  const [status, setStatus] = useState('');
+  useEffect(() => () => current.current?.abort(), []);
+  function clear() {
+    current.current?.abort();
+    current.current = null;
+    setHistory(null);
+    setStatus('');
+  }
+  async function load(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    clear();
+    if (file.size > HISTORY_BYTES) {
+      setStatus('Choose a JSON file no larger than 2 MiB.');
+      return;
+    }
+    const controller = new AbortController();
+    current.current = controller;
+    setStatus('Checking signatures on this device…');
+    try {
+      const data = await importHistory(new Uint8Array(await file.arrayBuffer()), row, controller.signal);
+      if (controller.signal.aborted) return;
+      setHistory(data);
+      setStatus('');
+    } catch {
+      if (!controller.signal.aborted) setStatus('Could not verify the file. Check the original messages, signatures and event key. Each round and time must be unique.');
+    } finally {
+      if (current.current === controller) current.current = null;
+    }
+  }
+  function save() {
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(new Blob([history.file], { type: 'application/json' }));
+    link.href = url;
+    link.download = 'signed-history.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const last = history?.points.at(-1);
   return (
     <>
-      <EventStats kind={kind} row={row} points={points} />
-      {archive.error || !archive.at
-        ? <p className="cs-fine" role="status">{archive.error ? 'Price history unavailable.' : 'Loading price history'}</p>
-        : <KoracleNote points={points} />}
+      <p className="cs-fine">Select a JSON file with up to 2,048 signed rounds. Verification runs locally. The chart does not select a settlement price.</p>
+      <label className="cs-fine">Import price history (2 MiB maximum)
+        <input style={{ display: 'block', maxWidth: '100%', minHeight: 44, paddingBlock: 8 }} type="file" accept=".json,application/json" onChange={load} />
+      </label>
+      {status && <p className="cs-fine" role="status">{status}</p>}
+      <EventStats kind={kind} row={row} points={history?.points ?? []} />
+      {last && <>
+        <p className="cs-fine" role="status">{history.total} verified. Showing {history.points.length}. Newest imported round #{last[2]} at {chartPrice(last[1])} on {new Date(last[0] * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC')}.</p>
+        <button type="button" className="cs-btn" onClick={save}>Download signed records</button>
+      </>}
+      {(history || status) && <button type="button" className="cs-btn" onClick={clear}>{history ? 'Clear history' : 'Dismiss'}</button>}
     </>
   );
 }
@@ -301,12 +349,6 @@ function EventStats({ kind, row, points }) {
   );
 }
 
-function KoracleNote({ points }) {
-  const last = points[points.length - 1];
-  if (!last) return <p className="cs-fine">No signed price round is archived yet.</p>;
-  const age = Math.max(0, Math.round(Date.now() / 1000 - last[0]));
-  return <p className="cs-fine">Latest signed round #{last[2]} at {chartPrice(last[1])}, {durationText(age * 10)} ago. The script checks the signed price at settlement.</p>;
-}
 
 /** The Check in tab before a switch is opened: the connected wallet's own switches with their real
  * deadlines, or how to get there. No browser clock: every number here is read from the chain. */

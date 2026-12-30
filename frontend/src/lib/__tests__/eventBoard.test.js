@@ -2791,9 +2791,9 @@ it('names the live coin a finished tic tac toe pays', () => {
     const secret = hexToBytes('77'.repeat(32));
     const pk = bytesToHex(schnorr.getPublicKey(secret));
     const sign = (price, ts, conf = '1', round = '1', symbol = 'KAS-USD') => {
-      const message = `koracle-price:v2:${symbol}:${price}:${conf}:${ts}:${round}`;
+      const message = 'example:v2:' + [symbol, price, conf, ts, round].join(':');
       const digest = blake2b(new TextEncoder().encode(message), { dkLen: 32 });
-      return bytesToHex(schnorr.sign(digest, secret));
+      return bytesToHex(schnorr.sign(digest, secret, new Uint8Array(32)));
     };
     const fields = (price, ts, sig) => ({
       priceText: price,
@@ -2803,7 +2803,7 @@ it('names the live coin a finished tic tac toe pays', () => {
       resolveTs: 1700000000,
       resolveWindow: 600,
       roundSig: sig,
-      koraclePk: pk,
+      publicKey: pk, signedMessage: 'example:v2:KAS-USD:' + [price, '1', ts, '1'].join(':'),
     });
     const line = {
       shape: 'price_line',
@@ -2876,7 +2876,7 @@ it('names the live coin a finished tic tac toe pays', () => {
     expect(eventLinePropose({
       ...line,
       ...fields('3000000', '1700000000', sign('3000000', '1700000000')),
-      koraclePk: undefined,
+      publicKey: undefined,
     }).reason).toBe('round');
     expect(eventLinePropose({
       ...line,

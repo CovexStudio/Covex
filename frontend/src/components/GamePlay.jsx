@@ -22,7 +22,6 @@ import { SpendFeedback } from './SpendApproval.jsx';
 import { eventStepBody, availableSteps, stepNeedsFeeCoin, loadReceipts, saveReceipt, dropReceipt, stepNeedsReceipt, readReceipt, priceOwed, poolOwed } from '../lib/eventSteps.js';
 import EventRoundImport from './EventRoundImport.jsx';
 import { verifyEventRound } from '../lib/eventRound.js';
-import { requestJson } from '../lib/submitCovenantSpend.js';
 import { apiUrl } from '../lib/apiBase';
 import { keyHex } from '../lib/keyHex.js';
 import { postUntilOnChain, receiptPath, syncSavedReceipts } from '../lib/receiptSync.js';
@@ -538,18 +537,8 @@ function useEventStep(kind, title, row, me, runner, onReceiptSpent, daa, context
     };
     if (roundStep) {
       assertCurrent();
-      let evidence = opts.round;
-      if (!Object.hasOwn(opts, 'round')) {
-        const cv = row.ctor_values || {};
-        const path = `/koracle/kas-usd/first-at-or-after?ts=${Number(cv.resolve_ts)}&window=${Number(cv.resolve_window)}`;
-        const response = await requestJson(path, { cache: 'no-store', headers: { accept: 'application/json' } },
-          { timeoutMs: 15000, signal: signing.signal }).catch(() => null);
-        const q = response?.ok ? response.body : null;
-        if (!q || q.ok === false) throw new Error('Archive unavailable. You can import a signed round for this event.');
-        if (!q.round || q.in_window === false) throw new Error('No signed price round is archived inside this event window yet.');
-        evidence = q.round;
-      }
-      assertCurrent();
+      const evidence = opts.round;
+      if (!evidence) throw new Error('Import and verify the original signed round for this event.');
       round = verifyEventRound(kind, row, evidence, latest.current.daa).round;
     }
     const body = eventStepBody(kind, row, entry, { receipt: opts.receipt, round });
@@ -669,12 +658,15 @@ function EventSteps({ kind, title, row, daa, me, runner, receipts, onReceiptSpen
   if (!single.length && !perReceipt.length && !(isOwner && ownerOpen)) return null;
   return (
     <div className="cg-play-actions" aria-label="Next steps">
-      <p className="cg-fine">Anyone may send these steps. The script fixes every amount; a wrong one is refused by the engine before Send appears.</p>
-      {single.map((e) => (
+      <p className="cg-fine">Review the amounts and recipient before sending. The covenant checks each step.</p>
+      {single.filter(entry => entry !== roundEntry).map((e) => (
         <button key={e} type="button" className="cg-btn cg-btn-ghost cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e))}>{label(e)}</button>
       ))}
-      {roundEntry && <EventRoundImport key={context} kind={kind} row={row} entry={roundEntry} daa={daa}
-        busy={runner.busy} onPrepare={round => step(roundEntry, label(roundEntry), { round })} />}
+      {roundEntry && <section aria-label={label(roundEntry)}>
+        <h3>{label(roundEntry)}</h3>
+        <EventRoundImport key={context} kind={kind} row={row} entry={roundEntry} daa={daa}
+          busy={runner.busy} onPrepare={round => step(roundEntry, label(roundEntry), { round })} />
+      </section>}
       {perReceipt.length ? (receipts.length ? receipts.filter((r) => !perReceipt.includes('improve') || closer(r)).map((r) => perReceipt.map((e) => (
         <button key={`${e}-${r.tx_id}`} type="button" className="cg-btn cg-btn-solid cg-btn-wide" disabled={runner.busy} onClick={() => step(e, label(e), { receipt: r })}>
           {label(e)}: {describe(r)}

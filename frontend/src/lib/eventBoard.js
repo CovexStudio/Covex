@@ -8,6 +8,7 @@ import { priceTextE8 } from './eventNumbers.js';
 import { blake2b } from '@noble/hashes/blake2b';
 import { gamesOfTable } from './gameTable.js';
 import { assertSchnorrVerifies } from './redeemer/verifySchnorr.js';
+import { parseHistoricalMessage } from './observations/historical.js';
 
 export const MAINNET_BPS = 10;
 export const DAY_DAA = 24 * 60 * 60 * MAINNET_BPS;
@@ -2081,11 +2082,11 @@ function suppliedRoundSig(raw) {
   return hex;
 }
 
-function koracleRoundOk(raw, price) {
+function checkDisplayedRound(raw, price) {
   const sig = suppliedRoundSig(raw);
   if (sig == null) return { checked: false };
   if (sig === false || typeof price !== 'bigint') return { checked: true, ok: false };
-  const pk = readHex(raw, ['koraclePk', 'koracle_pk']);
+  const pk = readHex(raw, ['publicKey', 'public_key']);
   const priceField = canonicalDigits(firstPresent(raw, ['priceText', 'price_text']));
   const confField = canonicalDigits(firstPresent(raw, ['confText', 'conf_text']));
   const tsField = canonicalDigits(firstPresent(raw, ['tsText', 'ts_text']));
@@ -2105,8 +2106,11 @@ function koracleRoundOk(raw, price) {
   if (end == null || tsField.value < resolveTs || tsField.value > end) {
     return { checked: true, ok: false };
   }
-  const message = `koracle-price:v2:KAS-USD:${priceField.text}:${confField.text}:${tsField.text}:${roundField.text}`;
+  const message = firstPresent(raw, ['signedMessage', 'signed_message']);
   try {
+    const { parts } = parseHistoricalMessage(message);
+    const expected = [priceField, confField, tsField, roundField];
+    if (!parts.every((part, index) => part === expected[index].text)) return { checked: true, ok: false };
     assertSchnorrVerifies(sig, blake2b(new TextEncoder().encode(message), { dkLen: 32 }), pk, 'round');
   } catch {
     return { checked: true, ok: false };
@@ -2115,7 +2119,7 @@ function koracleRoundOk(raw, price) {
 }
 
 function withRound(raw, price, quote) {
-  const round = koracleRoundOk(raw, price);
+  const round = checkDisplayedRound(raw, price);
   if (!round.checked) return quote;
   if (!round.ok) return { accepted: false, reason: 'round' };
   return { ...quote, roundChecked: true };
@@ -2267,7 +2271,7 @@ export function eventLinePropose(raw = {}) {
     if (!hasField(raw, ['propTs', 'prop_ts'])) return null;
     const propTs = readI64(raw, ['propTs', 'prop_ts']);
     if (propTs == null) return null;
-    const earlierRound = koracleRoundOk(raw, price);
+    const earlierRound = checkDisplayedRound(raw, price);
     if (earlierRound.checked && !earlierRound.ok) return { accepted: false, reason: 'round' };
     if (!unsignedRoundWindowOk(raw, roundTs)) return { accepted: false, reason: 'window', roundTs };
     if (roundTs >= propTs) return { accepted: false, reason: 'later', roundTs };

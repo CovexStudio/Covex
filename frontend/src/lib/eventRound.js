@@ -1,18 +1,12 @@
 // Public KAS-USD v2 observations. The funded constructor supplies the trust
 // anchor. A receipt can never select a different verifier or quote currency.
-import { blake2b } from '@noble/hashes/blake2b';
-import { bytesToHex } from '@noble/hashes/utils';
-import { decodeScript } from './covenantSpec/scriptOps.js';
+import { parseHistoricalMessage, verifyHistoricalUse } from './observations/historical.js';
 import { safeUint } from './exactUint.js';
 import { keyHex } from './keyHex.js';
-import { assertSchnorrVerifies } from './redeemer/verifySchnorr.js';
 import { readSpendJson } from './spendJson.js';
-import { apiUrl } from './apiBase.js';
+import { historicalRoundReader } from './observations/historical.js';
 
 export const ROUND_BYTES = 4096;
-const DOMAIN = 'koracle-price:v2:KAS-USD:';
-const encoder = new TextEncoder();
-const domainHex = bytesToHex(encoder.encode(DOMAIN));
 const DIGITS = /^(?:0|[1-9][0-9]{0,11})$/;
 const fields = ['price_e8', 'conf_e8', 'ts', 'round'];
 const publicFields = new Set([...fields, 'message', 'signature', 'pubkey', 'symbol', 'digest', 'verified', 'fetched_at']);
@@ -32,10 +26,7 @@ export function readPublicRound(text) {
 // signature and the event window before preparing a transaction.
 export function roundFields(record) {
   const message = record?.message;
-  const parts = typeof message === 'string' && message.startsWith(DOMAIN) ? message.slice(DOMAIN.length).split(':') : [];
-  if (parts.length !== 4 || !parts.every(part => DIGITS.test(part))) {
-    throw new Error('Expected the exact signed KAS-USD v2 message with four unsigned decimal fields.');
-  }
+  const { parts } = parseHistoricalMessage(message);
   if ((Object.hasOwn(record, 'symbol') && record.symbol !== 'KAS-USD') ||
       fields.some((key, index) => Object.hasOwn(record, key) &&
         (!integer(record[key]) || String(record[key]) !== parts[index]))) {
@@ -50,6 +41,14 @@ function publicKey(value) {
     return keyHex(value);
   }
   return '';
+}
+
+export function checkRoundMetadata(record, verified) {
+  if ((Object.hasOwn(record, 'pubkey') && publicKey(record.pubkey) !== verified.key) ||
+      (Object.hasOwn(record, 'digest') && record.digest !== verified.digest) ||
+      (Object.hasOwn(record, 'verified') && record.verified !== true)) {
+    throw new Error('The supplied verification data conflicts with this event or message.');
+  }
 }
 
 export function verifyEventRound(kind, row, record, daa) {
@@ -76,15 +75,6 @@ export function verifyEventRound(kind, row, record, daa) {
   if (guess && (!integer(daa) || !integer(cv.attest_daa) || Number(daa) < Number(cv.attest_daa))) {
     throw new Error('The required DAA score for this round has not been reached or confirmed.');
   }
-  const key = publicKey(cv.koracle_pk);
-  const script = decodeScript(row.redeem_hex);
-  // Older contracts push the constructor key next to the signature check.
-  // Stateful versions carry it in a decoded state field instead.
-  if (!key || !script?.some(op => op.data === domainHex) || !script.some(op => op.op === 0xd7) ||
-      !script.some((op, i) => op.data === key && (script[i + 1]?.op === 0xd7 || publicKey(st.oracle_pk) === key)) ||
-      (st.oracle_pk != null && publicKey(st.oracle_pk) !== key)) {
-    throw new Error('The original signing key could not be matched to this event. Refresh its details.');
-  }
   if (!integer(cv.resolve_ts) || !integer(cv.resolve_window) ||
       (st.resolve_from != null && String(st.resolve_from) !== String(cv.resolve_ts)) ||
       (st.resolve_span != null && String(st.resolve_span) !== String(cv.resolve_window))) {
@@ -96,40 +86,59 @@ export function verifyEventRound(kind, row, record, daa) {
   if (phase === 2 && (!integer(st.prop_ts) || ts >= Number(st.prop_ts))) {
     throw new Error('A replacement round must have an earlier signed time than the current proposal.');
   }
-  const digest = blake2b(encoder.encode(record.message), { dkLen: 32 });
-  if ((Object.hasOwn(record, 'pubkey') && publicKey(record.pubkey) !== key) ||
-      (Object.hasOwn(record, 'digest') && record.digest !== bytesToHex(digest)) ||
-      (Object.hasOwn(record, 'verified') && record.verified !== true)) {
-    throw new Error('The supplied verification data conflicts with this event or message.');
-  }
-  if (typeof record.signature !== 'string' || !/^[a-f0-9]{128}$/i.test(record.signature)) {
-    throw new Error('The public signature must be exactly 128 hexadecimal characters.');
-  }
-  assertSchnorrVerifies(record.signature, digest, key, 'The signature does not match the message and event signing key.');
+  // This is a local signature preflight. The transaction review must separately
+  // check the accepted output, state and every destination before a spend.
+  const verified = verifyHistoricalUse(
+    { message: record.message, signature: record.signature },
+    { scriptHex: row.redeem_hex, constructorValues: cv, verifiedStateKey: st.oracle_pk ?? null },
+    {
+      mode: kind, phase: st.phase,
+      thresholds: guess ? [] : kind === 'price_event' ? [cv.threshold_e8] : lines,
+      windowStart: cv.resolve_ts, windowSeconds: cv.resolve_window,
+      stateWindowStart: st.resolve_from, stateWindowSeconds: st.resolve_span,
+      minimumDaa: cv.attest_daa, currentDaa: daa, priorTime: st.prop_ts,
+      funded: {
+        verified: false, network: coin.network ?? row.network ?? 'mainnet',
+        covenantId: row.covenant_id, txid: coin.tx_id, index: coin.index,
+        amountSompi: coin.value_sompi, scriptHex: coin.script_hex,
+      },
+    },
+  );
+  checkRoundMetadata(record, verified);
   return {
     round: { message: record.message, signature: record.signature },
-    price, confidence, ts, number, key, start, end, replaces: phase === 2,
+    price, confidence, ts, number, key: verified.key, scope: verified.scope, start, end, replaces: phase === 2,
   };
 }
 
-/** Read-only access to the public archive of signed rounds, for a covenant that checks this message. */
-export function archivedRounds(signal, fetchImpl = globalThis.fetch) {
-  const base = '/koracle/kas-usd';
-  const get = async path => {
-    const r = await fetchImpl(apiUrl(base + path), { signal, headers: { accept: 'application/json' }, cache: 'no-store' });
-    if (!r.ok) throw new Error('The signed round archive did not answer.');
-    return r.json();
+// A caller can supply a private, read-only archive for the original funded
+// script. There is no global reader, automatic refresh or fallback origin.
+export function archivedRounds(signal, adapter) {
+  const script=adapter?.binding?.scriptHex;
+  const read=typeof adapter?.read==='function' && typeof script==='string'
+    ? historicalRoundReader(adapter.binding) : null;
+  const rows=async criteria=>{
+    signal?.throwIfAborted();
+    if(!read)throw Error('Choose a matching historical archive or import the original signed record.');
+    const text=await adapter.read(criteria,signal);
+    signal?.throwIfAborted();
+    if(text===null)return null;
+    const record=readPublicRound(text);
+    const verified=read({message:record.message,signature:record.signature});
+    checkRoundMetadata(record,verified);
+    const ts=BigInt(verified.time);
+    if(criteria.operation==='first' && (ts<BigInt(criteria.from)||ts>BigInt(criteria.to))) {
+      throw Error('The archived record is outside the requested window.');
+    }
+    return record;
   };
-  let latest = null;
   return {
-    fields,
-    timeField: 'ts',
-    priceField: 'price_e8',
-    reads: source => typeof source === 'string' && source.toLowerCase().includes(domainHex),
-    latest: () => (latest ||= get('/rounds?limit=1').then(j => j?.rounds?.[0] || null)),
-    first: async (from, to) => {
-      const j = await get('/first-at-or-after?ts=' + from + '&window=' + (BigInt(to) - BigInt(from)));
-      return j?.ok && j.in_window !== false ? j.round || null : null;
+    fields: [...fields], timeField:'ts', priceField:'price_e8',
+    reads:source=>!!read && typeof source==='string' && source===script,
+    latest:()=>rows({operation:'latest'}),
+    first:async(from,to)=>{
+      if(!integer(from)||!integer(to)||BigInt(to)<BigInt(from))throw Error('Check the archive window.');
+      return rows({operation:'first',from:String(from),to:String(to)});
     },
   };
 }

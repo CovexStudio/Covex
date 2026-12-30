@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs';
 vi.mock('../../components/WalletContext', () => ({ useWallet: () => ({ address: '' }) }));
 import {
   SITE_KIND_KEYS, feeChoices, feeRangeText, siteKindOf, sitePath, stepError, defaultForm, createFormFor, countdown, durationText,
-  liveDaa, rowStats, phaseLabel, nextDeadline, koraclePoints, rangeOf, rangeLabels, timeLimits, findRow, contractFeeText, createSteps,
+  liveDaa, rowStats, phaseLabel, nextDeadline, rangeOf, rangeLabels, timeLimits, findRow, contractFeeText, createSteps,
 } from '../siteKinds.js';
 import { createBody } from '../../lib/covenantGames.js';
+import { importHistory } from '../roundHistory.js';
+import { event, sample } from './historyFixture.js';
 import { PoolBars, PriceChart, CountdownRing, PracticeConnect4, PracticeCheckers, PracticeTic, SideBar } from '../siteBoards.jsx';
 import SiteHeroArt from '../SiteHeroArt.jsx';
 import SiteCreateFlow from '../SiteCreateFlow.jsx';
@@ -84,8 +86,9 @@ describe('live numbers', () => {
     expect(nextDeadline('price_event', pe, 3000)).toEqual(['Refunds open', 9000]);
     expect(phaseLabel('price_event', pe)).toBe('Open for deposits');
   });
-  it('turns signed price rounds into chart points and places a price in a range', () => {
-    const pts = koraclePoints({ rounds: [{ ts: 20, price_e8: 3000000, round: 2, verified: true }, { ts: 10, price_e8: 2500000, round: 1, verified: true }, { ts: 30, price_e8: 1, round: 3, verified: false }] });
+  it('turns signed price rounds into chart points and places a price in a range', async () => {
+    const { points: pts } = await importHistory(JSON.stringify({ rounds: [sample(), sample(10, 2500000, 1)] }), event);
+    await expect(importHistory(JSON.stringify({ rounds: [{ ts: 20, price_e8: 3000000, verified: true }] }), event)).rejects.toThrow();
     expect(pts).toEqual([[10, 0.025, 1], [20, 0.03, 2]]);
     expect(rangeOf(0.025, [0.02, 0.03, 0.05])).toBe(1);
     expect(rangeOf(0.06, [0.02, 0.03, 0.05])).toBe(3);

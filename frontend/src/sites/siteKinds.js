@@ -466,16 +466,6 @@ export function nextDeadline(kind, row, nowDaa) {
   return null;
 }
 
-/* * The signed price rounds as [ts, usd] sorted by time, newest last. Only verified rounds. */
-export function koraclePoints(body, limit = 240) {
-  const list = Array.isArray(body?.rounds) ? body.rounds : [];
-  const pts = list
-    .filter((r) => r && r.verified !== false && Number.isFinite(Number(r.ts)) && usdOfE8(r.price_e8) > 0)
-    .map((r) => [Number(r.ts), usdOfE8(r.price_e8), Number(r.round)])
-    .sort((a, b) => a[0] - b[0]);
-  return pts.slice(-limit);
-}
-
 /** Where a price lands among pool_event's three lines: 0..3. */
 export function rangeOf(usd, lines) {
   const [a, b, c] = lines.map(Number);
