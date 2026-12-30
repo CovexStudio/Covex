@@ -43,8 +43,8 @@ function explain(s, tip) {
   const gate = BigInt(s.gate) > 0n ? formatDaaDeadline(s.gate, tip?.daa).line : '';
   if (s.kind === 'signed') {
     const span = 'between ' + utc(s.window.from) + ' and ' + utc(s.window.to);
-    if (s.status === 'waiting_for_round') return 'Opens when a signed round from ' + span + ' is available.' + (gate && BigInt(s.gate) > BigInt(tip?.daa || 0) ? ' Also needs ' + gate + '.' : '');
-    if (s.status === 'no_round') return 'No usable signed round was found from ' + span + '.';
+    if (s.status === 'waiting_for_round') return 'Opens once a signed round made ' + span + ' is available.' + (gate && BigInt(s.gate) > BigInt(tip?.daa || 0) ? ' Also needs ' + gate + '.' : '');
+    if (s.status === 'no_round') return 'No usable signed round made ' + span + ' was found.';
     const r = s.round;
     const what = 'Posts the earliest signed round, ' + price(r.price_e8) + ' at ' + utc(r.ts) + '.';
     return s.status === 'ready' ? what : what + ' Opens at ' + gate + '.';
